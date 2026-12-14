@@ -2,7 +2,7 @@ use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, IfNesting, Marker, Parser, Progress};
+use crate::parser::{CompletedMarker, IfNesting, Marked, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind, Reserved};
 
@@ -361,21 +361,31 @@ fn postfix(p: &mut Parser, lhs: CompletedMarker) -> Option<CompletedMarker> {
 /// is missing its `=`.
 pub(super) fn place(p: &mut Parser, end: TokenSet) {
     let m = p.start();
+    let start = p.position();
     if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
-        place_steps(p);
-        if p.at(TokenKind::LParen) {
-            invalid_place(p, end);
+        match place_steps(p) {
+            PlaceSteps::Valid => {}
+            PlaceSteps::Invalid => invalid_place(p, start, end),
         }
     } else if p.at_set(end) || p.at_line_end() {
         p.error_missing(Expected::Name);
     } else {
-        invalid_place(p, end);
+        invalid_place(p, start, end);
     }
     m.complete(p, NodeKind::Place);
 }
 
-/// A name, then `.name` and `[expr]` steps.
-fn place_steps(p: &mut Parser) {
+/// Whether a place's steps end where the place can end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlaceSteps {
+    Valid,
+    /// At a `(`, after a step or a `.`: a call, which can't be assigned.
+    Invalid,
+}
+
+/// A name, then `.name` and `[expr]` steps, up to anything else. A `(` after a step or a `.`
+/// makes the place invalid.
+fn place_steps(p: &mut Parser) -> PlaceSteps {
     let mut target = if p.at(TokenKind::Var) {
         var_ref(p)
     } else {
@@ -384,20 +394,32 @@ fn place_steps(p: &mut Parser) {
     let mut progress = Progress::default();
     loop {
         progress.advanced(p);
-        target = if p.at(TokenKind::Dot) {
+        target = if p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen) {
             field(p, target)
         } else if p.at(TokenKind::LBracket) {
             index(p, target)
+        } else if p.at(TokenKind::LParen) || p.at(TokenKind::Dot) {
+            return PlaceSteps::Invalid;
         } else {
-            return;
+            return PlaceSteps::Valid;
         };
     }
 }
 
-/// What can't be assigned, up to a token in `end`, skipped with an error.
-fn invalid_place(p: &mut Parser, end: TokenSet) {
-    let range = p.skip_until(end);
-    p.error(range, ParseErrorKind::InvalidAssignTarget);
+/// What can't be assigned: the rest of the target, up to a token in `end`, is skipped, and
+/// the whole target from the token at `start` is reported, unless something was reported at
+/// this spot already, which the skipped tokens then extend.
+fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) {
+    let marked = p.marked();
+    p.skip_until(end);
+    match marked {
+        None => {
+            let range = p.range_since(start);
+            p.error(range, ParseErrorKind::InvalidAssignTarget);
+        }
+        Some(Marked::Parser(error)) => p.extend_error(error),
+        Some(Marked::LexerToken) => {}
+    }
 }
 
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
@@ -523,19 +545,28 @@ fn var_ref(p: &mut Parser) -> CompletedMarker {
 }
 
 /// A reserved keyword in an expression: the rest of the construct, up to the end of the line
-/// or of the enclosing bracket, is skipped in an `Error` node with one error.
+/// or of the enclosing bracket, is skipped in an `Error` node with one error. If something was
+/// reported at this spot already, as a missing field name in `a.finally`, the skipped tokens
+/// are part of that instead.
 fn reserved(p: &mut Parser) -> CompletedMarker {
     let keyword = p
         .current()
         .and_then(Reserved::from_token)
         .expect("at a reserved keyword");
     let range = p.current_range();
+    let marked = p.marked();
     let m = p.start();
     p.bump();
     p.bump_to_cut();
-    let error = m.complete(p, NodeKind::Error);
-    p.error(range, ParseErrorKind::NotSupportedYet { keyword });
-    error
+    let skipped = m.complete(p, NodeKind::Error);
+    match marked {
+        None => {
+            p.error(range, ParseErrorKind::NotSupportedYet { keyword });
+        }
+        Some(Marked::Parser(error)) => p.extend_error(error),
+        Some(Marked::LexerToken) => {}
+    }
+    skipped
 }
 
 /// `(expr)`: in an expression, an `(expr)` argument or what `...` spreads.

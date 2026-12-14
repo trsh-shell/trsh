@@ -1158,7 +1158,7 @@ fn invalid_assign_target() {
                   Error
                     Int "3"
                 Newline "\n"
-            error 5..8: the target must be a name, a field or an index
+            error 4..8: the target must be a name, a field or an index
             error 18..26: expected `=`, found `+`
             error 33..34: the target must be a name, a field or an index
         "#]],
@@ -3993,7 +3993,7 @@ fn place_must_start_with_a_name() {
                   Int "1"
                 Newline "\n"
             error 4..10: the target must be a name, a field or an index
-            error 20..25: the target must be a name, a field or an index
+            error 19..25: the target must be a name, a field or an index
             error 33..33: expected a name, found `=`
             error 43..43: expected a name, found the end of the line
             error 48..50: use a bare name here: write `name`, not `$name`
@@ -4591,4 +4591,43 @@ fn an_error_just_before_a_cut_is_not_repeated_after_it() {
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = ${(a b} c\n"));
+}
+
+#[test]
+fn one_error_at_a_reserved_field_name() {
+    expect![[r#"
+        [
+            "error 10..17: expected a field name, found `finally`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("let x = a.finally\n"));
+    expect![[r#"
+        [
+            "error 6..15: expected a field name, found `match`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("set a.match = 1\n"));
+}
+
+#[test]
+fn one_error_for_a_call_in_a_place() {
+    expect![[r#"
+        [
+            "error 4..9: the target must be a name, a field or an index",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("set a.(b) = 1\n"));
+    expect![[r#"
+        [
+            "error 4..6: use a bare name here: write `name`, not `$name`",
+            "error 4..9: the target must be a name, a field or an index",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("set $x(1) = 2\n"));
+    expect![[r#"
+        [
+            "error 6..6: expected a field name, found `=`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("set a. = 1\n"));
 }
