@@ -441,7 +441,7 @@ impl<'t> Printer<'t> {
                 self.inline(param, "PositionalParam", |p| p.token(param.name()));
             }
             ast::SigParam::Rest(param) => self.inline(param, "RestParam", |p| {
-                p.optional("name", param.name(), Self::token);
+                p.required("name", param.name(), Self::token);
             }),
             ast::SigParam::Switch(param) => self.node(param, "SwitchParam", |p| {
                 p.optional("short", param.short(), Self::token);

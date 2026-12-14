@@ -183,8 +183,8 @@ ast! {
     /// `...hosts`: the remaining positionals, bound as a list.
     struct RestParam {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
-        /// the lexer, with no `Missing` node.
-        name: Option<token(SigName)>,
+        /// the lexer, and the name is `Missing` for that error.
+        name: Required<token(SigName)>,
     }
 
     /// `--dry` or `-v/--verbose`: a switch, bound as a bool.

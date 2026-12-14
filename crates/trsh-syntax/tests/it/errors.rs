@@ -5261,6 +5261,7 @@ fn malformed_signature_words() {
                   Whitespace " "
                   RestParam
                     DotDotDot "..."
+                    Missing -> lex error 1
                     Error "2" -> lex error 1
                     WordEnd ""
                   Whitespace " "

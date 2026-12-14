@@ -1385,7 +1385,7 @@ fn signature_flags() {
                   SwitchParam
                     short: "-w"
                     long: Missing <- error 12..12: expected a long flag like `--verbose`, found the end of the word
-                  RestParam
+                  RestParam name: Missing <- lex error 16..17: unexpected `2` in a signature: each word must be a name, `...name` or a flag
                   OptionParam
                     long: "--sep"
                   OptionParam
@@ -1401,7 +1401,6 @@ fn signature_flags() {
                           Text "echo"
             diagnostics:
               error 6..8: a short flag must have a long name, as in `-v/--verbose`
-              lex error 16..17: unexpected `2` in a signature: each word must be a name, `...name` or a flag
         "#]],
     );
 }

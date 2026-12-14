@@ -91,10 +91,19 @@ fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
     m.complete_node(p, node);
 }
 
-/// `...name`. The lexer makes anything but a name after `...` an invalid token.
+/// `...name`. The lexer makes anything but a name after `...` an invalid token, which it
+/// reports: the name is `Missing` for that error, and the token is the word's malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
-    p.eat(TokenKind::SigName);
+    if p.eat(TokenKind::SigName) {
+        return;
+    }
+    assert!(
+        p.at(TokenKind::Error),
+        "the lexer follows `...` in a signature with a name or an invalid token"
+    );
+    let error = p.current_lex_error();
+    p.missing(error);
 }
 
 /// `--name`, `-n/--name`, either with `=default`.

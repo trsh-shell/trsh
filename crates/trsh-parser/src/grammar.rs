@@ -49,8 +49,8 @@
 //! an absent optional piece, with two exceptions told apart by kind: a `Command`'s head comes
 //! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
 //! neither; and an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block. Two required
-//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, and the long flag after `-v/` in a
-//! `SwitchParam` or `OptionParam`; a `Missing` node there stands for the token.
+//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, and a `RestParam`'s name, a `SigName`;
+//! a `Missing` node there stands for the token.
 //!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last
@@ -79,8 +79,8 @@
 //! parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
-//! name, a map entry's key and value, an `if` expression's `else` branch, and the long flag
-//! after `-v/`. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
+//! name, a map entry's key and value, an `if` expression's `else` branch, and the name of a
+//! rest parameter. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
 //! stands for the lexer's error. A missing piece at or right after a `Cut`, or a block missing
 //! after a line the lexer cut, stands for the cut's error.
 //!
