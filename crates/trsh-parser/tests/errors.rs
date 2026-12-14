@@ -17,7 +17,8 @@ fn let_missing_value() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Newline "\n"
@@ -63,17 +64,18 @@ fn let_missing_eq() {
     check(
         "let x 1\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-        error 5..5: expected `=`, found a number
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+            error 5..5: expected `=`, found a number
+        "#]],
     );
 }
 
@@ -86,7 +88,8 @@ fn let_dollar_name() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Var "$x"
+                Name
+                  Var "$x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -107,7 +110,8 @@ fn trailing_junk_after_expression() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -142,22 +146,23 @@ fn binary_missing_rhs() {
     check(
         "let x = a +\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              NameRef
-                Ident "a"
-              Whitespace " "
-              Plus "+"
-            Newline "\n"
-        error 11..11: expected an expression, found the end of the line
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  Plus "+"
+                Newline "\n"
+            error 11..11: expected an expression, found the end of the line
+        "#]],
     );
 }
 
@@ -166,19 +171,20 @@ fn unary_missing_operand() {
     check(
         "let x = not\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            PrefixExpr
-              NotKw "not"
-            Newline "\n"
-        error 11..11: expected an expression, found the end of the line
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  NotKw "not"
+                Newline "\n"
+            error 11..11: expected an expression, found the end of the line
+        "#]],
     );
 }
 
@@ -187,21 +193,22 @@ fn field_missing_name() {
     check(
         "let x = a.\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            FieldExpr
-              NameRef
-                Ident "a"
-              Dot "."
-            Newline "\n"
-        error 10..10: expected a field name, found the end of the line
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                Newline "\n"
+            error 10..10: expected a field name, found the end of the line
+        "#]],
     );
 }
 
@@ -214,7 +221,8 @@ fn unclosed_call() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -258,7 +266,8 @@ fn unclosed_index() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -284,7 +293,8 @@ fn unclosed_list() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -325,7 +335,8 @@ fn unclosed_map() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -353,7 +364,8 @@ fn map_missing_colon() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -380,7 +392,8 @@ fn map_bad_key() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -405,28 +418,29 @@ fn missing_expression_in_list() {
     check(
         "let x = [1, , 3]\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            ListExpr
-              LBracket "["
-              Literal
-                Int "1"
-              Comma ","
-              Whitespace " "
-              Comma ","
-              Whitespace " "
-              Literal
-                Int "3"
-              RBracket "]"
-            Newline "\n"
-        error 11..11: expected an expression, found `,`
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Comma ","
+                  Whitespace " "
+                  Comma ","
+                  Whitespace " "
+                  Literal
+                    Int "3"
+                  RBracket "]"
+                Newline "\n"
+            error 11..11: expected an expression, found `,`
+        "#]],
     );
 }
 
@@ -439,7 +453,8 @@ fn unexpected_token_in_expression() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -473,30 +488,31 @@ fn if_expr_missing_then() {
     check(
         "let x = if a b else c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              NameRef
-                Ident "b"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-        error 12..12: expected `then`, found a name
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  NameRef
+                    Ident "b"
+                  Whitespace " "
+                  ElseKw "else"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+            error 12..12: expected `then`, found a name
+        "#]],
     );
 }
 
@@ -505,27 +521,28 @@ fn if_expr_missing_else() {
     check(
         "let x = if a then b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              ThenKw "then"
-              Whitespace " "
-              NameRef
-                Ident "b"
-            Newline "\n"
-        error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenKw "then"
+                  Whitespace " "
+                  NameRef
+                    Ident "b"
+                Newline "\n"
+            error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
+        "#]],
     );
 }
 
@@ -534,30 +551,32 @@ fn comprehension_missing_in() {
     check(
         "let x = [a for a xs]\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            ListComp
-              LBracket "["
-              NameRef
-                Ident "a"
-              Whitespace " "
-              CompFor
-                ForKw "for"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Ident "a"
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "xs"
-              RBracket "]"
-            Newline "\n"
-        error 16..16: expected `in`, found a name
-    "#]],
+                Eq "="
+                Whitespace " "
+                ListComp
+                  LBracket "["
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  CompFor
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "a"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                  RBracket "]"
+                Newline "\n"
+            error 16..16: expected `in`, found a name
+        "#]],
     );
 }
 
@@ -570,7 +589,8 @@ fn unclosed_paren_expr() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -602,7 +622,8 @@ fn var_in_expression() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -677,7 +698,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "a"
+                Name
+                  Ident "a"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -699,7 +721,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "b"
+                Name
+                  Ident "b"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -718,7 +741,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "c"
+                Name
+                  Ident "c"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -740,7 +764,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "d"
+                Name
+                  Ident "d"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -762,7 +787,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "e"
+                Name
+                  Ident "e"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -784,7 +810,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "f"
+                Name
+                  Ident "f"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -808,7 +835,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "g"
+                Name
+                  Ident "g"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -833,7 +861,8 @@ fn boolean_left_of_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "h"
+                Name
+                  Ident "h"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -959,7 +988,8 @@ fn fallback_missing_operand() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -979,54 +1009,56 @@ fn chained_comparison() {
     check(
         "let x = a < b < c\nlet y = a == b in c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Lt "<"
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-              Whitespace " "
-              Lt "<"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "y"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+                Eq "="
                 Whitespace " "
-                EqEq "=="
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Lt "<"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                  Whitespace " "
+                  Lt "<"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-              Whitespace " "
-              InKw "in"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-        error 14..15: comparisons must not be chained: combine them with `and`
-        error 33..35: comparisons must not be chained: combine them with `and`
-    "#]],
+                Name
+                  Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    EqEq "=="
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                  Whitespace " "
+                  InKw "in"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+            error 14..15: comparisons must not be chained: combine them with `and`
+            error 33..35: comparisons must not be chained: combine them with `and`
+        "#]],
     );
 }
 
@@ -1386,8 +1418,9 @@ fn line_break_in_a_header() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "prod"
-                WordEnd ""
+                CmdName
+                  SigName "prod"
+                  WordEnd ""
                 Signature
                 Newline "\n"
               Error
@@ -1444,8 +1477,9 @@ fn line_break_in_a_subcommand_header() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "deploy"
-                WordEnd ""
+                CmdName
+                  SigName "deploy"
+                  WordEnd ""
                 Signature
                 Newline "\n"
                 Block
@@ -1454,8 +1488,9 @@ fn line_break_in_a_subcommand_header() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    SigName "prod"
-                    WordEnd ""
+                    CmdName
+                      SigName "prod"
+                      WordEnd ""
                     Signature
                     Newline "\n"
                   Dedent ""
@@ -1490,8 +1525,9 @@ fn line_break_in_a_subcommand_header() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    SigName "rollback"
-                    WordEnd ""
+                    CmdName
+                      SigName "rollback"
+                      WordEnd ""
                     Whitespace " "
                     Signature
                       PositionalParam
@@ -1575,7 +1611,8 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "y"
+                Name
+                  Ident "y"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -1758,8 +1795,9 @@ fn short_flag_without_long() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -1797,8 +1835,9 @@ fn short_flag_missing_long_after_slash() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -1833,8 +1872,9 @@ fn rest_param_missing_name() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   Error
@@ -2064,7 +2104,8 @@ fn for_missing_in() {
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 NameRef
                   Ident "xs"
@@ -2156,8 +2197,9 @@ fn cmd_missing_body() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Signature
                 Newline "\n"
               CommandStmt
@@ -2179,24 +2221,25 @@ fn fn_missing_params() {
     check(
         "fn f\n    return 1\n",
         &expect![[r#"
-        SourceFile
-          FnDef
-            FnKw "fn"
-            Whitespace " "
-            Ident "f"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              ReturnStmt
-                ReturnKw "return"
+            SourceFile
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                Literal
-                  Int "1"
+                Name
+                  Ident "f"
                 Newline "\n"
-              Dedent ""
-        error 4..4: expected a parameter list `(…)`, found the end of the line
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 4..4: expected a parameter list `(…)`, found the end of the line
+        "#]],
     );
 }
 
@@ -2209,15 +2252,18 @@ fn fn_unclosed_params() {
               FnDef
                 FnKw "fn"
                 Whitespace " "
-                Ident "f"
+                Name
+                  Ident "f"
                 ParamList
                   LParen "("
                   Param
-                    Ident "a"
+                    Name
+                      Ident "a"
                   Comma ","
                   Whitespace " "
                   Param
-                    Ident "b"
+                    Name
+                      Ident "b"
                   TriviaNewline "\n"
                   Whitespace "    "
                   Error
@@ -2241,7 +2287,8 @@ fn fn_bad_param() {
               FnDef
                 FnKw "fn"
                 Whitespace " "
-                Ident "f"
+                Name
+                  Ident "f"
                 ParamList
                   LParen "("
                   Param
@@ -2273,8 +2320,9 @@ fn default_with_junk() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Signature
                 Newline "\n"
                 Block
@@ -2534,7 +2582,8 @@ fn cut_bracket_inside_a_skipped_run() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -2871,7 +2920,8 @@ echo ok
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Newline "\n"
                 Block
                   Indent ""
@@ -2944,7 +2994,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "a"
+                Name
+                  Ident "a"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -2963,7 +3014,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "b"
+                Name
+                  Ident "b"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -2982,7 +3034,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "c"
+                Name
+                  Ident "c"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -2997,7 +3050,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "d"
+                Name
+                  Ident "d"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3025,7 +3079,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "e"
+                Name
+                  Ident "e"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3047,7 +3102,8 @@ fn misplaced_not() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "f"
+                Name
+                  Ident "f"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3358,7 +3414,8 @@ fn reserved_keyword_in_an_expression() {
                 LetStmt
                   LetKw "let"
                   Whitespace " "
-                  Ident "branch"
+                  Name
+                    Ident "branch"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -3404,7 +3461,8 @@ fn reserved_keyword_in_an_expression() {
                 LetStmt
                   LetKw "let"
                   Whitespace " "
-                  Ident "n"
+                  Name
+                    Ident "n"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -3448,7 +3506,8 @@ fn reserved_keyword_in_an_expression() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3469,7 +3528,8 @@ fn reserved_keyword_in_an_expression() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "z"
+                Name
+                  Ident "z"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3498,7 +3558,8 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3645,34 +3706,35 @@ fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Error
-              FinallyKw "finally"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            NameRef
-              Ident "a"
-            Whitespace " "
-            Error
-              FinallyKw "finally"
-            Newline "\n"
-        error 4..11: expected a name, found `finally`
-        error 26..33: `finally` is not supported yet
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Error
+                  FinallyKw "finally"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Whitespace " "
+                Error
+                  FinallyKw "finally"
+                Newline "\n"
+            error 4..11: expected a name, found `finally`
+            error 26..33: `finally` is not supported yet
+        "#]],
     );
 }
 
@@ -3688,7 +3750,8 @@ fn block_under_an_error_line() {
                 LetStmt
                   LetKw "let"
                   Whitespace " "
-                  Ident "x"
+                  Name
+                    Ident "x"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -3913,7 +3976,8 @@ fn bad_list_elements() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "m"
+                Name
+                  Ident "m"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3936,7 +4000,8 @@ fn bad_list_elements() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "l"
+                Name
+                  Ident "l"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -3993,7 +4058,8 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "a"
+                Name
+                  Ident "a"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4018,7 +4084,8 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "b"
+                Name
+                  Ident "b"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4043,7 +4110,8 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "c"
+                Name
+                  Ident "c"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4098,7 +4166,8 @@ fn bad_param_keeps_its_close_paren() {
               FnDef
                 FnKw "fn"
                 Whitespace " "
-                Ident "f"
+                Name
+                  Ident "f"
                 ParamList
                   LParen "("
                   Param
@@ -4107,7 +4176,8 @@ fn bad_param_keeps_its_close_paren() {
                   Comma ","
                   Whitespace " "
                   Param
-                    Ident "b"
+                    Name
+                      Ident "b"
                   RParen ")"
                 Newline "\n"
                 Block
@@ -4168,7 +4238,8 @@ fn cut_command_substitution() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4197,7 +4268,8 @@ fn var_where_a_name_belongs() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Var "$x"
+                Name
+                  Var "$x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4207,7 +4279,8 @@ fn var_where_a_name_belongs() {
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Var "$i"
+                Name
+                  Var "$i"
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -4230,7 +4303,8 @@ fn var_where_a_name_belongs() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "y"
+                Name
+                  Ident "y"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4266,8 +4340,9 @@ fn malformed_signature_words() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam

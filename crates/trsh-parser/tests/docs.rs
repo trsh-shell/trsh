@@ -26,7 +26,8 @@ fn overview() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "branch"
+                Name
+                  Ident "branch"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -52,7 +53,8 @@ fn overview() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "data"
+                Name
+                  Ident "data"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -92,7 +94,8 @@ fn overview() {
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "item"
+                Name
+                  Ident "item"
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -184,7 +187,8 @@ fn values() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "name"
+                Name
+                  Ident "name"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -196,7 +200,8 @@ fn values() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "count"
+                Name
+                  Ident "count"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -206,7 +211,8 @@ fn values() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "files"
+                Name
+                  Ident "files"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -227,7 +233,8 @@ fn values() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "cfg"
+                Name
+                  Ident "cfg"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -337,7 +344,8 @@ fn environment() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "editor"
+                Name
+                  Ident "editor"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -426,7 +434,8 @@ fn scoping() {
                   LetStmt
                     LetKw "let"
                     Whitespace " "
-                    Ident "mode"
+                    Name
+                      Ident "mode"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -455,7 +464,8 @@ fn scoping() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "mode"
+                Name
+                  Ident "mode"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -485,7 +495,8 @@ fn scoping() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "path"
+                Name
+                  Ident "path"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -500,7 +511,8 @@ fn scoping() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "path"
+                Name
+                  Ident "path"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -528,8 +540,9 @@ fn cmd_scope() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "build"
-                WordEnd ""
+                CmdName
+                  SigName "build"
+                  WordEnd ""
                 Signature
                 Newline "\n"
                 Block
@@ -603,7 +616,8 @@ fn expressions() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "total"
+                Name
+                  Ident "total"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -664,7 +678,8 @@ fn expressions() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "n"
+                Name
+                  Ident "n"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -708,7 +723,8 @@ fn expressions() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "adults"
+                Name
+                  Ident "adults"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -723,7 +739,8 @@ fn expressions() {
                   CompFor
                     ForKw "for"
                     Whitespace " "
-                    Ident "u"
+                    Name
+                      Ident "u"
                     Whitespace " "
                     InKw "in"
                     Whitespace " "
@@ -786,7 +803,8 @@ fn capture() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "branch"
+                Name
+                  Ident "branch"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -814,7 +832,8 @@ fn capture() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "plan"
+                Name
+                  Ident "plan"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -842,7 +861,8 @@ fn capture() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "fixes"
+                Name
+                  Ident "fixes"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -1082,8 +1102,9 @@ fn cmd_deploy() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "deploy"
-                WordEnd ""
+                CmdName
+                  SigName "deploy"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   PositionalParam
@@ -1160,7 +1181,8 @@ fn cmd_deploy() {
                   ForStmt
                     ForKw "for"
                     Whitespace " "
-                    Ident "h"
+                    Name
+                      Ident "h"
                     Whitespace " "
                     InKw "in"
                     Whitespace " "
@@ -1263,8 +1285,9 @@ fn subcommands() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "deploy"
-                WordEnd ""
+                CmdName
+                  SigName "deploy"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -1286,7 +1309,8 @@ fn subcommands() {
                   LetStmt
                     LetKw "let"
                     Whitespace " "
-                    Ident "host"
+                    Name
+                      Ident "host"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1306,8 +1330,9 @@ fn subcommands() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    SigName "prod"
-                    WordEnd ""
+                    CmdName
+                      SigName "prod"
+                      WordEnd ""
                     Whitespace " "
                     Signature
                       SwitchParam
@@ -1345,8 +1370,9 @@ fn subcommands() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    SigName "rollback"
-                    WordEnd ""
+                    CmdName
+                      SigName "rollback"
+                      WordEnd ""
                     Whitespace " "
                     Signature
                       PositionalParam
@@ -1425,15 +1451,18 @@ fn functions() {
               FnDef
                 FnKw "fn"
                 Whitespace " "
-                Ident "adults"
+                Name
+                  Ident "adults"
                 ParamList
                   LParen "("
                   Param
-                    Ident "users"
+                    Name
+                      Ident "users"
                   Comma ","
                   Whitespace " "
                   Param
-                    Ident "min_age"
+                    Name
+                      Ident "min_age"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1455,7 +1484,8 @@ fn functions() {
                       CompFor
                         ForKw "for"
                         Whitespace " "
-                        Ident "u"
+                        Name
+                          Ident "u"
                         Whitespace " "
                         InKw "in"
                         Whitespace " "
@@ -1483,11 +1513,13 @@ fn functions() {
               FnDef
                 FnKw "fn"
                 Whitespace " "
-                Ident "host_for"
+                Name
+                  Ident "host_for"
                 ParamList
                   LParen "("
                   Param
-                    Ident "stage"
+                    Name
+                      Ident "stage"
                   RParen ")"
                 Newline "\n"
                 Block
@@ -1522,7 +1554,8 @@ fn functions() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "names"
+                Name
+                  Ident "names"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -1581,7 +1614,8 @@ fn shorthands() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "out"
+                Name
+                  Ident "out"
                 Whitespace " "
                 Eq "="
                 Whitespace " "

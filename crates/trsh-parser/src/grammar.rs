@@ -7,6 +7,7 @@
 //! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
 //!              | expr_stmt | command_stmt
 //! let          = 'let' name '=' expr Newline
+//! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
 //! unset        = 'unset' place Newline
 //! place        = name_ref ('.' Ident | '[' expr ']')*  (as in an expression)
@@ -19,7 +20,8 @@
 //! else         = 'else' Newline block
 //! for          = 'for' name 'in' expr Newline block
 //! while        = 'while' expr Newline block
-//! cmd          = 'cmd' SigName WordEnd signature Newline block
+//! cmd          = 'cmd' cmd_name signature Newline block
+//! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list Newline block
 //! args         = 'args' signature Newline
 //! default      = 'default' Newline block
@@ -202,14 +204,20 @@ fn separator(p: &mut Parser, close: TokenKind) -> ListStep {
     }
 }
 
-/// The name bound by `let`, `for` or a parameter, or a place's root. `$name` is taken as the
-/// name, with an error. If there is no name, skips up to a token in `stop`.
+/// The name bound by `let`, `for`, `fn` or a parameter, in a `Name` node. `$name` is taken as
+/// the name, with an error. If there is no name, skips up to a token in `stop`.
 fn name(p: &mut Parser, stop: TokenSet) {
+    if !p.at(TokenKind::Ident) && !p.at(TokenKind::Var) {
+        p.recover(Expected::Name, stop);
+        return;
+    }
+    let m = p.start();
     if p.at(TokenKind::Var) {
         var_in_expression(p);
-    } else if !p.eat(TokenKind::Ident) {
-        p.recover(Expected::Name, stop);
+    } else {
+        p.bump();
     }
+    m.complete(p, NodeKind::Name);
 }
 
 /// `$name` where a bare name belongs: reported, and consumed.

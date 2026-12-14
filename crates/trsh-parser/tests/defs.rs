@@ -15,8 +15,9 @@ fn cmd_signature_parts() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   PositionalParam
@@ -90,8 +91,9 @@ fn cmd_without_signature() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "hello"
-                WordEnd ""
+                CmdName
+                  SigName "hello"
+                  WordEnd ""
                 Signature
                 Newline "\n"
                 Block
@@ -130,8 +132,9 @@ fn nested_subcommands_and_default() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "outer"
-                WordEnd ""
+                CmdName
+                  SigName "outer"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -144,8 +147,9 @@ fn nested_subcommands_and_default() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    SigName "inner"
-                    WordEnd ""
+                    CmdName
+                      SigName "inner"
+                      WordEnd ""
                     Whitespace " "
                     Signature
                       PositionalParam
@@ -158,8 +162,9 @@ fn nested_subcommands_and_default() {
                       CmdDef
                         CmdKw "cmd"
                         Whitespace " "
-                        SigName "innermost"
-                        WordEnd ""
+                        CmdName
+                          SigName "innermost"
+                          WordEnd ""
                         Signature
                         Newline "\n"
                         Block
@@ -211,54 +216,58 @@ fn fn_params_and_defaults() {
     check(
         "fn f(a, b = 1, c = [1, 2],)\n    return a\n",
         &expect![[r#"
-        SourceFile
-          FnDef
-            FnKw "fn"
-            Whitespace " "
-            Ident "f"
-            ParamList
-              LParen "("
-              Param
-                Ident "a"
-              Comma ","
-              Whitespace " "
-              Param
-                Ident "b"
+            SourceFile
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-              Comma ","
-              Whitespace " "
-              Param
-                Ident "c"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "a"
                   Comma ","
                   Whitespace " "
-                  Literal
-                    Int "2"
-                  RBracket "]"
-              Comma ","
-              RParen ")"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              ReturnStmt
-                ReturnKw "return"
-                Whitespace " "
-                NameRef
-                  Ident "a"
+                  Param
+                    Name
+                      Ident "b"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Comma ","
+                  Whitespace " "
+                  Param
+                    Name
+                      Ident "c"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Comma ","
+                      Whitespace " "
+                      Literal
+                        Int "2"
+                      RBracket "]"
+                  Comma ","
+                  RParen ")"
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -267,26 +276,27 @@ fn fn_no_params() {
     check(
         "fn f()\n    return 1\n",
         &expect![[r#"
-        SourceFile
-          FnDef
-            FnKw "fn"
-            Whitespace " "
-            Ident "f"
-            ParamList
-              LParen "("
-              RParen ")"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              ReturnStmt
-                ReturnKw "return"
+            SourceFile
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                Literal
-                  Int "1"
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  RParen ")"
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -349,8 +359,9 @@ fn option_with_an_empty_default() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                SigName "c"
-                WordEnd ""
+                CmdName
+                  SigName "c"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   OptionParam

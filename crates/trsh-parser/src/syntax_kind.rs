@@ -43,9 +43,14 @@ pub enum NodeKind {
     /// The target of `set` or `unset`: a `NameRef`, `FieldExpr` or `IndexExpr`.
     Place,
 
-    // Definitions. A signature word's node ends with its `WordEnd`; the `cmd` name's
-    // `WordEnd` follows it in the `CmdDef`.
+    /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
+    /// comprehension's `for`.
+    Name,
+
+    // Definitions. A signature word's node ends with its `WordEnd`, as the `cmd` name's does.
     CmdDef,
+    /// The name of a `cmd`: `SigName WordEnd`.
+    CmdName,
     FnDef,
     ArgsDecl,
     DefaultBlock,

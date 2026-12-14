@@ -549,7 +549,8 @@ fn multiline_command_substitution() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -945,7 +946,8 @@ fn fallback_chain_in_a_capture() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "

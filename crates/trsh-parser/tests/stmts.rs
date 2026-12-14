@@ -11,18 +11,19 @@ fn let_stmt() {
     check(
         "let x = 1\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -263,7 +264,8 @@ fn for_stmt() {
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -340,41 +342,43 @@ fn return_with_and_without_value() {
     check(
         "fn f()\n    return\nfn g()\n    return 1\n",
         &expect![[r#"
-        SourceFile
-          FnDef
-            FnKw "fn"
-            Whitespace " "
-            Ident "f"
-            ParamList
-              LParen "("
-              RParen ")"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              ReturnStmt
-                ReturnKw "return"
-                Newline "\n"
-              Dedent ""
-          FnDef
-            FnKw "fn"
-            Whitespace " "
-            Ident "g"
-            ParamList
-              LParen "("
-              RParen ")"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              ReturnStmt
-                ReturnKw "return"
+            SourceFile
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                Literal
-                  Int "1"
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  RParen ")"
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Newline "\n"
+                  Dedent ""
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "g"
+                ParamList
+                  LParen "("
+                  RParen ")"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -393,7 +397,8 @@ echo after
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -591,7 +596,8 @@ fn line_continuation() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -770,7 +776,8 @@ fn nested_blocks_end_at_their_dedents() {
               ForStmt
                 ForKw "for"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 InKw "in"
                 Whitespace " "

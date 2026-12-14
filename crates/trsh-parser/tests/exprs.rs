@@ -15,7 +15,8 @@ fn literals() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "xs"
+                Name
+                  Ident "xs"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -63,30 +64,32 @@ fn empty_list_and_map() {
     check(
         "let a = []\nlet b = {}\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "a"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            ListExpr
-              LBracket "["
-              RBracket "]"
-            Newline "\n"
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "b"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MapExpr
-              LBrace "{"
-              RBrace "}"
-            Newline "\n"
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  RBracket "]"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "b"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                MapExpr
+                  LBrace "{"
+                  RBrace "}"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -99,7 +102,8 @@ fn map_keys() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "m"
+                Name
+                  Ident "m"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -145,35 +149,36 @@ fn postfix_chain() {
     check(
         "let x = a.b[c](d).e\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            FieldExpr
-              CallExpr
-                IndexExpr
-                  FieldExpr
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Ident "b"
-                  LBracket "["
-                  NameRef
-                    Ident "c"
-                  RBracket "]"
-                ArgList
-                  LParen "("
-                  NameRef
-                    Ident "d"
-                  RParen ")"
-              Dot "."
-              Ident "e"
-            Newline "\n"
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  CallExpr
+                    IndexExpr
+                      FieldExpr
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Ident "b"
+                      LBracket "["
+                      NameRef
+                        Ident "c"
+                      RBracket "]"
+                    ArgList
+                      LParen "("
+                      NameRef
+                        Ident "d"
+                      RParen ")"
+                  Dot "."
+                  Ident "e"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -182,57 +187,58 @@ fn call_named_args() {
     check(
         "let x = f(1, b, name = 2, other = g(x = 3))\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            CallExpr
-              NameRef
-                Ident "f"
-              ArgList
-                LParen "("
-                Literal
-                  Int "1"
-                Comma ","
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-                Comma ","
+                Name
+                  Ident "x"
                 Whitespace " "
-                NamedArg
-                  Ident "name"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Literal
-                    Int "2"
-                Comma ","
+                Eq "="
                 Whitespace " "
-                NamedArg
-                  Ident "other"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  CallExpr
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    Literal
+                      Int "1"
+                    Comma ","
+                    Whitespace " "
                     NameRef
-                      Ident "g"
-                    ArgList
-                      LParen "("
-                      NamedArg
-                        Ident "x"
-                        Whitespace " "
-                        Eq "="
-                        Whitespace " "
-                        Literal
-                          Int "3"
-                      RParen ")"
-                RParen ")"
-            Newline "\n"
-    "#]],
+                      Ident "b"
+                    Comma ","
+                    Whitespace " "
+                    NamedArg
+                      Ident "name"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Literal
+                        Int "2"
+                    Comma ","
+                    Whitespace " "
+                    NamedArg
+                      Ident "other"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      CallExpr
+                        NameRef
+                          Ident "g"
+                        ArgList
+                          LParen "("
+                          NamedArg
+                            Ident "x"
+                            Whitespace " "
+                            Eq "="
+                            Whitespace " "
+                            Literal
+                              Int "3"
+                          RParen ")"
+                    RParen ")"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -245,7 +251,8 @@ fn comprehension_multiple_clauses() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -263,7 +270,8 @@ fn comprehension_multiple_clauses() {
                   CompFor
                     ForKw "for"
                     Whitespace " "
-                    Ident "a"
+                    Name
+                      Ident "a"
                     Whitespace " "
                     InKw "in"
                     Whitespace " "
@@ -285,7 +293,8 @@ fn comprehension_multiple_clauses() {
                   CompFor
                     ForKw "for"
                     Whitespace " "
-                    Ident "b"
+                    Name
+                      Ident "b"
                     Whitespace " "
                     InKw "in"
                     Whitespace " "
@@ -314,33 +323,34 @@ fn paren_expr() {
     check(
         "let x = (a + b) * c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              ParenExpr
-                LParen "("
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
                 BinaryExpr
-                  NameRef
-                    Ident "a"
+                  ParenExpr
+                    LParen "("
+                    BinaryExpr
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                    RParen ")"
                   Whitespace " "
-                  Plus "+"
+                  Star "*"
                   Whitespace " "
                   NameRef
-                    Ident "b"
-                RParen ")"
-              Whitespace " "
-              Star "*"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-    "#]],
+                    Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -349,31 +359,32 @@ fn if_expr() {
     check(
         "let x = if a then b else c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              ThenKw "then"
-              Whitespace " "
-              NameRef
-                Ident "b"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenKw "then"
+                  Whitespace " "
+                  NameRef
+                    Ident "b"
+                  Whitespace " "
+                  ElseKw "else"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -382,44 +393,45 @@ fn if_expr_nested_in_else() {
     check(
         "let x = if a then 1 else if b then 2 else 3\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              ThenKw "then"
-              Whitespace " "
-              Literal
-                Int "1"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              IfExpr
-                IfKw "if"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                NameRef
-                  Ident "b"
+                Name
+                  Ident "x"
                 Whitespace " "
-                ThenKw "then"
+                Eq "="
                 Whitespace " "
-                Literal
-                  Int "2"
-                Whitespace " "
-                ElseKw "else"
-                Whitespace " "
-                Literal
-                  Int "3"
-            Newline "\n"
-    "#]],
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenKw "then"
+                  Whitespace " "
+                  Literal
+                    Int "1"
+                  Whitespace " "
+                  ElseKw "else"
+                  Whitespace " "
+                  IfExpr
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    ThenKw "then"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                    Whitespace " "
+                    ElseKw "else"
+                    Whitespace " "
+                    Literal
+                      Int "3"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -432,7 +444,8 @@ fn if_expr_in_then_branch_takes_the_first_else() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -478,7 +491,8 @@ fn if_expr_then_branch_holds_a_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -517,7 +531,8 @@ fn precedence_fallback_lowest() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -555,7 +570,8 @@ fn precedence_fallback_left_assoc() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -583,30 +599,31 @@ fn precedence_or_and() {
     check(
         "let x = a or b and c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              NameRef
-                Ident "a"
-              Whitespace " "
-              OrKw "or"
-              Whitespace " "
-              BinaryExpr
-                NameRef
-                  Ident "b"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                AndKw "and"
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "c"
-            Newline "\n"
-    "#]],
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  OrKw "or"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    AndKw "and"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -615,27 +632,28 @@ fn precedence_not_over_and() {
     check(
         "let x = not a and b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              PrefixExpr
-                NotKw "not"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                NameRef
-                  Ident "a"
-              Whitespace " "
-              AndKw "and"
-              Whitespace " "
-              NameRef
-                Ident "b"
-            Newline "\n"
-    "#]],
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                  Whitespace " "
+                  AndKw "and"
+                  Whitespace " "
+                  NameRef
+                    Ident "b"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -644,27 +662,28 @@ fn precedence_not_under_comparison() {
     check(
         "let x = not a == b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            PrefixExpr
-              NotKw "not"
-              Whitespace " "
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                EqEq "=="
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-            Newline "\n"
-    "#]],
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  NotKw "not"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    EqEq "=="
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -673,36 +692,37 @@ fn precedence_comparison_over_additive() {
     check(
         "let x = a + 1 < b * 2\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Plus "+"
+                Name
+                  Ident "x"
                 Whitespace " "
-                Literal
-                  Int "1"
-              Whitespace " "
-              Lt "<"
-              Whitespace " "
-              BinaryExpr
-                NameRef
-                  Ident "b"
+                Eq "="
                 Whitespace " "
-                Star "*"
-                Whitespace " "
-                Literal
-                  Int "2"
-            Newline "\n"
-    "#]],
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Plus "+"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Whitespace " "
+                  Lt "<"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    Star "*"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -711,38 +731,39 @@ fn precedence_in_and_not_in() {
     check(
         "let x = a in xs and b not in ys\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                InKw "in"
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "xs"
-              Whitespace " "
-              AndKw "and"
-              Whitespace " "
-              BinaryExpr
-                NameRef
-                  Ident "b"
+                Eq "="
                 Whitespace " "
-                NotKw "not"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "ys"
-            Newline "\n"
-    "#]],
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                  Whitespace " "
+                  AndKw "and"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    NotKw "not"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "ys"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -751,30 +772,31 @@ fn precedence_additive_left_assoc() {
     check(
         "let x = a - b + c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Minus "-"
+                Name
+                  Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-              Whitespace " "
-              Plus "+"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-    "#]],
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Minus "-"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -783,48 +805,49 @@ fn precedence_multiplicative() {
     check(
         "let x = a + b * c // d % e / f\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              NameRef
-                Ident "a"
-              Whitespace " "
-              Plus "+"
-              Whitespace " "
-              BinaryExpr
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
                 BinaryExpr
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
                   BinaryExpr
                     BinaryExpr
-                      NameRef
-                        Ident "b"
+                      BinaryExpr
+                        BinaryExpr
+                          NameRef
+                            Ident "b"
+                          Whitespace " "
+                          Star "*"
+                          Whitespace " "
+                          NameRef
+                            Ident "c"
+                        Whitespace " "
+                        SlashSlash "//"
+                        Whitespace " "
+                        NameRef
+                          Ident "d"
                       Whitespace " "
-                      Star "*"
+                      Percent "%"
                       Whitespace " "
                       NameRef
-                        Ident "c"
+                        Ident "e"
                     Whitespace " "
-                    SlashSlash "//"
+                    Slash "/"
                     Whitespace " "
                     NameRef
-                      Ident "d"
-                  Whitespace " "
-                  Percent "%"
-                  Whitespace " "
-                  NameRef
-                    Ident "e"
-                Whitespace " "
-                Slash "/"
-                Whitespace " "
-                NameRef
-                  Ident "f"
-            Newline "\n"
-    "#]],
+                      Ident "f"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -833,31 +856,32 @@ fn precedence_unary_minus() {
     check(
         "let x = -a * -b.c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            BinaryExpr
-              PrefixExpr
-                Minus "-"
-                NameRef
-                  Ident "a"
-              Whitespace " "
-              Star "*"
-              Whitespace " "
-              PrefixExpr
-                Minus "-"
-                FieldExpr
-                  NameRef
-                    Ident "b"
-                  Dot "."
-                  Ident "c"
-            Newline "\n"
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  PrefixExpr
+                    Minus "-"
+                    NameRef
+                      Ident "a"
+                  Whitespace " "
+                  Star "*"
+                  Whitespace " "
+                  PrefixExpr
+                    Minus "-"
+                    FieldExpr
+                      NameRef
+                        Ident "b"
+                      Dot "."
+                      Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -866,39 +890,41 @@ fn precedence_double_negation() {
     check(
         "let x = - -a\nlet y = not not b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            PrefixExpr
-              Minus "-"
-              Whitespace " "
-              PrefixExpr
-                Minus "-"
-                NameRef
-                  Ident "a"
-            Newline "\n"
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "y"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            PrefixExpr
-              NotKw "not"
-              Whitespace " "
-              PrefixExpr
-                NotKw "not"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-            Newline "\n"
-    "#]],
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  Minus "-"
+                  Whitespace " "
+                  PrefixExpr
+                    Minus "-"
+                    NameRef
+                      Ident "a"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  NotKw "not"
+                  Whitespace " "
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -911,7 +937,8 @@ fn command_subst_fallback() {
               LetStmt
                 LetKw "let"
                 Whitespace " "
-                Ident "x"
+                Name
+                  Ident "x"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -947,45 +974,46 @@ fn multiline_brackets() {
     check(
         "let m = {\n    a: 1,\n    b: [\n        2,\n    ],\n}\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "m"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MapExpr
-              LBrace "{"
-              TriviaNewline "\n"
-              Whitespace "    "
-              MapEntry
-                Ident "a"
-                Colon ":"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Literal
-                  Int "1"
-              Comma ","
-              TriviaNewline "\n"
-              Whitespace "    "
-              MapEntry
-                Ident "b"
-                Colon ":"
+                Name
+                  Ident "m"
                 Whitespace " "
-                ListExpr
-                  LBracket "["
+                Eq "="
+                Whitespace " "
+                MapExpr
+                  LBrace "{"
                   TriviaNewline "\n"
-                  Whitespace "        "
-                  Literal
-                    Int "2"
+                  Whitespace "    "
+                  MapEntry
+                    Ident "a"
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "1"
                   Comma ","
                   TriviaNewline "\n"
                   Whitespace "    "
-                  RBracket "]"
-              Comma ","
-              TriviaNewline "\n"
-              RBrace "}"
-            Newline "\n"
-    "#]],
+                  MapEntry
+                    Ident "b"
+                    Colon ":"
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      TriviaNewline "\n"
+                      Whitespace "        "
+                      Literal
+                        Int "2"
+                      Comma ","
+                      TriviaNewline "\n"
+                      Whitespace "    "
+                      RBracket "]"
+                  Comma ","
+                  TriviaNewline "\n"
+                  RBrace "}"
+                Newline "\n"
+        "#]],
     );
 }

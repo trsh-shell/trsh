@@ -10,8 +10,11 @@ use crate::{Expected, NodeKind, ParseErrorKind};
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    if p.eat(TokenKind::SigName) {
+    if p.at(TokenKind::SigName) {
+        let m = p.start();
+        p.bump();
         sig_word_end(p);
+        m.complete(p, NodeKind::CmdName);
     } else {
         p.error_missing(Expected::Name);
     }
