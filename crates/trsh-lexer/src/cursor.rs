@@ -45,6 +45,14 @@ impl<'s> Cursor<'s> {
         self.pos += len as usize;
     }
 
+    pub(crate) fn on_char_boundary(&self) -> bool {
+        self.src.is_char_boundary(self.pos)
+    }
+
+    pub(crate) fn is_char_boundary(&self, pos: u32) -> bool {
+        self.src.is_char_boundary(pos as usize)
+    }
+
     pub(crate) fn peek(&self) -> Option<u8> {
         self.peek_at(0)
     }

@@ -103,6 +103,7 @@ impl<'a> Lexer<'a> {
     /// The errors found. Lexes whatever the iterator hasn't reached yet, so they're complete.
     pub fn finish(mut self) -> Vec<LexError> {
         self.by_ref().for_each(drop);
+        assert!(self.frames.is_empty(), "no line is left open");
         self.errors
     }
 }
@@ -126,9 +127,16 @@ impl Iterator for Lexer<'_> {
 /// Lexes all of `src`. Lossless: the tokens' texts concatenated give `src`.
 pub fn lex(src: &str) -> Lexed {
     let mut lexer = Lexer::new(src);
-    let tokens = lexer.by_ref().collect();
-    Lexed {
-        tokens,
-        errors: lexer.finish(),
-    }
+    let tokens: Vec<Token> = lexer.by_ref().collect();
+    debug_assert_eq!(
+        tokens.iter().map(|token| token.len as usize).sum::<usize>(),
+        src.len(),
+        "the tokens cover the source"
+    );
+    let errors = lexer.finish();
+    debug_assert!(
+        errors.is_sorted_by_key(|error| error.range.start),
+        "errors are in source order"
+    );
+    Lexed { tokens, errors }
 }

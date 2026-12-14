@@ -19,6 +19,10 @@ impl Lexer<'_> {
         assert!(len > 0, "only layout tokens are zero-width");
         self.queue.push_back(Token { kind, len });
         self.cursor.advance(len);
+        debug_assert!(
+            self.cursor.on_char_boundary(),
+            "{kind:?} must end on a char boundary"
+        );
         kind
     }
 
@@ -35,6 +39,10 @@ impl Lexer<'_> {
     }
 
     pub(crate) fn error(&mut self, start: u32, len: u32, kind: LexErrorKind) {
+        debug_assert!(
+            self.cursor.is_char_boundary(start) && self.cursor.is_char_boundary(start + len),
+            "error range {start}+{len} must lie on char boundaries"
+        );
         self.errors.push(LexError {
             range: start..start + len,
             kind,
@@ -112,6 +120,10 @@ impl Lexer<'_> {
 
     /// Lexes one token, or closes one frame.
     fn step(&mut self) {
+        debug_assert!(
+            matches!(self.frames[0].kind, FrameKind::Line { .. }),
+            "the root frame is the line"
+        );
         self.end_word_if_ended();
         let Some(byte) = self.cursor.peek() else {
             return self.end_of_input();
@@ -159,7 +171,7 @@ impl Lexer<'_> {
         match self.frame().kind {
             FrameKind::Line { .. } => {
                 self.bump(TokenKind::Newline, len);
-                self.frames.pop();
+                self.close_line();
             }
             FrameKind::Quote => self.pop_unclosed(),
             FrameKind::Bracket(bracket) => self.break_in_frame(len, Some(bracket.close_byte())),
@@ -213,10 +225,24 @@ impl Lexer<'_> {
         match self.frame().kind {
             FrameKind::Line { .. } => {
                 self.emit_zero_width(TokenKind::Newline);
-                self.frames.pop();
+                self.close_line();
             }
             FrameKind::Quote | FrameKind::Bracket(_) | FrameKind::TooDeep => self.pop_unclosed(),
         }
+    }
+
+    /// Pops the line, which must be the only frame left: every frame inside it has closed.
+    fn close_line(&mut self) {
+        assert_eq!(
+            self.frames.len(),
+            1,
+            "frames are balanced at the end of a line"
+        );
+        let line = self.frames.pop().expect("the line is open");
+        assert!(
+            !line.in_word(),
+            "the line's last word ends before its Newline"
+        );
     }
 
     fn close_frame(&mut self) {

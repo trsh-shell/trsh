@@ -79,6 +79,10 @@ impl Lexer<'_> {
         let Some(line) = self.cursor.next_content_line(0) else {
             self.close_all_blocks();
             self.lex_trivia_lines();
+            assert!(
+                self.cursor.peek().is_none(),
+                "only trivia lines are left at the end"
+            );
             self.progress = Progress::Done;
             return;
         };
