@@ -2,7 +2,7 @@
 
 use crate::Lexer;
 use crate::cursor::is_blank;
-use crate::frames::LineMode;
+use crate::frames::{CmdState, LineMode, SigWord};
 use crate::keyword::{Rest, StmtKeyword};
 
 /// What a statement's first token makes it.
@@ -20,11 +20,11 @@ impl Lexer<'_> {
                 self.bump(keyword.kind(), keyword.len());
                 match keyword.rest() {
                     Rest::Expr => LineMode::Expr,
-                    Rest::Signature => LineMode::Signature,
+                    Rest::Signature => LineMode::Signature(SigWord::Outside),
                 }
             }
             Lead::Call => LineMode::Expr,
-            Lead::Command => LineMode::Cmd,
+            Lead::Command => LineMode::Cmd(CmdState::START),
         };
         self.run_line(mode, indent);
     }

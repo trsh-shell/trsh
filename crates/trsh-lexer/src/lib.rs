@@ -24,7 +24,7 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use cursor::Cursor;
-use frames::Frame;
+use frames::{Frame, Line};
 use layout::{BlockStack, Progress};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
@@ -84,7 +84,9 @@ pub struct Lexer<'a> {
     /// Tokens of the current logical line, not yet handed out.
     queue: VecDeque<Token>,
     errors: Vec<LexError>,
-    /// The frames of the logical line being lexed, the line itself first. Empty between lines.
+    /// The logical line being lexed. `None` between lines.
+    line: Option<Line>,
+    /// The frames open inside the line, innermost last.
     frames: Vec<Frame>,
     blocks: BlockStack,
     progress: Progress,
@@ -96,6 +98,7 @@ impl<'a> Lexer<'a> {
             cursor: Cursor::new(src),
             queue: VecDeque::new(),
             errors: Vec::new(),
+            line: None,
             frames: Vec::new(),
             blocks: BlockStack::default(),
             progress: Progress::default(),
@@ -105,7 +108,10 @@ impl<'a> Lexer<'a> {
     /// The errors found. Lexes whatever the iterator hasn't reached yet, so they're complete.
     pub fn finish(mut self) -> Vec<LexError> {
         self.by_ref().for_each(drop);
-        assert!(self.frames.is_empty(), "no line is left open");
+        assert!(
+            self.line.is_none() && self.frames.is_empty(),
+            "no line is left open"
+        );
         self.errors
     }
 }

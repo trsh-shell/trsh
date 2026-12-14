@@ -4,7 +4,7 @@
 //! a bracket and everything up to its matching closer become `Error` tokens. Each over-deep run
 //! gets one error.
 
-use crate::frames::{Frame, FrameKind, FrameState};
+use crate::frames::{Frame, FrameKind};
 use crate::{LexErrorKind, Lexer, TokenKind};
 
 /// The most blocks and brackets (`(`, `[`, `{`, `$(`, `${`) open at once in the tokens the
@@ -17,7 +17,7 @@ impl Lexer<'_> {
         let brackets = self
             .frames
             .iter()
-            .filter(|frame| matches!(frame.kind, FrameKind::Bracket(_)))
+            .filter(|frame| frame.kind.bracket().is_some())
             .count();
         self.blocks.emitted_depth() + brackets
     }
@@ -25,16 +25,17 @@ impl Lexer<'_> {
     /// Skips a bracket past the budget, with everything up to its matching closer.
     pub(crate) fn open_too_deep(&mut self) {
         let start = self.cursor.pos();
-        self.frames.push(Frame::new(FrameKind::TooDeep, start));
-        self.skip_too_deep();
+        self.frames.push(Frame {
+            kind: FrameKind::TooDeep { depth: 0 },
+            start,
+        });
+        self.skip_too_deep(0);
     }
 
     /// Skips the rest of the physical line, or up to the closer that matches the skipped
-    /// bracket, as one `Error` token. Brackets are counted without regard to strings.
-    pub(crate) fn skip_too_deep(&mut self) {
-        let FrameState::Skip { mut depth } = self.frame().state else {
-            unreachable!("a skipped frame");
-        };
+    /// bracket, as one `Error` token, in the innermost frame, which is skipped with `depth`
+    /// brackets open. Brackets are counted without regard to strings.
+    pub(crate) fn skip_too_deep(&mut self, mut depth: u32) {
         let mut len = 0;
         let mut closed = false;
         while let Some(byte) = self.cursor.peek_at(len) {
@@ -56,11 +57,17 @@ impl Lexer<'_> {
             }
         }
         self.bump(TokenKind::Error, len);
+        let frame = self.frames.last_mut().expect("a skipped frame is open");
+        assert!(
+            matches!(frame.kind, FrameKind::TooDeep { .. }),
+            "the innermost frame is skipped"
+        );
         if closed {
-            let frame = self.frames.pop().expect("a line is being lexed");
-            self.report_too_deep(frame.start);
+            let start = frame.start;
+            self.frames.pop();
+            self.report_too_deep(start);
         } else {
-            self.frame_mut().state = FrameState::Skip { depth };
+            frame.kind = FrameKind::TooDeep { depth };
         }
     }
 

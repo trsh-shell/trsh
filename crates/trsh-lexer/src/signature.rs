@@ -4,7 +4,7 @@
 //! `deploy-prod`, `--dry-run` and `out-dir` are single names.
 
 use crate::cursor::is_blank;
-use crate::frames::{FrameState, SigWord};
+use crate::frames::SigWord;
 use crate::{LexErrorKind, Lexer, SpreadPlace, TokenKind};
 
 fn is_name_start(byte: u8) -> bool {
@@ -16,40 +16,33 @@ fn is_name_continue(byte: u8) -> bool {
 }
 
 impl Lexer<'_> {
-    fn sig_word(&mut self) -> &mut SigWord {
-        match &mut self.frame_mut().state {
-            FrameState::Signature { word } => word,
-            FrameState::Cmd { .. } | FrameState::Skip { .. } | FrameState::Plain => {
-                unreachable!("a signature frame")
-            }
-        }
-    }
-
-    pub(crate) fn signature_token(&mut self, byte: u8) {
+    /// Lexes one token of a signature, returning the changed word state.
+    pub(crate) fn signature_token(&mut self, mut word: SigWord, byte: u8) -> SigWord {
         if byte == b'\\' && self.cursor.line_cont_len().is_some() {
             self.lex_backslash();
-            return;
+            return word;
         }
-        match *self.sig_word() {
-            SigWord::Outside => self.between_sig_words(byte),
-            SigWord::Spread if is_name_start(byte) => self.lex_sig_name(),
+        match word {
+            SigWord::Outside => self.between_sig_words(&mut word, byte),
+            SigWord::Spread if is_name_start(byte) => self.lex_sig_name(&mut word),
             SigWord::Flag if byte == b'/' => {
-                *self.sig_word() = SigWord::Slash;
+                word = SigWord::Slash;
                 self.bump(TokenKind::Slash, 1);
             }
             SigWord::Flag if byte == b'=' => {
-                *self.sig_word() = SigWord::Default;
+                word = SigWord::Default;
                 self.bump(TokenKind::Eq, 1);
             }
-            SigWord::Slash if byte == b'-' => self.lex_flag(),
+            SigWord::Slash if byte == b'-' => self.lex_flag(&mut word),
             SigWord::Default => self.word_part(byte),
             SigWord::Spread | SigWord::Flag | SigWord::Slash | SigWord::Done => {
-                self.unexpected_in_signature();
+                self.unexpected_in_signature(&mut word);
             }
         }
+        word
     }
 
-    fn between_sig_words(&mut self, byte: u8) {
+    fn between_sig_words(&mut self, word: &mut SigWord, byte: u8) {
         match byte {
             b' ' | b'\t' => {
                 self.bump_whitespace();
@@ -57,32 +50,32 @@ impl Lexer<'_> {
             b'#' => {
                 self.bump_comment();
             }
-            b'-' => self.lex_flag(),
-            b'.' if self.cursor.at("...") => self.lex_rest_positional(),
-            _ if is_name_start(byte) => self.lex_sig_name(),
-            _ => self.unexpected_in_signature(),
+            b'-' => self.lex_flag(word),
+            b'.' if self.cursor.at("...") => self.lex_rest_positional(word),
+            _ if is_name_start(byte) => self.lex_sig_name(word),
+            _ => self.unexpected_in_signature(word),
         }
     }
 
-    fn lex_sig_name(&mut self) {
+    fn lex_sig_name(&mut self, word: &mut SigWord) {
         let len = 1 + self.cursor.len_while(1, is_name_continue);
-        *self.sig_word() = SigWord::Done;
+        *word = SigWord::Done;
         self.bump(TokenKind::SigName, len);
     }
 
     /// `...name`. A bare `...` is an error.
-    fn lex_rest_positional(&mut self) {
+    fn lex_rest_positional(&mut self, word: &mut SigWord) {
         if self.word_ends_at(3) {
-            *self.sig_word() = SigWord::Done;
+            *word = SigWord::Done;
             self.bump_error(3, LexErrorKind::BareSpread(SpreadPlace::Signature));
         } else {
-            *self.sig_word() = SigWord::Spread;
+            *word = SigWord::Spread;
             self.bump(TokenKind::DotDotDot, 3);
         }
     }
 
     /// `--name` or `-n`. A flag's name is letters, digits, `_` and `-`, not starting with `-`.
-    fn lex_flag(&mut self) {
+    fn lex_flag(&mut self, word: &mut SigWord) {
         let (dashes, kind) = if self.cursor.at("--") {
             (2, TokenKind::LongFlag)
         } else {
@@ -95,23 +88,23 @@ impl Lexer<'_> {
             _ => 0,
         };
         match name {
-            0 => self.rest_of_sig_word(LexErrorKind::FlagWithoutName),
+            0 => self.rest_of_sig_word(word, LexErrorKind::FlagWithoutName),
             _ => {
-                *self.sig_word() = SigWord::Flag;
+                *word = SigWord::Flag;
                 self.bump(kind, dashes + name);
             }
         }
     }
 
-    fn unexpected_in_signature(&mut self) {
+    fn unexpected_in_signature(&mut self, word: &mut SigWord) {
         let found = self.cursor.char_at(0);
-        self.rest_of_sig_word(LexErrorKind::UnexpectedInSignature(found));
+        self.rest_of_sig_word(word, LexErrorKind::UnexpectedInSignature(found));
     }
 
     /// The rest of a malformed word as one error. Signature words are blank-separated, so this
     /// runs to a blank, a line break, a line continuation or the end of input; an operator
     /// such as `|` doesn't split it into more errors.
-    fn rest_of_sig_word(&mut self, kind: LexErrorKind) {
+    fn rest_of_sig_word(&mut self, word: &mut SigWord, kind: LexErrorKind) {
         let mut len = self.cursor.char_at(0).len_utf8() as u32;
         while let Some(byte) = self.cursor.peek_at(len) {
             let ends = is_blank(byte)
@@ -122,7 +115,7 @@ impl Lexer<'_> {
             }
             len += self.cursor.char_at(len).len_utf8() as u32;
         }
-        *self.sig_word() = SigWord::Done;
+        *word = SigWord::Done;
         self.bump_error(len, kind);
     }
 }

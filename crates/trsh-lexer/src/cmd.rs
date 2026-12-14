@@ -1,49 +1,27 @@
 //! Command mode: words, word parts, redirects and pipes.
 
 use crate::cursor::{is_blank, is_operator_start};
-use crate::frames::{Bracket, FrameState, Position, Word};
+use crate::frames::{Bracket, CmdState, Position, Word};
 use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, SpreadPlace, TokenKind};
 
 impl Lexer<'_> {
     /// Whether a command word ends `offset` bytes ahead, in the innermost frame.
     pub(crate) fn word_ends_at(&self, offset: u32) -> bool {
-        self.cursor.word_ends_at(offset, self.frame().kind.closer())
+        let closer = self.innermost_closer().map(|closer| closer.byte);
+        self.cursor.word_ends_at(offset, closer)
     }
 
-    fn cmd_state(&mut self) -> (&mut Position, &mut Word) {
-        match &mut self.frame_mut().state {
-            FrameState::Cmd { position, word } => (position, word),
-            FrameState::Signature { .. } | FrameState::Skip { .. } | FrameState::Plain => {
-                unreachable!("a command frame")
-            }
-        }
-    }
-
-    fn cmd_position(&mut self) -> Position {
-        let (position, _) = self.cmd_state();
-        *position
-    }
-
-    fn set_position(&mut self, new: Position) {
-        let (position, _) = self.cmd_state();
-        *position = new;
-    }
-
-    fn set_word(&mut self, new: Word) {
-        let (_, word) = self.cmd_state();
-        *word = new;
-    }
-
-    pub(crate) fn cmd_token(&mut self, byte: u8) {
-        let (_, word) = self.cmd_state();
-        match *word {
-            Word::Outside => self.between_words(byte),
-            Word::Spread => self.after_spread(byte),
+    /// Lexes one token in command mode, returning the changed state.
+    pub(crate) fn cmd_token(&mut self, mut state: CmdState, byte: u8) -> CmdState {
+        match state.word {
+            Word::Outside => self.between_words(&mut state, byte),
+            Word::Spread => self.after_spread(&mut state, byte),
             Word::Parts => self.word_part(byte),
         }
+        state
     }
 
-    fn between_words(&mut self, byte: u8) {
+    fn between_words(&mut self, state: &mut CmdState, byte: u8) {
         match byte {
             b' ' | b'\t' => {
                 self.bump_whitespace();
@@ -54,26 +32,26 @@ impl Lexer<'_> {
             b'\\' if self.cursor.line_cont_len().is_some() => {
                 self.lex_backslash();
             }
-            b'|' => self.lex_pipe(),
-            b'>' | b'<' => self.lex_redirect(),
-            b'&' => self.lex_ampersand(),
+            b'|' => self.lex_pipe(state),
+            b'>' | b'<' => self.lex_redirect(state),
+            b'&' => self.lex_ampersand(state),
             b';' => self.bump_operator_error(1, LexErrorKind::Semicolon),
-            b'0'..=b'9' => self.lex_digit_word(byte),
-            _ => self.start_cmd_word(byte),
+            b'0'..=b'9' => self.lex_digit_word(state, byte),
+            _ => self.start_cmd_word(state, byte),
         }
     }
 
     /// `|` or `||`; a command starts after either.
-    fn lex_pipe(&mut self) {
+    fn lex_pipe(&mut self, state: &mut CmdState) {
         if self.cursor.at("||") {
             self.bump(TokenKind::PipePipe, 2);
         } else {
             self.bump(TokenKind::Pipe, 1);
         }
-        self.set_position(Position::Head);
+        state.position = Position::Head;
     }
 
-    fn lex_redirect(&mut self) {
+    fn lex_redirect(&mut self, state: &mut CmdState) {
         if self.cursor.at(">&") {
             self.lex_fd_dup(0);
         } else if self.cursor.at(">>") {
@@ -85,7 +63,7 @@ impl Lexer<'_> {
         } else {
             self.bump(TokenKind::RedirectIn, 1);
         }
-        self.set_position(Position::Arg);
+        state.position = Position::Arg;
     }
 
     /// `>&M`, with the `>` `offset` bytes ahead after an optional fd number. `M` must be a
@@ -104,7 +82,6 @@ impl Lexer<'_> {
     /// An operator the lexer rejects stands as a word of its own, an `Error` and its `WordEnd`,
     /// so every `Error` in a command is part of a word.
     fn bump_operator_error(&mut self, len: u32, kind: LexErrorKind) {
-        debug_assert!(!self.frame().in_word(), "an operator is outside words");
         self.bump_error(len, kind);
         self.emit_zero_width(TokenKind::WordEnd);
     }
@@ -119,7 +96,7 @@ impl Lexer<'_> {
         len
     }
 
-    fn lex_ampersand(&mut self) {
+    fn lex_ampersand(&mut self, state: &mut CmdState) {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
@@ -127,14 +104,14 @@ impl Lexer<'_> {
         } else {
             self.bump_operator_error(1, LexErrorKind::Background);
         }
-        self.set_position(Position::Arg);
+        state.position = Position::Arg;
     }
 
     /// Digits followed by `>` are a redirect of that file descriptor: `2>`, `2>>`, `2>&1`.
-    fn lex_digit_word(&mut self, byte: u8) {
+    fn lex_digit_word(&mut self, state: &mut CmdState, byte: u8) {
         let digits = self.cursor.len_while(0, |byte| byte.is_ascii_digit());
         if self.cursor.peek_at(digits) != Some(b'>') {
-            return self.start_cmd_word(byte);
+            return self.start_cmd_word(state, byte);
         }
         if self.cursor.peek_at(digits + 1) == Some(b'&') {
             self.lex_fd_dup(digits);
@@ -143,22 +120,22 @@ impl Lexer<'_> {
         } else {
             self.bump(TokenKind::FdRedirectOut, digits + 1);
         }
-        self.set_position(Position::Arg);
+        state.position = Position::Arg;
     }
 
     /// At the head of a command, `NAME=` starts an env assignment, and the command's head is
     /// still to come.
-    fn start_cmd_word(&mut self, byte: u8) {
-        if self.cmd_position() == Position::Head
+    fn start_cmd_word(&mut self, state: &mut CmdState, byte: u8) {
+        if state.position == Position::Head
             && let Some(len) = self.env_name_len()
         {
-            self.set_word(Word::Parts);
+            state.word = Word::Parts;
             self.bump(TokenKind::EnvName, len);
             self.bump(TokenKind::Eq, 1);
             return;
         }
-        self.set_position(Position::Arg);
-        self.start_word(byte);
+        state.position = Position::Arg;
+        self.start_word(state, byte);
     }
 
     fn env_name_len(&self) -> Option<u32> {
@@ -167,20 +144,20 @@ impl Lexer<'_> {
     }
 
     /// A word: an optional `...`, an optional `(expr)`, then word parts.
-    fn start_word(&mut self, byte: u8) {
+    fn start_word(&mut self, state: &mut CmdState, byte: u8) {
         if self.cursor.at("...") && self.word_ends_at(3) {
-            self.set_word(Word::Parts);
+            state.word = Word::Parts;
             self.bump_error(3, LexErrorKind::BareSpread(SpreadPlace::Word));
         } else if self.cursor.at("...") {
-            self.set_word(Word::Spread);
+            state.word = Word::Spread;
             self.bump(TokenKind::DotDotDot, 3);
         } else {
-            self.after_spread(byte);
+            self.after_spread(state, byte);
         }
     }
 
-    fn after_spread(&mut self, byte: u8) {
-        self.set_word(Word::Parts);
+    fn after_spread(&mut self, state: &mut CmdState, byte: u8) {
+        state.word = Word::Parts;
         if byte == b'(' {
             self.open_bracket(Bracket::Paren);
         } else {
@@ -249,7 +226,7 @@ impl Lexer<'_> {
     }
 
     fn lex_word_text(&mut self) {
-        let closer = self.frame().kind.closer();
+        let closer = self.innermost_closer().map(|closer| closer.byte);
         let len = self.cursor.len_until(0, |byte| {
             is_blank(byte)
                 || matches!(byte, b'\\' | b'\'' | b'"' | b'$' | b'(' | b')')
