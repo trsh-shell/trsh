@@ -95,15 +95,11 @@ fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
 /// reports: the name is `Missing` for that error, and the token is the word's malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
-    if p.eat(TokenKind::SigName) {
-        return;
-    }
     assert!(
-        p.at(TokenKind::Error),
+        p.at(TokenKind::SigName) || p.at(TokenKind::Error),
         "the lexer follows `...` in a signature with a name or an invalid token"
     );
-    let error = p.current_lex_error();
-    p.missing(error);
+    p.expect_piece(TokenKind::SigName, Expected::Name);
 }
 
 /// `--name`, `-n/--name`, either with `=default`.
