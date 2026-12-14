@@ -1023,6 +1023,48 @@ fn chained_comparison() {
 }
 
 #[test]
+fn set_missing_eq() {
+    check(
+        "set x 1\nset x.y 2\nunset x 1\n",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "x"
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "x"
+                  Dot "."
+                  Ident "y"
+                Whitespace " "
+                Literal
+                  Int "2"
+                Newline "\n"
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  Ident "x"
+                Whitespace " "
+                Error
+                  Int "1"
+                Newline "\n"
+            error 5..5: expected `=`, found a number
+            error 15..15: expected `=`, found a number
+            error 26..27: expected the end of the line, found a number
+        "#]],
+    );
+}
+
+#[test]
 fn invalid_assign_target() {
     check(
         "set f(x) = 1\nset a + b = 2\nunset 3\n",
@@ -1048,15 +1090,14 @@ fn invalid_assign_target() {
                 Whitespace " "
                 Place
                   Ident "a"
+                Whitespace " "
+                Error
+                  Plus "+"
                   Whitespace " "
-                  Error
-                    Plus "+"
-                    Whitespace " "
-                    Ident "b"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
+                  Ident "b"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
                   Int "2"
                 Newline "\n"
               UnsetStmt
@@ -1067,7 +1108,7 @@ fn invalid_assign_target() {
                     Int "3"
                 Newline "\n"
             error 4..8: the target must be a name, a field or an index
-            error 17..22: the target must be a name, a field or an index
+            error 18..26: expected `=`, found `+`
             error 33..34: the target must be a name, a field or an index
         "#]],
     );

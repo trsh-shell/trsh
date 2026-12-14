@@ -139,8 +139,9 @@ fn unset_stmt(p: &mut Parser) -> CompletedMarker {
     m.complete(p, NodeKind::UnsetStmt)
 }
 
-/// `name ('.' name | '[' expr ']')*`, up to a token in `end` or the end of the line. Anything
-/// else in the way, such as a call, makes it an invalid target.
+/// `name ('.' name | '[' expr ']')*`. A target that doesn't start with a name, or goes on
+/// with a call, is invalid up to a token in `end` or the end of the line. Anything else after
+/// the place is left to the statement, so `set x 1` is missing its `=`.
 fn place(p: &mut Parser, end: TokenSet) {
     let m = p.start();
     let start = p.position();
@@ -148,11 +149,12 @@ fn place(p: &mut Parser, end: TokenSet) {
         name(p, end);
         place_segments(p);
     }
-    if !p.at_set(end) && !p.at_line_end() {
+    let named = p.consumed_since(start).is_some();
+    if (!named || p.at(TokenKind::LParen)) && !p.at_set(end) && !p.at_line_end() {
         p.skip_until(end);
         let range = p.range_since(start);
         p.error(range, ParseErrorKind::InvalidAssignTarget);
-    } else if p.consumed_since(start).is_none() {
+    } else if !named {
         p.error_missing(Expected::Name);
     }
     m.complete(p, NodeKind::Place);
