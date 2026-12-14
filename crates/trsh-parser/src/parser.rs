@@ -50,6 +50,8 @@ pub(crate) struct Parser {
     significant: Vec<Significant>,
     /// Byte offset of each raw token, then the end of the source.
     offsets: Vec<u32>,
+    /// The kind of each raw token, trivia included.
+    raw_kinds: Vec<TokenKind>,
     pos: usize,
     events: Vec<RawEvent>,
     errors: Vec<ParseError>,
@@ -119,6 +121,7 @@ impl Parser {
         Parser {
             significant,
             offsets,
+            raw_kinds: tokens.iter().map(|token| token.kind).collect(),
             pos: 0,
             events: Vec::new(),
             errors: Vec::new(),
@@ -542,6 +545,18 @@ impl Parser {
                 let end = self.source_end();
                 end..end
             }
+        }
+    }
+
+    /// The indentation before the `n`th token ahead, which starts a line, or that token's
+    /// range if the line isn't indented.
+    pub(crate) fn indentation_before(&self, n: usize) -> Range<u32> {
+        let token = self.significant[self.pos + n];
+        match token.raw.checked_sub(1) {
+            Some(before) if self.raw_kinds[before] == TokenKind::Whitespace => {
+                self.raw_range(before)
+            }
+            Some(_) | None => self.raw_range(token.raw),
         }
     }
 

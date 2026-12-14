@@ -269,9 +269,10 @@ fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
     Stmt { marker, outcome }
 }
 
-/// An indented block no header opened: parsed as a block, inside an `Error`.
+/// An indented block no header opened: parsed as a block, inside an `Error`, and reported at
+/// its first line's indentation.
 fn unexpected_indent(p: &mut Parser) -> Stmt {
-    let range = p.current_range();
+    let range = p.indentation_before(1);
     p.error(range, ParseErrorKind::UnexpectedIndent);
     let m = p.start();
     block(p);

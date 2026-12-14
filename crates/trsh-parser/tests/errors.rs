@@ -1409,7 +1409,7 @@ fn unexpected_indent() {
                         WordText "c"
                         WordEnd ""
                 Newline "\n"
-            error 7..7: unexpected indent: only a block header like `if` or `for` opens a block
+            error 7..11: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -1585,7 +1585,7 @@ fn line_break_in_a_subcommand_header() {
                     Newline "\n"
                   Dedent ""
             error 24..24: expected an indented block, found the end of the block
-            error 30..30: unexpected indent: only a block header like `if` or `for` opens a block
+            error 30..38: unexpected indent: only a block header like `if` or `for` opens a block
             lex error 46..50: this line's indentation must match an enclosing block
         "#]],
     );
@@ -1639,7 +1639,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     Newline "\n"
                   Dedent ""
             error 17..17: expected an indented block, found the end of the block
-            error 27..27: unexpected indent: only a block header like `if` or `for` opens a block
+            error 27..31: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -1786,7 +1786,7 @@ fn indented_first_line() {
                         WordText "b"
                         WordEnd ""
                 Newline "\n"
-            error 0..0: unexpected indent: only a block header like `if` or `for` opens a block
+            error 0..2: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
