@@ -1165,16 +1165,84 @@ finally a.b
 }
 
 #[test]
-fn keyword_must_be_the_whole_first_command_word() {
+fn keyword_ends_at_a_blank_line_end_or_expression_start() {
     check(
-        r#"if:x
-let+1
-if"a"
+        r#"if(x > 1)
+while[x][0]
+let{a: 1}.a
+if"a" == x
+elif'a'
 return$x
-else#x
+else
 if \
   x
 "#,
+        &expect![[r#"
+            IfKw "if"
+            LParen "("
+            Ident "x"
+            Whitespace " "
+            Gt ">"
+            Whitespace " "
+            Int "1"
+            RParen ")"
+            Newline "\n"
+            WhileKw "while"
+            LBracket "["
+            Ident "x"
+            RBracket "]"
+            LBracket "["
+            Int "0"
+            RBracket "]"
+            Newline "\n"
+            LetKw "let"
+            LBrace "{"
+            Ident "a"
+            Colon ":"
+            Whitespace " "
+            Int "1"
+            RBrace "}"
+            Dot "."
+            Ident "a"
+            Newline "\n"
+            IfKw "if"
+            DoubleQuote "\""
+            StrText "a"
+            DoubleQuote "\""
+            Whitespace " "
+            EqEq "=="
+            Whitespace " "
+            Ident "x"
+            Newline "\n"
+            ElifKw "elif"
+            SqString "'a'"
+            Newline "\n"
+            ReturnKw "return"
+            Var "$x"
+            Newline "\n"
+            ElseKw "else"
+            Newline "\n"
+            IfKw "if"
+            Whitespace " "
+            LineContinuation "\\\n"
+            Whitespace "  "
+            Ident "x"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn keyword_followed_by_a_name_character_is_a_command() {
+    check(
+        r"if:x
+let+1
+else#x
+set-env A
+if-up eth0
+match.sh
+if=1
+",
         &expect![[r#"
             WordText "if:x"
             WordEnd
@@ -1182,24 +1250,28 @@ if \
             WordText "let+1"
             WordEnd
             Newline "\n"
-            WordText "if"
-            DoubleQuote "\""
-            StrText "a"
-            DoubleQuote "\""
-            WordEnd
-            Newline "\n"
-            WordText "return"
-            Var "$x"
-            WordEnd
-            Newline "\n"
             WordText "else#x"
             WordEnd
             Newline "\n"
-            IfKw "if"
+            WordText "set-env"
+            WordEnd
             Whitespace " "
-            LineContinuation "\\\n"
-            Whitespace "  "
-            Ident "x"
+            WordText "A"
+            WordEnd
+            Newline "\n"
+            WordText "if-up"
+            WordEnd
+            Whitespace " "
+            WordText "eth0"
+            WordEnd
+            Newline "\n"
+            WordText "match.sh"
+            WordEnd
+            Newline "\n"
+            EnvName "if"
+            Eq "="
+            WordText "1"
+            WordEnd
             Newline "\n"
         "#]],
     );

@@ -1,6 +1,7 @@
 //! The line rule: how a logical line picks its mode from its first token.
 
 use crate::Lexer;
+use crate::cursor::is_blank;
 use crate::frames::LineMode;
 use crate::keyword::{Rest, StmtKeyword};
 
@@ -28,9 +29,10 @@ impl Lexer<'_> {
         self.run_line(mode, indent);
     }
 
-    /// A keyword leads the line only if the line's first command word, as the word scanner
-    /// finds it, is exactly the keyword: `if-up`, `if:x`, `let+1`, `if"a"` and `args=1` start
-    /// commands. A line whose first word starts with `name(` is a call.
+    /// The line rule. A statement keyword leads the line when it ends there (see
+    /// [`Self::ends_keyword_at`]): `if x`, `if(x > 1)` and `else` start statements, while
+    /// `if-up`, `if:x`, `match.sh` and `args=1` start commands. Otherwise a line whose first name
+    /// is followed directly by `(` is a call, and any other line is a command.
     fn classify(&self) -> Lead {
         let len = self.cursor.ident_len();
         if len == 0 {
@@ -38,9 +40,23 @@ impl Lexer<'_> {
         }
         let keyword = StmtKeyword::from_text(self.cursor.text(len));
         match keyword {
-            Some(keyword) if self.cursor.word_ends_at(len, None) => Lead::Keyword(keyword),
+            Some(keyword) if self.ends_keyword_at(len) => Lead::Keyword(keyword),
             Some(_) | None if self.cursor.peek_at(len) == Some(b'(') => Lead::Call,
             Some(_) | None => Lead::Command,
+        }
+    }
+
+    /// Whether a leading keyword ends `offset` bytes ahead: at a blank, the end of the line, or
+    /// a character that can start an expression (`(`, `[`, `{`, `"`, `'`, `$`). Anything else,
+    /// such as `-`, `.`, `:` or a line continuation, continues a command name.
+    fn ends_keyword_at(&self, offset: u32) -> bool {
+        match self.cursor.peek_at(offset) {
+            None => true,
+            Some(byte) => {
+                is_blank(byte)
+                    || self.cursor.newline_len_at(offset).is_some()
+                    || matches!(byte, b'(' | b'[' | b'{' | b'"' | b'\'' | b'$')
+            }
         }
     }
 }
