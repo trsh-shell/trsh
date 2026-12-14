@@ -63,6 +63,9 @@ pub(crate) struct Parser {
     open: Vec<Reach>,
     /// The recursion level the parser is at.
     level: Level,
+    /// The most nodes open at once in one level so far.
+    #[cfg(test)]
+    widest_level: usize,
 }
 
 /// How deep the levels in a node go.
@@ -183,6 +186,8 @@ impl Parser {
                 depth: 1,
                 open_before: 0,
             },
+            #[cfg(test)]
+            widest_level: 0,
         }
     }
 
@@ -289,6 +294,12 @@ impl Parser {
         let index = self.events.len();
         self.events.push(RawEvent::Pending);
         self.open.push(Reach::Level(self.level.depth));
+        #[cfg(test)]
+        {
+            self.widest_level = self
+                .widest_level
+                .max(self.open.len() - self.level.open_before);
+        }
         Marker {
             index,
             slot: self.open.len(),
@@ -888,5 +899,40 @@ impl CompletedMarker {
             }
         }
         parent
+    }
+}
+
+/// The per-level count isn't in the tree, so this checks it from inside the parser.
+#[cfg(test)]
+mod tests {
+    use trsh_lexer::{Source, lex};
+
+    use super::{MAX_NODES_PER_LEVEL, Parser};
+    use crate::grammar;
+
+    fn widest_level(src: &str) -> usize {
+        let lexed = lex(Source::new(src).expect("a valid source"));
+        let mut p = Parser::new(&lexed.tokens);
+        grammar::source_file(&mut p);
+        let widest = p.widest_level;
+        p.finish();
+        widest
+    }
+
+    /// Each input takes a path with the most nodes in one level, so the constant is neither
+    /// too small nor larger than the grammar needs.
+    #[test]
+    fn the_widest_levels_reach_max_nodes_per_level() {
+        for src in [
+            // A command line, a leading redirect, a spread head, its parts, a string, a `${`
+            // and the `Error` its close skips.
+            "<...\"==b${x=1+",
+            // A command line, an `(expr)` head, the parts left after it, a string, a `${` and
+            // the `Error` its close skips. As an argument, without the head's node, it is one
+            // fewer.
+            "(a)\"${x=1+",
+        ] {
+            assert_eq!(widest_level(src), MAX_NODES_PER_LEVEL, "{src:?}");
+        }
     }
 }
