@@ -11,12 +11,12 @@
 //!
 //! The printer also counts what it visits, for the coverage property.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::fmt::Write as _;
 
 use trsh_syntax::ast::{self, AstNode, Required};
-use trsh_syntax::{Diagnostic, NodeKind, SyntaxNode, SyntaxToken, SyntaxTree};
+use trsh_syntax::{Diagnostic, ErrorCause, NodeKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 /// What a walk visited, and how many times.
 #[derive(Default)]
@@ -56,6 +56,8 @@ struct Printer<'t> {
     /// What the next line starts with: a part's name, and the kinds of views printed inline.
     prefix: String,
     visits: Visits<'t>,
+    /// The diagnostics printed with the `Missing` node or invalid token that stands for them.
+    shown: HashSet<ErrorCause>,
 }
 
 impl<'t> Printer<'t> {
@@ -66,6 +68,7 @@ impl<'t> Printer<'t> {
             depth: 0,
             prefix: String::new(),
             visits: Visits::default(),
+            shown: HashSet::new(),
         }
     }
 
@@ -73,6 +76,21 @@ impl<'t> Printer<'t> {
         let root = ast::SourceFile::cast(self.tree.root()).expect("the root is a SourceFile");
         self.source_file(root);
         assert!(self.prefix.is_empty(), "every line is written");
+        let rest: Vec<String> = self
+            .tree
+            .diagnostics()
+            .into_iter()
+            .filter(|diagnostic| !self.shown.contains(&diagnostic.id()))
+            .map(describe)
+            .collect();
+        if !rest.is_empty() {
+            self.line("diagnostics:");
+            self.indented(|p| {
+                for diagnostic in &rest {
+                    p.line(diagnostic);
+                }
+            });
+        }
     }
 
     /// Prints the view of `node`, whatever its kind.
@@ -213,6 +231,7 @@ impl<'t> Printer<'t> {
             Required::Missing(missing) => {
                 self.visit_node(missing.node());
                 *self.visits.missing.entry(missing.node()).or_default() += 1;
+                self.shown.insert(missing.cause());
                 let diagnostic = describe(self.tree.diagnostic(missing.cause()));
                 self.line(&format!("Missing <- {diagnostic}"));
             }
@@ -275,6 +294,7 @@ impl<'t> Printer<'t> {
     /// An invalid token, with the diagnostic it stands for.
     fn invalid(&mut self, invalid: ast::InvalidToken<'t>) {
         self.visit_token(invalid.syntax());
+        self.shown.insert(invalid.cause());
         let diagnostic = describe(self.tree.diagnostic(invalid.cause()));
         self.line(&format!(
             "Invalid {:?} <- {diagnostic}",

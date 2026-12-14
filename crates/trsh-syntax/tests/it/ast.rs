@@ -1082,6 +1082,130 @@ fn if_expr_without_else() {
 }
 
 #[test]
+fn env_assigns_and_a_misplaced_redirect() {
+    check(
+        "A=1 B= >f cmd\n",
+        &expect![[r#"
+        SourceFile
+          CommandStmt chain: FallbackChain
+            Pipeline
+              Command
+                env_assigns:
+                  EnvAssign
+                    name: "A"
+                    value: WordParts
+                      Text "1"
+                  EnvAssign
+                    name: "B"
+                misplaced_redirects:
+                  Redirect
+                    op: Out ">"
+                    target: Word
+                      Text "f"
+                head: CommandHead arg: Word
+                  Text "cmd"
+        diagnostics:
+          error 7..9: a command must start with its name: put redirects after it, as in `echo hi > out`
+    "#]],
+    );
+}
+
+#[test]
+fn if_elif_else() {
+    check(
+        "if a\n    b\nelif not c\n    d\nelif\nelse\n    e\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                condition: NameRef "a"
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "b"
+                elif_clauses:
+                  ElifClause
+                    condition: PrefixExpr
+                      op: Not "not"
+                      operand: NameRef "c"
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "d"
+                  ElifClause
+                    condition: Missing <- error 32..32: expected an expression, found the end of the line
+                    block: Missing <- error 33..33: expected an indented block, found `else`
+                else_clause: ElseClause block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "e"
+        "#]],
+    );
+}
+
+#[test]
+fn prefix_exprs() {
+    check(
+        "let x = -n + (not b)\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            name: Name "x"
+            value: BinaryExpr
+              lhs: PrefixExpr
+                op: Neg "-"
+                operand: NameRef "n"
+              op: Add "+"
+              rhs: ParenExpr expr: PrefixExpr
+                op: Not "not"
+                operand: NameRef "b"
+    "#]],
+    );
+}
+
+#[test]
+fn not_in_and_in() {
+    check(
+        "let x = a not in b or c in d\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            name: Name "x"
+            value: BinaryExpr
+              lhs: BinaryExpr
+                lhs: NameRef "a"
+                op: NotIn "not in"
+                rhs: NameRef "b"
+              op: Or "or"
+              rhs: BinaryExpr
+                lhs: NameRef "c"
+                op: In "in"
+                rhs: NameRef "d"
+    "#]],
+    );
+}
+
+#[test]
+fn var_ref_is_reported_in_an_expression() {
+    check(
+        "let x = $n\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            name: Name "x"
+            value: VarRef "$n"
+        diagnostics:
+          error 8..10: use a bare name here: write `name`, not `$name`
+    "#]],
+    );
+}
+
+#[test]
 fn command_without_head() {
     check(
         "> out\n",
@@ -1252,30 +1376,33 @@ fn signature_flags() {
     check(
         "cmd c -v -w/ ...2 --sep= -x/--x-long=1\n    echo\n",
         &expect![[r#"
-        SourceFile
-          CmdDef
-            name: CmdName "c"
-            signature: Signature
-              SwitchParam
-                short: "-v"
-              SwitchParam
-                short: "-w"
-                long: Missing <- error 12..12: expected a long flag like `--verbose`, found the end of the word
-              RestParam
-              OptionParam
-                long: "--sep"
-              OptionParam
-                short: "-x"
-                long: "--x-long"
-                default: WordParts
-                  Text "1"
-            block: Block
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "echo"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "c"
+                signature: Signature
+                  SwitchParam
+                    short: "-v"
+                  SwitchParam
+                    short: "-w"
+                    long: Missing <- error 12..12: expected a long flag like `--verbose`, found the end of the word
+                  RestParam
+                  OptionParam
+                    long: "--sep"
+                  OptionParam
+                    short: "-x"
+                    long: "--x-long"
+                    default: WordParts
+                      Text "1"
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+            diagnostics:
+              error 6..8: a short flag must have a long name, as in `-v/--verbose`
+              lex error 16..17: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+        "#]],
     );
 }
 
@@ -1323,8 +1450,10 @@ fn orphan_else_is_skipped() {
     check(
         "else\n    echo\n",
         &expect![[r"
-        SourceFile
-    "]],
+            SourceFile
+            diagnostics:
+              error 0..4: `else` must follow an `if` or `elif` block
+        "]],
     );
 }
 
