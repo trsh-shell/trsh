@@ -437,9 +437,10 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 /// Returns the error.
 fn invalid_place(p: &mut Parser, m: Marker, start: SignificantIdx, end: TokenSet) -> ErrorCause {
     let marked = p.marked();
-    let report = |p: &mut Parser, range| match marked {
-        None => ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget)),
-        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+    let report = |p: &mut Parser, range| {
+        p.continue_or_report(marked, MarkSpot::Keep, |p| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
+        })
     };
     p.skip_into_error(m, start, |p| p.bump_until(end), report)
         .cause
@@ -596,9 +597,10 @@ fn reserved(p: &mut Parser) -> ErrorCause {
         p.bump();
         p.bump_to_cut();
     };
-    let skipped = p.skip_in_error(skip, |p, _| match marked {
-        None => ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword })),
-        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+    let skipped = p.skip_in_error(skip, |p, _| {
+        p.continue_or_report(marked, MarkSpot::Keep, |p| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword }))
+        })
     });
     skipped.cause
 }

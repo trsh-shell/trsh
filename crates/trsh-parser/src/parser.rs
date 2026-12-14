@@ -470,10 +470,9 @@ impl Parser {
     /// Reports code past the budget over `range`, unless `marked` was reported here, which it
     /// then extends.
     fn report_too_deep(&mut self, marked: Option<ErrorCause>, range: Range<u32>) -> ErrorCause {
-        let cause = match marked {
-            None => ErrorCause::Parse(self.error(range, ParseErrorKind::TooDeeplyNested)),
-            Some(marked) => self.continue_marked(marked, MarkSpot::Move),
-        };
+        let cause = self.continue_or_report(marked, MarkSpot::Move, |p| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::TooDeeplyNested))
+        });
         if let ErrorCause::Parse(error) = cause {
             self.exhausted(error);
         }
@@ -482,14 +481,15 @@ impl Parser {
 
     // Errors
 
+    /// Reports an error, and marks the spot: anything missing here is part of it.
     pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
-        let error = self.error_unmarked(range, kind);
+        let error = self.emit(range, kind);
         self.mark_spot(ErrorCause::Parse(error));
         error
     }
 
-    /// Reports an error without marking the spot: what follows is a separate mistake.
-    fn error_unmarked(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
+    /// Adds an error to the diagnostics, leaving the mark to the caller.
+    fn emit(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
         debug_assert!(range.start <= range.end, "error ranges are ordered");
         self.errors.emit(ParseError { range, kind })
     }
@@ -497,6 +497,14 @@ impl Parser {
     /// The end of the last consumed token.
     fn spot(&self) -> u32 {
         self.prev_range().end
+    }
+
+    /// Marks the spot as reported `by`, if `spot` says so.
+    fn mark_spot_if(&mut self, by: ErrorCause, spot: MarkSpot) {
+        match spot {
+            MarkSpot::Move => self.mark_spot(by),
+            MarkSpot::Keep => {}
+        }
     }
 
     fn mark_spot(&mut self, by: ErrorCause) {
@@ -548,7 +556,7 @@ impl Parser {
         }
         let range = self.gap_range();
         let here = self.here();
-        self.report_expected(range, expected, here)
+        self.report_expected(range, expected, here, MarkSpot::Move)
     }
 
     /// Reports a header's block missing, after its line. The caller has decided that it is:
@@ -573,15 +581,27 @@ impl Parser {
     /// Continues what was reported at the spot the parser skipped from, `marked`, over the
     /// tokens skipped since: a parser error extends over them, and they are part of an invalid
     /// token's error. `spot` says whether the new spot is marked too.
-    pub(crate) fn continue_marked(&mut self, marked: ErrorCause, spot: MarkSpot) -> ErrorCause {
+    fn continue_marked(&mut self, marked: ErrorCause, spot: MarkSpot) -> ErrorCause {
         if let ErrorCause::Parse(error) = marked {
             self.extend_error(error);
         }
-        match spot {
-            MarkSpot::Move => self.mark_spot(marked),
-            MarkSpot::Keep => {}
-        }
+        self.mark_spot_if(marked, spot);
         marked
+    }
+
+    /// Continues `marked`, what was reported at the spot the parser skipped from, as
+    /// [`continue_marked`](Parser::continue_marked) does with `spot`; or if nothing was,
+    /// reports a new error with `report`.
+    pub(crate) fn continue_or_report(
+        &mut self,
+        marked: Option<ErrorCause>,
+        spot: MarkSpot,
+        report: impl FnOnce(&mut Parser) -> ErrorCause,
+    ) -> ErrorCause {
+        match marked {
+            None => report(self),
+            Some(marked) => self.continue_marked(marked, spot),
+        }
     }
 
     /// Reports `expected` as missing. Unless the current token is in `stop`, a closer or
@@ -631,10 +651,9 @@ impl Parser {
             self.marked().is_none(),
             "a wrong piece follows a token just consumed, where nothing was reported"
         );
-        let found = self.found();
+        let here = self.here();
         let skipped = self.skip_in_error(Parser::bump, |p, range| {
-            let kind = ParseErrorKind::Expected { expected, found };
-            ErrorCause::Parse(p.error_unmarked(range, kind))
+            p.report_expected(range, expected, here, MarkSpot::Keep)
         });
         self.missing(skipped.cause)
     }
@@ -688,7 +707,7 @@ impl Parser {
         self.skip_rest_of_line();
         let range = self.range_since(start);
         self.eat(TokenKind::Newline);
-        let cause = self.report_expected(range, expected, here);
+        let cause = self.report_expected(range, expected, here, MarkSpot::Move);
         Skipped {
             marker: m.complete_error(self, cause),
             cause,
@@ -831,23 +850,29 @@ impl Parser {
         expected: Expected,
         here: Here,
     ) -> ErrorCause {
-        match marked {
-            None => self.report_expected(range, expected, here),
-            Some(marked) => self.continue_marked(marked, MarkSpot::Move),
-        }
+        self.continue_or_report(marked, MarkSpot::Move, |p| {
+            p.report_expected(range, expected, here, MarkSpot::Move)
+        })
     }
 
     /// Reports `expected` over `range`, found `here`. An invalid token already has a lexer
-    /// error, so it gets no other: that error explains it.
-    fn report_expected(&mut self, range: Range<u32>, expected: Expected, here: Here) -> ErrorCause {
-        if here.found == Found::Token(TokenKind::Error) {
-            let error = ErrorCause::Lex(here.reported.expect("an Error token is reported"));
-            self.mark_spot(error);
-            error
+    /// error, so it gets no other: that error explains it. `spot` says whether the spot is
+    /// marked, so that anything missing here is part of the error.
+    fn report_expected(
+        &mut self,
+        range: Range<u32>,
+        expected: Expected,
+        here: Here,
+        spot: MarkSpot,
+    ) -> ErrorCause {
+        let error = if here.found == Found::Token(TokenKind::Error) {
+            ErrorCause::Lex(here.reported.expect("an Error token is reported"))
         } else {
             let found = here.found;
-            ErrorCause::Parse(self.error(range, ParseErrorKind::Expected { expected, found }))
-        }
+            ErrorCause::Parse(self.emit(range, ParseErrorKind::Expected { expected, found }))
+        };
+        self.mark_spot_if(error, spot);
+        error
     }
 
     pub(crate) fn found(&self) -> Found {
@@ -1027,9 +1052,11 @@ fn before<I: Idx>(index: I) -> Option<I> {
     index.index().checked_sub(1).map(I::from_usize)
 }
 
-/// Whether continuing a marked error past skipped tokens marks the spot after them too, so
-/// that what is missing there is part of it. Recovering from a missing piece does; skipping an
-/// invalid place or a reserved keyword doesn't, which keeps their diagnostics as they are.
+/// Whether a report marks the spot after what it covers, so that what is missing there is part
+/// of it. Continuing a marked error past skipped tokens does when recovering from a missing
+/// piece, and doesn't when skipping an invalid place or a reserved keyword, which keeps their
+/// diagnostics as they are. A wrong piece's error doesn't: what follows it is a separate
+/// mistake.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum MarkSpot {
     Move,
