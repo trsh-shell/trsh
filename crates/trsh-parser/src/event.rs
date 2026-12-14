@@ -3,6 +3,7 @@ use std::ops::Range;
 use trsh_lexer::{Token, TokenKind};
 
 use crate::NodeKind;
+use crate::parser::MAX_TREE_DEPTH;
 
 /// One step of building the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,11 +65,13 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
 }
 
 /// Checks that `events` form one balanced tree consuming `tokens` non-trivia tokens, each
-/// forward parent being an `Open` further on that wraps one node.
+/// forward parent being an `Open` further on that wraps one node, and nesting no more than
+/// [`MAX_TREE_DEPTH`] nodes deep.
 pub(crate) fn check_tree(events: &[Event], tokens: usize) {
     let mut moved = vec![false; events.len()];
     let mut chain = Vec::new();
     let mut depth: usize = 0;
+    let mut deepest: usize = 0;
     let mut roots = 0;
     let mut consumed = 0;
     for (index, event) in events.iter().enumerate() {
@@ -83,6 +86,7 @@ pub(crate) fn check_tree(events: &[Event], tokens: usize) {
                     roots += 1;
                 }
                 depth += chain.len();
+                deepest = deepest.max(depth);
             }
             Event::Close => depth = depth.checked_sub(1).expect("a Close closes an Open"),
             Event::Token => {
@@ -94,6 +98,10 @@ pub(crate) fn check_tree(events: &[Event], tokens: usize) {
     assert_eq!(depth, 0, "every node is closed");
     assert_eq!(roots, 1, "the events form one tree");
     assert_eq!(consumed, tokens, "every token is consumed exactly once");
+    assert!(
+        deepest <= MAX_TREE_DEPTH,
+        "the tree is {deepest} nodes deep, past MAX_TREE_DEPTH"
+    );
 }
 
 /// Collects `kind` and its forward parents, innermost first, and marks the
