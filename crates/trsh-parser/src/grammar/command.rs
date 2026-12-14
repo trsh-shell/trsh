@@ -3,7 +3,7 @@ use std::ops::Range;
 use trsh_lexer::TokenKind;
 
 use super::expr;
-use crate::parser::{CompletedMarker, Parser, Progress};
+use crate::parser::{CompletedMarker, ErrorId, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
@@ -87,7 +87,7 @@ fn command(p: &mut Parser) {
         head(p);
     } else {
         match redirects {
-            LeadingRedirects::Reported => {}
+            LeadingRedirects::Reported(error) => only_redirects(p, start, error),
             LeadingRedirects::None => no_head(p, env),
         }
     }
@@ -99,12 +99,12 @@ fn command(p: &mut Parser) {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LeadingRedirects {
     None,
-    /// They did, and were reported.
-    Reported,
+    /// They did, and were reported as this error.
+    Reported(ErrorId),
 }
 
-/// Redirects before the head, where they don't belong whether a head follows or not: one
-/// error, at the first one.
+/// Redirects before the head: one error, at the first one, which says a redirect comes before
+/// the head. If no head follows, [`only_redirects`] revises it.
 fn leading_redirects(p: &mut Parser) -> LeadingRedirects {
     if !p.at_set(REDIRECT) {
         return LeadingRedirects::None;
@@ -118,7 +118,14 @@ fn leading_redirects(p: &mut Parser) -> LeadingRedirects {
         progress.advanced(p);
         redirect(p);
     }
-    LeadingRedirects::Reported
+    LeadingRedirects::Reported(error)
+}
+
+/// A command of redirects, possibly after environment assignments, and no head: the error at
+/// its first redirect becomes one that there is no command, over the whole command so far.
+fn only_redirects(p: &mut Parser, start: usize, error: ErrorId) {
+    let range = p.range_since(start);
+    p.revise_error(error, range, ParseErrorKind::NoCommand);
 }
 
 /// A command with neither a head nor redirects.

@@ -4070,8 +4070,8 @@ fn redirect_before_head() {
                         WordEnd ""
                 Newline "\n"
             error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
-            error 14..19: a command must start with its name: put redirects after it, as in `echo hi > out`
-            error 26..31: a command must start with its name: put redirects after it, as in `echo hi > out`
+            error 14..19: there is no command to run: redirects must follow one, as in `echo hi > out`
+            error 20..31: there is no command to run: redirects must follow one, as in `echo hi > out`
             error 32..37: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
         "#]],
     );
@@ -4630,4 +4630,24 @@ fn one_error_for_a_call_in_a_place() {
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a. = 1\n"));
+}
+
+#[test]
+fn redirects_without_a_command() {
+    expect![[r#"
+        [
+            "error 10..20: there is no command to run: redirects must follow one, as in `echo hi > out`",
+        ]
+    "#]].assert_debug_eq(&diagnostics("echo hi | > out 2>&1\n"));
+    expect![[r#"
+        [
+            "error 7..12: there is no command to run: redirects must follow one, as in `echo hi > out`",
+        ]
+    "#]].assert_debug_eq(&diagnostics("echo $(> out)\n"));
+    expect![[r#"
+        [
+            "error 0..1: there is no command to run: redirects must follow one, as in `echo hi > out`",
+            "error 1..1: expected a redirect target, found the end of the line",
+        ]
+    "#]].assert_debug_eq(&diagnostics(">\n"));
 }

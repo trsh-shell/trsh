@@ -43,8 +43,11 @@ pub enum ParseErrorKind {
     ElseIf,
     /// `FOO=bar` with no command after it.
     EnvWithoutCommand,
-    /// A redirect before the command's head, as in `> out echo hi` or `> out`.
+    /// A redirect before the command's head, as in `> out echo hi`.
     RedirectBeforeHead,
+    /// Redirects, possibly after environment assignments, with no command to run: `> out`,
+    /// `FOO=1 > out`.
+    NoCommand,
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
 }
@@ -185,6 +188,9 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::RedirectBeforeHead => f.write_str(
                 "a command must start with its name: put redirects after it, as in `echo hi > out`",
+            ),
+            ParseErrorKind::NoCommand => f.write_str(
+                "there is no command to run: redirects must follow one, as in `echo hi > out`",
             ),
             ParseErrorKind::NotSupportedYet { keyword } => {
                 write!(f, "`{}` is not supported yet", keyword.text())
