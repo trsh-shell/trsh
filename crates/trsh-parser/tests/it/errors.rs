@@ -5309,3 +5309,39 @@ fn redirects_without_a_command() {
         ]
     "#]].assert_debug_eq(&diagnostics(">\n"));
 }
+
+#[test]
+fn block_under_a_redirect_only_line() {
+    check(
+        "> f\n  x\n",
+        &expect![[r#"
+        SourceFile
+          Error
+            CommandStmt
+              FallbackChain
+                Pipeline
+                  Command
+                    Redirect
+                      RedirectOut ">"
+                      Whitespace " "
+                      Word
+                        WordText "f"
+                        WordEnd ""
+              Newline "\n"
+            Block
+              Indent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "x"
+                          WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 0..3: there is no command to run: redirects must follow one, as in `echo hi > out`
+    "#]],
+    );
+}
