@@ -29,9 +29,10 @@
 //! is indented more than the line the statement starts on, or it starts with the innermost
 //! frame's closer (a `]` or `)` on its own line). Blank and comment-only lines between are
 //! trivia and don't count. Otherwise (the offside rule) the line break is the statement's
-//! `Newline`: every open frame is cut there (see below), and layout resumes. A `\` and line break is a `LineContinuation` and never offside. Strings are
-//! single-line: a line break ends a `"` or `'` string with an `UnterminatedString` error, and
-//! inside `"…"`, `\` and a line break is an `Escape` that joins the lines.
+//! `Newline`: every open frame is cut there (see below), and layout resumes. A `\` and line
+//! break is a `LineContinuation` and never offside. Strings are single-line: a line break
+//! ends a `"` or `'` string with an `UnterminatedString` error, and inside `"…"`, `\` and a
+//! line break is an `Escape` that joins the lines.
 //!
 //! # Cuts
 //!
@@ -90,7 +91,7 @@
 //! Only a `(` that starts a word (after an optional `...`) opens an `(expr)` argument. A `(`
 //! later in a word is an `Error` with a `ParenInWord` error, running through its matching `)`
 //! in the word, or to the word's end. A `)` that closes no frame is an `Error` (see Stray
-//! closers below). Neither ends the word: `report(1).pdf` and `a)b` are each one word with one
+//! closers above). Neither ends the word: `report(1).pdf` and `a)b` are each one word with one
 //! error.
 //!
 //! # Signatures
