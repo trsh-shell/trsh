@@ -2,11 +2,17 @@
 //!
 //! # Layout
 //!
-//! Each logical line ends with a `Newline`. The `Indent` or `Dedent`s for the next logical
-//! line come right after that `Newline` (or at the start of input), before the blank and
-//! comment-only lines that precede it, so those lines belong to the level of the statement
-//! after them: a comment above a statement sits with it. At the end of input every open
-//! block gets a `Dedent`, before any trailing blank or comment lines.
+//! Each logical line has content, a token that isn't trivia, and ends with a `Newline`. The
+//! `Indent` or `Dedent`s for the next logical line come right after that `Newline` (or at the
+//! start of input), before the blank and comment-only lines that precede it, so those lines
+//! belong to the level of the statement after them: a comment above a statement sits with it.
+//! At the end of input every open block gets a `Dedent`, before any trailing blank or comment
+//! lines. So an `Indent` is followed by a line with content, blocks nest, and each closes with
+//! a `Dedent` between lines.
+//!
+//! A line continuation (`\` and a line break) with only blanks before it on its line joins
+//! nothing: like a blank line, it is trivia that neither starts a logical line nor counts as
+//! content, and the line after it is placed by its own indentation.
 //!
 //! A line with a tab in its indentation has a `TabInIndentation` error and stays in the
 //! innermost block, since a tab has no width; if it is indented more than the block, it gets a
@@ -31,12 +37,12 @@
 //! Brackets (`(`, `[`, `{`, `${`, an `(expr)` argument) and `$(` open frames. A line break
 //! inside one is a `TriviaNewline` if the next line with content continues the statement: it
 //! is indented more than the line the statement starts on, or it starts with the innermost
-//! frame's closer (a `]` or `)` on its own line). Blank and comment-only lines between are
-//! trivia and don't count. Otherwise (the offside rule) the line break is the statement's
-//! `Newline`: every open frame is cut there (see below), and layout resumes. A `\` and line
-//! break is a `LineContinuation` and never offside. Strings are single-line: a line break
-//! ends a `"` or `'` string with an `UnterminatedString` error, and inside `"…"`, `\` and a
-//! line break is an `Escape` that joins the lines.
+//! frame's closer (a `]` or `)` on its own line). Blank, comment-only and empty continued
+//! lines between are trivia and don't count. Otherwise (the offside rule) the line break is
+//! the statement's `Newline`: every open frame is cut there (see below), and layout resumes.
+//! A `\` and line break is a `LineContinuation` and never offside. Strings are single-line: a
+//! line break ends a `"` or `'` string with an `UnterminatedString` error, and inside `"…"`,
+//! `\` and a line break is an `Escape` that joins the lines.
 //!
 //! # Cuts
 //!
@@ -128,7 +134,8 @@ pub enum TokenKind {
     // Trivia
     Whitespace,
     Comment,
-    /// `\` followed by a newline: joins the next line.
+    /// `\` followed by a newline: joins the next line, unless only blanks come before it on its
+    /// line, where it joins nothing.
     LineContinuation,
     /// A line break that doesn't end a logical line: one ending a blank or comment-only line,
     /// or one inside brackets or `$(`.

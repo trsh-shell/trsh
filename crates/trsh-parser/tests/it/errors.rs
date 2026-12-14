@@ -1715,6 +1715,115 @@ fn misaligned_header_gets_no_missing_block_error() {
 }
 
 #[test]
+fn a_line_continuation_on_an_empty_line_is_trivia() {
+    check(
+        " \\\n",
+        &expect![[r#"
+            SourceFile
+              Whitespace " "
+              LineContinuation "\\\n"
+        "#]],
+    );
+    check(
+        "\\\n  \n  :",
+        &expect![[r#"
+            SourceFile
+              Error
+                Block
+                  Indent ""
+                  LineContinuation "\\\n"
+                  Whitespace "  "
+                  TriviaNewline "\n"
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText ":"
+                              WordEnd ""
+                    Newline ""
+                  Dedent ""
+            error 5..7: unexpected indent: only a block header like `if` or `for` opens a block
+        "#]],
+    );
+    check(
+        "\\\n\n  ;",
+        &expect![[r#"
+            SourceFile
+              Error
+                Block
+                  Indent ""
+                  LineContinuation "\\\n"
+                  TriviaNewline "\n"
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              Error ";"
+                              WordEnd ""
+                    Newline ""
+                  Dedent ""
+            error 3..5: unexpected indent: only a block header like `if` or `for` opens a block
+            lex error 5..6: `;` isn't supported: put each statement on its own line
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
+    check(
+        "if a\n    x\n\\\n    y\nz\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  LineContinuation "\\\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "y"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "z"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
 fn a_misaligned_line_ends_at_its_blocks_column() {
     check(
         "if a\n    x\n  y\nif b\n  z\n",

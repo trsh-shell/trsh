@@ -170,15 +170,18 @@ impl<'s> Cursor<'s> {
         self.ident_len_at(0)
     }
 
-    /// Looks past blank and comment-only lines, starting `offset` bytes ahead at the start of a
-    /// line, for the next line with content. `None` at the end of input.
+    /// Looks past blank, comment-only and empty continued lines, starting `offset` bytes ahead
+    /// at the start of a line, for the next line with content. `None` at the end of input.
     pub(crate) fn next_content_line(&self, offset: u32) -> Option<ContentLine> {
         let mut offset = offset;
         loop {
             let indent = self.len_while(offset, is_blank);
             let after = offset + indent;
-            if let Some(newline) = self.newline_len_at(after) {
-                offset = after + newline;
+            if let Some(line_end) = self
+                .newline_len_at(after)
+                .or_else(|| self.line_cont_len_at(after))
+            {
+                offset = after + line_end;
                 continue;
             }
             match self.peek_at(after) {

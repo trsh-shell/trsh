@@ -135,14 +135,21 @@ impl Lexer<'_> {
         self.errors[first_error..].sort_by_key(|error| error.range.start);
     }
 
-    /// Lexes blank and comment-only lines as trivia, up to the next content line or the end of
-    /// input.
+    /// Lexes blank, comment-only and empty continued lines as trivia, up to the next content
+    /// line or the end of input. A line continuation with nothing before it on its line joins
+    /// nothing: it neither starts a line nor counts as content, so the line after it is placed
+    /// by its own indentation.
     pub(crate) fn lex_trivia_lines(&mut self) {
         loop {
             let indent = self.cursor.len_while(0, is_blank);
             if let Some(newline) = self.cursor.newline_len_at(indent) {
                 self.bump_blank(indent);
                 self.bump(TokenKind::TriviaNewline, newline);
+                continue;
+            }
+            if let Some(line_cont) = self.cursor.line_cont_len_at(indent) {
+                self.bump_blank(indent);
+                self.bump(TokenKind::LineContinuation, line_cont);
                 continue;
             }
             match self.cursor.peek_at(indent) {

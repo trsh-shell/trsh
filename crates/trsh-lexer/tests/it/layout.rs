@@ -184,6 +184,90 @@ let x = 1 + \
 }
 
 #[test]
+fn a_line_continuation_on_an_empty_line_is_trivia() {
+    check(
+        " \\\n",
+        &expect![[r#"
+            Whitespace " "
+            LineContinuation "\\\n"
+        "#]],
+    );
+    check(
+        "\\\n  \n  :",
+        &expect![[r#"
+            Indent
+              LineContinuation "\\\n"
+              Whitespace "  "
+              TriviaNewline "\n"
+              Whitespace "  "
+              WordText ":"
+              WordEnd
+              Newline
+            Dedent
+        "#]],
+    );
+    check(
+        "\\\n\n  ;",
+        &expect![[r#"
+            Indent
+              LineContinuation "\\\n"
+              TriviaNewline "\n"
+              Whitespace "  "
+              Error ";"
+              WordEnd
+              Newline
+            Dedent
+            error 5..6: `;` isn't supported: put each statement on its own line
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
+    check(
+        "if a\n    x\n\\\n    y\nz\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "x"
+              WordEnd
+              Newline "\n"
+              LineContinuation "\\\n"
+              Whitespace "    "
+              WordText "y"
+              WordEnd
+              Newline "\n"
+            Dedent
+            WordText "z"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+    check(
+        "let x = (\n\\\n  1)\n",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            LParen "("
+            TriviaNewline "\n"
+            LineContinuation "\\\n"
+            Whitespace "  "
+            Int "1"
+            RParen ")"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
 fn bracket_joining() {
     check(
         r"let x = [

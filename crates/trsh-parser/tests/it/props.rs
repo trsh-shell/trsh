@@ -339,6 +339,9 @@ fn found_by_properties() {
         "if a\n    x\n  y\nif b\n  z\n",
         "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
         "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        " \\\n",
+        "\\\n  \n  :",
+        "\\\n\n  ;",
     ] {
         check_all(src);
     }

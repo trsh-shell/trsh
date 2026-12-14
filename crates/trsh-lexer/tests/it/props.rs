@@ -25,7 +25,7 @@ fn check_invariants(src: &str) -> Lexed {
     let lexed = trsh_lexer::lex(source(src));
     check_lossless(src, &lexed);
     check_zero_width(src, &lexed);
-    check_layout_balanced(&lexed);
+    check_layout(&lexed);
     check_errors(src, &lexed);
     check_words(&lexed);
     check_frames(&lexed);
@@ -59,20 +59,54 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
     }
 }
 
-/// `Indent`s and `Dedent`s balance within the nesting budget, and a `CutBlock`, like an
-/// `Indent`, comes right after a `Newline` or first.
-fn check_layout_balanced(lexed: &Lexed) {
+/// The layout contract the parser relies on. Every logical line has content: its `Newline`
+/// follows a token that isn't trivia or layout. `Indent`s and `Dedent`s nest within the nesting
+/// budget, and every `Indent` is closed. An `Indent` or a `CutBlock` comes first or right
+/// after a `Newline`, and an `Indent` is followed by content, so every block has a line. A
+/// `Dedent` comes right after a `Newline`, another `Dedent` or a `CutBlock`, so blocks close
+/// between lines.
+fn check_layout(lexed: &Lexed) {
+    let tokens = &lexed.tokens;
+    let significant: Vec<(usize, TokenKind)> = tokens
+        .iter()
+        .enumerate()
+        .filter(|(_, token)| !token.kind.is_trivia())
+        .map(|(index, token)| (index, token.kind))
+        .collect();
     let mut depth = 0i64;
-    for (index, token) in lexed.tokens.iter().enumerate() {
-        if token.kind == TokenKind::CutBlock {
+    for (position, &(index, kind)) in significant.iter().enumerate() {
+        let before = position
+            .checked_sub(1)
+            .map(|before| tokens[significant[before].0].kind);
+        let after = significant.get(position + 1).map(|&(_, kind)| kind);
+        let directly_before = index.checked_sub(1).map(|before| tokens[before].kind);
+        if kind == TokenKind::Newline {
             assert!(
-                index == 0 || lexed.tokens[index - 1].kind == TokenKind::Newline,
-                "CutBlock {index} must follow a Newline or come first"
+                before.is_some_and(|kind| !is_block_layout(kind)),
+                "Newline {index} must end a line with content, not follow {before:?}"
             );
         }
-        if token.kind == TokenKind::Indent {
+        if matches!(kind, TokenKind::Indent | TokenKind::CutBlock) {
+            assert!(
+                directly_before.is_none_or(|kind| kind == TokenKind::Newline),
+                "{kind:?} {index} must follow a Newline or come first"
+            );
+        }
+        if kind == TokenKind::Indent {
+            assert!(
+                after.is_some_and(|kind| !is_block_layout(kind)),
+                "Indent {index} must be followed by content, not {after:?}"
+            );
             depth += 1;
-        } else if token.kind == TokenKind::Dedent {
+        }
+        if kind == TokenKind::Dedent {
+            assert!(
+                directly_before.is_some_and(|kind| matches!(
+                    kind,
+                    TokenKind::Newline | TokenKind::Dedent | TokenKind::CutBlock
+                )),
+                "Dedent {index} must close its block between lines, not after {directly_before:?}"
+            );
             depth -= 1;
         }
         assert!(depth >= 0, "a Dedent must close an Indent");
@@ -82,6 +116,14 @@ fn check_layout_balanced(lexed: &Lexed) {
         );
     }
     assert_eq!(depth, 0, "every Indent must be closed");
+}
+
+/// The tokens that end a line or open or close a block.
+fn is_block_layout(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent | TokenKind::CutBlock
+    )
 }
 
 /// Errors lie on char boundaries, come in source order, and cover every `Error` token.
@@ -364,6 +406,15 @@ fn one_mistake_gives_few_errors() {
         worst.is_empty(),
         "one mistake gave more than {ERRORS_PER_MISTAKE} errors: {worst:#?}"
     );
+}
+
+/// Inputs the properties once failed on, or that broke the parser before a property here
+/// checked what it relies on.
+#[test]
+fn found_by_properties() {
+    for src in [" \\\n", "\\\n  \n  :", "\\\n\n  ;"] {
+        check_invariants(src);
+    }
 }
 
 #[test]
