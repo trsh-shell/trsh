@@ -6,7 +6,7 @@ use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind};
 
 use crate::token_set::TokenSet;
 use crate::{
-    ErrorCause, Event, Expected, Found, Node, NodeKind, Parse, ParseError, ParseErrorId,
+    ErrorCause, Event, EventIdx, Expected, Found, Node, NodeKind, Parse, ParseError, ParseErrorId,
     ParseErrorIdx, ParseErrorKind, event,
 };
 
@@ -31,10 +31,16 @@ enum RawEvent {
     Pending,
     Open {
         node: Node,
-        forward_parent: Option<u32>,
+        forward_parent: Option<EventIdx>,
     },
     Close,
     Token,
+}
+
+index_vec::define_index_type! {
+    /// A node's entry in [`Parser::open`] while it is open.
+    struct OpenIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
 }
 
 /// A construct the parser is inside of, that the lexer counts toward its nesting budget.
@@ -66,14 +72,14 @@ pub(crate) struct Parser {
     /// The kind of each raw token, trivia included.
     raw_kinds: IndexVec<TokenIdx, TokenKind>,
     pos: SignificantIdx,
-    events: Vec<RawEvent>,
+    events: IndexVec<EventIdx, RawEvent>,
     errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
     mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
-    open: Vec<Reach>,
+    open: IndexVec<OpenIdx, Reach>,
     /// The recursion level the parser is at.
     level: Level,
     /// The most nodes open at once in one level so far.
@@ -196,11 +202,11 @@ impl Parser {
             offsets,
             raw_kinds: tokens.iter().map(|token| token.kind).collect(),
             pos: SignificantIdx::from_raw(0),
-            events: Vec::new(),
+            events: IndexVec::new(),
             errors: Diagnostics::new(),
             mark: None,
             nesting: Vec::new(),
-            open: Vec::new(),
+            open: IndexVec::new(),
             level: Level {
                 depth: 1,
                 open_before: 0,
@@ -219,7 +225,7 @@ impl Parser {
         assert!(self.nesting.is_empty(), "every block and bracket is left");
         assert!(self.open.is_empty(), "every node is completed");
         assert_eq!(self.level.depth, 1, "every level is left");
-        let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
+        let events: IndexVec<EventIdx, Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
         Parse {
             events,
@@ -327,19 +333,15 @@ impl Parser {
             self.open.len() - self.level.open_before < MAX_NODES_PER_LEVEL,
             "the grammar nests at most MAX_NODES_PER_LEVEL nodes in one level"
         );
-        let index = self.events.len();
-        self.events.push(RawEvent::Pending);
-        self.open.push(Reach::Level(self.level.depth));
+        let index = self.events.push(RawEvent::Pending);
+        let slot = self.open.push(Reach::Level(self.level.depth));
         #[cfg(test)]
         {
             self.widest_level = self
                 .widest_level
                 .max(self.open.len() - self.level.open_before);
         }
-        Marker {
-            index,
-            slot: self.open.len(),
-        }
+        Marker { index, slot }
     }
 
     // Nesting
@@ -968,9 +970,8 @@ pub(crate) enum MarkSpot {
 
 #[must_use = "a marker must be completed"]
 pub(crate) struct Marker {
-    index: usize,
-    /// The node's place in [`Parser::open`] while it is open.
-    slot: usize,
+    index: EventIdx,
+    slot: OpenIdx,
 }
 
 impl Marker {
@@ -986,7 +987,11 @@ impl Marker {
     }
 
     pub(crate) fn complete_node(self, p: &mut Parser, node: Node) -> CompletedMarker {
-        assert_eq!(p.open.len(), self.slot, "nodes complete innermost first");
+        assert_eq!(
+            p.open.len_idx(),
+            self.slot + 1,
+            "nodes complete innermost first"
+        );
         let reach = p.open.pop().expect("an open node");
         if let Some(parent) = p.open.last_mut() {
             *parent = parent.merge(reach);
@@ -1013,7 +1018,7 @@ impl Marker {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompletedMarker {
-    index: usize,
+    index: EventIdx,
     kind: NodeKind,
     /// The deepest level of any node in it: the level it was started at, or the level past
     /// the deepest one in the node it wraps, or the deepest level in a node inside it; or that
@@ -1047,11 +1052,10 @@ impl CompletedMarker {
         };
         let parent = p.start();
         *p.open.last_mut().expect("the wrapper is open") = Reach::Level(level + 1);
-        let distance = (parent.index - self.index) as u32;
         match &mut p.events[self.index] {
             RawEvent::Open { forward_parent, .. } => {
                 assert!(forward_parent.is_none(), "a node is wrapped once");
-                *forward_parent = Some(distance);
+                *forward_parent = Some(parent.index);
             }
             RawEvent::Pending | RawEvent::Close | RawEvent::Token => {
                 panic!("a completed marker must point at an Open event")
