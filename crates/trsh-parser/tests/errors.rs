@@ -4566,3 +4566,29 @@ fn positional_after_named_only_where_an_operand_starts() {
     "#]]
     .assert_debug_eq(&diagnostics("f(a = 1, -b, not c)\n"));
 }
+
+#[test]
+fn an_error_just_before_a_cut_is_not_repeated_after_it() {
+    expect![[r#"
+        [
+            "error 12..13: expected `)`, found a name",
+            "error 15..16: expected the end of the line, found a name",
+            "lex error 9..10: this `(` must be closed with `)`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("let x = [(a b] c\n"));
+    expect![[r#"
+        [
+            "error 6..19: expected `)`, found a name",
+            "lex error 3..4: this `(` must be closed with `)`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if (a b\n    echo hi\n"));
+    expect![[r#"
+        [
+            "error 8..17: expected an expression, found `${`",
+            "lex error 10..11: this `(` must be closed with `)`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("let x = ${(a b} c\n"));
+}

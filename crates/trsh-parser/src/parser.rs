@@ -68,7 +68,8 @@ pub(crate) struct ErrorId(usize);
 /// Something reported at a spot: the end of the last consumed token. A zero-width `WordEnd`
 /// or `Cut` doesn't move the spot, and a `Newline` does, so a mark lasts until the parser
 /// consumes something past it and never leaks into the next line. Only the first thing
-/// missing at a spot is reported.
+/// missing at a spot is reported. A `Cut` the lexer reported is known from the tokens
+/// instead, by [`Parser::after_cut`], so it never takes the place of a mark.
 #[derive(Debug, Clone, Copy)]
 struct Mark {
     spot: u32,
@@ -82,9 +83,6 @@ pub(crate) enum Marked {
     Parser(ErrorId),
     /// The lexer, at an invalid token skipped here; tokens skipped here are part of it.
     LexerToken,
-    /// The lexer, which cut a bracket or string here: anything missing here is part of that
-    /// error. Tokens skipped here are still reported.
-    Cut,
 }
 
 /// How deep `if` expressions may nest in a condition or a `then` branch. They nest without
@@ -203,12 +201,9 @@ impl Parser {
     // Consuming
 
     pub(crate) fn bump(&mut self) {
-        let kind = self.current().expect("bump at the end of the input");
+        assert!(!self.at_eof(), "bump at the end of the input");
         self.events.push(RawEvent::Token);
         self.pos += 1;
-        if kind == TokenKind::Cut {
-            self.mark_spot(Marked::Cut);
-        }
     }
 
     pub(crate) fn eat(&mut self, kind: TokenKind) -> bool {
@@ -306,7 +301,8 @@ impl Parser {
     }
 
     /// Whether the last consumed token, past any `WordEnd`, is a `Cut`: the lexer cut a
-    /// bracket or string here, which may have taken what follows into it.
+    /// bracket or string here, which may have taken what follows into it. Anything missing
+    /// here is part of that error; tokens skipped here are still reported.
     pub(crate) fn after_cut(&self) -> bool {
         self.significant[..self.pos]
             .iter()
@@ -318,7 +314,7 @@ impl Parser {
     /// Reports `expected` as missing, just after the last consumed token, unless something was
     /// reported there or the lexer cut a bracket or string here.
     pub(crate) fn error_missing(&mut self, expected: Expected) -> Option<ErrorId> {
-        if self.marked().is_some() || self.at(TokenKind::Cut) {
+        if self.marked().is_some() || self.at(TokenKind::Cut) || self.after_cut() {
             return None;
         }
         let range = self.gap_range();
@@ -362,7 +358,7 @@ impl Parser {
         let found = self.found();
         let range = self.skip_until(stop);
         match marked {
-            None | Some(Marked::Cut) => {
+            None => {
                 self.report_expected(range, expected, found);
             }
             Some(Marked::Parser(error)) => {
