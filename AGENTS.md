@@ -1,0 +1,55 @@
+# AGENTS.md
+
+trsh is a scripting shell in Rust: commands and pipes look like a shell, values are structured, and every failure points at its source. Cargo workspace, Rust beta toolchain (`rust-toolchain.toml`). The language design is the Claude Doc "trsh language design" (https://claude.ai/artifact/J38aqUgvQeGG9su8YHSCKV).
+
+## Build and test
+
+- `cargo test --workspace`, `cargo fmt --all`, and `cargo clippy --workspace --all-targets -- -D warnings`. Run all three before committing.
+- Lints are configured in the root `Cargo.toml`. Silence one locally with `#[expect(clippy::..., reason = "...")]`, not `#[allow]`.
+- Snapshot tests use `expect-test`. Update them with `UPDATE_EXPECT=1 cargo test`, then review every changed snapshot by eye before committing.
+
+## Architecture
+
+```
+text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views -> HIR -> checker / interpreter
+```
+
+- The lexer and the parser don't share state, and the parser never looks at columns. The lexer picks each line's mode (command, expression, signature, pattern) lexically, and because a line's mode depends on its enclosing block (match arms), the lexer also owns layout: it emits `NEWLINE`, `INDENT` and `DEDENT`.
+- The parser emits events and knows nothing about the tree library. The CST is lossless: printing it gives back the source byte for byte.
+- AST types are typed views over CST nodes; accessors return `Option` or iterators, so broken code never panics.
+- Front-end phases (lexer, layout, parser, lowering, checker) are pure: they take values and return a result plus diagnostics, and never panic on bad user input. Only the driver and the runtime do I/O.
+- Keep the LSP in mind: every phase must work on broken code and keep spans back to the source.
+
+## Code
+
+- Don't identify things by strings. A definition is an id, compared by id; names are interned (`ustr`) and kept for printing. Strings are for text shown to people.
+- Match on our own enums exhaustively, without a `_ =>` arm, so a new variant is a compile error wherever it needs a decision. FIRST and recovery sets over token kinds are the exception.
+- Use a `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-variant enum.
+- For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`. Short owned strings are `CompactString`.
+- Prefer typed errors to string errors: an error whose variants say what went wrong, keeping the source error rather than its message. Diagnostics carry a message for people; results callers branch on are enums.
+- Represent "absent" with `Option` or a variant, never a sentinel (`""`, a zero span, `-1`).
+- Don't access tuple fields as `.0`, `.1`: destructure. Name results with structs, not tuples of three or more.
+- Don't decide control flow by counting diagnostics; have the step return a variant.
+- An internal invariant violation panics. Never fall back to a default silently.
+- Log through `tracing`, never `println!`/`eprintln!`: what happened as the message, what it's about as fields. A script's own output and rendered diagnostics aren't logs.
+- Put code needed by more than one crate in a shared crate rather than copying it.
+
+## Structure
+
+- **Avoid special cases.** Don't make one builtin, command or construct behave differently by checking for its name. A special case hides a missing general mechanism, and the next feature has to know about it too. If there's no general rule that covers it, stop and ask: the answer is a language decision.
+- One level of abstraction per function. A function that dispatches on a variant keeps each arm to a line or two; anything longer calls a helper named after the construct (`lex_word`, `parse_if`, `lower_match`). An inner closure longer than a few lines gets a top-level name.
+- The second time some logic is written, factor it out. Each diagnostic message is built in one named helper, so the same mistake reads the same everywhere.
+- Mutable state changes only inside a scoped helper (`with_mode(Mode::Expr, |p| ...)`), never by setting and resetting by hand.
+
+## Tests
+
+- Avoid stubs and mocks: test against the real thing (real processes, real pipes). A test that stubs what it's about only shows the code does what the stub assumes.
+- Test helpers print every diagnostic from every phase they run, so an empty snapshot means there were none.
+- Each feature gets tests, and so does every diagnostic. For every program a feature should accept there are many it should reject: list the ways it can be misused and write a case for each, checking the error reads well.
+- Diagnostics get a short label on the span and, where it helps, a note or a related span. A message that states a rule says "must".
+
+## Process
+
+- Language decisions belong to the user. Ask, with options, rather than picking one silently, and record the answer in the design doc.
+- Commit as you go, one change per commit. Don't sweep unrelated files into a commit.
+- Each git worktree needs its own `CARGO_TARGET_DIR`, or builds overwrite each other and tests run another worktree's code.
