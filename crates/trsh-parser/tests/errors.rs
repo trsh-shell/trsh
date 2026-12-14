@@ -3226,6 +3226,42 @@ fn reserved_keyword_in_an_expression() {
     );
 }
 
+#[test]
+fn finally_is_reserved_in_expressions() {
+    check(
+        "let finally = 1\nlet x = a finally\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            LetKw "let"
+            Whitespace " "
+            Error
+              FinallyKw "finally"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Literal
+              Int "1"
+            Newline "\n"
+          LetStmt
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            NameRef
+              Ident "a"
+            Whitespace " "
+            Error
+              FinallyKw "finally"
+            Newline "\n"
+        error 4..11: expected a name, found `finally`
+        error 26..33: `finally` is not supported yet
+    "#]],
+    );
+}
+
 // A block under a line that ended in an error is part of that error.
 
 #[test]

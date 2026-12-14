@@ -1501,6 +1501,7 @@ fn every_keyword_lexes_as_its_token() {
         ("match", TokenKind::MatchKw),
         ("try", TokenKind::TryKw),
         ("with", TokenKind::WithKw),
+        ("finally", TokenKind::FinallyKw),
         ("for", TokenKind::ForKw),
         ("true", TokenKind::TrueKw),
         ("false", TokenKind::FalseKw),

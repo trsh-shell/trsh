@@ -142,6 +142,7 @@ pub(crate) enum ExprKeyword {
     Match,
     Try,
     With,
+    Finally,
     For,
     True,
     False,
@@ -149,7 +150,7 @@ pub(crate) enum ExprKeyword {
 }
 
 impl ExprKeyword {
-    const ALL: [Self; 14] = [
+    const ALL: [Self; 15] = [
         Self::And,
         Self::Or,
         Self::Not,
@@ -160,6 +161,7 @@ impl ExprKeyword {
         Self::Match,
         Self::Try,
         Self::With,
+        Self::Finally,
         Self::For,
         Self::True,
         Self::False,
@@ -182,6 +184,7 @@ impl ExprKeyword {
             Self::Match => "match",
             Self::Try => "try",
             Self::With => "with",
+            Self::Finally => "finally",
             Self::For => "for",
             Self::True => "true",
             Self::False => "false",
@@ -201,6 +204,7 @@ impl ExprKeyword {
             Self::Match => TokenKind::MatchKw,
             Self::Try => TokenKind::TryKw,
             Self::With => TokenKind::WithKw,
+            Self::Finally => TokenKind::FinallyKw,
             Self::For => TokenKind::ForKw,
             Self::True => TokenKind::TrueKw,
             Self::False => TokenKind::FalseKw,
