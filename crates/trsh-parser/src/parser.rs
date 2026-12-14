@@ -10,6 +10,12 @@ use crate::{
     ParseErrorIdx, ParseErrorKind, event,
 };
 
+index_vec::define_index_type! {
+    /// A token's place among the non-trivia tokens, which the parser consumes.
+    pub(crate) struct SignificantIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Significant {
     kind: TokenKind,
@@ -54,12 +60,12 @@ pub(crate) const CLOSERS: TokenSet =
     TokenSet::new(&[TokenKind::RParen, TokenKind::RBracket, TokenKind::RBrace]);
 
 pub(crate) struct Parser {
-    significant: Vec<Significant>,
+    significant: IndexVec<SignificantIdx, Significant>,
     /// Byte offset of each raw token, then the end of the source.
     offsets: IndexVec<TokenIdx, u32>,
     /// The kind of each raw token, trivia included.
     raw_kinds: IndexVec<TokenIdx, TokenKind>,
-    pos: usize,
+    pos: SignificantIdx,
     events: Vec<RawEvent>,
     errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
@@ -189,7 +195,7 @@ impl Parser {
             significant,
             offsets,
             raw_kinds: tokens.iter().map(|token| token.kind).collect(),
-            pos: 0,
+            pos: SignificantIdx::from_raw(0),
             events: Vec::new(),
             errors: Diagnostics::new(),
             mark: None,
@@ -207,7 +213,7 @@ impl Parser {
     pub(crate) fn finish(self) -> Parse {
         assert_eq!(
             self.pos,
-            self.significant.len(),
+            self.significant.len_idx(),
             "the parser consumes every token"
         );
         assert!(self.nesting.is_empty(), "every block and bracket is left");
@@ -287,7 +293,7 @@ impl Parser {
         }
     }
 
-    pub(crate) fn position(&self) -> usize {
+    pub(crate) fn position(&self) -> SignificantIdx {
         self.pos
     }
 
@@ -675,7 +681,7 @@ impl Parser {
     pub(crate) fn skip_into_error(
         &mut self,
         m: Marker,
-        start: usize,
+        start: SignificantIdx,
         skip: impl FnOnce(&mut Parser),
         report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
     ) -> Skipped {
@@ -811,7 +817,7 @@ impl Parser {
     }
 
     fn prev_range(&self) -> Range<u32> {
-        match self.pos.checked_sub(1) {
+        match before(self.pos) {
             Some(prev) => self.raw_range(self.significant[prev].raw),
             None => 0..0,
         }
@@ -819,7 +825,7 @@ impl Parser {
 
     /// From the token at `start` to the last consumed token, or `None` if nothing was consumed
     /// since.
-    pub(crate) fn consumed_since(&self, start: usize) -> Option<Range<u32>> {
+    pub(crate) fn consumed_since(&self, start: SignificantIdx) -> Option<Range<u32>> {
         if self.pos <= start {
             return None;
         }
@@ -829,7 +835,7 @@ impl Parser {
 
     /// From the token at `start` to the last consumed token; zero-width if nothing was
     /// consumed since.
-    pub(crate) fn range_since(&self, start: usize) -> Range<u32> {
+    pub(crate) fn range_since(&self, start: SignificantIdx) -> Range<u32> {
         self.consumed_since(start)
             .unwrap_or_else(|| self.gap_range())
     }
@@ -916,7 +922,7 @@ fn closes(closer: TokenKind, opener: TokenKind) -> bool {
 /// Checks that a grammar loop makes progress: every iteration consumes a token.
 #[derive(Default)]
 pub(crate) struct Progress {
-    last: Option<usize>,
+    last: Option<SignificantIdx>,
 }
 
 impl Progress {
@@ -924,7 +930,7 @@ impl Progress {
     pub(crate) fn advanced(&mut self, p: &Parser) {
         debug_assert!(
             self.last.is_none_or(|last| p.pos > last),
-            "the parser is stuck at token {}",
+            "the parser is stuck at token {:?}",
             p.pos
         );
         self.last = Some(p.pos);

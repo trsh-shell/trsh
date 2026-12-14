@@ -3,7 +3,7 @@ use std::ops::Range;
 use trsh_lexer::TokenKind;
 
 use super::expr;
-use crate::parser::{CompletedMarker, Parser, Progress};
+use crate::parser::{CompletedMarker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind};
 
@@ -127,7 +127,7 @@ enum Head {
 /// and any assignments before them, or the assignments alone.
 fn report_misplaced(
     p: &mut Parser,
-    start: usize,
+    start: SignificantIdx,
     env: Option<Range<u32>>,
     redirects: Option<Range<u32>>,
     has_head: bool,
