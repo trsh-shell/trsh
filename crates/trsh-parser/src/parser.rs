@@ -143,10 +143,9 @@ impl Parser {
         assert!(self.open.is_empty(), "every node is completed");
         let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
-        Parse {
-            events,
-            errors: self.errors,
-        }
+        let mut errors = self.errors;
+        errors.sort_by_key(|error| error.range.start);
+        Parse { events, errors }
     }
 
     // Lookahead

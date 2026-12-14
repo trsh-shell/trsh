@@ -21,6 +21,8 @@ pub use syntax_kind::{NodeKind, SyntaxKind};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parse {
     pub events: Vec<Event>,
+    /// Sorted by where each error starts; errors that start together keep the order they
+    /// were found in.
     pub errors: Vec<ParseError>,
 }
 
