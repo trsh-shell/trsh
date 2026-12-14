@@ -9,7 +9,7 @@
 //! let          = 'let' name '=' expr Newline
 //! set          = 'set' place '=' expr Newline
 //! unset        = 'unset' place Newline
-//! place        = name ('.' Ident | '[' expr ']')*
+//! place        = name_ref ('.' Ident | '[' expr ']')*  (as in an expression)
 //! return       = 'return' expr? Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline

@@ -40,7 +40,7 @@ pub enum NodeKind {
     ForStmt,
     WhileStmt,
     ReturnStmt,
-    /// The target of `set` or `unset`: `name ('.' name | '[' expr ']')*`.
+    /// The target of `set` or `unset`: a `NameRef`, `FieldExpr` or `IndexExpr`.
     Place,
 
     // Definitions. A signature word's node ends with its `WordEnd`; the `cmd` name's

@@ -1040,7 +1040,8 @@ fn set_missing_eq() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "x"
+                  NameRef
+                    Ident "x"
                 Whitespace " "
                 Literal
                   Int "1"
@@ -1049,9 +1050,11 @@ fn set_missing_eq() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "x"
-                  Dot "."
-                  Ident "y"
+                  FieldExpr
+                    NameRef
+                      Ident "x"
+                    Dot "."
+                    Ident "y"
                 Whitespace " "
                 Literal
                   Int "2"
@@ -1060,7 +1063,8 @@ fn set_missing_eq() {
                 UnsetKw "unset"
                 Whitespace " "
                 Place
-                  Ident "x"
+                  NameRef
+                    Ident "x"
                 Whitespace " "
                 Error
                   Int "1"
@@ -1082,7 +1086,8 @@ fn invalid_assign_target() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "f"
+                  NameRef
+                    Ident "f"
                   Error
                     LParen "("
                     Ident "x"
@@ -1097,7 +1102,8 @@ fn invalid_assign_target() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "a"
+                  NameRef
+                    Ident "a"
                 Whitespace " "
                 Error
                   Plus "+"
@@ -3756,7 +3762,8 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "f"
+                  NameRef
+                    Ident "f"
                   Error
                     LParen "("
                     Ident "x"
@@ -3786,9 +3793,11 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Var "$x"
-                  Dot "."
-                  Ident "y"
+                  FieldExpr
+                    VarRef
+                      Var "$x"
+                    Dot "."
+                    Ident "y"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4232,7 +4241,8 @@ fn var_where_a_name_belongs() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Var "$w"
+                  VarRef
+                    Var "$w"
                 Whitespace " "
                 Eq "="
                 Whitespace " "

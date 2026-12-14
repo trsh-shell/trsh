@@ -338,6 +338,52 @@ fn postfix(p: &mut Parser, lhs: CompletedMarker) -> Option<CompletedMarker> {
     }
 }
 
+/// The target of `set` or `unset`: a name, then `.name` and `[expr]` steps, in the same
+/// `NameRef`, `FieldExpr` and `IndexExpr` nodes as the expression, inside a `Place`. A target
+/// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
+/// the end of the line. Anything else after the place is left to the statement, so `set x 1`
+/// is missing its `=`.
+pub(super) fn place(p: &mut Parser, end: TokenSet) {
+    let m = p.start();
+    if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
+        place_steps(p);
+        if p.at(TokenKind::LParen) {
+            invalid_place(p, end);
+        }
+    } else if p.at_set(end) || p.at_line_end() {
+        p.error_missing(Expected::Name);
+    } else {
+        invalid_place(p, end);
+    }
+    m.complete(p, NodeKind::Place);
+}
+
+/// A name, then `.name` and `[expr]` steps.
+fn place_steps(p: &mut Parser) {
+    let mut target = if p.at(TokenKind::Var) {
+        var_ref(p)
+    } else {
+        token_node(p, NodeKind::NameRef)
+    };
+    let mut progress = Progress::default();
+    loop {
+        progress.advanced(p);
+        target = if p.at(TokenKind::Dot) {
+            field(p, target)
+        } else if p.at(TokenKind::LBracket) {
+            index(p, target)
+        } else {
+            return;
+        };
+    }
+}
+
+/// What can't be assigned, up to a token in `end`, skipped with an error.
+fn invalid_place(p: &mut Parser, end: TokenSet) {
+    let range = p.skip_until(end);
+    p.error(range, ParseErrorKind::InvalidAssignTarget);
+}
+
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     let m = lhs.precede(p);
     p.bump();
@@ -351,8 +397,8 @@ fn index(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     m.complete(p, NodeKind::IndexExpr)
 }
 
-/// `[expr]`, in an index or a place.
-pub(super) fn index_brackets(p: &mut Parser) {
+/// `[expr]`.
+fn index_brackets(p: &mut Parser) {
     p.in_bracket(TokenKind::RBracket, |p| {
         p.bump();
         expr(p);

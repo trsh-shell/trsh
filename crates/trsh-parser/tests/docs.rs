@@ -256,7 +256,8 @@ fn values() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "count"
+                  NameRef
+                    Ident "count"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -273,9 +274,11 @@ fn values() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "cfg"
-                  Dot "."
-                  Ident "port"
+                  FieldExpr
+                    NameRef
+                      Ident "cfg"
+                    Dot "."
+                    Ident "port"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -356,9 +359,11 @@ fn environment() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Ident "env"
-                  Dot "."
-                  Ident "RUST_LOG"
+                  FieldExpr
+                    NameRef
+                      Ident "env"
+                    Dot "."
+                    Ident "RUST_LOG"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -371,9 +376,11 @@ fn environment() {
                 UnsetKw "unset"
                 Whitespace " "
                 Place
-                  Ident "env"
-                  Dot "."
-                  Ident "RUST_LOG"
+                  FieldExpr
+                    NameRef
+                      Ident "env"
+                    Dot "."
+                    Ident "RUST_LOG"
                 Newline "\n"
               CommandStmt
                 FallbackChain

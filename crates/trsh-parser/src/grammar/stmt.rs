@@ -137,7 +137,7 @@ fn let_stmt(p: &mut Parser) -> Stmt {
 fn set_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    place(p, TokenSet::new(&[TokenKind::Eq]));
+    expr::place(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
     simple_stmt_end(p, m, NodeKind::SetStmt)
@@ -147,42 +147,8 @@ fn set_stmt(p: &mut Parser) -> Stmt {
 fn unset_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    place(p, TokenSet::EMPTY);
+    expr::place(p, TokenSet::EMPTY);
     simple_stmt_end(p, m, NodeKind::UnsetStmt)
-}
-
-/// `name ('.' name | '[' expr ']')*`. A target that doesn't start with a name, or goes on
-/// with a call, is invalid up to a token in `end` or the end of the line. Anything else after
-/// the place is left to the statement, so `set x 1` is missing its `=`.
-fn place(p: &mut Parser, end: TokenSet) {
-    let m = p.start();
-    let start = p.position();
-    if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
-        name(p, end);
-        place_segments(p);
-    }
-    let named = p.consumed_since(start).is_some();
-    if (!named || p.at(TokenKind::LParen)) && !p.at_set(end) && !p.at_line_end() {
-        let range = p.skip_until(end);
-        p.error(range, ParseErrorKind::InvalidAssignTarget);
-    } else if !named {
-        p.error_missing(Expected::Name);
-    }
-    m.complete(p, NodeKind::Place);
-}
-
-fn place_segments(p: &mut Parser) {
-    let mut progress = Progress::default();
-    loop {
-        progress.advanced(p);
-        if p.eat(TokenKind::Dot) {
-            p.expect(TokenKind::Ident, Expected::FieldName);
-        } else if p.at(TokenKind::LBracket) {
-            expr::index_brackets(p);
-        } else {
-            break;
-        }
-    }
 }
 
 /// A line starting with `name(`.
