@@ -1,7 +1,7 @@
 //! The trsh lexer. The public API below is the contract the parser is built
 //! against.
 //!
-//! The lexer picks each line's mode (command, expression, signature, pattern) from the line
+//! The lexer picks each line's mode (command, expression, signature) from the line
 //! rule and owns layout, so it emits `Newline`, `Indent` and `Dedent`. It is lazy one logical
 //! line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
 
@@ -25,7 +25,6 @@ use std::ops::Range;
 use cursor::Cursor;
 use frames::ModeStack;
 use layout::{BlockStack, Progress};
-use line::LineState;
 
 pub use error::{ClosingBracket, Delim, DollarPlace};
 pub use token::{Token, TokenKind};
@@ -73,7 +72,6 @@ pub struct Lexer<'a> {
     /// Modes nested inside the current line: brackets, `$(`, `${` and strings.
     modes: ModeStack,
     blocks: BlockStack,
-    line: LineState,
     progress: Progress,
 }
 
@@ -85,7 +83,6 @@ impl<'a> Lexer<'a> {
             errors: Vec::new(),
             modes: ModeStack::default(),
             blocks: BlockStack::default(),
-            line: LineState::default(),
             progress: Progress::default(),
         }
     }
@@ -106,7 +103,7 @@ impl Iterator for Lexer<'_> {
                 return Some(token);
             }
             match self.progress {
-                Progress::Lines { .. } => self.lex_next_line(),
+                Progress::Lines => self.lex_next_line(),
                 Progress::Done => return None,
             }
         }

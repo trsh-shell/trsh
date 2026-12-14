@@ -1,13 +1,11 @@
 //! Layout: blank and comment-only lines, indentation, and the block stack.
 
 use crate::cursor::is_blank;
-use crate::line::BlockKind;
 use crate::{LexErrorKind, Lexer, TokenKind};
 
 #[derive(Clone, Copy, Debug)]
 struct Block {
     indent: u32,
-    kind: BlockKind,
 }
 
 /// The open blocks. The root block, at column 0, is never closed.
@@ -18,10 +16,7 @@ pub(crate) struct BlockStack {
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
-            blocks: vec![Block {
-                indent: 0,
-                kind: BlockKind::Statements,
-            }],
+            blocks: vec![Block { indent: 0 }],
         }
     }
 }
@@ -37,22 +32,12 @@ impl BlockStack {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub(crate) enum Progress {
-    /// More lines to lex. `next_block` is the kind of block that opens if the next line is
-    /// more indented, decided by the line before it.
-    Lines {
-        next_block: BlockKind,
-    },
+    /// More lines to lex.
+    #[default]
+    Lines,
     Done,
-}
-
-impl Default for Progress {
-    fn default() -> Self {
-        Self::Lines {
-            next_block: BlockKind::Statements,
-        }
-    }
 }
 
 /// Where a content line goes relative to the innermost block.
@@ -70,19 +55,17 @@ impl Lexer<'_> {
     /// Lexes the trivia lines before the next logical line, its layout tokens, and the line
     /// itself into the queue. At end of input, closes every block.
     pub(crate) fn lex_next_line(&mut self) {
-        let Progress::Lines { next_block } = self.progress else {
+        if let Progress::Done = self.progress {
             return;
-        };
+        }
         let Some(indent) = self.skip_trivia_lines() else {
             self.close_all_blocks();
             self.progress = Progress::Done;
             return;
         };
-        self.place_line(indent, next_block);
+        self.place_line(indent);
         self.lex_indentation(indent);
-        let kind = self.blocks.top().kind;
-        let next_block = self.lex_line(kind);
-        self.progress = Progress::Lines { next_block };
+        self.lex_line();
     }
 
     /// Lexes blank and comment-only lines as trivia. Returns the indentation of the next
@@ -122,12 +105,12 @@ impl Lexer<'_> {
         self.bump_blank(indent);
     }
 
-    fn place_line(&mut self, indent: u32, next_block: BlockKind) {
+    fn place_line(&mut self, indent: u32) {
         loop {
             match self.placement(indent) {
                 Placement::Here => return,
                 Placement::Outer => self.close_block(),
-                Placement::Inner => return self.open_block(indent, next_block),
+                Placement::Inner => return self.open_block(indent),
                 Placement::Misaligned => {
                     return self.error(self.cursor.pos(), indent, LexErrorKind::MisalignedDedent);
                 }
@@ -148,9 +131,9 @@ impl Lexer<'_> {
         }
     }
 
-    fn open_block(&mut self, indent: u32, kind: BlockKind) {
+    fn open_block(&mut self, indent: u32) {
         self.emit_zero_width(TokenKind::Indent);
-        self.blocks.blocks.push(Block { indent, kind });
+        self.blocks.blocks.push(Block { indent });
     }
 
     fn close_block(&mut self) {

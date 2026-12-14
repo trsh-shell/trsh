@@ -209,62 +209,6 @@ impl ExprKeyword {
     }
 }
 
-/// Keywords at the start of a match or `with` arm, before `->`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PatternKeyword {
-    Ok,
-    Exit,
-    Signal,
-    Error,
-    If,
-    True,
-    False,
-    Null,
-}
-
-impl PatternKeyword {
-    const ALL: [Self; 8] = [
-        Self::Ok,
-        Self::Exit,
-        Self::Signal,
-        Self::Error,
-        Self::If,
-        Self::True,
-        Self::False,
-        Self::Null,
-    ];
-
-    pub(crate) fn from_text(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|keyword| keyword.text() == text)
-    }
-
-    fn text(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Exit => "exit",
-            Self::Signal => "signal",
-            Self::Error => "error",
-            Self::If => "if",
-            Self::True => "true",
-            Self::False => "false",
-            Self::Null => "null",
-        }
-    }
-
-    pub(crate) fn kind(self) -> TokenKind {
-        match self {
-            Self::Ok => TokenKind::OkKw,
-            Self::Exit => TokenKind::ExitKw,
-            Self::Signal => TokenKind::SignalKw,
-            Self::Error => TokenKind::ErrorKw,
-            Self::If => TokenKind::IfKw,
-            Self::True => TokenKind::TrueKw,
-            Self::False => TokenKind::FalseKw,
-            Self::Null => TokenKind::NullKw,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,9 +220,6 @@ mod tests {
         }
         for keyword in ExprKeyword::ALL {
             assert_eq!(ExprKeyword::from_text(keyword.text()), Some(keyword));
-        }
-        for keyword in PatternKeyword::ALL {
-            assert_eq!(PatternKeyword::from_text(keyword.text()), Some(keyword));
         }
     }
 }

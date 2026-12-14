@@ -442,7 +442,8 @@ fn expr_operators() {
             Whitespace " "
             Ident "n"
             Whitespace " "
-            DotDot ".."
+            Dot "."
+            Dot "."
             Whitespace " "
             Ident "o"
             Whitespace " "
@@ -450,7 +451,8 @@ fn expr_operators() {
             Whitespace " "
             Ident "p"
             Whitespace " "
-            Arrow "->"
+            Minus "-"
+            Gt ">"
             Whitespace " "
             Ident "q"
             Comma ","
@@ -485,7 +487,8 @@ fn expr_numbers() {
             Plus "+"
             Whitespace " "
             Int "1"
-            DotDot ".."
+            Dot "."
+            Dot "."
             Int "5"
             Whitespace " "
             Plus "+"
@@ -606,451 +609,6 @@ fn signature() {
             Comment "# doc"
             Newline "\n"
         "##]],
-    );
-}
-
-#[test]
-fn pattern_tokens() {
-    check(
-        r#"match x
-    ok v -> v
-    exit n if n > 1 -> echo big
-    signal s -> echo $s
-    error e -> echo $e
-    not-found -> echo nf
-    _ -> echo other
-    [a, b] -> echo list
-    {k: v} -> echo map
-    500..599 -> echo range
-    "s" -> echo str
-    true -> echo yes
-"#,
-        &expect![[r#"
-            MatchKw "match"
-            Whitespace " "
-            Ident "x"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Ident "v"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "v"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Ident "n"
-              Whitespace " "
-              IfKw "if"
-              Whitespace " "
-              Ident "n"
-              Whitespace " "
-              Gt ">"
-              Whitespace " "
-              Int "1"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "big"
-              Newline "\n"
-              Whitespace "    "
-              SignalKw "signal"
-              Whitespace " "
-              Ident "s"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              Var "$s"
-              Newline "\n"
-              Whitespace "    "
-              ErrorKw "error"
-              Whitespace " "
-              Ident "e"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              Var "$e"
-              Newline "\n"
-              Whitespace "    "
-              NotFoundKw "not-found"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "nf"
-              Newline "\n"
-              Whitespace "    "
-              Underscore "_"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "other"
-              Newline "\n"
-              Whitespace "    "
-              LBracket "["
-              Ident "a"
-              Comma ","
-              Whitespace " "
-              Ident "b"
-              RBracket "]"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "list"
-              Newline "\n"
-              Whitespace "    "
-              LBrace "{"
-              Ident "k"
-              Colon ":"
-              Whitespace " "
-              Ident "v"
-              RBrace "}"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "map"
-              Newline "\n"
-              Whitespace "    "
-              Int "500"
-              DotDot ".."
-              Int "599"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "range"
-              Newline "\n"
-              Whitespace "    "
-              DoubleQuote "\""
-              StrText "s"
-              DoubleQuote "\""
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "str"
-              Newline "\n"
-              Whitespace "    "
-              TrueKw "true"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "yes"
-              Newline "\n"
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn statement_arm_body_follows_line_rule() {
-    check(
-        r"match x
-    ok -> let y = 1
-    exit 1 -> f(y)
-    exit 2 -> if y
-        echo nested
-",
-        &expect![[r#"
-            MatchKw "match"
-            Whitespace " "
-            Ident "x"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              LetKw "let"
-              Whitespace " "
-              Ident "y"
-              Whitespace " "
-              Eq "="
-              Whitespace " "
-              Int "1"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "1"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              Ident "f"
-              LParen "("
-              Ident "y"
-              RParen ")"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "2"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              IfKw "if"
-              Whitespace " "
-              Ident "y"
-              Newline "\n"
-              Indent
-                Whitespace "        "
-                WordText "echo"
-                Whitespace " "
-                WordText "nested"
-                Newline "\n"
-              Dedent
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn value_arm_body_is_expr() {
-    check(
-        r"let y = match x
-    ok v -> v + 1
-    exit 1 -> echo
-",
-        &expect![[r#"
-            LetKw "let"
-            Whitespace " "
-            Ident "y"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MatchKw "match"
-            Whitespace " "
-            Ident "x"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Ident "v"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              Ident "v"
-              Whitespace " "
-              Plus "+"
-              Whitespace " "
-              Int "1"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "1"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              Ident "echo"
-              Newline "\n"
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn nested_match_in_arm_body() {
-    check(
-        r"match x
-    ok -> match y
-        exit 1 -> echo a
-    exit 2 -> let z = match y
-        ok v -> v
-",
-        &expect![[r#"
-            MatchKw "match"
-            Whitespace " "
-            Ident "x"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              MatchKw "match"
-              Whitespace " "
-              Ident "y"
-              Newline "\n"
-              Indent
-                Whitespace "        "
-                ExitKw "exit"
-                Whitespace " "
-                Int "1"
-                Whitespace " "
-                Arrow "->"
-                Whitespace " "
-                WordText "echo"
-                Whitespace " "
-                WordText "a"
-                Newline "\n"
-              Dedent
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "2"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              LetKw "let"
-              Whitespace " "
-              Ident "z"
-              Whitespace " "
-              Eq "="
-              Whitespace " "
-              MatchKw "match"
-              Whitespace " "
-              Ident "y"
-              Newline "\n"
-              Indent
-                Whitespace "        "
-                OkKw "ok"
-                Whitespace " "
-                Ident "v"
-                Whitespace " "
-                Arrow "->"
-                Whitespace " "
-                Ident "v"
-                Newline "\n"
-              Dedent
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn with_without_try_opens_no_arms() {
-    check(
-        r"let x = a with
-    echo b
-",
-        &expect![[r#"
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Ident "a"
-            Whitespace " "
-            WithKw "with"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              WordText "echo"
-              Whitespace " "
-              WordText "b"
-              Newline "\n"
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn statement_try_with_on_one_line() {
-    check(
-        r"try f() with
-    error e -> echo $e
-",
-        &expect![[r#"
-            TryKw "try"
-            Whitespace " "
-            Ident "f"
-            LParen "("
-            RParen ")"
-            Whitespace " "
-            WithKw "with"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              ErrorKw "error"
-              Whitespace " "
-              Ident "e"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              Var "$e"
-              Newline "\n"
-            Dedent
-        "#]],
-    );
-}
-
-#[test]
-fn blocks_inside_arms_are_statements() {
-    check(
-        r"match x
-    ok ->
-        match y
-            ok -> echo
-        if z
-            echo
-",
-        &expect![[r#"
-            MatchKw "match"
-            Whitespace " "
-            Ident "x"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Arrow "->"
-              Newline "\n"
-              Indent
-                Whitespace "        "
-                MatchKw "match"
-                Whitespace " "
-                Ident "y"
-                Newline "\n"
-                Indent
-                  Whitespace "            "
-                  OkKw "ok"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  WordText "echo"
-                  Newline "\n"
-                Dedent
-                Whitespace "        "
-                IfKw "if"
-                Whitespace " "
-                Ident "z"
-                Newline "\n"
-                Indent
-                  Whitespace "            "
-                  WordText "echo"
-                  Newline "\n"
-                Dedent
-              Dedent
-            Dedent
-        "#]],
     );
 }
 
@@ -1386,6 +944,52 @@ fn dq_line_continuation_still_joins() {
             LineContinuation "\\\n"
             StrText "    b"
             DoubleQuote "\""
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn reserved_match_and_try_lex_the_rest_as_an_expression() {
+    check(
+        r"match $(ls) x
+try
+    ok -> echo found
+with e
+finally a.b
+",
+        &expect![[r#"
+            MatchKw "match"
+            Whitespace " "
+            DollarParen "$("
+            WordText "ls"
+            RParen ")"
+            Whitespace " "
+            Ident "x"
+            Newline "\n"
+            TryKw "try"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "ok"
+              Whitespace " "
+              WordText "-"
+              RedirectOut ">"
+              Whitespace " "
+              WordText "echo"
+              Whitespace " "
+              WordText "found"
+              Newline "\n"
+            Dedent
+            WithKw "with"
+            Whitespace " "
+            Ident "e"
+            Newline "\n"
+            FinallyKw "finally"
+            Whitespace " "
+            Ident "a"
+            Dot "."
+            Ident "b"
             Newline "\n"
         "#]],
     );

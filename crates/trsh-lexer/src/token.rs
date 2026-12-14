@@ -53,18 +53,8 @@ pub enum TokenKind {
     FalseKw,
     NullKw,
 
-    // Outcome pattern keywords (pattern mode only)
-    OkKw,
-    ExitKw,
-    SignalKw,
-    ErrorKw,
-    /// `not-found`, one token.
-    NotFoundKw,
-
     // Names and literals
     Ident,
-    /// `_`
-    Underscore,
     Int,
     Float,
     /// `$name`
@@ -85,12 +75,10 @@ pub enum TokenKind {
     GtEq,
     Eq,
     Dot,
-    DotDot,
     /// `...`: spread in commands, rest positional in signatures.
     DotDotDot,
     Comma,
     Colon,
-    Arrow,
     LParen,
     RParen,
     LBracket,
@@ -182,13 +170,7 @@ impl TokenKind {
             | TokenKind::TrueKw
             | TokenKind::FalseKw
             | TokenKind::NullKw
-            | TokenKind::OkKw
-            | TokenKind::ExitKw
-            | TokenKind::SignalKw
-            | TokenKind::ErrorKw
-            | TokenKind::NotFoundKw
             | TokenKind::Ident
-            | TokenKind::Underscore
             | TokenKind::Int
             | TokenKind::Float
             | TokenKind::Var
@@ -206,11 +188,9 @@ impl TokenKind {
             | TokenKind::GtEq
             | TokenKind::Eq
             | TokenKind::Dot
-            | TokenKind::DotDot
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
-            | TokenKind::Arrow
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -274,13 +254,7 @@ impl TokenKind {
             TokenKind::TrueKw => "`true`",
             TokenKind::FalseKw => "`false`",
             TokenKind::NullKw => "`null`",
-            TokenKind::OkKw => "`ok`",
-            TokenKind::ExitKw => "`exit`",
-            TokenKind::SignalKw => "`signal`",
-            TokenKind::ErrorKw => "`error`",
-            TokenKind::NotFoundKw => "`not-found`",
             TokenKind::Ident => "a name",
-            TokenKind::Underscore => "`_`",
             TokenKind::Int | TokenKind::Float => "a number",
             TokenKind::Var => "a `$` variable",
             TokenKind::Plus => "`+`",
@@ -297,11 +271,9 @@ impl TokenKind {
             TokenKind::GtEq => "`>=`",
             TokenKind::Eq => "`=`",
             TokenKind::Dot => "`.`",
-            TokenKind::DotDot => "`..`",
             TokenKind::DotDotDot => "`...`",
             TokenKind::Comma => "`,`",
             TokenKind::Colon => "`:`",
-            TokenKind::Arrow => "`->`",
             TokenKind::LParen => "`(`",
             TokenKind::RParen => "`)`",
             TokenKind::LBracket => "`[`",

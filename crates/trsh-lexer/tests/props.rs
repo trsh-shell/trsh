@@ -128,7 +128,7 @@ proptest! {
 
 #[test]
 fn doc_examples_are_found() {
-    assert_eq!(doc_examples().len(), 16);
+    assert_eq!(doc_examples().len(), 14);
 }
 
 #[test]

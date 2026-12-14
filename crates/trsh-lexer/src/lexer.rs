@@ -1,6 +1,5 @@
 //! Emitting tokens and errors, and the loops that run a mode until its line or frame ends.
 
-use std::convert::Infallible;
 use std::ops::ControlFlow;
 
 use crate::cursor::is_blank;
@@ -18,7 +17,7 @@ pub(crate) enum Boundary {
 /// How a run over the rest of a line ended.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum LineStop<B> {
-    /// The step asked to stop, as at `->` in a pattern.
+    /// The step asked to stop.
     Break(B),
     End(Boundary),
 }
@@ -169,7 +168,7 @@ impl Lexer<'_> {
                 match self.modes.innermost() {
                     None => return Err(Boundary::Newline(len)),
                     Some(FrameMode::String) => {}
-                    Some(FrameMode::Cmd | FrameMode::Expr | FrameMode::Pattern) => {
+                    Some(FrameMode::Cmd | FrameMode::Expr) => {
                         self.bump(TokenKind::TriviaNewline, len);
                         continue;
                     }

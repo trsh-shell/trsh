@@ -2,7 +2,6 @@
 
 use crate::cmd::Paren;
 use crate::error::MAX_NESTING;
-use crate::expr::ExprMode;
 use crate::lexer::{Closer, FrameEnd};
 use crate::{Delim, LexErrorKind, Lexer, TokenKind};
 
@@ -11,7 +10,6 @@ use crate::{Delim, LexErrorKind, Lexer, TokenKind};
 pub(crate) enum FrameMode {
     Cmd,
     Expr,
-    Pattern,
     String,
 }
 
@@ -56,10 +54,6 @@ pub(crate) struct ModeStack {
 }
 
 impl ModeStack {
-    pub(crate) fn is_empty(&self) -> bool {
-        self.frames.is_empty()
-    }
-
     pub(crate) fn innermost(&self) -> Option<FrameMode> {
         self.frames.last().copied()
     }
@@ -89,10 +83,7 @@ impl Lexer<'_> {
         match mode {
             FrameMode::Cmd => self.run_cmd(closer, Paren::Closes),
             FrameMode::Expr => self.run_frame(closer, |lx, byte| {
-                lx.expr_token(byte, ExprMode::Expr);
-            }),
-            FrameMode::Pattern => self.run_frame(closer, |lx, byte| {
-                lx.expr_token(byte, ExprMode::Pattern);
+                lx.expr_token(byte);
             }),
             FrameMode::String => self.run_frame(closer, Self::dq_token),
         }
