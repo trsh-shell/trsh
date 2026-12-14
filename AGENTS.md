@@ -23,6 +23,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ## Code
 
 - Don't identify things by strings. A definition is an id, compared by id; names are interned (`ustr`) and kept for printing. Strings are for text shown to people.
+- An index into a collection of entities is a typed index (`index_vec::define_index_type!`) into an `IndexVec`, never a bare `usize`/`u32`.
 - Match on our own enums exhaustively, without a `_ =>` arm, so a new variant is a compile error wherever it needs a decision. FIRST and recovery sets over token kinds are the exception.
 - Use a `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-variant enum.
 - For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`. Short owned strings are `CompactString`.
