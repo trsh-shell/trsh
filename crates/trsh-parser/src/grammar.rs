@@ -1,78 +1,144 @@
-//! The grammar, as functions over the [`Parser`]. Each function parses one
-//! construct and is named after it.
+//! The grammar, as functions over the [`Parser`]. Each function parses one construct and is
+//! named after it.
+//!
+//! ```text
+//! source_file  = stmt*
+//! block        = Indent stmt* Dedent
+//! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
+//!              | expr_stmt | command_stmt
+//! let          = 'let' name '=' expr Newline
+//! set          = 'set' place '=' expr Newline
+//! unset        = 'unset' place Newline
+//! place        = name ('.' Ident | '[' expr ']')*
+//! return       = 'return' expr? Newline
+//! expr_stmt    = expr Newline                       (a line starting with `name(`)
+//! command_stmt = pipeline Newline
+//! if           = 'if' expr Newline block elif* else?
+//! elif         = 'elif' expr Newline block
+//! else         = 'else' Newline block
+//! for          = 'for' name 'in' expr Newline block
+//! while        = 'while' expr Newline block
+//! cmd          = 'cmd' SigName WordEnd signature Newline block
+//! fn           = 'fn' name param_list Newline block
+//! args         = 'args' signature Newline
+//! default      = 'default' Newline block
+//! ```
+//!
+//! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
+//! statement's header line ends with its `Newline`, and the statement ends with its last
+//! block's `Dedent`, which the lexer emits right after the `Newline` of the block's last
+//! line. So every statement ends at a token it owns, and nothing looks back.
+//!
+//! **Words.** In commands and signatures, the lexer ends every blank-separated word with a
+//! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
+//! a signature parameter); a `Word` nested inside one of those holds only parts.
+//!
+//! **A block under an error.** An indented block that no header opens is an error, unless the
+//! line above it ended in an error: then the block is taken as part of that error, and the
+//! statement and the block are wrapped in one `Error` node.
+//!
+//! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
+//! is skipped with its block, and so are the `with` and `finally` lines after it; in an
+//! expression, the rest of the construct is skipped. Each gives one error.
 
 mod command;
 mod def;
 mod expr;
-mod pattern;
 mod stmt;
 
 use trsh_lexer::TokenKind;
 
-use crate::parser::Parser;
+use crate::parser::{CompletedMarker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
 pub(crate) use stmt::source_file;
 
-/// Whether an arm's body is a statement or an expression: a `match` or `try`
-/// used as a statement, or as a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Position {
-    Stmt,
-    Expr,
-}
-
-/// Parses a header's end of line and the indented block after it.
+/// Ends a header line, then parses the indented block after it. At the nesting budget the
+/// lexer gives the block no `Indent` and reports it, so it isn't reported missing here.
 fn block_after_header(p: &mut Parser) {
     line_end(p);
     if p.at(TokenKind::Indent) {
         block(p);
-    } else {
+    } else if !p.at_nesting_budget() {
         p.error_missing(Expected::Block);
     }
 }
 
 /// `Indent` statements `Dedent`.
-fn block(p: &mut Parser) {
-    let m = p.start();
-    p.bump();
-    while !p.at(TokenKind::Dedent) && !p.at_eof() {
-        stmt::stmt(p);
-    }
-    p.expect(TokenKind::Dedent, Expected::BlockEnd);
-    m.complete(p, NodeKind::Block);
+fn block(p: &mut Parser) -> CompletedMarker {
+    p.in_block(|p| {
+        let m = p.start();
+        p.bump();
+        let mut progress = Progress::default();
+        while !p.at(TokenKind::Dedent) && !p.at_eof() {
+            progress.advanced(p);
+            stmt::stmt_and_stray_block(p);
+        }
+        assert!(
+            p.eat(TokenKind::Dedent),
+            "the lexer closes every block with a Dedent"
+        );
+        m.complete(p, NodeKind::Block)
+    })
 }
 
-/// Ends a line: consumes its `Newline`, skipping anything left on the line.
-/// A statement that ended with a block has no `Newline` of its own.
+/// Ends a simple statement or a header line: consumes its `Newline`, after skipping and
+/// reporting anything left on the line.
 fn line_end(p: &mut Parser) {
-    if p.prev_was(TokenKind::Dedent) || p.eat(TokenKind::Newline) || p.at_eof() {
-        return;
+    if !p.at_line_end() {
+        p.skip_to_line_end(Expected::LineEnd);
     }
-    p.recover(Expected::LineEnd, TokenSet::new(&[]));
     p.eat(TokenKind::Newline);
 }
 
-/// A comma-separated list up to `close`, which is not consumed. Each
-/// iteration consumes a comma or stops, so it always terminates.
+/// Whether a list goes on after an element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListStep {
+    Next,
+    End,
+}
+
+/// Comma-separated elements up to `close`, which is not consumed: the caller closes the
+/// bracket. A trailing comma is allowed.
 fn comma_list(p: &mut Parser, close: TokenKind, mut element: impl FnMut(&mut Parser)) {
-    while !p.at(close) && !p.at_line_end() {
+    let mut progress = Progress::default();
+    while !p.at(close) && !p.at_cut() {
+        progress.advanced(p);
         element(p);
-        if !p.eat(TokenKind::Comma) {
-            break;
+        match separator(p, close) {
+            ListStep::Next => {}
+            ListStep::End => break,
         }
     }
 }
 
-/// The name being bound by `let`, `for`, a parameter or a definition.
-/// `$name` is taken as the name, with an error.
-fn name(p: &mut Parser) {
-    if p.at(TokenKind::Var) {
-        let range = p.current_range();
-        p.error(range, ParseErrorKind::VarInExpression);
-        p.bump();
-    } else {
-        p.expect(TokenKind::Ident, Expected::Name);
+/// After a list element: a `,`, or the end of the list. Anything else is reported and
+/// skipped up to the next `,` or the end of the list, so one bad element gives one error.
+fn separator(p: &mut Parser, close: TokenKind) -> ListStep {
+    if !p.at(TokenKind::Comma) && !p.at(close) && !p.at_cut() {
+        p.recover(Expected::Comma, TokenSet::new(&[TokenKind::Comma, close]));
     }
+    if p.eat(TokenKind::Comma) {
+        ListStep::Next
+    } else {
+        ListStep::End
+    }
+}
+
+/// The name bound by `let`, `for` or a parameter, or a place's root. `$name` is taken as the
+/// name, with an error. If there is no name, skips up to a token in `stop`.
+fn name(p: &mut Parser, stop: TokenSet) {
+    if p.at(TokenKind::Var) {
+        var_in_expression(p);
+    } else if !p.eat(TokenKind::Ident) {
+        p.recover(Expected::Name, stop);
+    }
+}
+
+/// `$name` where a bare name belongs: reported, and consumed.
+fn var_in_expression(p: &mut Parser) {
+    let range = p.current_range();
+    p.error(range, ParseErrorKind::VarInExpression);
+    p.bump();
 }

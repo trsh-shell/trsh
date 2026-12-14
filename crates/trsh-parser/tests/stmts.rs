@@ -31,38 +31,36 @@ fn set_field_and_index() {
     check(
         "set cfg.port = 9090\nset xs[0] = 1\n",
         &expect![[r#"
-        SourceFile
-          SetStmt
-            SetKw "set"
-            Whitespace " "
-            FieldExpr
-              NameRef
-                Ident "cfg"
-              Dot "."
-              Ident "port"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "9090"
-            Newline "\n"
-          SetStmt
-            SetKw "set"
-            Whitespace " "
-            IndexExpr
-              NameRef
-                Ident "xs"
-              LBracket "["
-              Literal
-                Int "0"
-              RBracket "]"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-    "#]],
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "cfg"
+                  Dot "."
+                  Ident "port"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "9090"
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "xs"
+                  LBracket "["
+                  Literal
+                    Int "0"
+                  RBracket "]"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -71,17 +69,16 @@ fn unset_stmt() {
     check(
         "unset env.RUST_LOG\n",
         &expect![[r#"
-        SourceFile
-          UnsetStmt
-            UnsetKw "unset"
-            Whitespace " "
-            FieldExpr
-              NameRef
-                Ident "env"
-              Dot "."
-              Ident "RUST_LOG"
-            Newline "\n"
-    "#]],
+            SourceFile
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  Ident "env"
+                  Dot "."
+                  Ident "RUST_LOG"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -168,12 +165,16 @@ else
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
-                      Whitespace " "
-                      Word
-                        WordText "a"
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "a"
+                          WordEnd ""
                     Newline "\n"
                   Dedent ""
                 ElifClause
@@ -186,12 +187,16 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "b"
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
                       Newline "\n"
                     Dedent ""
                 ElifClause
@@ -204,12 +209,16 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "c"
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "c"
+                            WordEnd ""
                       Newline "\n"
                     Dedent ""
                 ElseClause
@@ -219,12 +228,16 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "other"
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "other"
+                            WordEnd ""
                       Newline "\n"
                     Dedent ""
         "#]],
@@ -236,30 +249,34 @@ fn for_stmt() {
     check(
         "for x in xs\n    echo $x\n",
         &expect![[r#"
-        SourceFile
-          ForStmt
-            ForKw "for"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            InKw "in"
-            Whitespace " "
-            NameRef
-              Ident "xs"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    Var "$x"
+            SourceFile
+              ForStmt
+                ForKw "for"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                InKw "in"
+                Whitespace " "
+                NameRef
+                  Ident "xs"
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          Var "$x"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -268,41 +285,41 @@ fn while_stmt() {
     check(
         "while n < 10\n    set n = n + 1\n",
         &expect![[r#"
-        SourceFile
-          WhileStmt
-            WhileKw "while"
-            Whitespace " "
-            BinaryExpr
-              NameRef
-                Ident "n"
-              Whitespace " "
-              Lt "<"
-              Whitespace " "
-              Literal
-                Int "10"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                NameRef
-                  Ident "n"
-                Whitespace " "
-                Eq "="
+            SourceFile
+              WhileStmt
+                WhileKw "while"
                 Whitespace " "
                 BinaryExpr
                   NameRef
                     Ident "n"
                   Whitespace " "
-                  Plus "+"
+                  Lt "<"
                   Whitespace " "
                   Literal
-                    Int "1"
+                    Int "10"
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      Ident "n"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      NameRef
+                        Ident "n"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -407,7 +424,7 @@ echo after
                           SetStmt
                             SetKw "set"
                             Whitespace " "
-                            NameRef
+                            Place
                               Ident "x"
                             Whitespace " "
                             Eq "="
@@ -425,616 +442,30 @@ echo after
                       Dedent ""
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
-                      Whitespace " "
-                      Word
-                        WordText "done"
-                    Newline "\n"
-                  Dedent ""
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    WordText "after"
-                Newline "\n"
-        "#]],
-    );
-}
-
-#[test]
-fn match_stmt_with_block_arm() {
-    check(
-        r"match $(git status)
-    ok out ->
-        echo $out
-        echo done
-    _ -> echo failed
-",
-        &expect![[r#"
-            SourceFile
-              MatchStmt
-                MatchKw "match"
-                Whitespace " "
-                CommandSubst
-                  DollarParen "$("
-                  Command
-                    Word
-                      WordText "git"
-                    Whitespace " "
-                    Word
-                      WordText "status"
-                  RParen ")"
-                Newline "\n"
-                ArmList
-                  Indent ""
-                  Whitespace "    "
-                  MatchArm
-                    OkPattern
-                      OkKw "ok"
-                      Whitespace " "
-                      BindingPattern
-                        Ident "out"
-                    Whitespace " "
-                    Arrow "->"
-                    Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            Var "$out"
-                        Newline "\n"
-                      Whitespace "        "
-                      CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            WordText "done"
-                        Newline "\n"
-                      Dedent ""
-                  Whitespace "    "
-                  MatchArm
-                    WildcardPattern
-                      Underscore "_"
-                    Whitespace " "
-                    Arrow "->"
-                    Whitespace " "
-                    CommandStmt
+                    Pipeline
                       Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "failed"
-                      Newline "\n"
-                  Dedent ""
-        "#]],
-    );
-}
-
-#[test]
-fn match_stmt_arm_with_compound_body() {
-    check(
-        r"match x
-    1 -> if y
-        echo y
-    _ -> for z in zs
-        echo $z
-",
-        &expect![[r#"
-            SourceFile
-              MatchStmt
-                MatchKw "match"
-                Whitespace " "
-                NameRef
-                  Ident "x"
-                Newline "\n"
-                ArmList
-                  Indent ""
-                  Whitespace "    "
-                  MatchArm
-                    LiteralPattern
-                      Int "1"
-                    Whitespace " "
-                    Arrow "->"
-                    Whitespace " "
-                    IfStmt
-                      IfKw "if"
-                      Whitespace " "
-                      NameRef
-                        Ident "y"
-                      Newline "\n"
-                      Block
-                        Indent ""
-                        Whitespace "        "
-                        CommandStmt
-                          Command
-                            Word
-                              WordText "echo"
-                            Whitespace " "
-                            Word
-                              WordText "y"
-                          Newline "\n"
-                        Dedent ""
-                  Whitespace "    "
-                  MatchArm
-                    WildcardPattern
-                      Underscore "_"
-                    Whitespace " "
-                    Arrow "->"
-                    Whitespace " "
-                    ForStmt
-                      ForKw "for"
-                      Whitespace " "
-                      Ident "z"
-                      Whitespace " "
-                      InKw "in"
-                      Whitespace " "
-                      NameRef
-                        Ident "zs"
-                      Newline "\n"
-                      Block
-                        Indent ""
-                        Whitespace "        "
-                        CommandStmt
-                          Command
-                            Word
-                              WordText "echo"
-                            Whitespace " "
-                            Word
-                              Var "$z"
-                          Newline "\n"
-                        Dedent ""
-                  Dedent ""
-        "#]],
-    );
-}
-
-#[test]
-fn match_value_with_block_arm() {
-    check(
-        r"let x = match y
-    1 -> 10
-    _ ->
-        echo computing
-        compute()
-echo $x
-",
-        &expect![[r#"
-            SourceFile
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MatchExpr
-                  MatchKw "match"
-                  Whitespace " "
-                  NameRef
-                    Ident "y"
-                  Newline "\n"
-                  ArmList
-                    Indent ""
-                    Whitespace "    "
-                    MatchArm
-                      LiteralPattern
-                        Int "1"
-                      Whitespace " "
-                      Arrow "->"
-                      Whitespace " "
-                      Literal
-                        Int "10"
-                      Newline "\n"
-                    Whitespace "    "
-                    MatchArm
-                      WildcardPattern
-                        Underscore "_"
-                      Whitespace " "
-                      Arrow "->"
-                      Newline "\n"
-                      Block
-                        Indent ""
-                        Whitespace "        "
-                        CommandStmt
-                          Command
-                            Word
-                              WordText "echo"
-                            Whitespace " "
-                            Word
-                              WordText "computing"
-                          Newline "\n"
-                        Whitespace "        "
-                        ExprStmt
-                          CallExpr
-                            NameRef
-                              Ident "compute"
-                            ArgList
-                              LParen "("
-                              RParen ")"
-                          Newline "\n"
-                        Dedent ""
-                    Dedent ""
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    Var "$x"
-                Newline "\n"
-        "#]],
-    );
-}
-
-#[test]
-fn try_stmt_with_only() {
-    check(
-        "try\n    git fetch\nwith\n    exit 1 -> echo failed\n",
-        &expect![[r#"
-        SourceFile
-          TryStmt
-            TryKw "try"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              CommandStmt
-                Command
-                  Word
-                    WordText "git"
-                  Whitespace " "
-                  Word
-                    WordText "fetch"
-                Newline "\n"
-              Dedent ""
-            WithClause
-              WithKw "with"
-              Newline "\n"
-              ArmList
-                Indent ""
-                Whitespace "    "
-                MatchArm
-                  ExitPattern
-                    ExitKw "exit"
-                    Whitespace " "
-                    LiteralPattern
-                      Int "1"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
-                      Whitespace " "
-                      Word
-                        WordText "failed"
-                    Newline "\n"
-                Dedent ""
-    "#]],
-    );
-}
-
-#[test]
-fn try_stmt_finally_only() {
-    check(
-        "try\n    git fetch\nfinally\n    echo done\n",
-        &expect![[r#"
-        SourceFile
-          TryStmt
-            TryKw "try"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              CommandStmt
-                Command
-                  Word
-                    WordText "git"
-                  Whitespace " "
-                  Word
-                    WordText "fetch"
-                Newline "\n"
-              Dedent ""
-            FinallyClause
-              FinallyKw "finally"
-              Newline "\n"
-              Block
-                Indent ""
-                Whitespace "    "
-                CommandStmt
-                  Command
-                    Word
-                      WordText "echo"
-                    Whitespace " "
-                    Word
-                      WordText "done"
-                  Newline "\n"
-                Dedent ""
-    "#]],
-    );
-}
-
-#[test]
-fn try_stmt_on_one_line() {
-    check(
-        "try f(x) with\n    error e -> echo $e\n",
-        &expect![[r#"
-        SourceFile
-          TryStmt
-            TryKw "try"
-            Whitespace " "
-            CallExpr
-              NameRef
-                Ident "f"
-              ArgList
-                LParen "("
-                NameRef
-                  Ident "x"
-                RParen ")"
-            Whitespace " "
-            WithClause
-              WithKw "with"
-              Newline "\n"
-              ArmList
-                Indent ""
-                Whitespace "    "
-                MatchArm
-                  ErrorPattern
-                    ErrorKw "error"
-                    Whitespace " "
-                    BindingPattern
-                      Ident "e"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
-                      Whitespace " "
-                      Word
-                        Var "$e"
-                    Newline "\n"
-                Dedent ""
-    "#]],
-    );
-}
-
-#[test]
-fn try_value_with_block_body() {
-    check(
-        r"let n = try
-    let s = read()
-    num(s)
-with
-    error _ -> 0
-",
-        &expect![[r#"
-            SourceFile
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Ident "n"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                TryExpr
-                  TryKw "try"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    LetStmt
-                      LetKw "let"
-                      Whitespace " "
-                      Ident "s"
-                      Whitespace " "
-                      Eq "="
-                      Whitespace " "
-                      CallExpr
-                        NameRef
-                          Ident "read"
-                        ArgList
-                          LParen "("
-                          RParen ")"
-                      Newline "\n"
-                    Whitespace "    "
-                    ExprStmt
-                      CallExpr
-                        NameRef
-                          Ident "num"
-                        ArgList
-                          LParen "("
-                          NameRef
-                            Ident "s"
-                          RParen ")"
-                      Newline "\n"
-                    Dedent ""
-                  WithClause
-                    WithKw "with"
-                    Newline "\n"
-                    ArmList
-                      Indent ""
-                      Whitespace "    "
-                      MatchArm
-                        ErrorPattern
-                          ErrorKw "error"
-                          Whitespace " "
-                          WildcardPattern
-                            Underscore "_"
-                        Whitespace " "
-                        Arrow "->"
-                        Whitespace " "
-                        Error
-                          WordText "0"
-                        Newline "\n"
-                      Dedent ""
-            error 62..63: expected an expression, found a word
-        "#]],
-    );
-}
-
-#[test]
-fn try_value_with_finally() {
-    check(
-        "let n = try num(s) with\n    error _ -> 0\nfinally\n    echo done\n",
-        &expect![[r#"
-            SourceFile
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Ident "n"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                TryExpr
-                  TryKw "try"
-                  Whitespace " "
-                  CallExpr
-                    NameRef
-                      Ident "num"
-                    ArgList
-                      LParen "("
-                      NameRef
-                        Ident "s"
-                      RParen ")"
-                  Whitespace " "
-                  WithClause
-                    WithKw "with"
-                    Newline "\n"
-                    ArmList
-                      Indent ""
-                      Whitespace "    "
-                      MatchArm
-                        ErrorPattern
-                          ErrorKw "error"
-                          Whitespace " "
-                          WildcardPattern
-                            Underscore "_"
-                        Whitespace " "
-                        Arrow "->"
-                        Whitespace " "
-                        Literal
-                          Int "0"
-                        Newline "\n"
-                      Dedent ""
-                  FinallyClause
-                    FinallyKw "finally"
-                    Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "    "
-                      CommandStmt
-                        Command
+                        CommandHead
                           Word
                             WordText "echo"
-                          Whitespace " "
-                          Word
-                            WordText "done"
-                        Newline "\n"
-                      Dedent ""
-        "#]],
-    );
-}
-
-#[test]
-fn value_match_then_paren_line() {
-    check(
-        "let x = match y\n    _ -> 1\n(a) b\n",
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MatchExpr
-              MatchKw "match"
-              Whitespace " "
-              NameRef
-                Ident "y"
-              Newline "\n"
-              ArmList
-                Indent ""
-                Whitespace "    "
-                MatchArm
-                  WildcardPattern
-                    Underscore "_"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  Literal
-                    Int "1"
-                  Newline "\n"
-                Dedent ""
-          CommandStmt
-            Command
-              ExprArg
-                LParen "("
-                NameRef
-                  Ident "a"
-                RParen ")"
-              Whitespace " "
-              Word
-                WordText "b"
-            Newline "\n"
-    "#]],
-    );
-}
-
-#[test]
-fn value_match_inside_if_condition() {
-    check(
-        "if match x\n    _ -> true\n    echo yes\n",
-        &expect![[r#"
-            SourceFile
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                MatchExpr
-                  MatchKw "match"
-                  Whitespace " "
-                  NameRef
-                    Ident "x"
-                  Newline "\n"
-                  ArmList
-                    Indent ""
-                    Whitespace "    "
-                    MatchArm
-                      WildcardPattern
-                        Underscore "_"
-                      Whitespace " "
-                      Arrow "->"
-                      Whitespace " "
-                      Literal
-                        TrueKw "true"
-                      Newline "\n"
-                    Whitespace "    "
-                    MatchArm
-                      BindingPattern
-                        Ident "echo"
-                      Whitespace " "
-                      NameRef
-                        Ident "yes"
-                      Newline "\n"
-                    Dedent ""
-            error 33..33: expected `->`, found a name
-            error 38..38: expected an indented block, found the end of the file
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "done"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "after"
+                      WordEnd ""
+                Newline "\n"
         "#]],
     );
 }
@@ -1047,56 +478,68 @@ fn command_in_expression_in_command() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      Interp
-                        DollarBrace "${"
-                        CallExpr
-                          NameRef
-                            Ident "len"
-                          ArgList
-                            LParen "("
-                            CommandSubst
-                              DollarParen "$("
-                              Command
-                                Word
-                                  WordText "ls"
-                                Whitespace " "
-                                Word
-                                  DqString
-                                    DoubleQuote "\""
-                                    Interp
-                                      DollarBrace "${"
-                                      NameRef
-                                        Ident "dir"
-                                      RBrace "}"
-                                    StrText "/sub"
-                                    DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        Interp
+                          DollarBrace "${"
+                          CallExpr
+                            NameRef
+                              Ident "len"
+                            ArgList
+                              LParen "("
+                              CommandSubst
+                                DollarParen "$("
+                                Pipeline
+                                  Command
+                                    CommandHead
+                                      Word
+                                        WordText "ls"
+                                        WordEnd ""
+                                    Whitespace " "
+                                    Word
+                                      DqString
+                                        DoubleQuote "\""
+                                        Interp
+                                          DollarBrace "${"
+                                          NameRef
+                                            Ident "dir"
+                                          RBrace "}"
+                                        StrText "/sub"
+                                        DoubleQuote "\""
+                                      WordEnd ""
+                                RParen ")"
                               RParen ")"
+                          RBrace "}"
+                        DoubleQuote "\""
+                      WordEnd ""
+                    Whitespace " "
+                    ExprArg
+                      LParen "("
+                      CallExpr
+                        NameRef
+                          Ident "f"
+                        ArgList
+                          LParen "("
+                          CommandSubst
+                            DollarParen "$("
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "pwd"
+                                    WordEnd ""
                             RParen ")"
-                        RBrace "}"
-                      DoubleQuote "\""
-                  Whitespace " "
-                  ExprArg
-                    LParen "("
-                    CallExpr
-                      NameRef
-                        Ident "f"
-                      ArgList
-                        LParen "("
-                        CommandSubst
-                          DollarParen "$("
-                          Command
-                            Word
-                              WordText "pwd"
                           RParen ")"
-                        RParen ")"
-                    RParen ")"
+                      RParen ")"
+                      WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -1107,39 +550,44 @@ fn line_continuation() {
     check(
         "echo a \\\n    b\nlet x = [1,\n    2]\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt
-            Command
-              Word
-                WordText "echo"
-              Whitespace " "
-              Word
-                WordText "a"
-              Whitespace " "
-              LineContinuation "\\\n"
-              Whitespace "    "
-              Word
-                WordText "b"
-            Newline "\n"
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            ListExpr
-              LBracket "["
-              Literal
-                Int "1"
-              Comma ","
-              TriviaNewline "\n"
-              Whitespace "    "
-              Literal
-                Int "2"
-              RBracket "]"
-            Newline "\n"
-    "#]],
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                    Whitespace " "
+                    LineContinuation "\\\n"
+                    Whitespace "    "
+                    Word
+                      WordText "b"
+                      WordEnd ""
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Comma ","
+                  TriviaNewline "\n"
+                  Whitespace "    "
+                  Literal
+                    Int "2"
+                  RBracket "]"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -1160,32 +608,40 @@ fn comments_and_blank_lines() {
                 Whitespace "   "
                 Comment "# trailing"
                 Newline "\n"
-                Whitespace "    "
-                Comment "# inside"
-                TriviaNewline "\n"
-                TriviaNewline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
+                  Comment "# inside"
+                  TriviaNewline "\n"
+                  TriviaNewline "\n"
+                  Whitespace "    "
                   CommandStmt
-                    Command
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              TriviaNewline "\n"
+              Comment "# after"
+              TriviaNewline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
                       Word
                         WordText "echo"
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                    Newline "\n"
-                  TriviaNewline "\n"
-                  Comment "# after"
-                  TriviaNewline "\n"
-                  Dedent ""
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    WordText "b"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "b"
+                      WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -1196,16 +652,20 @@ fn no_trailing_newline() {
     check(
         "echo a",
         &expect![[r#"
-        SourceFile
-          CommandStmt
-            Command
-              Word
-                WordText "echo"
-              Whitespace " "
-              Word
-                WordText "a"
-            Newline ""
-    "#]],
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                Newline ""
+        "#]],
     );
 }
 

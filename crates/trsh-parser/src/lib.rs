@@ -12,7 +12,7 @@ mod token_set;
 
 use trsh_lexer::Token;
 
-pub use error::{Clause, Expected, Found, ParseError, ParseErrorKind};
+pub use error::{Clause, Expected, Found, ParseError, ParseErrorKind, Reserved};
 pub use event::{Event, Sink, replay};
 pub use syntax_kind::{NodeKind, SyntaxKind};
 

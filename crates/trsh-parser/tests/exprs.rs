@@ -894,87 +894,41 @@ fn precedence_double_negation() {
 }
 
 #[test]
-fn value_match_in_let() {
-    check(
-        "let x = match y\n    1 -> \"one\"\n    _ -> \"many\"\n",
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MatchExpr
-              MatchKw "match"
-              Whitespace " "
-              NameRef
-                Ident "y"
-              Newline "\n"
-              ArmList
-                Indent ""
-                Whitespace "    "
-                MatchArm
-                  LiteralPattern
-                    Int "1"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  DqString
-                    DoubleQuote "\""
-                    StrText "one"
-                    DoubleQuote "\""
-                  Newline "\n"
-                Whitespace "    "
-                MatchArm
-                  WildcardPattern
-                    Underscore "_"
-                  Whitespace " "
-                  Arrow "->"
-                  Whitespace " "
-                  DqString
-                    DoubleQuote "\""
-                    StrText "many"
-                    DoubleQuote "\""
-                  Newline "\n"
-                Dedent ""
-    "#]],
-    );
-}
-
-#[test]
 fn command_subst_fallback() {
     check(
         "let x = $(git describe) else \"none\"\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            FallbackExpr
-              CommandSubst
-                DollarParen "$("
-                Command
-                  Word
-                    WordText "git"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  CommandSubst
+                    DollarParen "$("
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "describe"
+                          WordEnd ""
+                    RParen ")"
                   Whitespace " "
-                  Word
-                    WordText "describe"
-                RParen ")"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              DqString
-                DoubleQuote "\""
-                StrText "none"
-                DoubleQuote "\""
-            Newline "\n"
-    "#]],
+                  ElseKw "else"
+                  Whitespace " "
+                  DqString
+                    DoubleQuote "\""
+                    StrText "none"
+                    DoubleQuote "\""
+                Newline "\n"
+        "#]],
     );
 }
 

@@ -27,7 +27,8 @@ pub enum NodeKind {
     /// `Indent` statements `Dedent`.
     Block,
 
-    // Statements. Each simple statement includes its `Newline`.
+    // Statements. A simple statement ends with its `Newline`. A compound statement's header
+    // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
     LetStmt,
     SetStmt,
     UnsetStmt,
@@ -39,16 +40,11 @@ pub enum NodeKind {
     ForStmt,
     WhileStmt,
     ReturnStmt,
-    MatchStmt,
-    TryStmt,
-    WithClause,
-    FinallyClause,
-    /// `Indent` arms `Dedent`.
-    ArmList,
-    MatchArm,
-    MatchGuard,
+    /// The target of `set` or `unset`: `name ('.' name | '[' expr ']')*`.
+    Place,
 
-    // Definitions
+    // Definitions. A signature word's node ends with its `WordEnd`; the `cmd` name's
+    // `WordEnd` follows it in the `CmdDef`.
     CmdDef,
     FnDef,
     ArgsDecl,
@@ -66,15 +62,19 @@ pub enum NodeKind {
     ParamList,
     Param,
 
-    // Commands
+    // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
+    // `ExprArg`, `Spread` or `EnvAssign`. A `Word` inside one of those holds only parts.
+    /// Commands joined by `|`, or one command.
     Pipeline,
     Command,
+    /// The command's first argument that isn't a redirect: what it runs.
+    CommandHead,
     /// `NAME=value` before a command.
     EnvAssign,
     Word,
     /// `(expr)` as a whole argument.
     ExprArg,
-    /// `...$xs`
+    /// `...$xs`, `...(expr)`
     Spread,
     Redirect,
     /// `$(…)`
@@ -106,20 +106,4 @@ pub enum NodeKind {
     ArgList,
     NamedArg,
     IfExpr,
-    MatchExpr,
-    TryExpr,
-
-    // Patterns
-    OkPattern,
-    ExitPattern,
-    SignalPattern,
-    ErrorPattern,
-    NotFoundPattern,
-    WildcardPattern,
-    BindingPattern,
-    LiteralPattern,
-    RangePattern,
-    ListPattern,
-    MapPattern,
-    MapPatternEntry,
 }

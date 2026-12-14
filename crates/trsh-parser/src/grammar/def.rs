@@ -1,89 +1,97 @@
 use trsh_lexer::TokenKind;
 
-use super::{block_after_header, comma_list, command, expr, line_end};
-use crate::parser::Parser;
+use super::command::{self, WORD_PART};
+use super::{block_after_header, comma_list, expr, line_end, name};
+use crate::parser::{CompletedMarker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
-const SIGNATURE_START: TokenSet = TokenSet::new(&[
-    TokenKind::Ident,
-    TokenKind::DotDotDot,
-    TokenKind::LongFlag,
-    TokenKind::ShortFlag,
-]);
-
 /// `cmd name signature` block
-pub(super) fn cmd_def(p: &mut Parser) {
+pub(super) fn cmd_def(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
-    super::name(p);
+    if p.eat(TokenKind::SigName) {
+        sig_word_end(p);
+    } else {
+        p.error_missing(Expected::Name);
+    }
     signature(p);
     block_after_header(p);
-    m.complete(p, NodeKind::CmdDef);
+    m.complete(p, NodeKind::CmdDef)
 }
 
 /// `fn name(params)` block
-pub(super) fn fn_def(p: &mut Parser) {
+pub(super) fn fn_def(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
-    super::name(p);
+    name(p, TokenSet::new(&[TokenKind::LParen]));
     if p.at(TokenKind::LParen) {
         param_list(p);
     } else {
         p.error_missing(Expected::ParamList);
     }
     block_after_header(p);
-    m.complete(p, NodeKind::FnDef);
+    m.complete(p, NodeKind::FnDef)
 }
 
 /// `args signature`: the script's own signature.
-pub(super) fn args_decl(p: &mut Parser) {
+pub(super) fn args_decl(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
     signature(p);
     line_end(p);
-    m.complete(p, NodeKind::ArgsDecl);
+    m.complete(p, NodeKind::ArgsDecl)
 }
 
 /// `default` block, run when no subcommand is given.
-pub(super) fn default_block(p: &mut Parser) {
+pub(super) fn default_block(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
     block_after_header(p);
-    m.complete(p, NodeKind::DefaultBlock);
+    m.complete(p, NodeKind::DefaultBlock)
 }
 
-/// The parameters of a `cmd` or `args` line. May be empty.
+/// The words of a `cmd` or `args` line, up to its end. May be empty.
 fn signature(p: &mut Parser) {
     let m = p.start();
-    while p.at_set(SIGNATURE_START) {
-        signature_param(p);
+    let mut progress = Progress::default();
+    while !p.at_line_end() {
+        progress.advanced(p);
+        signature_word(p);
     }
     m.complete(p, NodeKind::Signature);
 }
 
-fn signature_param(p: &mut Parser) {
-    if p.at(TokenKind::Ident) {
-        positional_param(p);
+/// One parameter. The lexer classifies each word by its first character, and makes a
+/// malformed word a single invalid token.
+fn signature_word(p: &mut Parser) {
+    if p.at(TokenKind::SigName) {
+        sig_word(p, NodeKind::PositionalParam, Parser::bump);
     } else if p.at(TokenKind::DotDotDot) {
-        rest_param(p);
-    } else {
+        sig_word(p, NodeKind::RestParam, rest_param);
+    } else if p.at(TokenKind::LongFlag) || p.at(TokenKind::ShortFlag) {
         flag_param(p);
+    } else {
+        assert!(
+            p.at(TokenKind::Error),
+            "the lexer starts a signature word with a name, `...`, a flag or an invalid token"
+        );
+        sig_word(p, NodeKind::Error, Parser::bump);
     }
 }
 
-fn positional_param(p: &mut Parser) {
+/// A signature word of `kind`: `parse`, then the word's end.
+fn sig_word(p: &mut Parser, kind: NodeKind, parse: impl FnOnce(&mut Parser)) {
     let m = p.start();
-    p.bump();
-    m.complete(p, NodeKind::PositionalParam);
+    parse(p);
+    sig_word_end(p);
+    m.complete(p, kind);
 }
 
-/// `...name`
+/// `...name`. The lexer makes anything but a name after `...` an invalid token.
 fn rest_param(p: &mut Parser) {
-    let m = p.start();
     p.bump();
-    super::name(p);
-    m.complete(p, NodeKind::RestParam);
+    p.eat(TokenKind::SigName);
 }
 
 /// `--name`, `-n/--name`, either with `=default`.
@@ -96,6 +104,7 @@ fn flag_param(p: &mut Parser) {
     } else {
         NodeKind::SwitchParam
     };
+    sig_word_end(p);
     m.complete(p, kind);
 }
 
@@ -112,26 +121,41 @@ fn flag_names(p: &mut Parser) {
     }
 }
 
+/// An option's default: a command word's parts.
 fn default_value(p: &mut Parser) {
-    if p.at_set(command::WORD_START) {
-        command::word(p);
+    if p.at_set(WORD_PART) {
+        command::parts(p);
     } else {
         p.error_missing(Expected::DefaultValue);
     }
 }
 
+/// The end of a signature word. The lexer makes a malformed rest of a word one invalid
+/// token, and reports it; anything else left over is reported here.
+fn sig_word_end(p: &mut Parser) {
+    if !p.eat(TokenKind::Error) && !p.at(TokenKind::WordEnd) && !p.at_line_end() {
+        p.recover(Expected::WordEnd, TokenSet::new(&[TokenKind::WordEnd]));
+    }
+    p.eat(TokenKind::WordEnd);
+}
+
 /// `(name, name = default)`
 fn param_list(p: &mut Parser) {
     let m = p.start();
-    p.bump();
-    comma_list(p, TokenKind::RParen, param);
-    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
+    p.in_bracket(TokenKind::RParen, |p| {
+        p.bump();
+        comma_list(p, TokenKind::RParen, param);
+        p.close(TokenKind::RParen, Expected::CloseParen);
+    });
     m.complete(p, NodeKind::ParamList);
 }
 
 fn param(p: &mut Parser) {
     let m = p.start();
-    super::name(p);
+    name(
+        p,
+        TokenSet::new(&[TokenKind::Comma, TokenKind::RParen, TokenKind::Eq]),
+    );
     if p.eat(TokenKind::Eq) {
         expr::expr(p);
     }

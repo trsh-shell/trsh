@@ -9,19 +9,33 @@ use trsh_lexer::{Token, TokenKind};
 
 use trsh_parser::{NodeKind, Sink, parse, replay};
 
-/// Lexes and parses `src`, and compares the tree and errors with `expect`.
+/// Lexes and parses `src`, and compares the tree, then every diagnostic, with `expect`.
 pub fn check(src: &str, expect: &Expect) {
     let lexed = trsh_lexer::lex(src);
     let mut out = print_tree(&lexed.tokens, src);
-    for error in &lexed.errors {
-        let Range { start, end } = error.range;
-        writeln!(out, "lex error {start}..{end}: {}", error.kind.message()).unwrap();
+    for line in diagnostics(src) {
+        writeln!(out, "{line}").unwrap();
     }
     expect.assert_eq(&out);
 }
 
-/// The tree, then the parse errors.
-pub fn print_tree(tokens: &[Token], src: &str) -> String {
+/// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's.
+pub fn diagnostics(src: &str) -> Vec<String> {
+    let lexed = trsh_lexer::lex(src);
+    let parsed = parse(&lexed.tokens);
+    let parse_errors = parsed.errors.iter().map(|error| {
+        let Range { start, end } = &error.range;
+        format!("error {start}..{end}: {error}")
+    });
+    let lex_errors = lexed.errors.iter().map(|error| {
+        let Range { start, end } = &error.range;
+        format!("lex error {start}..{end}: {}", error.kind.message())
+    });
+    parse_errors.chain(lex_errors).collect()
+}
+
+/// The tree replayed from the events, trivia included.
+fn print_tree(tokens: &[Token], src: &str) -> String {
     let len: u32 = tokens.iter().map(|token| token.len).sum();
     assert_eq!(len as usize, src.len(), "the tokens must cover the source");
     let parsed = parse(tokens);
@@ -31,10 +45,6 @@ pub fn print_tree(tokens: &[Token], src: &str) -> String {
         depth: 0,
     };
     replay(&parsed.events, tokens, &mut printer);
-    for error in &parsed.errors {
-        let Range { start, end } = error.range;
-        writeln!(printer.out, "error {start}..{end}: {error}").unwrap();
-    }
     printer.out
 }
 

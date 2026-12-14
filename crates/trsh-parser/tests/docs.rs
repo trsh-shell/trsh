@@ -3,22 +3,22 @@
 use expect_test::expect;
 
 mod common;
+#[path = "../../trsh-lexer/tests/doc_examples/mod.rs"]
+mod doc_examples;
 
-use common::check;
+use common::{check, diagnostics};
+
+#[test]
+fn doc_examples_parse_without_diagnostics() {
+    for example in doc_examples::ALL {
+        assert_eq!(diagnostics(example), Vec::<String>::new(), "in {example:?}");
+    }
+}
 
 #[test]
 fn overview() {
     check(
-        r#"#!/usr/bin/env trsh
-let branch = $(git branch --show-current)
-let data = from_json($(curl -s ${env.API_URL}))
-
-for item in data.items
-    if item.qty > 0
-        echo "${item.name} is in stock"
-
-git push origin $branch
-"#,
+        doc_examples::OVERVIEW,
         &expect![[r##"
             SourceFile
               Comment "#!/usr/bin/env trsh"
@@ -32,15 +32,20 @@ git push origin $branch
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Command
-                    Word
-                      WordText "git"
-                    Whitespace " "
-                    Word
-                      WordText "branch"
-                    Whitespace " "
-                    Word
-                      WordText "--show-current"
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "git"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "branch"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--show-current"
+                        WordEnd ""
                   RParen ")"
                 Newline "\n"
               LetStmt
@@ -57,22 +62,27 @@ git push origin $branch
                     LParen "("
                     CommandSubst
                       DollarParen "$("
-                      Command
-                        Word
-                          WordText "curl"
-                        Whitespace " "
-                        Word
-                          WordText "-s"
-                        Whitespace " "
-                        Word
-                          Interp
-                            DollarBrace "${"
-                            FieldExpr
-                              NameRef
-                                Ident "env"
-                              Dot "."
-                              Ident "API_URL"
-                            RBrace "}"
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "curl"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "-s"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            Interp
+                              DollarBrace "${"
+                              FieldExpr
+                                NameRef
+                                  Ident "env"
+                                Dot "."
+                                Ident "API_URL"
+                              RBrace "}"
+                            WordEnd ""
                       RParen ")"
                     RParen ")"
                 Newline "\n"
@@ -112,40 +122,50 @@ git push origin $branch
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            DqString
-                              DoubleQuote "\""
-                              Interp
-                                DollarBrace "${"
-                                FieldExpr
-                                  NameRef
-                                    Ident "item"
-                                  Dot "."
-                                  Ident "name"
-                                RBrace "}"
-                              StrText " is in stock"
-                              DoubleQuote "\""
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              DqString
+                                DoubleQuote "\""
+                                Interp
+                                  DollarBrace "${"
+                                  FieldExpr
+                                    NameRef
+                                      Ident "item"
+                                    Dot "."
+                                    Ident "name"
+                                  RBrace "}"
+                                StrText " is in stock"
+                                DoubleQuote "\""
+                              WordEnd ""
                         Newline "\n"
-                      TriviaNewline "\n"
                       Dedent ""
                   Dedent ""
+              TriviaNewline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "git"
-                  Whitespace " "
-                  Word
-                    WordText "push"
-                  Whitespace " "
-                  Word
-                    WordText "origin"
-                  Whitespace " "
-                  Word
-                    Var "$branch"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "git"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "push"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "origin"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      Var "$branch"
+                      WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -154,15 +174,7 @@ git push origin $branch
 #[test]
 fn values() {
     check(
-        r#"let name = "world"
-let count = 0
-let files = ["a b.txt", "c.txt"]
-let cfg = {host: "localhost", port: 8080}
-
-set count = count + 1
-set cfg.port = 9090
-echo $name ...$files
-"#,
+        doc_examples::VALUES,
         &expect![[r#"
             SourceFile
               LetStmt
@@ -239,7 +251,7 @@ echo $name ...$files
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                NameRef
+                Place
                   Ident "count"
                 Whitespace " "
                 Eq "="
@@ -256,9 +268,8 @@ echo $name ...$files
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "cfg"
+                Place
+                  Ident "cfg"
                   Dot "."
                   Ident "port"
                 Whitespace " "
@@ -268,17 +279,22 @@ echo $name ...$files
                   Int "9090"
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    Var "$name"
-                  Whitespace " "
-                  Spread
-                    DotDotDot "..."
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
                     Word
-                      Var "$files"
+                      Var "$name"
+                      WordEnd ""
+                    Whitespace " "
+                    Spread
+                      DotDotDot "..."
+                      Word
+                        Var "$files"
+                      WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -287,28 +303,27 @@ echo $name ...$files
 #[test]
 fn environment() {
     check(
-        r#"echo ${env.HOME}
-let editor = env.EDITOR else "vi"
-set env.RUST_LOG = "debug"
-unset env.RUST_LOG
-RUST_LOG=debug cargo run        # for one command only
-"#,
+        doc_examples::ENVIRONMENT,
         &expect![[r##"
             SourceFile
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    Interp
-                      DollarBrace "${"
-                      FieldExpr
-                        NameRef
-                          Ident "env"
-                        Dot "."
-                        Ident "HOME"
-                      RBrace "}"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      Interp
+                        DollarBrace "${"
+                        FieldExpr
+                          NameRef
+                            Ident "env"
+                          Dot "."
+                          Ident "HOME"
+                        RBrace "}"
+                      WordEnd ""
                 Newline "\n"
               LetStmt
                 LetKw "let"
@@ -334,9 +349,8 @@ RUST_LOG=debug cargo run        # for one command only
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "env"
+                Place
+                  Ident "env"
                   Dot "."
                   Ident "RUST_LOG"
                 Whitespace " "
@@ -350,25 +364,29 @@ RUST_LOG=debug cargo run        # for one command only
               UnsetStmt
                 UnsetKw "unset"
                 Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "env"
+                Place
+                  Ident "env"
                   Dot "."
                   Ident "RUST_LOG"
                 Newline "\n"
               CommandStmt
-                Command
-                  EnvAssign
-                    EnvName "RUST_LOG"
-                    Eq "="
+                Pipeline
+                  Command
+                    EnvAssign
+                      EnvName "RUST_LOG"
+                      Eq "="
+                      Word
+                        WordText "debug"
+                      WordEnd ""
+                    Whitespace " "
+                    CommandHead
+                      Word
+                        WordText "cargo"
+                        WordEnd ""
+                    Whitespace " "
                     Word
-                      WordText "debug"
-                  Whitespace " "
-                  Word
-                    WordText "cargo"
-                  Whitespace " "
-                  Word
-                    WordText "run"
+                      WordText "run"
+                      WordEnd ""
                 Whitespace "        "
                 Comment "# for one command only"
                 Newline "\n"
@@ -379,15 +397,7 @@ RUST_LOG=debug cargo run        # for one command only
 #[test]
 fn scoping() {
     check(
-        r#"if fast
-    let mode = "quick"
-echo $mode                          # error: `mode` isn't declared here
-
-let mode = if fast then "quick" else "full"   # if is an expression
-
-let path = args[0]
-let path = expand(path)             # shadowing: step-by-step transforms
-"#,
+        doc_examples::SCOPING,
         &expect![[r##"
             SourceFile
               IfStmt
@@ -413,12 +423,16 @@ let path = expand(path)             # shadowing: step-by-step transforms
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    Var "$mode"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      Var "$mode"
+                      WordEnd ""
                 Whitespace "                          "
                 Comment "# error: `mode` isn't declared here"
                 Newline "\n"
@@ -493,57 +507,67 @@ let path = expand(path)             # shadowing: step-by-step transforms
 #[test]
 fn cmd_scope() {
     check(
-        r"cmd build
-    cd ./frontend        # only for the duration of `build`
-    npm run build
-
-build
-pwd                      # unchanged
-",
+        doc_examples::CMD_SCOPE,
         &expect![[r##"
             SourceFile
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                Ident "build"
+                SigName "build"
+                WordEnd ""
                 Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "cd"
-                      Whitespace " "
-                      Word
-                        WordText "./frontend"
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "cd"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "./frontend"
+                          WordEnd ""
                     Whitespace "        "
                     Comment "# only for the duration of `build`"
                     Newline "\n"
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "npm"
-                      Whitespace " "
-                      Word
-                        WordText "run"
-                      Whitespace " "
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "npm"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "run"
+                          WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "build"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              TriviaNewline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
                       Word
                         WordText "build"
-                    Newline "\n"
-                  TriviaNewline "\n"
-                  Dedent ""
-              CommandStmt
-                Command
-                  Word
-                    WordText "build"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "pwd"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "pwd"
+                        WordEnd ""
                 Whitespace "                      "
                 Comment "# unchanged"
                 Newline "\n"
@@ -554,13 +578,7 @@ pwd                      # unchanged
 #[test]
 fn expressions() {
     check(
-        r"let total = a + b
-if n > 0 and n < 10
-    echo in range
-let n = len(lines($(git log --oneline))) + 1
-let adults = [u.name for u in users if u.age >= 18]
-rsync -a dist host:/srv/${stage}-blue
-",
+        doc_examples::EXPRESSIONS,
         &expect![[r#"
             SourceFile
               LetStmt
@@ -607,15 +625,20 @@ rsync -a dist host:/srv/${stage}-blue
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
-                      Whitespace " "
-                      Word
-                        WordText "in"
-                      Whitespace " "
-                      Word
-                        WordText "range"
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "in"
+                          WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "range"
+                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               LetStmt
@@ -638,15 +661,20 @@ rsync -a dist host:/srv/${stage}-blue
                           LParen "("
                           CommandSubst
                             DollarParen "$("
-                            Command
-                              Word
-                                WordText "git"
-                              Whitespace " "
-                              Word
-                                WordText "log"
-                              Whitespace " "
-                              Word
-                                WordText "--oneline"
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "git"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "log"
+                                  WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "--oneline"
+                                  WordEnd ""
                             RParen ")"
                           RParen ")"
                       RParen ")"
@@ -698,24 +726,30 @@ rsync -a dist host:/srv/${stage}-blue
                   RBracket "]"
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "rsync"
-                  Whitespace " "
-                  Word
-                    WordText "-a"
-                  Whitespace " "
-                  Word
-                    WordText "dist"
-                  Whitespace " "
-                  Word
-                    WordText "host:/srv/"
-                    Interp
-                      DollarBrace "${"
-                      NameRef
-                        Ident "stage"
-                      RBrace "}"
-                    WordText "-blue"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "rsync"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "-a"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "dist"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "host:/srv/"
+                      Interp
+                        DollarBrace "${"
+                        NameRef
+                          Ident "stage"
+                        RBrace "}"
+                      WordText "-blue"
+                      WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -724,10 +758,7 @@ rsync -a dist host:/srv/${stage}-blue
 #[test]
 fn capture() {
     check(
-        r"let branch = $(git branch --show-current)     # an external program
-let plan = $(deploy prod --dry)                # a cmd: its stdout, like any program
-let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's stdout
-",
+        doc_examples::CAPTURE,
         &expect![[r##"
             SourceFile
               LetStmt
@@ -739,15 +770,20 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Command
-                    Word
-                      WordText "git"
-                    Whitespace " "
-                    Word
-                      WordText "branch"
-                    Whitespace " "
-                    Word
-                      WordText "--show-current"
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "git"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "branch"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--show-current"
+                        WordEnd ""
                   RParen ")"
                 Whitespace "     "
                 Comment "# an external program"
@@ -761,15 +797,20 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Command
-                    Word
-                      WordText "deploy"
-                    Whitespace " "
-                    Word
-                      WordText "prod"
-                    Whitespace " "
-                    Word
-                      WordText "--dry"
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "deploy"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "prod"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--dry"
+                        WordEnd ""
                   RParen ")"
                 Whitespace "                "
                 Comment "# a cmd: its stdout, like any program"
@@ -785,23 +826,30 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
                   DollarParen "$("
                   Pipeline
                     Command
-                      Word
-                        WordText "git"
+                      CommandHead
+                        Word
+                          WordText "git"
+                          WordEnd ""
                       Whitespace " "
                       Word
                         WordText "log"
+                        WordEnd ""
                       Whitespace " "
                       Word
                         WordText "--oneline"
+                        WordEnd ""
                     Whitespace " "
                     Pipe "|"
                     Whitespace " "
                     Command
-                      Word
-                        WordText "grep"
+                      CommandHead
+                        Word
+                          WordText "grep"
+                          WordEnd ""
                       Whitespace " "
                       Word
                         WordText "fix"
+                        WordEnd ""
                   RParen ")"
                 Whitespace "    "
                 Comment "# a pipeline: the last stage's stdout"
@@ -813,51 +861,63 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
 #[test]
 fn pipes() {
     check(
-        r"git log --oneline | shout | head -n 5
-sort <<< $names
-",
+        doc_examples::PIPES,
         &expect![[r#"
             SourceFile
               CommandStmt
                 Pipeline
                   Command
-                    Word
-                      WordText "git"
+                    CommandHead
+                      Word
+                        WordText "git"
+                        WordEnd ""
                     Whitespace " "
                     Word
                       WordText "log"
+                      WordEnd ""
                     Whitespace " "
                     Word
                       WordText "--oneline"
+                      WordEnd ""
                   Whitespace " "
                   Pipe "|"
                   Whitespace " "
                   Command
-                    Word
-                      WordText "shout"
+                    CommandHead
+                      Word
+                        WordText "shout"
+                        WordEnd ""
                   Whitespace " "
                   Pipe "|"
                   Whitespace " "
                   Command
-                    Word
-                      WordText "head"
+                    CommandHead
+                      Word
+                        WordText "head"
+                        WordEnd ""
                     Whitespace " "
                     Word
                       WordText "-n"
+                      WordEnd ""
                     Whitespace " "
                     Word
                       WordText "5"
+                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "sort"
-                  Whitespace " "
-                  Redirect
-                    HereString "<<<"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "sort"
+                        WordEnd ""
                     Whitespace " "
-                    Word
-                      Var "$names"
+                    Redirect
+                      HereString "<<<"
+                      Whitespace " "
+                      Word
+                        Var "$names"
+                        WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -866,110 +926,109 @@ sort <<< $names
 #[test]
 fn strings() {
     check(
-        r#"echo 'no $interpolation here'
-echo "hello $name"
-echo "branch: $(git branch --show-current)"
-echo "total: ${a + b}"
-echo "user: ${user.name}"
-echo "$file.txt"                 # $file followed by ".txt"
-"#,
+        doc_examples::STRINGS,
         &expect![[r##"
             SourceFile
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    SqString "'no $interpolation here'"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        SqString "'no $interpolation here'"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      StrText "hello "
-                      Var "$name"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "hello "
+                          Var "$name"
+                          DoubleQuote "\""
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      StrText "branch: "
-                      CommandSubst
-                        DollarParen "$("
-                        Command
-                          Word
-                            WordText "git"
-                          Whitespace " "
-                          Word
-                            WordText "branch"
-                          Whitespace " "
-                          Word
-                            WordText "--show-current"
-                        RParen ")"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "branch: "
+                          CommandSubst
+                            DollarParen "$("
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "git"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "branch"
+                                  WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "--show-current"
+                                  WordEnd ""
+                            RParen ")"
+                          DoubleQuote "\""
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      StrText "total: "
-                      Interp
-                        DollarBrace "${"
-                        BinaryExpr
-                          NameRef
-                            Ident "a"
-                          Whitespace " "
-                          Plus "+"
-                          Whitespace " "
-                          NameRef
-                            Ident "b"
-                        RBrace "}"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "total: "
+                          Interp
+                            DollarBrace "${"
+                            BinaryExpr
+                              NameRef
+                                Ident "a"
+                              Whitespace " "
+                              Plus "+"
+                              Whitespace " "
+                              NameRef
+                                Ident "b"
+                            RBrace "}"
+                          DoubleQuote "\""
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      StrText "user: "
-                      Interp
-                        DollarBrace "${"
-                        FieldExpr
-                          NameRef
-                            Ident "user"
-                          Dot "."
-                          Ident "name"
-                        RBrace "}"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "user: "
+                          Interp
+                            DollarBrace "${"
+                            FieldExpr
+                              NameRef
+                                Ident "user"
+                              Dot "."
+                              Ident "name"
+                            RBrace "}"
+                          DoubleQuote "\""
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      Var "$file"
-                      StrText ".txt"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          Var "$file"
+                          StrText ".txt"
+                          DoubleQuote "\""
+                        WordEnd ""
                 Whitespace "                 "
                 Comment "# $file followed by \".txt\""
                 Newline "\n"
@@ -980,57 +1039,54 @@ echo "$file.txt"                 # $file followed by ".txt"
 #[test]
 fn cmd_deploy() {
     check(
-        r#"cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries=3
-    # Deploy the app to STAGE on the given HOSTS.
-    if dry
-        echo "would deploy to $stage"
-        return
-    for h in hosts
-        rsync -a ./dist $h:/srv/$stage
-
-deploy prod web1 web2 --dry
-deploy prod web1 --region eu-west-1 -v
-"#,
+        doc_examples::CMD_DEPLOY,
         &expect![[r##"
             SourceFile
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                Ident "deploy"
+                SigName "deploy"
+                WordEnd ""
                 Whitespace " "
                 Signature
                   PositionalParam
-                    Ident "stage"
+                    SigName "stage"
+                    WordEnd ""
                   Whitespace " "
                   RestParam
                     DotDotDot "..."
-                    Ident "hosts"
+                    SigName "hosts"
+                    WordEnd ""
                   Whitespace " "
                   SwitchParam
                     LongFlag "--dry"
+                    WordEnd ""
                   Whitespace " "
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
                     LongFlag "--verbose"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--region"
                     Eq "="
                     Word
                       WordText "us-east-1"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--retries"
                     Eq "="
                     Word
                       WordText "3"
+                    WordEnd ""
                 Newline "\n"
-                Whitespace "    "
-                Comment "# Deploy the app to STAGE on the given HOSTS."
-                TriviaNewline "\n"
                 Block
                   Indent ""
+                  Whitespace "    "
+                  Comment "# Deploy the app to STAGE on the given HOSTS."
+                  TriviaNewline "\n"
                   Whitespace "    "
                   IfStmt
                     IfKw "if"
@@ -1042,16 +1098,20 @@ deploy prod web1 --region eu-west-1 -v
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            DqString
-                              DoubleQuote "\""
-                              StrText "would deploy to "
-                              Var "$stage"
-                              DoubleQuote "\""
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              DqString
+                                DoubleQuote "\""
+                                StrText "would deploy to "
+                                Var "$stage"
+                                DoubleQuote "\""
+                              WordEnd ""
                         Newline "\n"
                       Whitespace "        "
                       ReturnStmt
@@ -1073,60 +1133,81 @@ deploy prod web1 --region eu-west-1 -v
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "rsync"
-                          Whitespace " "
-                          Word
-                            WordText "-a"
-                          Whitespace " "
-                          Word
-                            WordText "./dist"
-                          Whitespace " "
-                          Word
-                            Var "$h"
-                            WordText ":/srv/"
-                            Var "$stage"
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "rsync"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "-a"
+                              WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "./dist"
+                              WordEnd ""
+                            Whitespace " "
+                            Word
+                              Var "$h"
+                              WordText ":/srv/"
+                              Var "$stage"
+                              WordEnd ""
                         Newline "\n"
-                      TriviaNewline "\n"
                       Dedent ""
                   Dedent ""
+              TriviaNewline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "deploy"
-                  Whitespace " "
-                  Word
-                    WordText "prod"
-                  Whitespace " "
-                  Word
-                    WordText "web1"
-                  Whitespace " "
-                  Word
-                    WordText "web2"
-                  Whitespace " "
-                  Word
-                    WordText "--dry"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "deploy"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "prod"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "web1"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "web2"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "--dry"
+                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "deploy"
-                  Whitespace " "
-                  Word
-                    WordText "prod"
-                  Whitespace " "
-                  Word
-                    WordText "web1"
-                  Whitespace " "
-                  Word
-                    WordText "--region"
-                  Whitespace " "
-                  Word
-                    WordText "eu-west-1"
-                  Whitespace " "
-                  Word
-                    WordText "-v"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "deploy"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "prod"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "web1"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "--region"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "eu-west-1"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "-v"
+                      WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -1135,37 +1216,28 @@ deploy prod web1 --region eu-west-1 -v
 #[test]
 fn subcommands() {
     check(
-        r#"cmd deploy -v/--verbose --stage=staging
-    let host = host_for(stage)        # setup: runs before any subcommand
-
-    cmd prod --dry
-        rsync -a dist $host:/srv
-
-    cmd rollback version
-        if verbose
-            echo "rolling back $stage to $version"
-
-    default
-        echo "usage: deploy [prod|rollback]"
-"#,
+        doc_examples::SUBCOMMANDS,
         &expect![[r##"
             SourceFile
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                Ident "deploy"
+                SigName "deploy"
+                WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
                     LongFlag "--verbose"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--stage"
                     Eq "="
                     Word
                       WordText "staging"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
@@ -1193,41 +1265,51 @@ fn subcommands() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    Ident "prod"
+                    SigName "prod"
+                    WordEnd ""
                     Whitespace " "
                     Signature
                       SwitchParam
                         LongFlag "--dry"
+                        WordEnd ""
                     Newline "\n"
                     Block
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "rsync"
-                          Whitespace " "
-                          Word
-                            WordText "-a"
-                          Whitespace " "
-                          Word
-                            WordText "dist"
-                          Whitespace " "
-                          Word
-                            Var "$host"
-                            WordText ":/srv"
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "rsync"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "-a"
+                              WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "dist"
+                              WordEnd ""
+                            Whitespace " "
+                            Word
+                              Var "$host"
+                              WordText ":/srv"
+                              WordEnd ""
                         Newline "\n"
-                      TriviaNewline "\n"
                       Dedent ""
+                  TriviaNewline "\n"
                   Whitespace "    "
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    Ident "rollback"
+                    SigName "rollback"
+                    WordEnd ""
                     Whitespace " "
                     Signature
                       PositionalParam
-                        Ident "version"
+                        SigName "version"
+                        WordEnd ""
                     Newline "\n"
                     Block
                       Indent ""
@@ -1242,22 +1324,26 @@ fn subcommands() {
                           Indent ""
                           Whitespace "            "
                           CommandStmt
-                            Command
-                              Word
-                                WordText "echo"
-                              Whitespace " "
-                              Word
-                                DqString
-                                  DoubleQuote "\""
-                                  StrText "rolling back "
-                                  Var "$stage"
-                                  StrText " to "
-                                  Var "$version"
-                                  DoubleQuote "\""
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  DqString
+                                    DoubleQuote "\""
+                                    StrText "rolling back "
+                                    Var "$stage"
+                                    StrText " to "
+                                    Var "$version"
+                                    DoubleQuote "\""
+                                  WordEnd ""
                             Newline "\n"
-                          TriviaNewline "\n"
                           Dedent ""
                       Dedent ""
+                  TriviaNewline "\n"
                   Whitespace "    "
                   DefaultBlock
                     DefaultKw "default"
@@ -1266,15 +1352,19 @@ fn subcommands() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            DqString
-                              DoubleQuote "\""
-                              StrText "usage: deploy [prod|rollback]"
-                              DoubleQuote "\""
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              DqString
+                                DoubleQuote "\""
+                                StrText "usage: deploy [prod|rollback]"
+                                DoubleQuote "\""
+                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
@@ -1285,14 +1375,7 @@ fn subcommands() {
 #[test]
 fn functions() {
     check(
-        r"fn adults(users, min_age = 18)
-    return [u for u in users if u.age >= min_age]
-
-fn host_for(stage)
-    return trim($(lookup-host $stage))
-
-let names = adults(users, min_age = 21)
-",
+        doc_examples::FUNCTIONS,
         &expect![[r#"
             SourceFile
               FnDef
@@ -1351,8 +1434,8 @@ let names = adults(users, min_age = 21)
                             Ident "min_age"
                       RBracket "]"
                     Newline "\n"
-                  TriviaNewline "\n"
                   Dedent ""
+              TriviaNewline "\n"
               FnDef
                 FnKw "fn"
                 Whitespace " "
@@ -1376,17 +1459,21 @@ let names = adults(users, min_age = 21)
                         LParen "("
                         CommandSubst
                           DollarParen "$("
-                          Command
-                            Word
-                              WordText "lookup-host"
-                            Whitespace " "
-                            Word
-                              Var "$stage"
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "lookup-host"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$stage"
+                                WordEnd ""
                           RParen ")"
                         RParen ")"
                     Newline "\n"
-                  TriviaNewline "\n"
                   Dedent ""
+              TriviaNewline "\n"
               LetStmt
                 LetKw "let"
                 Whitespace " "
@@ -1419,9 +1506,7 @@ let names = adults(users, min_age = 21)
 #[test]
 fn script_args() {
     check(
-        r"#!/usr/bin/env trsh
-args stage --dry
-",
+        doc_examples::SCRIPT_ARGS,
         &expect![[r##"
             SourceFile
               Comment "#!/usr/bin/env trsh"
@@ -1431,322 +1516,21 @@ args stage --dry
                 Whitespace " "
                 Signature
                   PositionalParam
-                    Ident "stage"
+                    SigName "stage"
+                    WordEnd ""
                   Whitespace " "
                   SwitchParam
                     LongFlag "--dry"
+                    WordEnd ""
                 Newline "\n"
         "##]],
-    );
-}
-
-#[test]
-fn match_statement_and_value() {
-    check(
-        r#"match $(grep -q TODO main.rs)
-    ok -> echo found
-    exit 1 -> echo none
-    # exit 2 (missing file, bad regex) is unhandled, so it re-raises
-
-let branch = match $(git branch --show-current)
-    ok b -> b
-    exit 128 -> "main"
-"#,
-        &expect![[r##"
-            SourceFile
-              MatchStmt
-                MatchKw "match"
-                Whitespace " "
-                CommandSubst
-                  DollarParen "$("
-                  Command
-                    Word
-                      WordText "grep"
-                    Whitespace " "
-                    Word
-                      WordText "-q"
-                    Whitespace " "
-                    Word
-                      WordText "TODO"
-                    Whitespace " "
-                    Word
-                      WordText "main.rs"
-                  RParen ")"
-                Newline "\n"
-                ArmList
-                  Indent ""
-                  Whitespace "    "
-                  MatchArm
-                    OkPattern
-                      OkKw "ok"
-                    Whitespace " "
-                    Arrow "->"
-                    Whitespace " "
-                    CommandStmt
-                      Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "found"
-                      Newline "\n"
-                  Whitespace "    "
-                  MatchArm
-                    ExitPattern
-                      ExitKw "exit"
-                      Whitespace " "
-                      LiteralPattern
-                        Int "1"
-                    Whitespace " "
-                    Arrow "->"
-                    Whitespace " "
-                    CommandStmt
-                      Command
-                        Word
-                          WordText "echo"
-                        Whitespace " "
-                        Word
-                          WordText "none"
-                      Newline "\n"
-                  Whitespace "    "
-                  Comment "# exit 2 (missing file, bad regex) is unhandled, so it re-raises"
-                  TriviaNewline "\n"
-                  TriviaNewline "\n"
-                  Dedent ""
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Ident "branch"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MatchExpr
-                  MatchKw "match"
-                  Whitespace " "
-                  CommandSubst
-                    DollarParen "$("
-                    Command
-                      Word
-                        WordText "git"
-                      Whitespace " "
-                      Word
-                        WordText "branch"
-                      Whitespace " "
-                      Word
-                        WordText "--show-current"
-                    RParen ")"
-                  Newline "\n"
-                  ArmList
-                    Indent ""
-                    Whitespace "    "
-                    MatchArm
-                      OkPattern
-                        OkKw "ok"
-                        Whitespace " "
-                        BindingPattern
-                          Ident "b"
-                      Whitespace " "
-                      Arrow "->"
-                      Whitespace " "
-                      NameRef
-                        Ident "b"
-                      Newline "\n"
-                    Whitespace "    "
-                    MatchArm
-                      ExitPattern
-                        ExitKw "exit"
-                        Whitespace " "
-                        LiteralPattern
-                          Int "128"
-                      Whitespace " "
-                      Arrow "->"
-                      Whitespace " "
-                      DqString
-                        DoubleQuote "\""
-                        StrText "main"
-                        DoubleQuote "\""
-                      Newline "\n"
-                    Dedent ""
-        "##]],
-    );
-}
-
-#[test]
-fn try_with_finally() {
-    check(
-        r#"try
-    git fetch
-    git rebase origin/main
-with
-    exit 1 ->
-        git rebase --abort
-        fail "rebase conflict"
-    not-found -> fail "git isn't installed"
-finally
-    git stash pop
-
-let n = try num(input) with
-    error _ -> 0
-"#,
-        &expect![[r#"
-            SourceFile
-              TryStmt
-                TryKw "try"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  CommandStmt
-                    Command
-                      Word
-                        WordText "git"
-                      Whitespace " "
-                      Word
-                        WordText "fetch"
-                    Newline "\n"
-                  Whitespace "    "
-                  CommandStmt
-                    Command
-                      Word
-                        WordText "git"
-                      Whitespace " "
-                      Word
-                        WordText "rebase"
-                      Whitespace " "
-                      Word
-                        WordText "origin/main"
-                    Newline "\n"
-                  Dedent ""
-                WithClause
-                  WithKw "with"
-                  Newline "\n"
-                  ArmList
-                    Indent ""
-                    Whitespace "    "
-                    MatchArm
-                      ExitPattern
-                        ExitKw "exit"
-                        Whitespace " "
-                        LiteralPattern
-                          Int "1"
-                      Whitespace " "
-                      Arrow "->"
-                      Newline "\n"
-                      Block
-                        Indent ""
-                        Whitespace "        "
-                        CommandStmt
-                          Command
-                            Word
-                              WordText "git"
-                            Whitespace " "
-                            Word
-                              WordText "rebase"
-                            Whitespace " "
-                            Word
-                              WordText "--abort"
-                          Newline "\n"
-                        Whitespace "        "
-                        CommandStmt
-                          Command
-                            Word
-                              WordText "fail"
-                            Whitespace " "
-                            Word
-                              DqString
-                                DoubleQuote "\""
-                                StrText "rebase conflict"
-                                DoubleQuote "\""
-                          Newline "\n"
-                        Dedent ""
-                    Whitespace "    "
-                    MatchArm
-                      NotFoundPattern
-                        NotFoundKw "not-found"
-                      Whitespace " "
-                      Arrow "->"
-                      Whitespace " "
-                      CommandStmt
-                        Command
-                          Word
-                            WordText "fail"
-                          Whitespace " "
-                          Word
-                            DqString
-                              DoubleQuote "\""
-                              StrText "git isn't installed"
-                              DoubleQuote "\""
-                        Newline "\n"
-                    Dedent ""
-                FinallyClause
-                  FinallyKw "finally"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      Command
-                        Word
-                          WordText "git"
-                        Whitespace " "
-                        Word
-                          WordText "stash"
-                        Whitespace " "
-                        Word
-                          WordText "pop"
-                      Newline "\n"
-                    TriviaNewline "\n"
-                    Dedent ""
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Ident "n"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                TryExpr
-                  TryKw "try"
-                  Whitespace " "
-                  CallExpr
-                    NameRef
-                      Ident "num"
-                    ArgList
-                      LParen "("
-                      NameRef
-                        Ident "input"
-                      RParen ")"
-                  Whitespace " "
-                  WithClause
-                    WithKw "with"
-                    Newline "\n"
-                    ArmList
-                      Indent ""
-                      Whitespace "    "
-                      MatchArm
-                        ErrorPattern
-                          ErrorKw "error"
-                          Whitespace " "
-                          WildcardPattern
-                            Underscore "_"
-                        Whitespace " "
-                        Arrow "->"
-                        Whitespace " "
-                        Literal
-                          Int "0"
-                        Newline "\n"
-                      Dedent ""
-        "#]],
     );
 }
 
 #[test]
 fn shorthands() {
     check(
-        r#"let out = $(cmd) else "fallback"
-fail "msg"
-raise $e
-exit 1
-"#,
+        doc_examples::SHORTHANDS,
         &expect![[r#"
             SourceFile
               LetStmt
@@ -1759,44 +1543,63 @@ exit 1
                 FallbackExpr
                   CommandSubst
                     DollarParen "$("
-                    Command
-                      Word
-                        WordText "cmd"
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "describe"
+                          WordEnd ""
                     RParen ")"
                   Whitespace " "
                   ElseKw "else"
                   Whitespace " "
                   DqString
                     DoubleQuote "\""
-                    StrText "fallback"
+                    StrText "none"
                     DoubleQuote "\""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "fail"
-                  Whitespace " "
-                  Word
-                    DqString
-                      DoubleQuote "\""
-                      StrText "msg"
-                      DoubleQuote "\""
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "fail"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        StrText "msg"
+                        DoubleQuote "\""
+                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "raise"
-                  Whitespace " "
-                  Word
-                    Var "$e"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "raise"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      Var "$e"
+                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Command
-                  Word
-                    WordText "exit"
-                  Whitespace " "
-                  Word
-                    WordText "1"
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "exit"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "1"
+                      WordEnd ""
                 Newline "\n"
         "#]],
     );

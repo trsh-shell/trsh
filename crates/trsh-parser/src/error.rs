@@ -1,9 +1,7 @@
 use std::fmt;
 use std::ops::Range;
 
-use trsh_lexer::TokenKind;
-
-use crate::parser::MAX_DEPTH;
+use trsh_lexer::{MAX_NESTING, TokenKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -16,34 +14,35 @@ pub struct ParseError {
 pub enum ParseErrorKind {
     /// Something required is missing, or an unexpected token was skipped.
     Expected { expected: Expected, found: Found },
-    /// `$name` in an expression or pattern, which use bare names.
+    /// `$name` in an expression or a place, which use bare names.
     VarInExpression,
     /// `a < b < c`
     ChainedComparison,
     /// `set`/`unset` of something other than a name, field or index.
     InvalidAssignTarget,
-    /// `elif`/`else`/`with`/`finally` with no statement to attach to.
+    /// `elif`/`else` with no statement to attach to.
     OrphanClause { clause: Clause },
     /// An indented line that no block header opens.
     UnexpectedIndent,
-    /// A `Dedent` at the top level.
-    UnexpectedDedent,
     /// `-v` in a signature without `/--verbose`.
     ShortFlagWithoutLong,
     /// `f(a = 1, b)`
     PositionalAfterNamed,
-    /// `(expr)` touching another part of a word, as in `a(b)` or `(x).txt`.
+    /// `(expr)` followed by more of the same word, as in `(x).txt`.
     ExprArgNotWhole,
     /// `not` as the operand of a tighter operator, as in `a + not b`.
     MisplacedNot,
-    /// Nesting past the parser's depth limit.
-    TooDeeplyNested,
+    /// `if` expressions nested past the nesting budget, which they don't share with blocks
+    /// and brackets because they nest without brackets.
+    IfTooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,
-    /// `try` with neither `with` nor `finally`.
-    TryWithoutHandler,
     /// `FOO=bar` with no command after it.
     EnvWithoutCommand,
+    /// A redirect before the command's head, as in `> out echo hi` or `> out`.
+    RedirectBeforeHead,
+    /// A reserved keyword whose construct isn't implemented yet.
+    NotSupportedYet { keyword: Reserved },
 }
 
 /// What the parser was looking for.
@@ -53,15 +52,12 @@ pub enum Expected {
     Expression,
     Name,
     FieldName,
-    Pattern,
     MapKey,
     Block,
-    Arms,
     LineEnd,
-    BlockEnd,
+    WordEnd,
     Command,
     RedirectTarget,
-    SpreadOperand,
     DefaultValue,
     LongFlag,
     ParamList,
@@ -69,12 +65,11 @@ pub enum Expected {
     In,
     Then,
     Else,
-    Arrow,
     Colon,
+    Comma,
     CloseParen,
     CloseBracket,
     CloseBrace,
-    CloseQuote,
 }
 
 /// What the parser found instead.
@@ -89,8 +84,49 @@ pub enum Found {
 pub enum Clause {
     Elif,
     Else,
+}
+
+/// A keyword reserved for a construct that isn't implemented yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reserved {
+    Match,
+    Try,
     With,
     Finally,
+}
+
+impl Reserved {
+    const ALL: [Reserved; 4] = [
+        Reserved::Match,
+        Reserved::Try,
+        Reserved::With,
+        Reserved::Finally,
+    ];
+
+    /// The reserved keyword a token is, if any.
+    pub fn from_token(kind: TokenKind) -> Option<Reserved> {
+        Reserved::ALL
+            .into_iter()
+            .find(|keyword| keyword.token() == kind)
+    }
+
+    fn token(self) -> TokenKind {
+        match self {
+            Reserved::Match => TokenKind::MatchKw,
+            Reserved::Try => TokenKind::TryKw,
+            Reserved::With => TokenKind::WithKw,
+            Reserved::Finally => TokenKind::FinallyKw,
+        }
+    }
+
+    fn text(self) -> &'static str {
+        match self {
+            Reserved::Match => "match",
+            Reserved::Try => "try",
+            Reserved::With => "with",
+            Reserved::Finally => "finally",
+        }
+    }
 }
 
 impl fmt::Display for ParseError {
@@ -120,7 +156,6 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::UnexpectedIndent => {
                 f.write_str("unexpected indent: only a block header like `if` or `for` opens a block")
             }
-            ParseErrorKind::UnexpectedDedent => f.write_str("unexpected end of block"),
             ParseErrorKind::ShortFlagWithoutLong => {
                 f.write_str("a short flag must have a long name, as in `-v/--verbose`")
             }
@@ -133,17 +168,20 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::MisplacedNot => f.write_str(
                 "`not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`",
             ),
-            ParseErrorKind::TooDeeplyNested => write!(
+            ParseErrorKind::IfTooDeeplyNested => write!(
                 f,
-                "this is nested too deeply: blocks and expressions must not nest more than {MAX_DEPTH} deep"
+                "`if` expressions must not nest more than {MAX_NESTING} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
-            ParseErrorKind::TryWithoutHandler => {
-                f.write_str("`try` must have a `with` or a `finally` part")
-            }
             ParseErrorKind::EnvWithoutCommand => f.write_str(
                 "an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment",
             ),
+            ParseErrorKind::RedirectBeforeHead => f.write_str(
+                "a command must start with its name: put redirects after it, as in `echo hi > out`",
+            ),
+            ParseErrorKind::NotSupportedYet { keyword } => {
+                write!(f, "`{}` is not supported yet", keyword.text())
+            }
         }
     }
 }
@@ -152,8 +190,6 @@ fn write_orphan(f: &mut fmt::Formatter<'_>, clause: Clause) -> fmt::Result {
     match clause {
         Clause::Elif => f.write_str("`elif` must follow an `if` or `elif` block"),
         Clause::Else => f.write_str("`else` must follow an `if` or `elif` block"),
-        Clause::With => f.write_str("`with` must follow a `try` block"),
-        Clause::Finally => f.write_str("`finally` must follow a `try` or `with` block"),
     }
 }
 
@@ -164,15 +200,12 @@ impl fmt::Display for Expected {
             Expected::Expression => "an expression",
             Expected::Name => "a name",
             Expected::FieldName => "a field name",
-            Expected::Pattern => "a pattern",
             Expected::MapKey => "a map key (a name or a string)",
             Expected::Block => "an indented block",
-            Expected::Arms => "an indented block of `pattern -> body` arms",
             Expected::LineEnd => "the end of the line",
-            Expected::BlockEnd => "the end of the block",
+            Expected::WordEnd => "the end of the word",
             Expected::Command => "a command",
             Expected::RedirectTarget => "a redirect target",
-            Expected::SpreadOperand => "a word or `(expr)` right after `...`",
             Expected::DefaultValue => "a default value",
             Expected::LongFlag => "a long flag like `--verbose`",
             Expected::ParamList => "a parameter list `(…)`",
@@ -180,12 +213,11 @@ impl fmt::Display for Expected {
             Expected::In => "`in`",
             Expected::Then => "`then`",
             Expected::Else => "`else` (an `if` expression must have both branches)",
-            Expected::Arrow => "`->`",
             Expected::Colon => "`:`",
+            Expected::Comma => "`,`",
             Expected::CloseParen => "`)`",
             Expected::CloseBracket => "`]`",
             Expected::CloseBrace => "`}`",
-            Expected::CloseQuote => "a closing `\"`",
         })
     }
 }

@@ -1,145 +1,73 @@
+//! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
+//! so these generate source text, not token streams.
+
+#[path = "../../trsh-lexer/tests/doc_examples/mod.rs"]
+mod doc_examples;
+
 use std::ops::Range;
 
 use proptest::prelude::*;
-use trsh_lexer::{Token, TokenKind};
-
+use trsh_lexer::TokenKind;
 use trsh_parser::{NodeKind, Sink, parse, replay};
 
-/// Every token kind. Keep in step with `TokenKind`.
-const ALL_KINDS: &[TokenKind] = &[
-    TokenKind::Whitespace,
-    TokenKind::Comment,
-    TokenKind::LineContinuation,
-    TokenKind::TriviaNewline,
-    TokenKind::Newline,
-    TokenKind::Indent,
-    TokenKind::Dedent,
-    TokenKind::LetKw,
-    TokenKind::SetKw,
-    TokenKind::UnsetKw,
-    TokenKind::IfKw,
-    TokenKind::ElifKw,
-    TokenKind::ElseKw,
-    TokenKind::ThenKw,
-    TokenKind::ForKw,
-    TokenKind::InKw,
-    TokenKind::WhileKw,
-    TokenKind::CmdKw,
-    TokenKind::FnKw,
-    TokenKind::ReturnKw,
-    TokenKind::MatchKw,
-    TokenKind::TryKw,
-    TokenKind::WithKw,
-    TokenKind::FinallyKw,
-    TokenKind::DefaultKw,
-    TokenKind::ArgsKw,
-    TokenKind::AndKw,
-    TokenKind::OrKw,
-    TokenKind::NotKw,
-    TokenKind::TrueKw,
-    TokenKind::FalseKw,
-    TokenKind::NullKw,
-    TokenKind::OkKw,
-    TokenKind::ExitKw,
-    TokenKind::SignalKw,
-    TokenKind::ErrorKw,
-    TokenKind::NotFoundKw,
-    TokenKind::Ident,
-    TokenKind::Underscore,
-    TokenKind::Int,
-    TokenKind::Float,
-    TokenKind::Var,
-    TokenKind::Plus,
-    TokenKind::Minus,
-    TokenKind::Star,
-    TokenKind::Slash,
-    TokenKind::SlashSlash,
-    TokenKind::Percent,
-    TokenKind::EqEq,
-    TokenKind::BangEq,
-    TokenKind::Lt,
-    TokenKind::LtEq,
-    TokenKind::Gt,
-    TokenKind::GtEq,
-    TokenKind::Eq,
-    TokenKind::Dot,
-    TokenKind::DotDot,
-    TokenKind::DotDotDot,
-    TokenKind::Comma,
-    TokenKind::Colon,
-    TokenKind::Arrow,
-    TokenKind::LParen,
-    TokenKind::RParen,
-    TokenKind::LBracket,
-    TokenKind::RBracket,
-    TokenKind::LBrace,
-    TokenKind::RBrace,
-    TokenKind::DollarParen,
-    TokenKind::DollarBrace,
-    TokenKind::DoubleQuote,
-    TokenKind::StrText,
-    TokenKind::Escape,
-    TokenKind::SqString,
-    TokenKind::WordText,
-    TokenKind::EnvName,
-    TokenKind::Pipe,
-    TokenKind::RedirectOut,
-    TokenKind::RedirectAppend,
-    TokenKind::RedirectIn,
-    TokenKind::HereString,
-    TokenKind::RedirectAll,
-    TokenKind::FdRedirectOut,
-    TokenKind::FdRedirectAppend,
-    TokenKind::FdDup,
-    TokenKind::LongFlag,
-    TokenKind::ShortFlag,
-    TokenKind::Error,
-];
+/// A node's kind and range: from the end of the last non-trivia token before it, where an
+/// error about something missing there is placed, to the end of its last token.
+struct Node {
+    kind: NodeKind,
+    range: Range<u32>,
+}
 
-/// Records what a replay produces.
+/// Records the token ranges and nodes a replay produces.
 #[derive(Default)]
 struct Recorder {
-    ranges: Vec<Range<u32>>,
-    depth: i64,
-    opens: usize,
+    tokens: Vec<Range<u32>>,
+    /// Open nodes, with their start.
+    open: Vec<(NodeKind, u32)>,
+    nodes: Vec<Node>,
+    /// The end of the last token, and of the last non-trivia token.
+    end: u32,
+    significant_end: u32,
 }
 
 impl Sink for Recorder {
-    fn open(&mut self, _kind: NodeKind) {
-        self.depth += 1;
-        self.opens += 1;
+    fn open(&mut self, kind: NodeKind) {
+        self.open.push((kind, self.significant_end));
     }
 
-    fn token(&mut self, _kind: TokenKind, range: Range<u32>) {
-        assert!(self.depth > 0, "a token must be inside the root");
-        self.ranges.push(range);
+    fn token(&mut self, kind: TokenKind, range: Range<u32>) {
+        assert!(!self.open.is_empty(), "a token must be inside the root");
+        self.end = range.end;
+        if !kind.is_trivia() {
+            self.significant_end = range.end;
+        }
+        self.tokens.push(range);
     }
 
     fn close(&mut self) {
-        self.depth -= 1;
-        assert!(self.depth >= 0, "more closes than opens");
+        let (kind, start) = self.open.pop().expect("more closes than opens");
+        self.nodes.push(Node {
+            kind,
+            range: start..self.end.max(start),
+        });
     }
 }
 
-fn token_strategy() -> impl Strategy<Value = Token> {
-    (prop::sample::select(ALL_KINDS), 1u32..4).prop_map(|(kind, len)| {
-        let len = if matches!(kind, TokenKind::Indent | TokenKind::Dedent) {
-            0
-        } else {
-            len
-        };
-        Token { kind, len }
-    })
+/// Every diagnostic's range, from the lexer and the parser.
+struct Parsed {
+    diagnostics: Vec<Range<u32>>,
+    nodes: Vec<Node>,
 }
 
-fn check_covers(tokens: &[Token]) {
-    let parsed = parse(tokens);
+/// Lexes and parses `src`, checking the tree covers every token once, in order.
+fn check_parse(src: &str) -> Parsed {
+    let lexed = trsh_lexer::lex(src);
+    let parsed = parse(&lexed.tokens);
     let mut recorder = Recorder::default();
-    replay(&parsed.events, tokens, &mut recorder);
-    assert_eq!(recorder.depth, 0);
-    assert!(recorder.opens > 0, "there must be a root node");
+    replay(&parsed.events, &lexed.tokens, &mut recorder);
+    assert!(recorder.open.is_empty(), "every node is closed");
     let mut offset = 0;
-    let expected: Vec<Range<u32>> = tokens
+    let expected: Vec<Range<u32>> = lexed
+        .tokens
         .iter()
         .map(|token| {
             let range = offset..offset + token.len;
@@ -147,56 +75,130 @@ fn check_covers(tokens: &[Token]) {
             range
         })
         .collect();
-    assert_eq!(recorder.ranges, expected);
+    assert_eq!(
+        recorder.tokens, expected,
+        "the tree covers every token once"
+    );
+    let diagnostics = lexed
+        .errors
+        .iter()
+        .map(|error| error.range.clone())
+        .chain(parsed.errors.iter().map(|error| error.range.clone()))
+        .collect();
+    Parsed {
+        diagnostics,
+        nodes: recorder.nodes,
+    }
 }
 
-/// Tokens that open a nested construct, to drive the parser deep.
-const OPENERS: &[TokenKind] = &[
-    TokenKind::LParen,
-    TokenKind::LBracket,
-    TokenKind::LBrace,
-    TokenKind::DollarParen,
-    TokenKind::DollarBrace,
-    TokenKind::DoubleQuote,
-    TokenKind::Minus,
-    TokenKind::NotKw,
-    TokenKind::IfKw,
-    TokenKind::MatchKw,
-    TokenKind::TryKw,
-    TokenKind::OkKw,
-    TokenKind::Indent,
-];
-
-fn nested_strategy() -> impl Strategy<Value = Vec<Token>> {
-    let prefix = prop::collection::vec(token_strategy(), 0..4);
-    let openers = prop::collection::vec(prop::sample::select(OPENERS), 0..3000);
-    let tail = prop::collection::vec(token_strategy(), 0..8);
-    (prefix, openers, tail).prop_map(|(mut tokens, openers, tail)| {
-        tokens.extend(openers.into_iter().map(|kind| Token {
-            kind,
-            len: u32::from(kind != TokenKind::Indent),
-        }));
-        tokens.extend(tail);
-        tokens
-    })
+/// Every run of adjacent `Error` nodes overlaps a diagnostic, touching counting for
+/// zero-width ranges; so without diagnostics there are no `Error` nodes. A run, not each
+/// node: one mistake can make two recoveries skip back to back, as when an expression stops
+/// at a `=` that its list then skips.
+fn check_error_nodes(src: &str, parsed: &Parsed) {
+    let mut ranges: Vec<Range<u32>> = parsed
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Error)
+        .map(|node| node.range.clone())
+        .collect();
+    ranges.sort_by_key(|range| range.start);
+    let mut runs: Vec<Range<u32>> = Vec::new();
+    for range in ranges {
+        match runs.last_mut() {
+            Some(run) if range.start <= run.end => run.end = run.end.max(range.end),
+            Some(_) | None => runs.push(range),
+        }
+    }
+    for run in runs {
+        let overlaps = parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.start <= run.end && run.start <= diagnostic.end);
+        assert!(
+            overlaps,
+            "the Error nodes at {run:?} must overlap a diagnostic, in {src:?}"
+        );
+    }
 }
+
+fn check_all(src: &str) -> Parsed {
+    let parsed = check_parse(src);
+    check_error_nodes(src, &parsed);
+    parsed
+}
+
+/// Text built mostly from characters that mean something to the lexer and the parser.
+fn syntax_heavy() -> impl Strategy<Value = String> {
+    proptest::string::string_regex(
+        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |for x in |match |try |with |not |and |then |    ){0,80}",
+    )
+    .expect("the regex is valid")
+}
+
+/// One mistyped character.
+fn mistake() -> impl Strategy<Value = char> {
+    proptest::sample::select(vec![
+        '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-',
+        '|', '>', '#', '.', '=', ',', ':',
+    ])
+}
+
+/// `text` inserted at the char boundary at or before `pos`, wrapped into `src`.
+fn insert(src: &str, pos: usize, text: &str) -> String {
+    let mut pos = pos % (src.len() + 1);
+    while !src.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    let mut out = src.to_owned();
+    out.insert_str(pos, text);
+    out
+}
+
+/// The most diagnostics, lexer and parser together, that one inserted character may cause
+/// in a doc example. Most give at most 4. The worst are layout cascades: a line break or `\`
+/// inserted in `cmd prod --dry` in `SUBCOMMANDS` splits the header from its block, and every
+/// line after it that no longer aligns gets a lexer error, and every header left without a
+/// block a parser error.
+const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4096))]
+    #![proptest_config(ProptestConfig::with_cases(2048))]
 
     #[test]
-    fn parse_covers_every_token_once(tokens in prop::collection::vec(token_strategy(), 0..96)) {
-        check_covers(&tokens);
+    fn arbitrary_strings(src in any::<String>()) {
+        check_all(&src);
     }
 
     #[test]
-    fn deep_nesting_doesnt_overflow(tokens in nested_strategy()) {
-        check_covers(&tokens);
+    fn syntax_heavy_strings(src in syntax_heavy()) {
+        check_all(&src);
     }
 
     #[test]
-    fn parse_covers_lexed_source(src in "[ a-z0-9$(){}\\[\\]\"'=.,:|<>&+*/%!\n-]{0,80}") {
-        let lexed = trsh_lexer::lex(&src);
-        check_covers(&lexed.tokens);
+    fn doc_examples_with_inserted_text(index in any::<usize>(), pos in any::<usize>(), text in syntax_heavy()) {
+        let examples = doc_examples::ALL;
+        check_all(&insert(examples[index % examples.len()], pos, &text));
+    }
+
+    #[test]
+    fn one_mistake_gives_few_diagnostics(index in any::<usize>(), pos in any::<usize>(), typo in mistake()) {
+        let examples = doc_examples::ALL;
+        let src = insert(examples[index % examples.len()], pos, &typo.to_string());
+        let parsed = check_all(&src);
+        prop_assert!(
+            parsed.diagnostics.len() <= DIAGNOSTICS_PER_MISTAKE,
+            "{} diagnostics for one mistake in {src:?}: {:?}",
+            parsed.diagnostics.len(),
+            parsed.diagnostics
+        );
+    }
+
+    #[test]
+    fn deep_nesting_from_source(units in prop::collection::vec(prop::sample::select(vec![
+        "(", "[", "{", "$(", "${", "\"", "-", "not ", "if a then ", "echo (", "\n    ", "f(",
+    ]), 0..400), tail in syntax_heavy()) {
+        let src = format!("let x = {}{tail}", units.concat());
+        check_all(&src);
     }
 }

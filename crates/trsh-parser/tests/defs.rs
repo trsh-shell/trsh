@@ -15,29 +15,35 @@ fn cmd_signature_parts() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                Ident "c"
+                SigName "c"
+                WordEnd ""
                 Whitespace " "
                 Signature
                   PositionalParam
-                    Ident "pos"
+                    SigName "pos"
+                    WordEnd ""
                   Whitespace " "
                   RestParam
                     DotDotDot "..."
-                    Ident "rest"
+                    SigName "rest"
+                    WordEnd ""
                   Whitespace " "
                   SwitchParam
                     LongFlag "--switch"
+                    WordEnd ""
                   Whitespace " "
                   SwitchParam
                     ShortFlag "-s"
                     Slash "/"
                     LongFlag "--short"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--opt"
                     Eq "="
                     Word
                       WordText "default"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     ShortFlag "-o"
@@ -46,20 +52,25 @@ fn cmd_signature_parts() {
                     Eq "="
                     Word
                       SqString "'quoted x'"
+                    WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--n"
                     Eq "="
                     Word
                       WordText "3"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Command
-                      Word
-                        WordText "echo"
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],
@@ -71,26 +82,31 @@ fn cmd_without_signature() {
     check(
         "cmd hello\n    echo hi\n",
         &expect![[r#"
-        SourceFile
-          CmdDef
-            CmdKw "cmd"
-            Whitespace " "
-            Ident "hello"
-            Signature
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    WordText "hi"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                SigName "hello"
+                WordEnd ""
+                Signature
                 Newline "\n"
-              Dedent ""
-    "#]],
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "hi"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -109,11 +125,13 @@ fn nested_subcommands_and_default() {
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
-                Ident "outer"
+                SigName "outer"
+                WordEnd ""
                 Whitespace " "
                 Signature
                   SwitchParam
                     LongFlag "--flag"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
@@ -121,11 +139,13 @@ fn nested_subcommands_and_default() {
                   CmdDef
                     CmdKw "cmd"
                     Whitespace " "
-                    Ident "inner"
+                    SigName "inner"
+                    WordEnd ""
                     Whitespace " "
                     Signature
                       PositionalParam
-                        Ident "a"
+                        SigName "a"
+                        WordEnd ""
                     Newline "\n"
                     Block
                       Indent ""
@@ -133,19 +153,24 @@ fn nested_subcommands_and_default() {
                       CmdDef
                         CmdKw "cmd"
                         Whitespace " "
-                        Ident "innermost"
+                        SigName "innermost"
+                        WordEnd ""
                         Signature
                         Newline "\n"
                         Block
                           Indent ""
                           Whitespace "            "
                           CommandStmt
-                            Command
-                              Word
-                                WordText "echo"
-                              Whitespace " "
-                              Word
-                                WordText "deep"
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "deep"
+                                  WordEnd ""
                             Newline "\n"
                           Dedent ""
                       Dedent ""
@@ -157,12 +182,16 @@ fn nested_subcommands_and_default() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Command
-                          Word
-                            WordText "echo"
-                          Whitespace " "
-                          Word
-                            WordText "default"
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "default"
+                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
@@ -259,30 +288,34 @@ fn args_decl() {
     check(
         "args file ...rest -v/--verbose --level=1\n",
         &expect![[r#"
-        SourceFile
-          ArgsDecl
-            ArgsKw "args"
-            Whitespace " "
-            Signature
-              PositionalParam
-                Ident "file"
-              Whitespace " "
-              RestParam
-                DotDotDot "..."
-                Ident "rest"
-              Whitespace " "
-              SwitchParam
-                ShortFlag "-v"
-                Slash "/"
-                LongFlag "--verbose"
-              Whitespace " "
-              OptionParam
-                LongFlag "--level"
-                Eq "="
-                Word
-                  WordText "1"
-            Newline "\n"
-    "#]],
+            SourceFile
+              ArgsDecl
+                ArgsKw "args"
+                Whitespace " "
+                Signature
+                  PositionalParam
+                    SigName "file"
+                    WordEnd ""
+                  Whitespace " "
+                  RestParam
+                    DotDotDot "..."
+                    SigName "rest"
+                    WordEnd ""
+                  Whitespace " "
+                  SwitchParam
+                    ShortFlag "-v"
+                    Slash "/"
+                    LongFlag "--verbose"
+                    WordEnd ""
+                  Whitespace " "
+                  OptionParam
+                    LongFlag "--level"
+                    Eq "="
+                    Word
+                      WordText "1"
+                    WordEnd ""
+                Newline "\n"
+        "#]],
     );
 }
 
