@@ -225,7 +225,7 @@ const MISTAKES: [char; 24] = [
 const DIAGNOSTICS_PER_MISTAKE: usize = 5;
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(2048))]
+    #![proptest_config(common::proptest_config(2048))]
 
     #[test]
     fn arbitrary_strings(src in any::<String>()) {
@@ -271,12 +271,24 @@ const CHAINS: [(&str, &str); 14] = [
     ("if a\n", "    "),
 ];
 
-proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+/// Each chain 100,000 long, far past the budget.
+#[test]
+fn chains_of_100_000() {
+    for (head, unit) in CHAINS {
+        check_all(&format!("{head}{}", unit.repeat(100_000)));
+    }
+}
 
-    /// Chains up to 100,000 long, past the budget, then any text.
+proptest! {
+    #![proptest_config(common::proptest_config(16))]
+
+    /// Chains up to 100,000 long, half of them within a few times the budget, then any text.
     #[test]
-    fn long_chains(chain in prop::sample::select(CHAINS.to_vec()), count in 0..100_000usize, tail in syntax_heavy()) {
+    fn long_chains(
+        chain in prop::sample::select(CHAINS.to_vec()),
+        count in prop_oneof![0..4 * MAX_TREE_DEPTH, 0..100_000usize],
+        tail in syntax_heavy(),
+    ) {
         let (head, unit) = chain;
         check_all(&format!("{head}{}{tail}", unit.repeat(count)));
     }
