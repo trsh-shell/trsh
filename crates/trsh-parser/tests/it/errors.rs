@@ -22,7 +22,7 @@ fn let_missing_value() {
                   Ident "x"
                 Whitespace " "
                 Eq "="
-                Error
+                Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -50,7 +50,7 @@ fn let_missing_name() {
             SourceFile
               LetStmt
                 LetKw "let"
-                Error
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -163,7 +163,7 @@ fn binary_missing_rhs() {
                     Ident "a"
                   Whitespace " "
                   Plus "+"
-                  Error
+                  Missing
                 Newline "\n"
             error 11..11: expected an expression, found the end of the line
         "#]],
@@ -186,7 +186,7 @@ fn unary_missing_operand() {
                 Whitespace " "
                 PrefixExpr
                   NotKw "not"
-                  Error
+                  Missing
                 Newline "\n"
             error 11..11: expected an expression, found the end of the line
         "#]],
@@ -211,7 +211,7 @@ fn field_missing_name() {
                   NameRef
                     Ident "a"
                   Dot "."
-                  Error
+                  Missing
                 Newline "\n"
             error 10..10: expected a field name, found the end of the line
         "#]],
@@ -384,6 +384,7 @@ fn map_missing_colon() {
                     Whitespace " "
                     Error
                       Int "1"
+                    Missing
                   RBrace "}"
                 Newline "\n"
             error 11..12: expected `:`, found a number
@@ -410,6 +411,7 @@ fn map_bad_key() {
                   MapEntry
                     Error
                       Int "1"
+                    Missing
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -440,7 +442,7 @@ fn missing_expression_in_list() {
                   Literal
                     Int "1"
                   Comma ","
-                  Error
+                  Missing
                   Whitespace " "
                   Comma ","
                   Whitespace " "
@@ -473,6 +475,7 @@ fn unexpected_token_in_expression() {
                   Plus "+"
                   Whitespace " "
                   Int "1"
+                Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -552,7 +555,7 @@ fn if_expr_missing_else() {
                     Whitespace " "
                     NameRef
                       Ident "b"
-                  Error
+                  Missing
                 Newline "\n"
             error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
         "#]],
@@ -957,7 +960,7 @@ fn fallback_missing_command() {
                   PipePipe "||"
                   Pipeline
                     Command
-                      Error
+                      Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -972,7 +975,7 @@ fn fallback_missing_command() {
                   Whitespace " "
                   Pipeline
                     Command
-                      Error
+                      Missing
                     Pipe "|"
                     Whitespace " "
                     Command
@@ -1013,7 +1016,7 @@ fn fallback_missing_operand() {
                     Ident "a"
                   Whitespace " "
                   PipePipe "||"
-                  Error
+                  Missing
                 Newline "\n"
             error 12..12: expected an expression, found the end of the line
         "#]],
@@ -1161,6 +1164,7 @@ fn invalid_assign_target() {
                   Eq "="
                   Whitespace " "
                   Int "2"
+                Missing
                 Newline "\n"
               UnsetStmt
                 UnsetKw "unset"
@@ -1168,6 +1172,7 @@ fn invalid_assign_target() {
                 Place
                   Error
                     Int "3"
+                  Missing
                 Newline "\n"
             error 4..8: the target must be a name, a field or an index
             error 18..26: expected `=`, found `+`
@@ -1439,7 +1444,7 @@ fn line_break_in_a_header() {
                   WordEnd ""
                 Signature
                 Newline "\n"
-                Error
+                Missing
               Error
                 CommandStmt
                   FallbackChain
@@ -1510,7 +1515,7 @@ fn line_break_in_a_subcommand_header() {
                       WordEnd ""
                     Signature
                     Newline "\n"
-                    Error
+                    Missing
                   Dedent ""
               CommandStmt
                 FallbackChain
@@ -1629,7 +1634,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     NameRef
                       Ident "b"
                     Newline "\n"
-                    Error
+                    Missing
                   Dedent ""
               LetStmt
                 LetKw "let"
@@ -1683,8 +1688,8 @@ fn misaligned_header_gets_no_missing_block_error() {
                     NameRef
                       Ident "b"
                     Newline "\n"
-                    Error
-                      CutBlock ""
+                    CutBlock ""
+                    Missing
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -2474,7 +2479,7 @@ fn short_flag_missing_long_after_slash() {
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
-                    Error
+                    Missing
                     WordEnd ""
                 Newline "\n"
                 Block
@@ -2633,7 +2638,7 @@ fn env_without_command() {
                         WordParts
                           WordText "bar"
                         WordEnd ""
-                      Error
+                      Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -2652,7 +2657,7 @@ fn env_without_command() {
                         WordParts
                           WordText "2"
                         WordEnd ""
-                      Error
+                      Missing
                     Whitespace " "
                     Pipe "|"
                     Whitespace " "
@@ -2686,7 +2691,7 @@ fn if_missing_block() {
                 NameRef
                   Ident "a"
                 Newline "\n"
-                Error
+                Missing
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -2713,7 +2718,7 @@ fn if_missing_condition() {
             SourceFile
               IfStmt
                 IfKw "if"
-                Error
+                Missing
                 Newline "\n"
                 Block
                   Indent ""
@@ -2774,7 +2779,7 @@ fn for_missing_name() {
             SourceFile
               ForStmt
                 ForKw "for"
-                Error
+                Missing
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -2807,7 +2812,7 @@ fn cmd_missing_name() {
             SourceFile
               CmdDef
                 CmdKw "cmd"
-                Error
+                Missing
                 Signature
                 Newline "\n"
                 Block
@@ -2842,7 +2847,7 @@ fn cmd_missing_body() {
                   WordEnd ""
                 Signature
                 Newline "\n"
-                Error
+                Missing
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -2868,7 +2873,7 @@ fn fn_missing_params() {
                 Whitespace " "
                 Name
                   Ident "f"
-                Error
+                Missing
                 Newline "\n"
                 Block
                   Indent ""
@@ -2914,7 +2919,7 @@ fn fn_unclosed_params() {
                     Int "1"
                   Cut ""
                 Newline "\n"
-                Error
+                Missing
             error 14..22: expected `,`, found a name
             lex error 4..5: this `(` must be closed with `)`
         "#]],
@@ -2937,6 +2942,7 @@ fn fn_bad_param() {
                   Param
                     Error
                       Int "1"
+                    Missing
                   RParen ")"
                 Newline "\n"
                 Block
@@ -3015,7 +3021,7 @@ fn pipe_missing_command() {
                     Whitespace " "
                     Pipe "|"
                     Command
-                      Error
+                      Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -3052,7 +3058,7 @@ fn redirect_missing_target() {
                       Whitespace " "
                       Redirect
                         RedirectOut ">"
-                        Error
+                        Missing
                 Newline "\n"
             error 6..6: expected a redirect target, found the end of the line
         "#]],
@@ -3108,7 +3114,7 @@ fn empty_command_substitution() {
                           FallbackChain
                             Pipeline
                               Command
-                                Error
+                                Missing
                           RParen ")"
                         WordEnd ""
                 Newline "\n"
@@ -3270,7 +3276,7 @@ fn cut_header_gets_no_missing_block_error() {
                       Ident "a"
                     Cut ""
                 Newline "\n"
-                Error
+                Missing
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -3558,22 +3564,22 @@ echo ok
             SourceFile
               LetStmt
                 LetKw "let"
-                Error
+                Missing
                 Whitespace " "
                 Eq "="
-                Error
+                Missing
                 Newline "\n"
               IfStmt
                 IfKw "if"
-                Error
+                Missing
                 Newline "\n"
-                Error
+                Missing
               ForStmt
                 ForKw "for"
                 Whitespace " "
                 Name
                   Ident "x"
-                Error
+                Missing
                 Newline "\n"
                 Block
                   Indent ""
@@ -3582,9 +3588,9 @@ echo ok
                     SetKw "set"
                     Whitespace " "
                     Place
-                      Error
+                      Missing
                     Eq "="
-                    Error
+                    Missing
                     Newline "\n"
                   Whitespace "    "
                   Error
@@ -3593,7 +3599,7 @@ echo ok
                   Dedent ""
               CmdDef
                 CmdKw "cmd"
-                Error
+                Missing
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -3605,13 +3611,13 @@ echo ok
                   Whitespace "    "
                   FnDef
                     FnKw "fn"
-                    Error
+                    Missing
                     Whitespace " "
                     ParamList
                       LParen "("
                       Cut ""
                     Newline "\n"
-                    Error
+                    Missing
                   Dedent ""
               CommandStmt
                 FallbackChain
@@ -4235,6 +4241,7 @@ fn reserved_keyword_in_an_expression() {
                     WordText "branch"
                     WordEnd ""
                     RParen ")"
+                  Missing
                   Newline "\n"
                 Block
                   Indent ""
@@ -4281,6 +4288,7 @@ fn reserved_keyword_in_an_expression() {
                     RParen ")"
                     Whitespace " "
                     WithKw "with"
+                  Missing
                   Newline "\n"
                 Block
                   Indent ""
@@ -4329,6 +4337,7 @@ fn reserved_keyword_in_an_expression() {
                       Comma ","
                       Whitespace " "
                       Int "2"
+                    Missing
                     RParen ")"
                 Newline "\n"
               LetStmt
@@ -4424,7 +4433,7 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
                 NameRef
                   Ident "x"
                 Newline "\n"
-                Error
+                Missing
             error 6..6: expected an indented block, found the end of the file
             lex error 0..1: indentation must use spaces, not tabs
         "#]],
@@ -4530,7 +4539,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                   Whitespace " "
                   ThenBranch
                     ThenKw "then"
-                    Error
+                    Missing
                   Whitespace " "
                   ElseBranch
                     ElseKw "else"
@@ -4549,7 +4558,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Error
+                    Missing
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -4562,7 +4571,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                         DoubleQuote "\""
                         StrText "a"
                         DoubleQuote "\""
-                    Error
+                    Missing
                   RBrace "}"
                 Newline "\n"
             error 17..17: expected an expression, found `else`
@@ -4583,6 +4592,7 @@ fn finally_is_reserved_in_expressions() {
                 Whitespace " "
                 Error
                   FinallyKw "finally"
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4686,6 +4696,7 @@ fn place_must_start_with_a_name() {
                     LBracket "["
                     Int "0"
                     RBracket "]"
+                  Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4714,7 +4725,7 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  Error
+                  Missing
                 Eq "="
                 Whitespace " "
                 Literal
@@ -4723,7 +4734,7 @@ fn place_must_start_with_a_name() {
               UnsetStmt
                 UnsetKw "unset"
                 Place
-                  Error
+                  Missing
                 Newline "\n"
               SetStmt
                 SetKw "set"
@@ -4787,7 +4798,7 @@ fn redirect_before_head() {
                         Word
                           WordText "out"
                           WordEnd ""
-                      Error
+                      Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -4806,7 +4817,7 @@ fn redirect_before_head() {
                         Word
                           WordText "out"
                           WordEnd ""
-                      Error
+                      Missing
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -4818,7 +4829,7 @@ fn redirect_before_head() {
                         WordParts
                           WordText "1"
                         WordEnd ""
-                      Error
+                      Missing
                 Newline "\n"
             error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
             error 14..19: there is no command to run: redirects must follow one, as in `echo hi > out`
@@ -4952,6 +4963,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                     Eq "="
                     Whitespace " "
                     Int "2"
+                  Missing
                   Comma ","
                   Whitespace " "
                   Literal
@@ -4982,6 +4994,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                       Eq "="
                       Whitespace " "
                       Int "1"
+                    Missing
                     RParen ")"
                 Newline "\n"
               LetStmt
@@ -5014,6 +5027,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                           Eq "="
                           Whitespace " "
                           Int "1"
+                        Missing
                       Whitespace " "
                       ElseBranch
                         ElseKw "else"
@@ -5054,6 +5068,7 @@ fn bad_param_keeps_its_close_paren() {
                   Param
                     Error
                       Int "1"
+                    Missing
                   Comma ","
                   Whitespace " "
                   Param
@@ -5099,7 +5114,7 @@ fn cut_command_substitution() {
                           FallbackChain
                             Pipeline
                               Command
-                                Error
+                                Missing
                           Cut ""
                         WordEnd ""
                 Newline "\n"
@@ -5115,7 +5130,7 @@ fn cut_command_substitution() {
                       ExprArg
                         ParenExpr
                           LParen "("
-                          Error
+                          Missing
                           Cut ""
                         WordEnd ""
                 Newline "\n"
@@ -5134,7 +5149,7 @@ fn cut_command_substitution() {
                       Int "1"
                     Whitespace " "
                     Plus "+"
-                    Error
+                    Missing
                   Cut ""
                 Newline "\n"
             lex error 5..7: this `$(` must be closed with `)`
@@ -5240,7 +5255,7 @@ fn malformed_signature_words() {
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
-                    Error
+                    Missing
                     Error
                       ShortFlag "-x"
                     WordEnd ""
@@ -5424,7 +5439,7 @@ fn block_under_a_redirect_only_line() {
                           Word
                             WordText "f"
                             WordEnd ""
-                        Error
+                        Missing
                   Newline "\n"
                 Block
                   Indent ""

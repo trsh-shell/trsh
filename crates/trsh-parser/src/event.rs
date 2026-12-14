@@ -20,8 +20,8 @@ pub enum Event {
     Token,
 }
 
-/// A node of the tree: its kind, and if it is an `Error` node, the error it stands for. Only
-/// an error's id makes an `Error` node, so every one has a diagnostic that explains it.
+/// A node of the tree: its kind, and if it is an `Error` or `Missing` node, the error it stands
+/// for. Only an error's id makes one of those, so every one has a diagnostic that explains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Node {
     kind: NodeKind,
@@ -29,12 +29,12 @@ pub struct Node {
 }
 
 impl Node {
-    /// A node of `kind`, which must not be `Error`: see [`Node::error`].
+    /// A node of `kind`, which must not be `Error` or `Missing`: see [`Node::error`] and
+    /// [`Node::missing`].
     pub fn new(kind: NodeKind) -> Node {
-        assert_ne!(
-            kind,
-            NodeKind::Error,
-            "an Error node is made from its error"
+        assert!(
+            !matches!(kind, NodeKind::Error | NodeKind::Missing),
+            "an {kind:?} node is made from its error"
         );
         Node { kind, error: None }
     }
@@ -47,17 +47,33 @@ impl Node {
         }
     }
 
+    /// An empty `Missing` node, in place of a required piece that `error` says is missing.
+    pub fn missing(error: ErrorCause) -> Node {
+        Node {
+            kind: NodeKind::Missing,
+            error: Some(error),
+        }
+    }
+
     pub fn kind(self) -> NodeKind {
         self.kind
     }
 
-    /// The error an `Error` node stands for; `None` for any other node.
+    /// The same node, standing for the error `renumber` gives for its own.
+    pub(crate) fn renumbered(self, renumber: impl FnOnce(ErrorCause) -> ErrorCause) -> Node {
+        Node {
+            kind: self.kind,
+            error: self.error.map(renumber),
+        }
+    }
+
+    /// The error an `Error` or `Missing` node stands for; `None` for any other node.
     pub fn cause(self) -> Option<ErrorCause> {
         self.error
     }
 }
 
-/// The diagnostic an `Error` node stands for: the parser's, or the lexer's for an invalid
+/// The diagnostic an `Error` or `Missing` node stands for: the parser's, or the lexer's for an invalid
 /// token or a cut the node is there because of. Each is an index into the errors of the
 /// [`Parse`](crate::Parse) or the [`Lexed`](trsh_lexer::Lexed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -85,9 +101,8 @@ pub trait Sink {
 
 /// Replays `events` over all of `tokens`, putting trivia back: trivia before a
 /// node goes to its parent, trivia before a token goes just before it, and
-/// trailing trivia goes to the root. An empty node, such as the `Error` node in
-/// place of a missing piece, takes no trivia before it: it sits right after the
-/// token before it.
+/// trailing trivia goes to the root. An empty node, such as a `Missing` node,
+/// takes no trivia before it: it sits right after the token before it.
 pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     let mut replayer = Replayer {
         tokens,

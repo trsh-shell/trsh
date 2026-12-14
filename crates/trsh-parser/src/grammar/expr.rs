@@ -291,13 +291,12 @@ fn operators(
 }
 
 /// Starts a node around `lhs`, the first operand of an operator or the base of a postfix
-/// step. It is always an expression, never an `Error`: an `Error` operand skips to the end of
-/// its construct, so no operator follows it. So such a node always has its first child, and
-/// its second expression child, if any, is the one after the operator or `[`.
+/// step. It is always an expression, never a `Missing` node: one in place of an operand that
+/// isn't there ends its construct, so no operator follows it. So such a node always has its
+/// first child, and its second expression child, if any, is the one after the operator or `[`.
 fn wrap_operand(p: &mut Parser, lhs: CompletedMarker) -> Marker {
-    debug_assert_ne!(
-        lhs.kind(),
-        NodeKind::Error,
+    debug_assert!(
+        !matches!(lhs.kind(), NodeKind::Error | NodeKind::Missing),
         "an operator follows an expression"
     );
     lhs.precede(p)
@@ -374,12 +373,15 @@ pub(super) fn place(p: &mut Parser, end: TokenSet) {
     if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
         match place_steps(p) {
             PlaceSteps::Valid | PlaceSteps::TooDeep => {}
-            PlaceSteps::Invalid => invalid_place(p, start, end),
+            PlaceSteps::Invalid => {
+                invalid_place(p, start, end);
+            }
         }
     } else if p.at_set(end) || p.at_line_end() {
         p.missing_piece(Expected::Name);
     } else {
-        invalid_place(p, start, end);
+        let error = invalid_place(p, start, end);
+        p.missing(error);
     }
     m.complete(p, NodeKind::Place);
 }
@@ -426,8 +428,8 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 
 /// What can't be assigned: the rest of the target, up to a token in `end`, is skipped, and
 /// the whole target from the token at `start` is reported, unless something was reported at
-/// this spot already, which the skipped tokens then extend.
-fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) {
+/// this spot already, which the skipped tokens then extend. Returns the error.
+fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) -> ErrorCause {
     let marked = p.marked();
     p.skip_until(end, |p, _| match marked {
         None => {
@@ -435,7 +437,8 @@ fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) {
             ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
         }
         Some(marked) => extend_marked(p, marked),
-    });
+    })
+    .cause
 }
 
 /// Extends `marked`, reported where tokens were just skipped from, over them, if the parser
@@ -553,7 +556,8 @@ fn bracket_or_keyword(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     } else if p.at(TokenKind::IfKw) {
         if_expr(p, stop)
     } else {
-        reserved(p)
+        let error = reserved(p);
+        p.missing(error)
     }
 }
 
@@ -573,8 +577,8 @@ fn var_ref(p: &mut Parser) -> CompletedMarker {
 /// A reserved keyword in an expression: the rest of the construct, up to the end of the line
 /// or of the enclosing bracket, is skipped in an `Error` node with one error. If something was
 /// reported at this spot already, as a missing field name in `a.finally`, the skipped tokens
-/// are part of that instead.
-fn reserved(p: &mut Parser) -> CompletedMarker {
+/// are part of that instead. Returns the error.
+fn reserved(p: &mut Parser) -> ErrorCause {
     let keyword = p
         .current()
         .and_then(Reserved::from_token)
@@ -589,7 +593,7 @@ fn reserved(p: &mut Parser) -> CompletedMarker {
         None => ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword })),
         Some(marked) => extend_marked(p, marked),
     });
-    skipped.marker
+    skipped.cause
 }
 
 /// `(expr)`: in an expression, an `(expr)` argument or what `...` spreads.

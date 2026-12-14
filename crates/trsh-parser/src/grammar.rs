@@ -35,13 +35,22 @@
 //! map_entry    = map_key ':' expr
 //! ```
 //!
-//! **Children by kind.** Each child of a node is identified by its kind or by a node wrapping
-//! it, never by its position, so a missing piece shifts nothing: an `if` expression's branches
-//! are a `ThenBranch` and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
-//! `set` target a `Place`, a `cmd` name a `CmdName`. A node made by wrapping an operand already
-//! parsed (`BinaryExpr`, `IndexExpr`, `FieldExpr`, `CallExpr`) always has that operand first,
-//! so its other expression child is the one after the operator or `[`. A missing piece has an
-//! `Error` node in its place (see below).
+//! **Children.** A node's pieces come in a fixed order, and each required one is there or has a
+//! `Missing` node in its place (see Missing pieces below); `Error` nodes, holding skipped
+//! tokens, may come between them. So each piece is found by its position among the node's
+//! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
+//! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
+//! `FieldExpr`, `CallExpr`) always has that operand first. Many pieces have a kind of their own
+//! as well, a node wrapping them if need be: an `if` expression's branches are a `ThenBranch`
+//! and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a
+//! `Place`, a `cmd` name a `CmdName`.
+//!
+//! An optional piece never comes before a required one, so a `Missing` node can't be taken for
+//! an absent optional piece, with two exceptions told apart by kind: a `Command`'s head comes
+//! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
+//! neither; and an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block. Two required
+//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, and the long flag after `-v/` in a
+//! `SwitchParam` or `OptionParam`; a `Missing` node there stands for the token.
 //!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last
@@ -57,21 +66,22 @@
 //! consumed token) is reported, and tokens skipped there extend that error. A spot is passed
 //! by consuming a token past it, so nothing carries over to the next line.
 //!
-//! **Error nodes.** An `Error` node is completed only from the error that explains it
-//! ([`Marker::complete_error`]): a parser error, or the lexer error of an invalid token or cut
-//! it is there because of. Where nothing new is reported because something was at the spot,
+//! **Error nodes.** An `Error` or `Missing` node is made only from the error that explains it
+//! ([`Marker::complete_error`], [`Parser::missing`]): a parser error, or the lexer error of an
+//! invalid token or cut it is there because of. Where nothing new is reported because something was at the spot,
 //! the node stands for that.
 //!
-//! **Missing pieces.** Every piece the grammar requires is there, or an `Error` node is in its
-//! place: the tokens skipped where it should be, or an empty node standing for the error that
-//! says it is missing, as in `let x =`. The required pieces are the name and value of `let`,
+//! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
+//! place, after any tokens skipped where it should be, standing for the error that says it is
+//! missing, as in `let x =`. The required pieces are the name and value of `let`,
 //! the place and value of `set`, the place of `unset`; the condition and block of `if`, `elif`
 //! and `while`, the block of `else` and `default`; the name, iterable and block of `for`; the
 //! name, parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
 //! name, a map entry's key and value, an `if` expression's `else` branch, and the long flag
-//! after `-v/`. A `CutBlock` in a block's place is in an `Error` node of its own. A missing
+//! after `-v/`. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
+//! stands for the lexer's error. A missing
 //! piece at or right after a `Cut`, or a block missing after a line the lexer cut, stands for
 //! the cut's error.
 //!
@@ -157,10 +167,10 @@ impl Stmt {
 }
 
 /// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
-/// block the lexer didn't open and reported, so it isn't reported missing here, and is in an
-/// `Error` node in the block's place; nor is a block after a line the lexer cut, which may have
-/// taken the block into the cut bracket. A block missing after any other error on the line is
-/// reported. A missing block has an empty `Error` node in its place.
+/// block the lexer didn't open and reported, so it isn't reported missing here; nor is a block
+/// after a line the lexer cut, which may have taken the block into the cut bracket. A block
+/// missing after any other error on the line is reported. A missing block has a `Missing` node
+/// in its place, after the `CutBlock` if there is one.
 fn block_after_header(p: &mut Parser) -> Outcome {
     let line = line_end(p);
     if p.at(TokenKind::Indent) {
@@ -169,9 +179,8 @@ fn block_after_header(p: &mut Parser) -> Outcome {
     }
     if p.at(TokenKind::CutBlock) {
         let error = p.current_lex_error();
-        let m = p.start();
         p.bump();
-        m.complete_error(p, error);
+        p.missing(error);
         return Outcome::Clean;
     }
     match line {

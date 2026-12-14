@@ -10,3 +10,7 @@ cc 379b34a6dc8dd66373b9b449c3fa1848647a3821124ce02dc76d8f11190d0d1f # shrinks to
 cc 2a6366696b0eb6805c2dfb0f754fd886626175caa32c38c366a0734dc64cd588 # shrinks to units = ["\n    ", "if ", "{a: "], tail = "\t"
 cc 6bd6bb5a3036e721b8a56d9019955304dbe4ef8588b68e2c33b82db44e05d3cc # shrinks to chain = ("let x = ", "-"), count = 254, tail = "match not try then 8set #fn \n else }try set let with cmd if and not "
 cc aa6b340412f655ab90a9c4efd878aa8d09d92b6373d6ad4bc106fc7de8d024b9 # shrinks to src = "fn '\n"
+cc 734bdc48be7342facae61e5f5709c2b785885a17ef128555515fe2ee4a4f90ba # shrinks to src = " a"
+cc 5817b75ff3a4a372d3902edf84aff845051e489fb72096444056f07ec7adc4e9 # shrinks to index = 1891959781522177282, pos = 0, text = "    "
+cc 6de9397194ec787f50f416d9f54b3fadc7a10cae16f0a95bbbe6807c73bffd02 # shrinks to index = 14131875819432060057, pos = 808031731864851242, text = "else "
+cc 821ad1a2aa8c87719bd8eee4ece515c450512db418157b4aa834c70dfec1364b # shrinks to index = 10060786221768566238, pos = 6018209214554523973, text = "a"

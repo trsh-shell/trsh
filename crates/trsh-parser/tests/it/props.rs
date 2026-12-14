@@ -175,25 +175,40 @@ fn check_parse(src: &str) -> Parsed {
     }
 }
 
-/// Every `Error` node, and only an `Error` node, stands for an error, and is where that error
-/// is: it touches the error's range, or for a lexer error a token that stands for it, as a
-/// `Cut` does for its `Unclosed` error, or another `Error` node that does, as the nodes of the
-/// tokens skipped after an invalid token do. Ranges touch with only trivia and line ends
+/// Every `Error` and `Missing` node, and no other, stands for an error, and is where that
+/// error is: it touches the error's range, or for a lexer error a token that stands for it, as
+/// a `Cut` does for its `Unclosed` error, or another node that stands for it, as the nodes of
+/// the tokens skipped after an invalid token do. Ranges touch with only trivia and line ends
 /// between, so that a block missing after a line stands for the error at the line's end. So
-/// without diagnostics there are no `Error` nodes.
+/// without diagnostics there are no `Error` or `Missing` nodes. A `Missing` node is empty, and
+/// an `Error` node isn't.
 fn check_error_nodes(src: &str, parsed: &Parsed) {
     let mut by_cause: HashMap<ErrorCause, Vec<Range<u32>>> = HashMap::new();
     for node in &parsed.nodes {
-        match node.cause {
-            None => assert_ne!(node.kind, NodeKind::Error, "an Error node has an error"),
-            Some(cause) => {
-                assert_eq!(
-                    node.kind,
-                    NodeKind::Error,
-                    "only an Error node has an error"
-                );
-                by_cause.entry(cause).or_default().push(node.range.clone());
-            }
+        let stands_for_error = matches!(node.kind, NodeKind::Error | NodeKind::Missing);
+        assert_eq!(
+            node.cause.is_some(),
+            stands_for_error,
+            "exactly the Error and Missing nodes stand for an error: {:?} at {:?}, in {src:?}",
+            node.kind,
+            node.range
+        );
+        if node.kind == NodeKind::Missing {
+            assert!(
+                node.children.is_empty() && node.first.is_none(),
+                "the Missing node at {:?} is empty, in {src:?}",
+                node.range
+            );
+        }
+        if node.kind == NodeKind::Error {
+            assert!(
+                node.first.is_some(),
+                "the Error node at {:?} holds a token, in {src:?}",
+                node.range
+            );
+        }
+        if let Some(cause) = node.cause {
+            by_cause.entry(cause).or_default().push(node.range.clone());
         }
     }
     for (cause, nodes) in by_cause {
@@ -308,24 +323,42 @@ const WHOLE_WORDS: [NodeKind; 9] = [
     NodeKind::OptionParam,
 ];
 
-/// What can fill a required slot, besides an `Error` node.
+/// A part of a node's children, in order.
 #[derive(Clone, Copy)]
-enum Slot {
+enum Part {
+    /// A required piece: one child of these, or a `Missing` node.
+    One(Kinds),
+    /// An optional piece: at most one child of these.
+    Opt(Kinds),
+    /// An optional piece that is required once begun, as a `return`'s value: at most one child
+    /// of these, or a `Missing` node.
+    Begun(Kinds),
+    /// Any number of children of these.
+    Many(Kinds),
+    /// Any number of required pieces, as a list's elements: each a child of these, or a
+    /// `Missing` node.
+    Elements(Kinds),
+}
+
+/// What a part takes.
+#[derive(Clone, Copy)]
+enum Kinds {
     Expr,
+    Stmt,
     Nodes(&'static [NodeKind]),
+    /// A token: a child token of this kind.
     Token(TokenKind),
 }
 
-impl Slot {
-    fn takes(self, child: Child) -> bool {
+impl Kinds {
+    fn take(self, child: Child) -> bool {
         match (self, child) {
-            (_, Child::Node(NodeKind::Error)) => true,
-            (Slot::Expr, Child::Node(kind)) => EXPRESSIONS.contains(&kind),
-            (Slot::Nodes(kinds), Child::Node(kind)) => kinds.contains(&kind),
-            (Slot::Token(slot), Child::Token(kind)) => slot == kind,
-            (Slot::Expr | Slot::Nodes(_), Child::Token(_)) | (Slot::Token(_), Child::Node(_)) => {
-                false
-            }
+            (Kinds::Expr, Child::Node(kind)) => EXPRESSIONS.contains(&kind),
+            (Kinds::Stmt, Child::Node(kind)) => STATEMENTS.contains(&kind),
+            (Kinds::Nodes(kinds), Child::Node(kind)) => kinds.contains(&kind),
+            (Kinds::Token(slot), Child::Token(kind)) => slot == kind,
+            (Kinds::Expr | Kinds::Stmt | Kinds::Nodes(_), Child::Token(_))
+            | (Kinds::Token(_), Child::Node(_)) => false,
         }
     }
 }
@@ -350,23 +383,73 @@ const EXPRESSIONS: [NodeKind; 17] = [
     NodeKind::CallExpr,
 ];
 
-/// The pieces a node of `kind` requires, in order.
-fn required(kind: NodeKind) -> &'static [Slot] {
+const STATEMENTS: [NodeKind; 13] = [
+    NodeKind::LetStmt,
+    NodeKind::SetStmt,
+    NodeKind::UnsetStmt,
+    NodeKind::ExprStmt,
+    NodeKind::CommandStmt,
+    NodeKind::IfStmt,
+    NodeKind::ForStmt,
+    NodeKind::WhileStmt,
+    NodeKind::ReturnStmt,
+    NodeKind::CmdDef,
+    NodeKind::FnDef,
+    NodeKind::ArgsDecl,
+    NodeKind::DefaultBlock,
+];
+
+/// The children a node of `kind` has, in order, past its `Error` nodes and its tokens, but for
+/// a token that is a required piece.
+fn parts(kind: NodeKind) -> &'static [Part] {
+    use Kinds::{Expr, Nodes, Stmt};
     use NodeKind as K;
-    use Slot::{Expr, Nodes};
-    const BLOCK: Slot = Nodes(&[K::Block]);
-    const NAME: Slot = Nodes(&[K::Name]);
+    use Part::{Begun, Elements, Many, One, Opt};
+    const BLOCK: Part = One(Nodes(&[K::Block]));
+    const NAME: Part = One(Nodes(&[K::Name]));
+    const PARTS: Kinds = Nodes(&[K::DqString, K::SqString, K::CommandSubst, K::Interp]);
+    const ARG: Kinds = Nodes(&[K::Word, K::ExprArg, K::Spread, K::Redirect]);
     match kind {
-        K::LetStmt | K::CompFor => &[NAME, Expr],
-        K::SetStmt => &[Nodes(&[K::Place]), Expr],
-        K::UnsetStmt => &[Nodes(&[K::Place])],
-        K::Place => &[Nodes(&[K::NameRef, K::VarRef, K::FieldExpr, K::IndexExpr])],
-        K::IfStmt | K::ElifClause | K::WhileStmt => &[Expr, BLOCK],
+        K::SourceFile | K::Block => &[Many(Stmt)],
+        K::LetStmt | K::CompFor => &[NAME, One(Expr)],
+        K::SetStmt => &[One(Nodes(&[K::Place])), One(Expr)],
+        K::UnsetStmt => &[One(Nodes(&[K::Place]))],
+        K::Place => &[One(Nodes(&[
+            K::NameRef,
+            K::VarRef,
+            K::FieldExpr,
+            K::IndexExpr,
+        ]))],
+        K::ReturnStmt => &[Begun(Expr)],
+        K::IfStmt => &[
+            One(Expr),
+            BLOCK,
+            Many(Nodes(&[K::ElifClause])),
+            Opt(Nodes(&[K::ElseClause])),
+        ],
+        K::ElifClause | K::WhileStmt => &[One(Expr), BLOCK],
         K::ElseClause | K::DefaultBlock => &[BLOCK],
-        K::ForStmt => &[NAME, Expr, BLOCK],
-        K::CmdDef => &[Nodes(&[K::CmdName]), Nodes(&[K::Signature]), BLOCK],
-        K::FnDef => &[NAME, Nodes(&[K::ParamList]), BLOCK],
-        K::ArgsDecl => &[Nodes(&[K::Signature])],
+        K::ForStmt => &[NAME, One(Expr), BLOCK],
+        K::CmdDef => &[
+            One(Nodes(&[K::CmdName])),
+            One(Nodes(&[K::Signature])),
+            BLOCK,
+        ],
+        K::FnDef => &[NAME, One(Nodes(&[K::ParamList])), BLOCK],
+        K::ArgsDecl => &[One(Nodes(&[K::Signature]))],
+        K::Signature => &[Many(Nodes(&[
+            K::PositionalParam,
+            K::RestParam,
+            K::SwitchParam,
+            K::OptionParam,
+        ]))],
+        K::SwitchParam => &[Opt(Kinds::Token(TokenKind::LongFlag))],
+        K::OptionParam => &[
+            Opt(Kinds::Token(TokenKind::LongFlag)),
+            Opt(Nodes(&[K::WordParts])),
+        ],
+        K::ParamList => &[Many(Nodes(&[K::Param]))],
+        K::Param => &[NAME, Begun(Expr)],
         K::ExprStmt
         | K::PrefixExpr
         | K::ParenExpr
@@ -374,70 +457,149 @@ fn required(kind: NodeKind) -> &'static [Slot] {
         | K::NamedArg
         | K::CompIf
         | K::ThenBranch
-        | K::ElseBranch => &[Expr],
-        K::CommandStmt | K::CommandSubst => &[Nodes(&[K::FallbackChain])],
-        K::FallbackChain => &[Nodes(&[K::Pipeline])],
-        K::Pipeline => &[Nodes(&[K::Command])],
-        K::Command => &[Nodes(&[K::CommandHead])],
-        K::CommandHead => &[Nodes(&[K::Word, K::ExprArg, K::Spread])],
-        K::ExprArg => &[Nodes(&[K::ParenExpr])],
-        K::Spread => &[Nodes(&[K::WordParts, K::ParenExpr])],
-        K::BinaryExpr | K::FallbackExpr | K::IndexExpr => &[Expr, Expr],
-        K::FieldExpr => &[Expr, Slot::Token(TokenKind::Ident)],
-        K::CallExpr => &[Expr, Nodes(&[K::ArgList])],
-        K::MapEntry => &[Nodes(&[K::MapKey]), Expr],
-        K::IfExpr => &[Expr, Nodes(&[K::ThenBranch]), Nodes(&[K::ElseBranch])],
-        K::ListComp => &[Expr, Nodes(&[K::CompFor])],
-        K::Param => &[NAME],
-        K::SourceFile
-        | K::Error
-        | K::Block
-        | K::ReturnStmt
+        | K::ElseBranch => &[One(Expr)],
+        K::CommandStmt | K::CommandSubst => &[One(Nodes(&[K::FallbackChain]))],
+        K::FallbackChain => &[One(Nodes(&[K::Pipeline])), Many(Nodes(&[K::Pipeline]))],
+        K::Pipeline => &[One(Nodes(&[K::Command])), Many(Nodes(&[K::Command]))],
+        K::Command => &[
+            Many(Nodes(&[K::EnvAssign])),
+            Many(Nodes(&[K::Redirect])),
+            One(Nodes(&[K::CommandHead])),
+            Many(ARG),
+        ],
+        K::CommandHead => &[One(Nodes(&[K::Word, K::ExprArg, K::Spread]))],
+        K::EnvAssign => &[Opt(Nodes(&[K::WordParts]))],
+        K::Word | K::WordParts | K::DqString => &[Many(PARTS)],
+        K::ExprArg => &[One(Nodes(&[K::ParenExpr]))],
+        K::Spread => &[One(Nodes(&[K::WordParts, K::ParenExpr]))],
+        K::Redirect => &[Opt(Nodes(&[K::Word, K::ExprArg]))],
+        K::BinaryExpr | K::FallbackExpr | K::IndexExpr => &[One(Expr), One(Expr)],
+        K::FieldExpr => &[One(Expr), One(Kinds::Token(TokenKind::Ident))],
+        K::CallExpr => &[One(Expr), One(Nodes(&[K::ArgList]))],
+        K::ListExpr => &[Elements(Expr)],
+        K::ListComp => &[
+            One(Expr),
+            One(Nodes(&[K::CompFor])),
+            Many(Nodes(&[K::CompFor, K::CompIf])),
+        ],
+        K::ArgList => &[Elements(Nodes(&[
+            K::NamedArg,
+            K::Literal,
+            K::NameRef,
+            K::VarRef,
+            K::DqString,
+            K::SqString,
+            K::CommandSubst,
+            K::ParenExpr,
+            K::ListExpr,
+            K::ListComp,
+            K::MapExpr,
+            K::IfExpr,
+            K::PrefixExpr,
+            K::BinaryExpr,
+            K::FallbackExpr,
+            K::FieldExpr,
+            K::IndexExpr,
+            K::CallExpr,
+        ]))],
+        K::MapExpr => &[Many(Nodes(&[K::MapEntry]))],
+        K::MapEntry => &[One(Nodes(&[K::MapKey])), One(Expr)],
+        K::MapKey => &[Opt(Nodes(&[K::DqString, K::SqString]))],
+        K::IfExpr => &[
+            One(Expr),
+            One(Nodes(&[K::ThenBranch])),
+            One(Nodes(&[K::ElseBranch])),
+        ],
+        K::Missing
         | K::Name
         | K::CmdName
-        | K::Signature
         | K::PositionalParam
         | K::RestParam
-        | K::SwitchParam
-        | K::OptionParam
-        | K::ParamList
-        | K::EnvAssign
-        | K::Word
-        | K::WordParts
-        | K::Redirect
-        | K::DqString
         | K::SqString
         | K::Literal
         | K::NameRef
-        | K::VarRef
-        | K::ListExpr
-        | K::MapExpr
-        | K::MapKey
-        | K::ArgList => &[],
+        | K::VarRef => &[],
+        K::Error => unreachable!("an Error node holds whatever was skipped"),
     }
 }
 
-/// Every piece a node requires is there, or an `Error` node is in its place: its children
-/// take the required slots in order. A redirect needs a target unless it is `N>&M`.
+/// The tokens among a node's children that are pieces of it.
+fn piece_tokens(kind: NodeKind) -> &'static [TokenKind] {
+    if kind == NodeKind::FieldExpr {
+        &[TokenKind::Ident]
+    } else if matches!(kind, NodeKind::SwitchParam | NodeKind::OptionParam) {
+        &[TokenKind::LongFlag]
+    } else {
+        &[]
+    }
+}
+
+/// A node's children, past its `Error` nodes, are exactly its parts, in order: each required
+/// piece there once, or a `Missing` node in its place. A redirect has its target unless it is
+/// `N>&M`; the long flag of `-v/--verbose` is required after the `/`. What an `Error` node
+/// holds is whatever was skipped.
 fn check_required_children(src: &str, parsed: &Parsed) {
     for node in &parsed.nodes {
-        let mut slots: Vec<Slot> = required(node.kind).to_vec();
-        if node.kind == NodeKind::Redirect
-            && !node.children.contains(&Child::Token(TokenKind::FdDup))
+        if node.kind == NodeKind::Error {
+            continue;
+        }
+        let tokens = piece_tokens(node.kind);
+        let children: Vec<Child> = node
+            .children
+            .iter()
+            .copied()
+            .filter(|&child| match child {
+                Child::Node(kind) => kind != NodeKind::Error,
+                Child::Token(kind) => tokens.contains(&kind),
+            })
+            .collect();
+        let mut parts = parts(node.kind).to_vec();
+        let has = |token| node.children.contains(&Child::Token(token));
+        if node.kind == NodeKind::Redirect && !has(TokenKind::FdDup) {
+            parts = vec![Part::One(Kinds::Nodes(&[
+                NodeKind::Word,
+                NodeKind::ExprArg,
+            ]))];
+        }
+        if matches!(node.kind, NodeKind::SwitchParam | NodeKind::OptionParam)
+            && has(TokenKind::Slash)
         {
-            slots.push(Slot::Nodes(&[NodeKind::Word, NodeKind::ExprArg]));
+            parts[0] = Part::One(Kinds::Token(TokenKind::LongFlag));
         }
-        let mut children = node.children.iter();
-        for slot in slots {
-            assert!(
-                children.any(|&child| slot.takes(child)),
-                "the {:?} at {:?} is missing a required piece: its children are {:?}, in {src:?}",
-                node.kind,
-                node.range,
-                node.children
-            );
-        }
+        assert!(
+            matches_parts(&children, &parts),
+            "the {:?} at {:?} has children {:?}, not its parts, in {src:?}",
+            node.kind,
+            node.range,
+            node.children
+        );
     }
+}
+
+/// Whether `children` are exactly `parts`, each part taking as many as it can.
+fn matches_parts(children: &[Child], parts: &[Part]) -> bool {
+    let missing = Child::Node(NodeKind::Missing);
+    let mut rest = children;
+    for &part in parts {
+        let taken = match part {
+            Part::One(kinds) => match rest.first() {
+                Some(&child) if child == missing || kinds.take(child) => 1,
+                Some(_) | None => return false,
+            },
+            Part::Opt(kinds) => usize::from(rest.first().is_some_and(|&child| kinds.take(child))),
+            Part::Begun(kinds) => usize::from(
+                rest.first()
+                    .is_some_and(|&child| child == missing || kinds.take(child)),
+            ),
+            Part::Many(kinds) => rest.iter().take_while(|&&child| kinds.take(child)).count(),
+            Part::Elements(kinds) => rest
+                .iter()
+                .take_while(|&&child| child == missing || kinds.take(child))
+                .count(),
+        };
+        rest = &rest[taken..];
+    }
+    rest.is_empty()
 }
 
 fn check_all(src: &str) -> Parsed {

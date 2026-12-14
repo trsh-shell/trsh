@@ -414,10 +414,11 @@ impl Parser {
     /// error.
     ///
     /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
-    /// the skipped tokens extend a parser error here, and are part of an invalid token's. With
-    /// nothing to skip, an empty `Error` node stands for the construct.
+    /// the skipped tokens extend a parser error here, and are part of an invalid token's. A
+    /// `Missing` node then stands for the construct.
     pub(crate) fn skip_too_deep(&mut self) {
-        self.skip_too_deep_after(None);
+        let cause = self.skip_too_deep_after(None);
+        self.missing(cause);
     }
 
     /// Skips the rest of a construct whose operand, `node`, is too deep to wrap, like
@@ -441,16 +442,18 @@ impl Parser {
         *reach = reach.merge(Reach::Exhausted(error));
     }
 
-    fn skip_too_deep_after(&mut self, earlier: Option<ParseErrorId>) {
+    /// Skips the rest of a construct past the budget, if anything is left of it, and returns
+    /// the error that explains it.
+    fn skip_too_deep_after(&mut self, earlier: Option<ParseErrorId>) -> ErrorCause {
         let marked = self.marked().or(earlier.map(ErrorCause::Parse));
         if self.at_set(CLOSERS) || self.at_cut() {
             let range = self.current_range();
-            let cause = self.report_too_deep(marked, range);
-            self.missing(cause);
+            self.report_too_deep(marked, range)
         } else {
             self.skip_in_error(Parser::bump_to_cut, |p, range| {
                 p.report_too_deep(marked, range)
-            });
+            })
+            .cause
         }
     }
 
@@ -574,17 +577,18 @@ impl Parser {
         Recovered::Skipped(skipped)
     }
 
-    /// A required piece that isn't here, like [`recover`](Parser::recover): the tokens skipped
-    /// stand in for it, or if there are none, an empty `Error` node.
+    /// A required piece that isn't here, like [`recover`](Parser::recover): any tokens skipped
+    /// are in an `Error` node, and a `Missing` node after them stands for the piece.
     pub(crate) fn recover_piece(&mut self, expected: Expected, stop: TokenSet) -> CompletedMarker {
-        match self.recover(expected, stop) {
-            Recovered::Skipped(skipped) => skipped.marker,
-            Recovered::Missing(cause) => self.missing(cause),
-        }
+        let cause = match self.recover(expected, stop) {
+            Recovered::Skipped(skipped) => skipped.cause,
+            Recovered::Missing(cause) => cause,
+        };
+        self.missing(cause)
     }
 
-    /// Consumes `kind`, a required piece, or reports it missing and puts an empty `Error` node
-    /// in its place.
+    /// Consumes `kind`, a required piece, or reports it missing and puts a `Missing` node in
+    /// its place.
     pub(crate) fn expect_piece(&mut self, kind: TokenKind, expected: Expected) {
         if !self.eat(kind) {
             self.missing_piece(expected);
@@ -592,17 +596,17 @@ impl Parser {
     }
 
     /// Reports `expected`, a required piece, as missing here, like
-    /// [`error_missing`](Parser::error_missing), and puts an empty `Error` node in its place.
+    /// [`error_missing`](Parser::error_missing), and puts a `Missing` node in its place.
     pub(crate) fn missing_piece(&mut self, expected: Expected) -> CompletedMarker {
         let cause = self.error_missing(expected);
         self.missing(cause)
     }
 
-    /// An empty `Error` node, standing for a required piece that is missing as `cause`
-    /// explains: every required piece is there, or an `Error` node is in its place.
+    /// A `Missing` node, standing for a required piece that isn't there, as `cause` explains:
+    /// every required piece is there, or a `Missing` node is in its place.
     pub(crate) fn missing(&mut self, cause: ErrorCause) -> CompletedMarker {
         let m = self.start();
-        m.complete_error(self, cause)
+        m.complete_node(self, Node::missing(cause))
     }
 
     /// Consumes `closer`, the innermost bracket's, or the `Cut` where the lexer cut the
@@ -930,10 +934,7 @@ fn finish_event(event: RawEvent, renumber: impl Fn(ErrorCause) -> ErrorCause) ->
             node,
             forward_parent,
         } => Event::Open {
-            node: match node.cause() {
-                Some(cause) => Node::error(renumber(cause)),
-                None => node,
-            },
+            node: node.renumbered(renumber),
             forward_parent,
         },
         RawEvent::Close => Event::Close,
