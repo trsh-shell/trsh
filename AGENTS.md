@@ -32,6 +32,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - Don't access tuple fields as `.0`, `.1`: destructure. Name results with structs, not tuples of three or more.
 - Don't decide control flow by counting diagnostics; have the step return a variant.
 - An internal invariant violation panics. Never fall back to a default silently.
+- Assert aggressively. State every invariant you rely on as an assert: token lengths adding up, a stack being non-empty, ranges being ordered and on char boundaries, nodes being balanced. Use `debug_assert!` for checks on hot paths or checks that cost real time (walking a list, rescanning text), so release builds stay fast and tests still catch the bug where it happens. Use `assert!` where the check is cheap and a violation would corrupt later results.
 - Log through `tracing`, never `println!`/`eprintln!`: what happened as the message, what it's about as fields. A script's own output and rendered diagnostics aren't logs.
 - Put code needed by more than one crate in a shared crate rather than copying it.
 
