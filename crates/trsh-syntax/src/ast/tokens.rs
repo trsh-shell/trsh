@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use trsh_parser::SyntaxKind;
 
-use super::Piece;
+use super::{Piece, PieceKinds};
 use crate::{SyntaxElement, SyntaxToken, TokenKind};
 
 /// A kind of token piece, such as an operator: the tokens each one is.
@@ -52,7 +52,7 @@ impl<'a, K: Classify> Token<'a, K> {
     }
 }
 
-impl<'a, K: Classify> Piece<'a> for Token<'a, K> {
+impl<K: Classify> PieceKinds for Token<'_, K> {
     fn accepts(kind: SyntaxKind) -> bool {
         match kind {
             SyntaxKind::Token(kind) => K::classify(kind).is_some(),
@@ -66,7 +66,9 @@ impl<'a, K: Classify> Piece<'a> for Token<'a, K> {
             SyntaxKind::Node(_) => 1,
         }
     }
+}
 
+impl<'a, K: Classify> Piece<'a> for Token<'a, K> {
     fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         let first = first.into_token()?;
         let kind = K::classify(first.kind())?;

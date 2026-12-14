@@ -66,9 +66,18 @@ pub trait AstNode<'a>: Copy {
     fn syntax(self) -> SyntaxNode<'a>;
 }
 
-/// What a piece can be: a view, a [`SyntaxToken`], an [`InvalidToken`], a [`Token<K>`] or a
-/// [`Required<T>`]. The accessors make pieces; a user of the views has no need to.
+/// What an accessor can return: a view, a [`SyntaxToken`], an [`InvalidToken`], a
+/// [`Token<K>`] or a [`Required<T>`]. The accessors make pieces; a user of the views has no
+/// need to.
 pub trait Piece<'a>: Copy {
+    /// The piece that starts with `first`, a child its part takes.
+    fn cast(first: SyntaxElement<'a>) -> Option<Self>;
+}
+
+/// Which children start a piece the table names by its type: a view, an [`InvalidToken`] or a
+/// [`Token<K>`]. The table gives a `token(Ident | Var)` piece its kinds itself, and a
+/// [`Required<T>`] part takes what `T` does or a `Missing` node, so neither of those has them.
+pub trait PieceKinds {
     /// Whether a child of `kind` can be this piece. A `Missing` node never is.
     fn accepts(kind: SyntaxKind) -> bool;
 
@@ -78,9 +87,6 @@ pub trait Piece<'a>: Copy {
         debug_assert!(Self::accepts(kind), "{kind:?} starts this piece");
         1
     }
-
-    /// The piece that starts with `first`, a child it [`accepts`](Piece::accepts).
-    fn cast(first: SyntaxElement<'a>) -> Option<Self>;
 }
 
 /// A piece the grammar requires: there, or a `Missing` node in its place.
@@ -179,11 +185,13 @@ impl<'a> InvalidToken<'a> {
     }
 }
 
-impl<'a> Piece<'a> for InvalidToken<'a> {
+impl PieceKinds for InvalidToken<'_> {
     fn accepts(kind: SyntaxKind) -> bool {
         kind == SyntaxKind::Token(TokenKind::Error)
     }
+}
 
+impl<'a> Piece<'a> for InvalidToken<'a> {
     fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         let token = first.into_token()?;
         (token.kind() == TokenKind::Error).then_some(InvalidToken { token })

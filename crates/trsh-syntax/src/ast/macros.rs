@@ -75,11 +75,13 @@ macro_rules! ast {
             }
         }
 
-        impl<'a> Piece<'a> for $name<'a> {
+        impl PieceKinds for $name<'_> {
             fn accepts(kind: SyntaxKind) -> bool {
                 kind == SyntaxKind::Node(NodeKind::$name)
             }
+        }
 
+        impl<'a> Piece<'a> for $name<'a> {
             fn cast(first: SyntaxElement<'a>) -> Option<Self> {
                 support::node_piece(first)
             }
@@ -238,7 +240,7 @@ macro_rules! ast {
             $($(#[$variant_attr])* $variant(ast!(@type $piece)),)*
         }
 
-        impl<'a> Piece<'a> for $name<'a> {
+        impl PieceKinds for $name<'_> {
             fn accepts(kind: SyntaxKind) -> bool {
                 $((ast!(@accepts $piece))(kind))||*
             }
@@ -251,7 +253,9 @@ macro_rules! ast {
                 )*
                 panic!("{kind:?} starts no variant of {}", stringify!($name))
             }
+        }
 
+        impl<'a> Piece<'a> for $name<'a> {
             fn cast(first: SyntaxElement<'a>) -> Option<Self> {
                 let kind = first.kind();
                 $(

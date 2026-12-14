@@ -2,7 +2,7 @@
 
 use std::marker::PhantomData;
 
-use trsh_parser::{NodeKind, SyntaxKind};
+use trsh_parser::NodeKind;
 
 use super::{AstNode, Many, MissingPiece, Part, Piece, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken};
@@ -146,14 +146,6 @@ pub(super) fn many<'a, T: Piece<'a>>(
 }
 
 impl<'a, T: Piece<'a>> Piece<'a> for Required<'a, T> {
-    fn accepts(kind: SyntaxKind) -> bool {
-        T::accepts(kind)
-    }
-
-    fn width(kind: SyntaxKind) -> usize {
-        T::width(kind)
-    }
-
     fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         match first {
             SyntaxElement::Node(node) if node.kind() == NodeKind::Missing => {
@@ -167,10 +159,6 @@ impl<'a, T: Piece<'a>> Piece<'a> for Required<'a, T> {
 }
 
 impl<'a> Piece<'a> for SyntaxToken<'a> {
-    fn accepts(kind: SyntaxKind) -> bool {
-        matches!(kind, SyntaxKind::Token(_))
-    }
-
     fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         first.into_token()
     }

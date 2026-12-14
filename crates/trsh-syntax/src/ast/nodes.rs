@@ -6,7 +6,7 @@ use trsh_parser::{NodeKind, SyntaxKind};
 use super::macros::ast;
 use super::support;
 use super::tokens::{BinaryOp, LiteralToken, PrefixOp, RedirectOp};
-use super::{Arity, AstNode, InvalidToken, Many, Part, Piece, Required};
+use super::{Arity, AstNode, InvalidToken, Many, Part, Piece, PieceKinds, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 ast! {
