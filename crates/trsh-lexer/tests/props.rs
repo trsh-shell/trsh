@@ -313,13 +313,11 @@ fn edit() -> impl Strategy<Value = Edit> {
     ]
 }
 
-/// One mistyped character.
-fn mistake() -> impl Strategy<Value = char> {
-    proptest::sample::select(vec![
-        '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-',
-        '|', '>', '#', '.', '=',
-    ])
-}
+/// The mistyped characters inserted by [`one_mistake_gives_few_errors`].
+const MISTAKES: [char; 22] = [
+    '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-', '|',
+    '>', '#', '.', '=',
+];
 
 /// The most errors one inserted character may cause in a doc example: one for the mistake,
 /// one per frame it cuts, and one for a run of closers it leaves with nothing to close. A
@@ -345,18 +343,25 @@ proptest! {
         check_invariants(&src);
     }
 
-    #[test]
-    fn one_mistake_gives_few_errors(index in any::<usize>(), pos in any::<usize>(), typo in mistake()) {
-        let examples = doc_examples::ALL;
-        let example = examples[index % examples.len()];
-        let src = apply(example, &[Edit::Insert(pos, typo.to_string())]);
-        let lexed = check_invariants(&src);
-        prop_assert!(
-            lexed.errors.len() <= ERRORS_PER_MISTAKE,
-            "{} errors for one mistake in {src:?}: {:?}",
-            lexed.errors.len(),
-            lexed.errors
-        );
+}
+
+/// Every doc example with one mistyped character inserted at every position gives at most
+/// [`ERRORS_PER_MISTAKE`] errors. Exhaustive, so the bound is exact.
+#[test]
+fn one_mistake_gives_few_errors() {
+    for example in doc_examples::ALL {
+        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
+            for typo in MISTAKES {
+                let src = apply(example, &[Edit::Insert(pos, typo.to_string())]);
+                let lexed = check_invariants(&src);
+                assert!(
+                    lexed.errors.len() <= ERRORS_PER_MISTAKE,
+                    "{} errors for one mistake in {src:?}: {:?}",
+                    lexed.errors.len(),
+                    lexed.errors
+                );
+            }
+        }
     }
 }
 
