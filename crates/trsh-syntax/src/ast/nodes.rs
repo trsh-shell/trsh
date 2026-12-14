@@ -127,7 +127,7 @@ ast! {
     /// comprehension's `for`.
     struct Name {
         /// An `Ident`, or a `Var` such as `$x`, which is reported: a binding takes a bare name.
-        name: [Ident | Var],
+        name: token(Ident | Var),
     }
 
     // Definitions.
@@ -142,7 +142,7 @@ ast! {
 
     /// The name of a `cmd`, which may contain dashes, as `deploy-prod`.
     struct CmdName {
-        name: [SigName],
+        name: token(SigName),
     }
 
     /// `fn name(params)` and its block: defines a function.
@@ -177,34 +177,34 @@ ast! {
 
     /// `stage`: a required positional, bound as a string.
     struct PositionalParam {
-        name: [SigName],
+        name: token(SigName),
     }
 
     /// `...hosts`: the remaining positionals, bound as a list.
     struct RestParam {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
         /// the lexer, with no `Missing` node.
-        name: Option<[SigName]>,
+        name: Option<token(SigName)>,
     }
 
     /// `--dry` or `-v/--verbose`: a switch, bound as a bool.
     struct SwitchParam {
         /// The short alias, `-v`.
-        short: Option<[ShortFlag]>,
+        short: Option<token(ShortFlag)>,
         /// The long flag, `--verbose`, after which the switch is named: required after a `/`.
         /// `None` for a short flag alone, which is reported, with no `Missing` node.
-        long: Option<Required<[LongFlag]>> begun by [Slash | LongFlag],
+        long: Option<Required<token(LongFlag)>> begun by Slash | LongFlag,
     }
 
     /// `--region=us-east-1`: an option with a default, bound as a string, or as a number if
     /// the default is one.
     struct OptionParam {
         /// The short alias, `-r`.
-        short: Option<[ShortFlag]>,
+        short: Option<token(ShortFlag)>,
         /// The long flag, `--region`, after which the option is named. `None` for a short flag
         /// alone, which is reported, with no `Missing` node. Never missing after a `/`: the lexer
         /// makes `-r/=1` one invalid token.
-        long: Option<[LongFlag]>,
+        long: Option<token(LongFlag)>,
         /// The default's parts; `None` for `--sep=`, whose default is the empty string.
         default: Option<WordParts>,
     }
@@ -217,7 +217,7 @@ ast! {
     /// A function's parameter: a name, and a default after `=`.
     struct Param {
         name: Required<Name>,
-        default: Option<Required<Expr>> begun by [Eq],
+        default: Option<Required<Expr>> begun by Eq,
     }
 
     // Commands.
@@ -267,7 +267,7 @@ ast! {
 
     /// `NAME=value` before a command, which sets an environment variable for it.
     struct EnvAssign {
-        name: [EnvName],
+        name: token(EnvName),
         /// The value's parts; `None` for `NAME=`, the empty string.
         value: Option<WordParts>,
     }
@@ -289,9 +289,9 @@ ast! {
     /// A part of a word.
     enum WordPart {
         /// Plain text.
-        Text([WordText]),
+        Text(token(WordText)),
         /// `$name`, a variable.
-        Var([Var]),
+        Var(token(Var)),
         DqString(DqString),
         SqString(SqString),
         /// `$(…)`, a command's stdout.
@@ -323,8 +323,8 @@ ast! {
         op: RedirectOp,
         /// The file or value; `None` for `N>&M`, which has none.
         target: Option<Required<RedirectTarget>>
-            begun by [RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
-                | FdRedirectOut | FdRedirectAppend],
+            begun by RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
+                | FdRedirectOut | FdRedirectAppend,
     }
 
     /// A redirect's target: a whole word, but not a spread.
@@ -350,12 +350,12 @@ ast! {
 
     /// A part of a double-quoted string.
     enum StringPart {
-        Text([StrText]),
+        Text(token(StrText)),
         /// `\n`, `\t`, `\\`, `\"`, `\$`, or `\` and a line break, which joins the lines and
         /// stands for nothing. An invalid escape is reported by the lexer.
-        Escape([Escape]),
+        Escape(token(Escape)),
         /// `$name`, a variable.
-        Var([Var]),
+        Var(token(Var)),
         /// `$(…)`, a command's stdout.
         Subst(CommandSubst),
         /// `${…}`, an expression's value.
@@ -367,7 +367,7 @@ ast! {
     /// `'…'`: a raw string.
     struct SqString {
         /// The text; `None` for `''`.
-        text: Option<[StrText]>,
+        text: Option<token(StrText)>,
     }
 
     // Expressions.
@@ -403,13 +403,13 @@ ast! {
 
     /// A bare name in an expression: a variable or a function.
     struct NameRef {
-        name: [Ident],
+        name: token(Ident),
     }
 
     /// `$name` in an expression, which is reported: names are bare there. Kept so that what
     /// it names is still known.
     struct VarRef {
-        name: [Var],
+        name: token(Var),
     }
 
     /// `(expr)`
@@ -465,7 +465,7 @@ ast! {
     /// What a map's key is written as.
     enum MapKeyKind {
         /// A bare name, taken literally: `{host: …}` has the key `"host"`.
-        Bare([Ident]),
+        Bare(token(Ident)),
         DqString(DqString),
         SqString(SqString),
     }
@@ -509,7 +509,7 @@ ast! {
     /// `base.field`
     struct FieldExpr {
         base: Expr,
-        field: Required<[Ident]>,
+        field: Required<token(Ident)>,
     }
 
     /// `base[index]`
@@ -537,7 +537,7 @@ ast! {
 
     /// `name = value` in a call.
     struct NamedArg {
-        name: [Ident],
+        name: token(Ident),
         value: Required<Expr>,
     }
 }

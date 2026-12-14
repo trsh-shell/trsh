@@ -15,14 +15,16 @@
 //!
 //! A part's type is `P`, `Required<P>`, `Option<P>`, `Option<Required<P>>`, `Many<P>` or
 //! `Many<Required<P>>`, and `Option<Required<P>>` may say which tokens begin it, as in
-//! `default: Option<Required<Expr>> begun by [Eq]`; see [`Part::begun_by`](super::Part::begun_by).
-//! A piece `P` is a view, or `[Ident | Var]` for a [`SyntaxToken`](crate::SyntaxToken) of
+//! `default: Option<Required<Expr>> begun by Eq`; see [`Part::begun_by`](super::Part::begun_by).
+//! A piece `P` is a view, or `token(Ident | Var)` for a [`SyntaxToken`](crate::SyntaxToken) of
 //! one of those kinds. An enum lists its variants, each holding a piece.
 //!
 //! The `@parts` arms are tried in order, but no two of them match the same part, so their order
-//! doesn't matter: a piece is one token tree, so `Option<$piece:tt>` can't match
-//! `Option<Required<P>>`, where the `Required` is followed by `<`, not `>`, and the bare
-//! `$piece:tt` arm can't match any wrapper. Reversing them all builds the same views.
+//! doesn't matter: a piece is a name, then arguments in parentheses for `token`, so
+//! `Option<P>` can't match `Option<Required<P>>`, where the `Required` is followed by `<`, not
+//! `>` or `(`, and the bare piece arm can't match any wrapper. Reversing them all builds the
+//! same views. Each arm turns the piece into one token tree, `(View)` or
+//! `(token Ident | Var)`, for the arms after it.
 //!
 //! For each struct the macro makes the view, its [`AstNode`](super::AstNode) impl, an
 //! accessor per part and its `PARTS`; for each enum, the enum and its
@@ -98,57 +100,57 @@ macro_rules! ast {
         }
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Option<Required<$piece:tt>> $(begun by [$($begun_by:ident)|+])?,
+        $(#[$attr:meta])* $part:ident : Option<Required<$p:ident $(($($args:tt)*))?>> $(begun by $($begun_by:ident)|+)?,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part OptionalRequired optional_required
-            (Option<Required<'a, ast!(@type $piece)>>) $piece [$($($begun_by)+)?]
+            (Option<Required<'a, ast!(@type ($p $($($args)*)?))>>) ($p $($($args)*)?) [$($($begun_by)+)?]
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Many<Required<$piece:tt>>,
+        $(#[$attr:meta])* $part:ident : Many<Required<$p:ident $(($($args:tt)*))?>>,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part ManyRequired many
-            (Many<'a, Required<'a, ast!(@type $piece)>>) $piece []
+            (Many<'a, Required<'a, ast!(@type ($p $($($args)*)?))>>) ($p $($($args)*)?) []
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Required<$piece:tt>,
+        $(#[$attr:meta])* $part:ident : Required<$p:ident $(($($args:tt)*))?>,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part Required required
-            (Required<'a, ast!(@type $piece)>) $piece []
+            (Required<'a, ast!(@type ($p $($($args)*)?))>) ($p $($($args)*)?) []
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Option<$piece:tt>,
+        $(#[$attr:meta])* $part:ident : Option<$p:ident $(($($args:tt)*))?>,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part Optional optional
-            (Option<ast!(@type $piece)>) $piece []
+            (Option<ast!(@type ($p $($($args)*)?))>) ($p $($($args)*)?) []
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Many<$piece:tt>,
+        $(#[$attr:meta])* $part:ident : Many<$p:ident $(($($args:tt)*))?>,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part Many many
-            (Many<'a, ast!(@type $piece)>) $piece []
+            (Many<'a, ast!(@type ($p $($($args)*)?))>) ($p $($($args)*)?) []
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : $piece:tt,
+        $(#[$attr:meta])* $part:ident : $p:ident $(($($args:tt)*))?,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part Always always
-            (ast!(@type $piece)) $piece []
+            (ast!(@type ($p $($($args)*)?))) ($p $($($args)*)?) []
             $($rest)*);
     };
 
@@ -176,28 +178,28 @@ macro_rules! ast {
     };
 
     // A piece's type.
-    (@type [$($kind:ident)|+]) => { SyntaxToken<'a> };
-    (@type $view:ident) => { $view<'a> };
+    (@type (token $($kind:ident)|+)) => { SyntaxToken<'a> };
+    (@type ($view:ident)) => { $view<'a> };
 
     // Which kinds of child a piece is.
-    (@accepts [$($kind:ident)|+]) => {
+    (@accepts (token $($kind:ident)|+)) => {
         |kind: SyntaxKind| matches!(kind, SyntaxKind::Token($(TokenKind::$kind)|+))
     };
-    (@accepts $view:ident) => { $view::accepts };
+    (@accepts ($view:ident)) => { $view::accepts };
 
     // How many pieces a piece is: one, but two for `not in`, a `Token<K>`.
-    (@width [$($kind:ident)|+]) => { |_: SyntaxKind| 1 };
-    (@width $view:ident) => { $view::width };
+    (@width (token $($kind:ident)|+)) => { |_: SyntaxKind| 1 };
+    (@width ($view:ident)) => { $view::width };
 
     // A variant's element.
-    (@element [$($kind:ident)|+] $piece:ident) => { SyntaxElement::Token($piece) };
-    (@element $view:ident $piece:ident) => { SyntaxElement::from($piece.syntax()) };
+    (@element (token $($kind:ident)|+) $piece:ident) => { SyntaxElement::Token($piece) };
+    (@element ($view:ident) $piece:ident) => { SyntaxElement::from($piece.syntax()) };
 
     // An enum whose variants are all nodes, which is a node view.
     (@enum $(#[$attr:meta])* $name:ident {
         $($(#[$variant_attr:meta])* $variant:ident($view:ident),)*
     }) => {
-        ast!(@enum_common $(#[$attr])* $name { $($(#[$variant_attr])* $variant($view),)* });
+        ast!(@enum_common $(#[$attr])* $name { $($(#[$variant_attr])* $variant(($view)),)* });
 
         impl<'a> AstNode<'a> for $name<'a> {
             fn cast(node: SyntaxNode<'a>) -> Option<Self> {
@@ -213,14 +215,16 @@ macro_rules! ast {
     };
     // An enum with a token variant, whose syntax is an element.
     (@enum $(#[$attr:meta])* $name:ident {
-        $($(#[$variant_attr:meta])* $variant:ident($piece:tt),)*
+        $($(#[$variant_attr:meta])* $variant:ident($p:ident $(($($args:tt)*))?),)*
     }) => {
-        ast!(@enum_common $(#[$attr])* $name { $($(#[$variant_attr])* $variant($piece),)* });
+        ast!(@enum_common $(#[$attr])* $name {
+            $($(#[$variant_attr])* $variant(($p $($($args)*)?)),)*
+        });
 
         impl<'a> $name<'a> {
             pub fn syntax(self) -> SyntaxElement<'a> {
                 match self {
-                    $($name::$variant(piece) => ast!(@element $piece piece),)*
+                    $($name::$variant(piece) => ast!(@element ($p $($($args)*)?) piece),)*
                 }
             }
         }
