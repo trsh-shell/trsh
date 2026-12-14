@@ -208,18 +208,3 @@ impl ExprKeyword {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn every_keyword_round_trips() {
-        for keyword in StmtKeyword::ALL {
-            assert_eq!(StmtKeyword::from_text(keyword.text()), Some(keyword));
-        }
-        for keyword in ExprKeyword::ALL {
-            assert_eq!(ExprKeyword::from_text(keyword.text()), Some(keyword));
-        }
-    }
-}

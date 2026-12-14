@@ -2,6 +2,7 @@ mod common;
 
 use common::check;
 use expect_test::expect;
+use trsh_lexer::TokenKind;
 
 #[test]
 fn statement_start_classification() {
@@ -1449,4 +1450,73 @@ fn pipe_pipe_in_expressions() {
             error 15..16: unexpected character `|`
         "#]],
     );
+}
+
+/// The significant token kinds of `src`.
+fn significant_kinds(src: &str) -> Vec<TokenKind> {
+    trsh_lexer::lex(src)
+        .tokens
+        .iter()
+        .map(|token| token.kind)
+        .filter(|kind| !kind.is_trivia())
+        .collect()
+}
+
+#[test]
+fn every_keyword_lexes_as_its_token() {
+    let statement = [
+        ("let", TokenKind::LetKw),
+        ("set", TokenKind::SetKw),
+        ("unset", TokenKind::UnsetKw),
+        ("if", TokenKind::IfKw),
+        ("elif", TokenKind::ElifKw),
+        ("else", TokenKind::ElseKw),
+        ("for", TokenKind::ForKw),
+        ("while", TokenKind::WhileKw),
+        ("cmd", TokenKind::CmdKw),
+        ("fn", TokenKind::FnKw),
+        ("return", TokenKind::ReturnKw),
+        ("match", TokenKind::MatchKw),
+        ("try", TokenKind::TryKw),
+        ("with", TokenKind::WithKw),
+        ("finally", TokenKind::FinallyKw),
+        ("default", TokenKind::DefaultKw),
+        ("args", TokenKind::ArgsKw),
+    ];
+    for (text, kind) in statement {
+        assert_eq!(
+            significant_kinds(text),
+            [kind, TokenKind::Newline],
+            "{text} leading a line"
+        );
+    }
+    let expression = [
+        ("and", TokenKind::AndKw),
+        ("or", TokenKind::OrKw),
+        ("not", TokenKind::NotKw),
+        ("in", TokenKind::InKw),
+        ("if", TokenKind::IfKw),
+        ("then", TokenKind::ThenKw),
+        ("else", TokenKind::ElseKw),
+        ("match", TokenKind::MatchKw),
+        ("try", TokenKind::TryKw),
+        ("with", TokenKind::WithKw),
+        ("for", TokenKind::ForKw),
+        ("true", TokenKind::TrueKw),
+        ("false", TokenKind::FalseKw),
+        ("null", TokenKind::NullKw),
+    ];
+    for (text, kind) in expression {
+        assert_eq!(
+            significant_kinds(&format!("let x = {text}")),
+            [
+                TokenKind::LetKw,
+                TokenKind::Ident,
+                TokenKind::Eq,
+                kind,
+                TokenKind::Newline
+            ],
+            "{text} in an expression"
+        );
+    }
 }
