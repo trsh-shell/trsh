@@ -11,9 +11,6 @@ use crate::{SyntaxElement, SyntaxToken, TokenKind};
 pub trait Classify: Copy + 'static {
     /// The kind of piece a token of `kind` is, if it is one of these.
     fn classify(kind: TokenKind) -> Option<Self>;
-
-    /// The kind of its token.
-    fn token_kind(self) -> TokenKind;
 }
 
 /// A token piece read as one of `K`: an operator or a literal.
@@ -29,6 +26,7 @@ impl<'a, K: Classify> Token<'a, K> {
         self.kind
     }
 
+    /// Its token.
     pub fn syntax(self) -> SyntaxToken<'a> {
         self.token
     }
@@ -77,13 +75,9 @@ macro_rules! token_kinds {
 
         impl Classify for $name {
             fn classify(kind: TokenKind) -> Option<Self> {
-                const ALL: &[$name] = &[$($name::$variant),*];
-                ALL.iter().copied().find(|piece| piece.token_kind() == kind)
-            }
-
-            fn token_kind(self) -> TokenKind {
-                match self {
-                    $($name::$variant => TokenKind::$kind,)*
+                match kind {
+                    $(TokenKind::$kind => Some($name::$variant),)*
+                    _ => None,
                 }
             }
         }

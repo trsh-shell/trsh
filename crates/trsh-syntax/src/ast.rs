@@ -74,7 +74,7 @@ pub trait Piece<'a>: Copy {
     fn cast(element: SyntaxElement<'a>) -> Option<Self>;
 }
 
-/// Which children start a piece the table names by its type: a view, an [`InvalidToken`] or a
+/// Which children can be a piece the table names by its type: a view, an [`InvalidToken`] or a
 /// [`Token<K>`]. The table gives a `token(Ident | Var)` piece its kinds itself, and a
 /// [`Required<T>`] part takes what `T` does or a `Missing` node, so neither of those has them.
 pub trait PieceKinds {
