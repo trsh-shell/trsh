@@ -2549,7 +2549,8 @@ fn positional_after_named() {
               ArgList
                 LParen "("
                 NamedArg
-                  Ident "a"
+                  ParamRef
+                    Ident "a"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -2562,7 +2563,8 @@ fn positional_after_named() {
                 Comma ","
                 Whitespace " "
                 NamedArg
-                  Ident "c"
+                  ParamRef
+                    Ident "c"
                   Whitespace " "
                   Eq "="
                   Whitespace " "

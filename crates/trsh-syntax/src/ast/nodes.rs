@@ -548,7 +548,13 @@ ast! {
 
     /// `name = value` in a call.
     struct NamedArg {
-        name: token(Ident),
+        name: ParamRef,
         value: Required<Expr>,
+    }
+
+    /// A named argument's name: it refers to a parameter of the function called, not to a
+    /// variable in scope as a [`NameRef`] does.
+    struct ParamRef {
+        name: token(Ident),
     }
 }

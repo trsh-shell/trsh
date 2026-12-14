@@ -43,7 +43,8 @@
 //! `FieldExpr`, `CallExpr`, and a place's `FieldPlace` and `IndexPlace`) always has that
 //! operand first. Many pieces have a kind of their own as well, a node wrapping them if need
 //! be: an `if` expression's branches are a `ThenBranch` and an `ElseBranch`, a map key is a
-//! `MapKey`, a bound name a `Name`, a `set` target a `Place`, a `cmd` name a `CmdName`.
+//! `MapKey`, a bound name a `Name`, a `set` target a `Place`, a `cmd` name a `CmdName`, a
+//! named argument's name a `ParamRef`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
 //! an absent optional piece, with three exceptions told apart by kind: a `Command`'s head comes

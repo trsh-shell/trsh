@@ -106,7 +106,8 @@ fn expr_stmt_call() {
                 Comma ","
                 Whitespace " "
                 NamedArg
-                  Ident "sep"
+                  ParamRef
+                    Ident "sep"
                   Whitespace " "
                   Eq "="
                   Whitespace " "

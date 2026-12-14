@@ -1578,7 +1578,8 @@ fn functions() {
                     Comma ","
                     Whitespace " "
                     NamedArg
-                      Ident "min_age"
+                      ParamRef
+                        Ident "min_age"
                       Whitespace " "
                       Eq "="
                       Whitespace " "

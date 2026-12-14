@@ -161,6 +161,7 @@ impl<'t> Printer<'t> {
             NodeKind::MapKey => self.map_key(view(node)),
             NodeKind::ArgList => self.arg_list(view(node)),
             NodeKind::NamedArg => self.call_arg(view(node)),
+            NodeKind::ParamRef => self.param_ref(view(node)),
             NodeKind::ThenBranch => self.then_branch(view(node)),
             NodeKind::ElseBranch => self.else_branch(view(node)),
         }
@@ -745,11 +746,15 @@ impl<'t> Printer<'t> {
     fn call_arg(&mut self, arg: ast::CallArg<'t>) {
         match arg {
             ast::CallArg::Named(arg) => self.node(arg, "NamedArg", |p| {
-                p.part("name", arg.name(), Self::token);
+                p.part("name", arg.name(), Self::param_ref);
                 p.required("value", arg.value(), Self::expr);
             }),
             ast::CallArg::Positional(expr) => self.expr(expr),
         }
+    }
+
+    fn param_ref(&mut self, name: ast::ParamRef<'t>) {
+        self.inline(name, "ParamRef", |p| p.token(name.name()));
     }
 }
 

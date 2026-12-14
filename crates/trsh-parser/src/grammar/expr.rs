@@ -517,9 +517,10 @@ fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
     order
 }
 
+/// `name = value`. The caller checks for the name and the `=`.
 fn named_arg(p: &mut Parser) {
     let m = p.start();
-    p.bump();
+    token_node(p, NodeKind::ParamRef);
     p.bump();
     expr_before(p, COMMA);
     m.complete(p, NodeKind::NamedArg);

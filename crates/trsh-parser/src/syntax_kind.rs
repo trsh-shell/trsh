@@ -131,7 +131,10 @@ pub enum NodeKind {
     IndexExpr,
     CallExpr,
     ArgList,
+    /// `name = value` in a call: a `ParamRef`, `=`, then the value.
     NamedArg,
+    /// A named argument's name, which refers to a parameter of the function called.
+    ParamRef,
     /// `if`, the condition, a `ThenBranch`, then an `ElseBranch`.
     IfExpr,
     /// `then` and an expression.

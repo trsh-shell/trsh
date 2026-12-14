@@ -744,7 +744,7 @@ fn functions() {
               args: ArgList
                 NameRef "users"
                 NamedArg
-                  name: "min_age"
+                  name: ParamRef "min_age"
                   value: Literal Int "21"
     "#]],
     );
@@ -1068,7 +1068,7 @@ fn call_missing_args() {
               Literal Int "1"
               Missing <- error 4..4: expected an expression, found `,`
               NamedArg
-                name: "n"
+                name: ParamRef "n"
                 value: Missing <- error 10..10: expected an expression, found `)`
     "#]],
     );

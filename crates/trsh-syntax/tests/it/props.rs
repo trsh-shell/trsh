@@ -454,6 +454,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         | NodeKind::Redirect
         | NodeKind::Literal
         | NodeKind::NameRef
+        | NodeKind::ParamRef
         | NodeKind::VarRef
         | NodeKind::MapKey
         | NodeKind::PrefixExpr
@@ -680,7 +681,7 @@ fn a_command_subst_past_the_budget_is_missing_its_command_line() {
 }
 
 /// The node kinds that have a view: all but `Error` and `Missing`.
-const VIEW_KINDS: [NodeKind; 65] = {
+const VIEW_KINDS: [NodeKind; 66] = {
     use NodeKind as K;
     [
         K::SourceFile,
@@ -745,6 +746,7 @@ const VIEW_KINDS: [NodeKind; 65] = {
         K::CallExpr,
         K::ArgList,
         K::NamedArg,
+        K::ParamRef,
         K::IfExpr,
         K::ThenBranch,
         K::ElseBranch,
