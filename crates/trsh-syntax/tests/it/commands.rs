@@ -621,7 +621,7 @@ fn multiline_string() {
                         DqString
                           DoubleQuote "\""
                           StrText "a"
-                          Cut ""
+                          Cut "" -> lex error 0
                         WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -638,7 +638,7 @@ fn multiline_string() {
                         DqString
                           DoubleQuote "\""
                           StrText " 'c"
-                          Cut ""
+                          Cut "" -> lex error 1
                         WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -650,7 +650,7 @@ fn multiline_string() {
                           WordText "d"
                           SqString
                             SingleQuote "'"
-                            Cut ""
+                            Cut "" -> lex error 2
                           WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -763,12 +763,12 @@ fn paren_inside_a_word_is_an_error() {
                       Whitespace " "
                       Word
                         WordText "a"
-                        Error "(b)"
+                        Error "(b)" -> lex error 0
                         WordEnd ""
                       Whitespace " "
                       Word
                         WordText "report"
-                        Error "(1)"
+                        Error "(1)" -> lex error 1
                         WordText ".pdf"
                         WordEnd ""
                       Whitespace " "
@@ -854,7 +854,7 @@ fn strings_are_never_split() {
                       Word
                         DqString
                           DoubleQuote "\""
-                          Error "$"
+                          Error "$" -> lex error 1
                           StrText " z"
                           DoubleQuote "\""
                         WordEnd ""

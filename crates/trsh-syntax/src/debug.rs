@@ -10,10 +10,11 @@ use crate::{Diagnostic, SyntaxElement, SyntaxTree};
 
 impl SyntaxTree {
     /// The tree, one node or token per line, each indented two spaces deeper than its parent:
-    /// a node's kind, and a token's kind and text. An `Error` or `Missing` node names the
-    /// diagnostic it stands for by its place among the lines of its phase in
-    /// [`debug_diagnostics`](SyntaxTree::debug_diagnostics): `Missing -> parse error 1` for the
-    /// second `error` line, `Error -> lex error 0` for the first `lex error` line. With a
+    /// a node's kind, and a token's kind and text. An `Error` or `Missing` node, and an `Error`,
+    /// `Cut` or `CutBlock` token, names the diagnostic it stands for by its place among the
+    /// lines of its phase in [`debug_diagnostics`](SyntaxTree::debug_diagnostics):
+    /// `Missing -> parse error 1` for the second `error` line, `Cut "" -> lex error 0` for the
+    /// first `lex error` line. With a
     /// `max_depth`, only the nodes and tokens less deep than it, for trees too deep to read.
     pub fn debug_tree(&self, max_depth: Option<usize>) -> String {
         let fits = |depth: usize| max_depth.is_none_or(|max| depth < max);
@@ -92,6 +93,9 @@ fn write_line(
         }
         SyntaxElement::Token(token) => {
             write!(out, "{:?} {:?}", token.kind(), token.text()).unwrap();
+            if let Some(cause) = token.cause() {
+                write!(out, " -> {}", places[&cause]).unwrap();
+            }
         }
     }
     out.push('\n');
