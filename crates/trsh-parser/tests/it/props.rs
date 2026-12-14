@@ -25,14 +25,16 @@ struct Node {
 struct OpenNode {
     kind: NodeKind,
     start: u32,
-    first: Option<TokenKind>,
-    last: Option<TokenKind>,
+    /// How many non-trivia tokens came before it: its first is the next one.
+    significant_before: usize,
 }
 
 /// Records the token ranges and nodes a replay produces.
 #[derive(Default)]
 struct Recorder {
     tokens: Vec<Range<u32>>,
+    /// The kind of every non-trivia token, so each node finds its first and last when it closes.
+    significant: Vec<TokenKind>,
     open: Vec<OpenNode>,
     nodes: Vec<Node>,
     /// The end of the last token, and of the last non-trivia token.
@@ -47,8 +49,7 @@ impl Sink for Recorder {
         self.open.push(OpenNode {
             kind,
             start: self.significant_end,
-            first: None,
-            last: None,
+            significant_before: self.significant.len(),
         });
         self.depth = self.depth.max(self.open.len());
     }
@@ -58,22 +59,20 @@ impl Sink for Recorder {
         self.end = range.end;
         if !kind.is_trivia() {
             self.significant_end = range.end;
-            for node in &mut self.open {
-                node.first.get_or_insert(kind);
-                node.last = Some(kind);
-            }
+            self.significant.push(kind);
         }
         self.tokens.push(range);
     }
 
     fn close(&mut self) {
         let node = self.open.pop().expect("more closes than opens");
+        let inside = &self.significant[node.significant_before..];
         self.nodes.push(Node {
             kind: node.kind,
             range: node.start..self.end.max(node.start),
             parent: self.open.last().map(|parent| parent.kind),
-            first: node.first,
-            last: node.last,
+            first: inside.first().copied(),
+            last: inside.last().copied(),
         });
     }
 }
