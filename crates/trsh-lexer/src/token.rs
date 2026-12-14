@@ -288,6 +288,15 @@ impl TokenKind {
         StmtKeyword::from_kind(self)
     }
 
+    /// Whether a token of this kind stands for a lexer error, which
+    /// [`Lexed::reported`](crate::Lexed::reported) names: an `Error`, `Cut` or `CutBlock`.
+    pub fn stands_for_error(self) -> bool {
+        matches!(
+            self,
+            TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
+        )
+    }
+
     pub fn is_trivia(self) -> bool {
         match self {
             TokenKind::Whitespace

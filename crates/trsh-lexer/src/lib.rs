@@ -237,7 +237,7 @@ pub fn lex(src: Source<'_>) -> Lexed {
         reported.is_sorted_by_key(|reported| reported.token)
             && reported
                 .iter()
-                .all(|reported| is_reported(tokens[reported.token].kind)),
+                .all(|reported| tokens[reported.token].kind.stands_for_error()),
         "the reported tokens are in order, and each is an Error, Cut or CutBlock"
     );
     Lexed {
@@ -245,12 +245,4 @@ pub fn lex(src: Source<'_>) -> Lexed {
         errors,
         reported,
     }
-}
-
-/// Whether a token of `kind` stands for an error.
-fn is_reported(kind: TokenKind) -> bool {
-    matches!(
-        kind,
-        TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
-    )
 }
