@@ -4,7 +4,7 @@ use crate::common;
 use expect_test::expect;
 use trsh_lexer::MAX_NESTING;
 
-use common::{check, diagnostics};
+use common::{check, check_outline, diagnostics};
 
 // Missing pieces still produce the node.
 
@@ -3224,6 +3224,34 @@ fn long_chains_past_the_tree_budget_are_one_error() {
             "{unit:?}: {found:?}"
         );
     }
+}
+
+/// A statement too tall to wrap in one more node, ending in an error, with a block under it:
+/// the block alone is wrapped in an `Error`.
+#[test]
+fn stray_block_under_a_statement_too_tall_to_wrap() {
+    let src = format!("let x = a{}\n    echo 1\n", " + a".repeat(2000));
+    check_outline(
+        &src,
+        3,
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                Whitespace " "
+                Error
+                Newline "\n"
+              Error
+                Block
+            error 4094..8009: this nests too deeply: blocks, brackets and operators together must not nest more than 1024 deep
+        "#]],
+    );
 }
 
 #[test]
