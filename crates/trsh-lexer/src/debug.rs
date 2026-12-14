@@ -4,7 +4,8 @@ use crate::{Lexed, TokenKind};
 
 impl Lexed {
     /// One token per line as `Kind "text"`, indented two spaces per open block, then one line
-    /// per error as `error START..END: message`.
+    /// per error as `error START..END: message`, followed by a `related START..END` line per
+    /// related span.
     pub fn debug_dump(&self, src: &str) -> String {
         let mut out = String::new();
         let mut depth = 0usize;
@@ -34,6 +35,10 @@ impl Lexed {
                 error.kind.message()
             )
             .expect("writing to a String can't fail");
+            for range in &error.related {
+                writeln!(out, "  related {}..{}", range.start, range.end)
+                    .expect("writing to a String can't fail");
+            }
         }
         out
     }

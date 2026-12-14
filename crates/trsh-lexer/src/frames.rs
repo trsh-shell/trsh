@@ -212,6 +212,13 @@ impl FrameKind {
         }
     }
 
+    pub(crate) fn is_string(self) -> bool {
+        match self {
+            Self::DoubleQuote | Self::SingleQuote => true,
+            Self::Expr(_) | Self::Subst(_) | Self::TooDeep { .. } => false,
+        }
+    }
+
     /// What closes the frame. A skipped frame finds its own end.
     pub(crate) fn closer(self) -> Option<Closer> {
         match self {

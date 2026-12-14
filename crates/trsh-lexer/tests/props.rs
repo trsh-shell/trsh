@@ -198,7 +198,8 @@ fn check_words(lexed: &Lexed) {
 }
 
 /// Every opener (a bracket, `$(`, `${` or an opening quote) is matched by its closer or a `Cut`,
-/// innermost first, and every `Cut` matches an opener whose frame was reported unclosed.
+/// innermost first, and every `Cut` matches an opener whose frame was reported unclosed, by an
+/// error at it or a related span of one.
 fn check_frames(lexed: &Lexed) {
     let mut open: Vec<(TokenKind, u32)> = Vec::new();
     let mut cut_openers = Vec::new();
@@ -229,7 +230,8 @@ fn check_frames(lexed: &Lexed) {
             matches!(error.kind, LexErrorKind::Unclosed(_))
                 || error.kind == LexErrorKind::UnterminatedString
         })
-        .map(|error| error.range.start)
+        .flat_map(|error| std::iter::once(&error.range).chain(&error.related))
+        .map(|range| range.start)
         .collect();
     reported.sort_unstable();
     cut_openers.sort_unstable();
@@ -319,10 +321,10 @@ const MISTAKES: [char; 22] = [
     '>', '#', '.', '=',
 ];
 
-/// The most errors one inserted character may cause in a doc example: one for the mistake,
-/// one per frame it cuts, and one for a run of closers it leaves with nothing to close. A
-/// line break after `$(` in `len(lines($(git log --oneline)))` cuts three frames and leaves
-/// `)))` on the next line, a command line, as one run.
+/// The most errors one inserted character may cause in a doc example. A cut gives one error
+/// however many frames it cuts; the worst are quotes that change which text is quoted, as a
+/// `"` inserted after `$` in `"branch: $(git branch --show-current)"` gives a lone `$`, a `(`
+/// inside a word, a `)` that closes nothing and an unterminated string.
 const ERRORS_PER_MISTAKE: usize = 4;
 
 proptest! {
@@ -349,20 +351,24 @@ proptest! {
 /// [`ERRORS_PER_MISTAKE`] errors. Exhaustive, so the bound is exact.
 #[test]
 fn one_mistake_gives_few_errors() {
+    let mut worst: Vec<(usize, String)> = Vec::new();
     for example in doc_examples::ALL {
         for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
             for typo in MISTAKES {
                 let src = apply(example, &[Edit::Insert(pos, typo.to_string())]);
-                let lexed = check_invariants(&src);
-                assert!(
-                    lexed.errors.len() <= ERRORS_PER_MISTAKE,
-                    "{} errors for one mistake in {src:?}: {:?}",
-                    lexed.errors.len(),
-                    lexed.errors
-                );
+                let count = check_invariants(&src).errors.len();
+                if count > ERRORS_PER_MISTAKE {
+                    worst.push((count, src));
+                }
             }
         }
     }
+    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
+    worst.truncate(5);
+    assert!(
+        worst.is_empty(),
+        "one mistake gave more than {ERRORS_PER_MISTAKE} errors: {worst:#?}"
+    );
 }
 
 #[test]

@@ -25,8 +25,7 @@
 //! is indented more than the line the statement starts on, or it starts with the innermost
 //! frame's closer (a `]` or `)` on its own line). Blank and comment-only lines between are
 //! trivia and don't count. Otherwise (the offside rule) the line break is the statement's
-//! `Newline`: every open frame closes there with an `Unclosed` error at its opener, and layout
-//! resumes. A `\` and line break is a `LineContinuation` and never offside. Strings are
+//! `Newline`: every open frame is cut there (see below), and layout resumes. A `\` and line break is a `LineContinuation` and never offside. Strings are
 //! single-line: a line break ends a `"` or `'` string with an `UnterminatedString` error, and
 //! inside `"…"`, `\` and a line break is an `Escape` that joins the lines.
 //!
@@ -34,8 +33,10 @@
 //!
 //! A frame closes with its closer, or is cut: by the offside rule, by the end of input, by a
 //! line break ending a string, or by the closer of an enclosing frame, as `]` closes `[`
-//! through the `(` in `[f(1]`. A cut frame gets an error at its opener (`Unclosed` or
-//! `UnterminatedString`) and a zero-width `Cut` token where its closer would be. So every
+//! through the `(` in `[f(1]`. A cut frame gets a zero-width `Cut` token where its closer would
+//! be. The frames cut at once (by one line break, the end of input or one closer) get one
+//! error, `Unclosed` or `UnterminatedString`, at the outermost one's opener, with the other
+//! openers as its related spans: that is where the broken construct starts. So every
 //! `(`, `[`, `{`, `$(`, `${` and opening `"` or `'` is matched by its closer or a `Cut`,
 //! innermost first, and a closer only ever closes the innermost open frame.
 //!

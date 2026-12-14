@@ -36,6 +36,10 @@ pub use token::{Token, TokenKind};
 pub struct LexError {
     pub range: Range<u32>,
     pub kind: LexErrorKind,
+    /// Other spans the error is about, in source order. A cut's `Unclosed` or
+    /// `UnterminatedString` error is at the outermost frame it cut; the openers of the other
+    /// frames it cut are here.
+    pub related: Box<[Range<u32>]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

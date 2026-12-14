@@ -525,7 +525,7 @@ fn only_the_innermost_closer_continues() {
             WordEnd
             Newline "\n"
             error 9..10: this `(` must be closed with `)`
-            error 10..11: this `[` must be closed with `]`
+              related 10..11
             error 14..15: this `)` doesn't close any open bracket
         "#]],
     );
@@ -610,7 +610,7 @@ echo b
             WordEnd
             Newline "\n"
             error 5..7: this `$(` must be closed with `)`
-            error 10..11: this `(` must be closed with `)`
+              related 10..11
         "#]],
     );
 }

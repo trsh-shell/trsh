@@ -1060,6 +1060,103 @@ fn one_error_per_over_deep_bracket_run() {
 }
 
 #[test]
+fn one_error_per_cut() {
+    check(
+        "let x = f([g({a: 1\necho\n",
+        &expect![[r#"
+        LetKw "let"
+        Whitespace " "
+        Ident "x"
+        Whitespace " "
+        Eq "="
+        Whitespace " "
+        Ident "f"
+        LParen "("
+        LBracket "["
+        Ident "g"
+        LParen "("
+        LBrace "{"
+        Ident "a"
+        Colon ":"
+        Whitespace " "
+        Int "1"
+        Cut
+        Cut
+        Cut
+        Cut
+        Newline "\n"
+        WordText "echo"
+        WordEnd
+        Newline "\n"
+        error 9..10: this `(` must be closed with `)`
+          related 10..11
+          related 12..13
+          related 13..14
+    "#]],
+    );
+    check(
+        "let x = [f(g(1]\n",
+        &expect![[r#"
+        LetKw "let"
+        Whitespace " "
+        Ident "x"
+        Whitespace " "
+        Eq "="
+        Whitespace " "
+        LBracket "["
+        Ident "f"
+        LParen "("
+        Ident "g"
+        LParen "("
+        Int "1"
+        Cut
+        Cut
+        RBracket "]"
+        Newline "\n"
+        error 10..11: this `(` must be closed with `)`
+          related 12..13
+    "#]],
+    );
+    check(
+        "echo \"${(a\n",
+        &expect![[r#"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        DoubleQuote "\""
+        DollarBrace "${"
+        LParen "("
+        Ident "a"
+        Cut
+        Cut
+        Cut
+        WordEnd
+        Newline "\n"
+        error 5..6: this string must be closed with a matching quote on the same line
+          related 6..8
+          related 8..9
+    "#]],
+    );
+}
+
+#[test]
+fn unclosed_run_past_the_budget_is_two_errors() {
+    use trsh_lexer::{LexErrorKind, MAX_NESTING};
+    let src = format!("let x = {}\n", "(".repeat(140));
+    let lexed = trsh_lexer::lex(&src);
+    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    assert_eq!(
+        kinds,
+        [
+            LexErrorKind::Unclosed(trsh_lexer::Bracket::Paren),
+            LexErrorKind::TooDeeplyNested
+        ]
+    );
+    assert_eq!(lexed.errors[0].range, 8..9);
+    assert_eq!(lexed.errors[0].related.len(), MAX_NESTING - 1);
+}
+
+#[test]
 fn over_deep_run_spans_continuation_lines() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING};
     let open = "[".repeat(MAX_NESTING);

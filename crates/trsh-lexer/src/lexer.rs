@@ -5,6 +5,8 @@
 //! of the innermost frame, or of the line if none is open, and stores the state that mode
 //! keeps back in its frame.
 
+use std::ops::Range;
+
 use crate::frames::{Bracket, Closer, Frame, FrameKind, Line, LineMode, Quote, WordState};
 use crate::nesting::MAX_NESTING;
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
@@ -45,13 +47,31 @@ impl Lexer<'_> {
     }
 
     pub(crate) fn error(&mut self, start: u32, len: u32, kind: LexErrorKind) {
+        self.error_with_related(start, len, kind, Box::default());
+    }
+
+    pub(crate) fn error_with_related(
+        &mut self,
+        start: u32,
+        len: u32,
+        kind: LexErrorKind,
+        related: Box<[Range<u32>]>,
+    ) {
+        for range in std::iter::once(start..start + len).chain(related.iter().cloned()) {
+            debug_assert!(
+                self.cursor.is_char_boundary(range.start)
+                    && self.cursor.is_char_boundary(range.end),
+                "error range {range:?} must lie on char boundaries"
+            );
+        }
         debug_assert!(
-            self.cursor.is_char_boundary(start) && self.cursor.is_char_boundary(start + len),
-            "error range {start}+{len} must lie on char boundaries"
+            related.is_sorted_by_key(|range| range.start),
+            "related spans are in source order"
         );
         self.errors.push(LexError {
             range: start..start + len,
             kind,
+            related,
         });
     }
 
@@ -216,30 +236,41 @@ impl Lexer<'_> {
         self.emit_zero_width(TokenKind::WordEnd);
     }
 
-    /// A line break ends the line, and ends a string unclosed. Inside brackets and `$(` it is
-    /// trivia if the next line with content continues the statement, and otherwise ends the
-    /// line, closing every frame unclosed.
+    /// A line break ends the line, and ends any string unclosed. Inside brackets and `$(` it
+    /// is trivia if the next line with content continues the statement, and otherwise ends the
+    /// line, cutting every frame. The strings it ends and the frames the offside rule cuts are
+    /// one cut. After a cut, the next step sees the line break again, with fewer frames open.
     fn line_break(&mut self, len: u32) {
-        match self.frames.last().map(|frame| frame.kind) {
-            None => {
-                self.bump(TokenKind::Newline, len);
-                self.close_line();
+        let strings = self
+            .frames
+            .iter()
+            .rev()
+            .take_while(|frame| frame.kind.is_string())
+            .count();
+        let enclosing = self.frames.len() - strings;
+        let next_line = match enclosing.checked_sub(1) {
+            Some(index) => {
+                let closer = self.frames[index].kind.closer();
+                self.next_line_after(len, closer.map(|closer| closer.byte))
             }
-            Some(FrameKind::DoubleQuote | FrameKind::SingleQuote) => self.pop_unclosed(),
-            Some(kind @ (FrameKind::Expr(_) | FrameKind::Subst(_))) => {
-                self.break_in_frame(len, kind.closer().map(|closer| closer.byte));
-            }
-            Some(FrameKind::TooDeep { .. }) => self.break_in_frame(len, None),
+            None => NextLine::Offside,
+        };
+        let cut_from = match next_line {
+            NextLine::Continues => enclosing,
+            NextLine::Offside => 0,
+        };
+        if cut_from < self.frames.len() {
+            return self.cut_frames(cut_from);
         }
-    }
-
-    fn break_in_frame(&mut self, len: u32, closer: Option<u8>) {
-        match self.next_line_after(len, closer) {
+        match next_line {
             NextLine::Continues => {
                 self.bump(TokenKind::TriviaNewline, len);
                 self.lex_trivia_lines();
             }
-            NextLine::Offside => self.close_open_frames(),
+            NextLine::Offside => {
+                self.bump(TokenKind::Newline, len);
+                self.close_line();
+            }
         }
     }
 
@@ -262,23 +293,13 @@ impl Lexer<'_> {
         }
     }
 
-    /// Closes every frame inside the line, each with an error at its opener.
-    fn close_open_frames(&mut self) {
-        while !self.frames.is_empty() {
-            if self.in_word() {
-                self.end_word();
-            }
-            self.pop_unclosed();
-        }
-    }
-
-    /// The end of input closes every frame; only the line closes without an error.
+    /// The end of input cuts every frame; then the line closes without an error.
     fn end_of_input(&mut self) {
         if self.frames.is_empty() {
             self.emit_zero_width(TokenKind::Newline);
             self.close_line();
         } else {
-            self.pop_unclosed();
+            self.cut_frames(0);
         }
     }
 
@@ -301,11 +322,9 @@ impl Lexer<'_> {
         None
     }
 
-    /// Pops the frames inside `target` as unclosed, then closes `target` with `closer` here.
+    /// Cuts the frames inside `target`, then closes `target` with `closer` here.
     pub(crate) fn close_through(&mut self, target: usize, closer: Closer) {
-        while self.frames.len() > target + 1 {
-            self.pop_unclosed();
-        }
+        self.cut_frames(target + 1);
         self.end_word_if_ended();
         self.close_frame(closer.kind);
     }
@@ -332,28 +351,68 @@ impl Lexer<'_> {
         self.bump(closer, 1);
     }
 
-    /// Pops the innermost frame, which is still open, with an error at its opener. A frame
-    /// whose opener was emitted gets a `Cut` where its closer would be. A skipped frame has no
-    /// opener token, so it needs none.
-    fn pop_unclosed(&mut self) {
-        let frame = self.frames.pop().expect("a frame is open");
-        assert!(
-            !frame.kind.in_word(),
-            "a frame's word ends before the frame"
-        );
-        match frame.kind {
-            FrameKind::Expr(bracket) => self.unclosed(frame.start, bracket.bracket()),
-            FrameKind::Subst(_) => self.unclosed(frame.start, Bracket::DollarParen),
-            FrameKind::DoubleQuote | FrameKind::SingleQuote => {
-                self.error(frame.start, 1, LexErrorKind::UnterminatedString);
-                self.emit_zero_width(TokenKind::Cut);
+    /// Cuts the frames from the innermost out to the one at `outermost`, as one cut: each
+    /// gets a `Cut` where its closer would be, and the cut gets one error, at the outermost
+    /// frame's opener, with the other openers as related spans. A skipped frame has no opener
+    /// token, so it gets no `Cut`, and keeps its own error.
+    ///
+    /// The error is at the outermost opener because the cut closes everything inside it: that
+    /// is where the broken construct starts, and it stays put as more is typed inside.
+    fn cut_frames(&mut self, outermost: usize) {
+        assert!(outermost < self.frames.len(), "a cut cuts a frame");
+        let mut cut = Vec::new();
+        while self.frames.len() > outermost {
+            if self.in_word() {
+                self.end_word();
             }
-            FrameKind::TooDeep { .. } => self.report_too_deep(frame.start),
+            let frame = self.frames.pop().expect("a frame is open");
+            assert!(
+                !frame.kind.in_word(),
+                "a frame's word ends before the frame"
+            );
+            let opener = match frame.kind {
+                FrameKind::Expr(bracket) => Opener::Bracket(bracket.bracket()),
+                FrameKind::Subst(_) => Opener::Bracket(Bracket::DollarParen),
+                FrameKind::DoubleQuote | FrameKind::SingleQuote => Opener::Quote,
+                FrameKind::TooDeep { .. } => {
+                    self.report_too_deep(frame.start);
+                    continue;
+                }
+            };
+            self.emit_zero_width(TokenKind::Cut);
+            cut.push((frame.start, opener));
+        }
+        let Some((&(start, opener), inner)) = cut.split_last() else {
+            return;
+        };
+        let related = inner
+            .iter()
+            .rev()
+            .map(|&(start, opener)| start..start + opener.len())
+            .collect();
+        self.error_with_related(start, opener.len(), opener.cut_error(), related);
+    }
+}
+
+/// What opened a frame that was cut.
+#[derive(Clone, Copy, Debug)]
+enum Opener {
+    Bracket(Bracket),
+    Quote,
+}
+
+impl Opener {
+    fn len(self) -> u32 {
+        match self {
+            Self::Bracket(bracket) => bracket.open_len(),
+            Self::Quote => 1,
         }
     }
 
-    fn unclosed(&mut self, start: u32, bracket: Bracket) {
-        self.error(start, bracket.open_len(), LexErrorKind::Unclosed(bracket));
-        self.emit_zero_width(TokenKind::Cut);
+    fn cut_error(self) -> LexErrorKind {
+        match self {
+            Self::Bracket(bracket) => LexErrorKind::Unclosed(bracket),
+            Self::Quote => LexErrorKind::UnterminatedString,
+        }
     }
 }

@@ -3231,40 +3231,40 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
     check(
         "let x = f('abc\necho next\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            CallExpr
-              NameRef
-                Ident "f"
-              ArgList
-                LParen "("
-                SqString
-                  SingleQuote "'"
-                  StrText "abc"
-                  Cut ""
-                Cut ""
-            Newline "\n"
-          CommandStmt
-            Pipeline
-              Command
-                CommandHead
-                  Word
-                    WordText "echo"
-                    WordEnd ""
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Word
-                  WordText "next"
-                  WordEnd ""
-            Newline "\n"
-        lex error 9..10: this `(` must be closed with `)`
-        lex error 10..11: this string must be closed with a matching quote on the same line
-    "#]],
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    SqString
+                      SingleQuote "'"
+                      StrText "abc"
+                      Cut ""
+                    Cut ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "next"
+                      WordEnd ""
+                Newline "\n"
+            lex error 9..10: this `(` must be closed with `)`
+              related 10..11
+        "#]],
     );
 }
 

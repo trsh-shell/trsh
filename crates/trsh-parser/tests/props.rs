@@ -143,10 +143,9 @@ fn insert(src: &str, pos: usize, text: &str) -> String {
 }
 
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
-/// doc example. The worst are quotes inserted in `from_json($(curl -s ${env.API_URL}))`: the
-/// string takes the closers, so the lexer reports it and each of the three frames it cuts,
-/// and the parser reports the string where it expected `}` or a field name. Layout mistakes,
-/// such as a line break inserted in `cmd prod --dry`, give at most 3.
+/// doc example. A cut gives one error however many frames it cuts, so the worst are mistakes
+/// that turn other text into code: a line break inside a comment, after which its text is a
+/// `for` statement, or one inside a string, after which its closing quote opens a new one.
 const DIAGNOSTICS_PER_MISTAKE: usize = 5;
 
 proptest! {
