@@ -61,10 +61,15 @@ impl<K: Classify> PieceKinds for Token<'_, K> {
     }
 
     fn width(kind: SyntaxKind) -> usize {
-        match kind {
-            SyntaxKind::Token(kind) => K::classify(kind).map_or(1, |piece| piece.tokens().len()),
-            SyntaxKind::Node(_) => 1,
-        }
+        debug_assert!(Self::accepts(kind), "{kind:?} starts this piece");
+        let piece = match kind {
+            SyntaxKind::Token(kind) => K::classify(kind),
+            SyntaxKind::Node(_) => None,
+        };
+        piece
+            .unwrap_or_else(|| panic!("{kind:?} starts no token piece of this kind"))
+            .tokens()
+            .len()
     }
 }
 
