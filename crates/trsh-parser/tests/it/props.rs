@@ -1,6 +1,7 @@
 //! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
 //! so these generate source text, not token streams.
 
+use indoc::indoc;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -513,8 +514,13 @@ fn found_by_properties() {
         "()",
         "let let and ",
         "match \n    a",
-        "set cmd build\n    cd ./frontend\n",
-        "let x = (\"\n    (",
+        indoc! {"
+            set cmd build
+                cd ./frontend
+        "},
+        indoc! {r#"
+            let x = ("
+                ("#},
         "a ||   # c",
         "a |   | b",
         "let cfg = {h)ost: \"localhost\", port: 8080}\n",
@@ -526,9 +532,30 @@ fn found_by_properties() {
         "A=\"${1 +}\" > out",
         "A=$(> x) > out",
         "A=${}<",
-        "if a\n    x\n  y\nif b\n  z\n",
-        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
-        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        indoc! {"
+            if a
+                x
+              y
+            if b
+              z
+        "},
+        indoc! {"
+            if a
+                x
+              y
+            echo
+            echo
+            for i in l
+              z
+        "},
+        indoc! {"
+            if a
+                if b
+                    x
+                  y
+                if c
+                  z
+        "},
         " \\\n",
         "\\\n  \n  :",
         "\\\n\n  ;",
