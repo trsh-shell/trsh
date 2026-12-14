@@ -107,8 +107,9 @@ impl<'a, T> Required<'a, T> {
     }
 }
 
-/// A required piece that isn't there: a `Missing` node, empty, right after the token before
-/// where the piece should be, standing for the diagnostic that says it is missing.
+/// A required piece that isn't there: a `Missing` node, empty, standing for the diagnostic
+/// that says it is missing. It is where the piece should be: right after the token before it,
+/// or after the `Error` node of tokens skipped there, as in `return =` and `set a() = 1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct MissingPiece<'a> {
     node: SyntaxNode<'a>,

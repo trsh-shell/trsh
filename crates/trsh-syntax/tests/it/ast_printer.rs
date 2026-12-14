@@ -361,7 +361,7 @@ impl<'t> Printer<'t> {
     }
 
     fn name(&mut self, name: ast::Name<'t>) {
-        self.inline(name, "Name", |p| p.token(name.token()));
+        self.inline(name, "Name", |p| p.token(name.name()));
     }
 
     // Definitions.
@@ -375,7 +375,7 @@ impl<'t> Printer<'t> {
     }
 
     fn cmd_name(&mut self, name: ast::CmdName<'t>) {
-        self.inline(name, "CmdName", |p| p.token(name.token()));
+        self.inline(name, "CmdName", |p| p.token(name.name()));
     }
 
     fn fn_def(&mut self, def: ast::FnDef<'t>) {
@@ -417,7 +417,7 @@ impl<'t> Printer<'t> {
                 p.optional("short", param.short(), Self::token);
                 p.optional_required("long", param.long(), Self::token);
             }),
-            ast::SigParam::Option(param) => self.node(param, "OptionParam", |p| {
+            ast::SigParam::Valued(param) => self.node(param, "OptionParam", |p| {
                 p.optional("short", param.short(), Self::token);
                 p.optional_required("long", param.long(), Self::token);
                 p.optional("default", param.default(), Self::word_parts);
@@ -593,11 +593,11 @@ impl<'t> Printer<'t> {
     }
 
     fn name_ref(&mut self, name: ast::NameRef<'t>) {
-        self.inline(name, "NameRef", |p| p.token(name.token()));
+        self.inline(name, "NameRef", |p| p.token(name.name()));
     }
 
     fn var_ref(&mut self, var: ast::VarRef<'t>) {
-        self.inline(var, "VarRef", |p| p.token(var.token()));
+        self.inline(var, "VarRef", |p| p.token(var.name()));
     }
 
     fn paren_expr(&mut self, paren: ast::ParenExpr<'t>) {
@@ -638,10 +638,10 @@ impl<'t> Printer<'t> {
 
     fn map_key(&mut self, key: ast::MapKey<'t>) {
         self.inline(key, "MapKey", |p| {
-            p.part("key", key.key(), |p, key| match key {
-                ast::Key::Bare(name) => p.variant_token("Bare", name),
-                ast::Key::DqString(string) => p.dq_string(string),
-                ast::Key::SqString(string) => p.sq_string(string),
+            p.part("kind", key.kind(), |p, kind| match kind {
+                ast::MapKeyKind::Bare(name) => p.variant_token("Bare", name),
+                ast::MapKeyKind::DqString(string) => p.dq_string(string),
+                ast::MapKeyKind::SqString(string) => p.sq_string(string),
             });
         });
     }

@@ -92,53 +92,53 @@ fn values() {
     check(
         DocExample::VALUES.src,
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "name"
-            value: DqString
-              Text "world"
-          LetStmt
-            name: Name "count"
-            value: Literal Int "0"
-          LetStmt
-            name: Name "files"
-            value: ListExpr
-              DqString
-                Text "a b.txt"
-              DqString
-                Text "c.txt"
-          LetStmt
-            name: Name "cfg"
-            value: MapExpr
-              MapEntry
-                key: MapKey key: Bare "host"
+            SourceFile
+              LetStmt
+                name: Name "name"
                 value: DqString
-                  Text "localhost"
-              MapEntry
-                key: MapKey key: Bare "port"
-                value: Literal Int "8080"
-          SetStmt
-            place: Place target: NameRef "count"
-            value: BinaryExpr
-              lhs: NameRef "count"
-              op: Add "+"
-              rhs: Literal Int "1"
-          SetStmt
-            place: Place target: FieldExpr
-              base: NameRef "cfg"
-              field: "port"
-            value: Literal Int "9090"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Var "$name"
-                  Spread operand: WordParts
-                    Var "$files"
-    "#]],
+                  Text "world"
+              LetStmt
+                name: Name "count"
+                value: Literal Int "0"
+              LetStmt
+                name: Name "files"
+                value: ListExpr
+                  DqString
+                    Text "a b.txt"
+                  DqString
+                    Text "c.txt"
+              LetStmt
+                name: Name "cfg"
+                value: MapExpr
+                  MapEntry
+                    key: MapKey kind: Bare "host"
+                    value: DqString
+                      Text "localhost"
+                  MapEntry
+                    key: MapKey kind: Bare "port"
+                    value: Literal Int "8080"
+              SetStmt
+                place: Place target: NameRef "count"
+                value: BinaryExpr
+                  lhs: NameRef "count"
+                  op: Add "+"
+                  rhs: Literal Int "1"
+              SetStmt
+                place: Place target: FieldExpr
+                  base: NameRef "cfg"
+                  field: "port"
+                value: Literal Int "9090"
+              CommandStmt chain: FallbackChain
+                Pipeline
+                  Command
+                    head: CommandHead arg: Word
+                      Text "echo"
+                    args:
+                      Word
+                        Var "$name"
+                      Spread operand: WordParts
+                        Var "$files"
+        "#]],
     );
 }
 
@@ -1046,20 +1046,20 @@ fn map_missing_pieces() {
     check(
         "let m = {a: , : 2, c}\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "m"
-            value: MapExpr
-              MapEntry
-                key: MapKey key: Bare "a"
-                value: Missing <- error 11..11: expected an expression, found `,`
-              MapEntry
-                key: Missing <- error 13..13: expected a map key (a name or a string), found `:`
-                value: Literal Int "2"
-              MapEntry
-                key: MapKey key: Bare "c"
-                value: Missing <- error 20..20: expected `:`, found `}`
-    "#]],
+            SourceFile
+              LetStmt
+                name: Name "m"
+                value: MapExpr
+                  MapEntry
+                    key: MapKey kind: Bare "a"
+                    value: Missing <- error 11..11: expected an expression, found `,`
+                  MapEntry
+                    key: Missing <- error 13..13: expected a map key (a name or a string), found `:`
+                    value: Literal Int "2"
+                  MapEntry
+                    key: MapKey kind: Bare "c"
+                    value: Missing <- error 20..20: expected `:`, found `}`
+        "#]],
     );
 }
 

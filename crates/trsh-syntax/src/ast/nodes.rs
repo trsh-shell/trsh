@@ -127,7 +127,7 @@ ast! {
     /// comprehension's `for`.
     struct Name {
         /// An `Ident`, or a `Var` such as `$x`, which is reported: a binding takes a bare name.
-        token: [Ident | Var],
+        name: [Ident | Var],
     }
 
     // Definitions.
@@ -142,7 +142,7 @@ ast! {
 
     /// The name of a `cmd`, which may contain dashes, as `deploy-prod`.
     struct CmdName {
-        token: [SigName],
+        name: [SigName],
     }
 
     /// `fn name(params)` and its block: defines a function.
@@ -172,7 +172,7 @@ ast! {
         Positional(PositionalParam),
         Rest(RestParam),
         Switch(SwitchParam),
-        Option(OptionParam),
+        Valued(OptionParam),
     }
 
     /// `stage`: a required positional, bound as a string.
@@ -248,7 +248,7 @@ ast! {
         arg: HeadArg,
     }
 
-    /// A command's head: any argument but a redirect.
+    /// What a command's head can be: any argument but a redirect.
     enum HeadArg {
         Word(Word),
         Expr(ExprArg),
@@ -270,7 +270,8 @@ ast! {
         value: Option<WordParts>,
     }
 
-    /// A whole blank-separated word of a command: its parts, joined into one string.
+    /// A whole blank-separated word of a command, as its parts: plain text, variables,
+    /// strings and interpolations.
     struct Word {
         /// One or more.
         parts: Many<WordPart>,
@@ -400,13 +401,13 @@ ast! {
 
     /// A bare name in an expression: a variable or a function.
     struct NameRef {
-        token: [Ident],
+        name: [Ident],
     }
 
     /// `$name` in an expression, which is reported: names are bare there. Kept so that what
     /// it names is still known.
     struct VarRef {
-        token: [Var],
+        name: [Var],
     }
 
     /// `(expr)`
@@ -456,11 +457,11 @@ ast! {
 
     /// A map's key: a bare name, taken literally, or a string.
     struct MapKey {
-        key: Key,
+        kind: MapKeyKind,
     }
 
     /// What a map's key is written as.
-    enum Key {
+    enum MapKeyKind {
         /// A bare name, taken literally: `{host: …}` has the key `"host"`.
         Bare([Ident]),
         DqString(DqString),

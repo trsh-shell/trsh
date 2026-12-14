@@ -19,6 +19,11 @@
 //! for a [`SyntaxToken`](crate::SyntaxToken) of one of those kinds. An enum lists its
 //! variants, each holding a piece.
 //!
+//! The `@parts` arms are tried in order, but no two of them match the same part, so their order
+//! doesn't matter: a piece is one token tree, so `Option<$piece:tt>` can't match
+//! `Option<Required<P>>`, where the `Required` is followed by `<`, not `>`, and the bare
+//! `$piece:tt` arm can't match any wrapper. Reversing them all builds the same views.
+//!
 //! For each struct the macro makes the view, its [`AstNode`](super::AstNode) impl, an
 //! accessor per part and its `PARTS`; for each enum, the enum and its
 //! [`AstNode`](super::AstNode) impl if all its variants are nodes, else a `syntax` method
