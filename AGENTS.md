@@ -51,5 +51,6 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ## Process
 
 - Language decisions belong to the user. Ask, with options, rather than picking one silently, and record the answer in the design doc.
+- Report anything in the implementation that doesn't feel clean: a state flag threaded through many functions, a rule that needs lookahead or a second pass, a limit raised to make a test pass, a token or node kind stretched to cover a second meaning. A clean design leads to a clean implementation, so awkward code is often a sign of a design problem. Say where it is and what design change might remove it, rather than working around it quietly.
 - Commit as you go, one change per commit. Don't sweep unrelated files into a commit.
 - Each git worktree needs its own `CARGO_TARGET_DIR`, or builds overwrite each other and tests run another worktree's code.
