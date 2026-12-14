@@ -11,7 +11,7 @@ use trsh_lexer::TokenKind;
 
 use crate::parser::Parser;
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind};
+use crate::{Expected, NodeKind, ParseErrorKind};
 
 pub(crate) use stmt::source_file;
 
@@ -62,5 +62,17 @@ fn comma_list(p: &mut Parser, close: TokenKind, mut element: impl FnMut(&mut Par
         if !p.eat(TokenKind::Comma) {
             break;
         }
+    }
+}
+
+/// The name being bound by `let`, `for`, a parameter or a definition.
+/// `$name` is taken as the name, with an error.
+fn name(p: &mut Parser) {
+    if p.at(TokenKind::Var) {
+        let range = p.current_range();
+        p.error(range, ParseErrorKind::VarInExpression);
+        p.bump();
+    } else {
+        p.expect(TokenKind::Ident, Expected::Name);
     }
 }

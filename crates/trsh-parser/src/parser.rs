@@ -181,10 +181,28 @@ impl Parser {
     }
 
     /// Reports `expected` as missing, just after the last consumed token.
+    /// Reports `expected` as missing, just after the last consumed token.
+    /// Only the first thing missing at a spot is reported, so one mistake
+    /// gives one error.
     pub(crate) fn error_missing(&mut self, expected: Expected) {
-        let found = self.found();
         let range = self.gap_range();
-        self.error(range, ParseErrorKind::Expected { expected, found });
+        let reported_here = self
+            .errors
+            .last()
+            .is_some_and(|last| last.range.end >= range.start);
+        if !reported_here {
+            let found = self.found();
+            self.report_expected(range, expected, found);
+        }
+    }
+
+    /// Consumes a closing `kind`. At the end of a line it is missing because
+    /// its opener is unclosed, which the lexer reports, so nothing is
+    /// reported here.
+    pub(crate) fn expect_closer(&mut self, kind: TokenKind, expected: Expected) {
+        if !self.eat(kind) && !self.at_line_end() {
+            self.error_missing(expected);
+        }
     }
 
     /// Reports `expected` as missing. Unless the current token ends the line
@@ -195,14 +213,8 @@ impl Parser {
             return;
         }
         let found = self.found();
-        let start = self.pos;
-        let m = self.start();
-        while !self.at_line_end() {
-            self.bump();
-        }
-        m.complete(self, NodeKind::Error);
-        let range = self.range_since(start);
-        self.error(range, ParseErrorKind::Expected { expected, found });
+        let range = self.skip_to_line_end();
+        self.report_expected(range, expected, found);
     }
 
     /// Skips the current token and the rest of the line, with its `Newline`,
@@ -218,7 +230,26 @@ impl Parser {
         let range = self.range_since(start);
         self.eat(TokenKind::Newline);
         m.complete(self, NodeKind::Error);
-        self.error(range, ParseErrorKind::Expected { expected, found });
+        self.report_expected(range, expected, found);
+    }
+
+    /// Skips to the end of the line in an `Error` node, returning the range
+    /// skipped. The caller checks there is something to skip.
+    pub(crate) fn skip_to_line_end(&mut self) -> Range<u32> {
+        let start = self.pos;
+        let m = self.start();
+        while !self.at_line_end() {
+            self.bump();
+        }
+        m.complete(self, NodeKind::Error);
+        self.range_since(start)
+    }
+
+    /// An invalid token already has a lexer error, so it gets no other.
+    fn report_expected(&mut self, range: Range<u32>, expected: Expected, found: Found) {
+        if found != Found::Token(TokenKind::Error) {
+            self.error(range, ParseErrorKind::Expected { expected, found });
+        }
     }
 
     pub(crate) fn found(&self) -> Found {

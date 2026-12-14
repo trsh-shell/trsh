@@ -10,6 +10,9 @@ mod parser;
 mod syntax_kind;
 mod token_set;
 
+#[cfg(test)]
+mod tests;
+
 use trsh_lexer::Token;
 
 pub use error::{Clause, Expected, Found, ParseError, ParseErrorKind};

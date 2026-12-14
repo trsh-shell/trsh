@@ -116,7 +116,7 @@ pub(super) fn stmt(p: &mut Parser) {
 fn let_stmt(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
     line_end(p);
@@ -184,6 +184,10 @@ fn elif_clause(p: &mut Parser) {
 fn else_clause(p: &mut Parser) {
     let m = p.start();
     p.bump();
+    if p.at(TokenKind::IfKw) {
+        let range = p.skip_to_line_end();
+        p.error(range, ParseErrorKind::ElseIf);
+    }
     block_after_header(p);
     m.complete(p, NodeKind::ElseClause);
 }
@@ -192,7 +196,7 @@ fn else_clause(p: &mut Parser) {
 fn for_stmt(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     p.expect(TokenKind::InKw, Expected::In);
     expr::expr(p);
     block_after_header(p);

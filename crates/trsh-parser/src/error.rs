@@ -32,6 +32,8 @@ pub enum ParseErrorKind {
     PositionalAfterNamed,
     /// `(expr)` touching another part of a word, as in `a(b)` or `(x).txt`.
     ExprArgNotWhole,
+    /// `else if` instead of `elif`.
+    ElseIf,
     /// `try` with neither `with` nor `finally`.
     TryWithoutHandler,
     /// `FOO=bar` with no command after it.
@@ -122,6 +124,7 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::ExprArgNotWhole => f.write_str(
                 "an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
             ),
+            ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::TryWithoutHandler => {
                 f.write_str("`try` must have a `with` or a `finally` part")
             }

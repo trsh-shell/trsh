@@ -153,7 +153,7 @@ fn expr_arg(p: &mut Parser) {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    p.expect(TokenKind::RParen, Expected::CloseParen);
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
     m.complete(p, NodeKind::ExprArg);
 }
 
@@ -197,7 +197,7 @@ pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
     } else {
         p.error_missing(Expected::Command);
     }
-    p.expect(TokenKind::RParen, Expected::CloseParen);
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
     m.complete(p, NodeKind::CommandSubst)
 }
 
@@ -206,7 +206,7 @@ fn interp(p: &mut Parser) {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    p.expect(TokenKind::RBrace, Expected::CloseBrace);
+    p.expect_closer(TokenKind::RBrace, Expected::CloseBrace);
     m.complete(p, NodeKind::Interp);
 }
 
@@ -222,7 +222,7 @@ pub(super) fn dq_string(p: &mut Parser) -> CompletedMarker {
         } else if p.at(TokenKind::DollarBrace) {
             interp(p);
         } else {
-            p.expect(TokenKind::DoubleQuote, Expected::CloseQuote);
+            p.expect_closer(TokenKind::DoubleQuote, Expected::CloseQuote);
             break;
         }
     }

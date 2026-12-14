@@ -143,7 +143,7 @@ fn list_pattern(p: &mut Parser) {
     let m = p.start();
     p.bump();
     comma_list(p, TokenKind::RBracket, pattern);
-    p.expect(TokenKind::RBracket, Expected::CloseBracket);
+    p.expect_closer(TokenKind::RBracket, Expected::CloseBracket);
     m.complete(p, NodeKind::ListPattern);
 }
 
@@ -152,7 +152,7 @@ fn map_pattern(p: &mut Parser) {
     let m = p.start();
     p.bump();
     comma_list(p, TokenKind::RBrace, map_pattern_entry);
-    p.expect(TokenKind::RBrace, Expected::CloseBrace);
+    p.expect_closer(TokenKind::RBrace, Expected::CloseBrace);
     m.complete(p, NodeKind::MapPattern);
 }
 

@@ -1,0 +1,299 @@
+//! `cmd`, `fn`, `args` and `default`.
+
+use expect_test::expect;
+
+use super::check;
+
+#[test]
+fn cmd_signature_parts() {
+    check(
+        "cmd c pos ...rest --switch -s/--short --opt=default -o/--other='quoted x' --n=3\n    echo\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                Ident "c"
+                Whitespace " "
+                Signature
+                  PositionalParam
+                    Ident "pos"
+                  Whitespace " "
+                  RestParam
+                    DotDotDot "..."
+                    Ident "rest"
+                  Whitespace " "
+                  SwitchParam
+                    LongFlag "--switch"
+                  Whitespace " "
+                  SwitchParam
+                    ShortFlag "-s"
+                    Slash "/"
+                    LongFlag "--short"
+                  Whitespace " "
+                  OptionParam
+                    LongFlag "--opt"
+                    Eq "="
+                    Word
+                      WordText "default"
+                  Whitespace " "
+                  OptionParam
+                    ShortFlag "-o"
+                    Slash "/"
+                    LongFlag "--other"
+                    Eq "="
+                    Word
+                      SqString "'quoted x'"
+                  Whitespace " "
+                  OptionParam
+                    LongFlag "--n"
+                    Eq "="
+                    Word
+                      WordText "3"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Command
+                      Word
+                        WordText "echo"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_without_signature() {
+    check(
+        "cmd hello\n    echo hi\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            Ident "hello"
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              CommandStmt
+                Command
+                  Word
+                    WordText "echo"
+                  Whitespace " "
+                  Word
+                    WordText "hi"
+                Newline "\n"
+              Dedent ""
+    "#]],
+    );
+}
+
+#[test]
+fn nested_subcommands_and_default() {
+    check(
+        r"cmd outer --flag
+    cmd inner a
+        cmd innermost
+            echo deep
+    default
+        echo default
+",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                Ident "outer"
+                Whitespace " "
+                Signature
+                  SwitchParam
+                    LongFlag "--flag"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    Ident "inner"
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CmdDef
+                        CmdKw "cmd"
+                        Whitespace " "
+                        Ident "innermost"
+                        Signature
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          CommandStmt
+                            Command
+                              Word
+                                WordText "echo"
+                              Whitespace " "
+                              Word
+                                WordText "deep"
+                            Newline "\n"
+                          Dedent ""
+                      Dedent ""
+                  Whitespace "    "
+                  DefaultBlock
+                    DefaultKw "default"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        Command
+                          Word
+                            WordText "echo"
+                          Whitespace " "
+                          Word
+                            WordText "default"
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn fn_params_and_defaults() {
+    check(
+        "fn f(a, b = 1, c = [1, 2],)\n    return a\n",
+        &expect![[r#"
+        SourceFile
+          FnDef
+            FnKw "fn"
+            Whitespace " "
+            Ident "f"
+            ParamList
+              LParen "("
+              Param
+                Ident "a"
+              Comma ","
+              Whitespace " "
+              Param
+                Ident "b"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+              Comma ","
+              Whitespace " "
+              Param
+                Ident "c"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Comma ","
+                  Whitespace " "
+                  Literal
+                    Int "2"
+                  RBracket "]"
+              Comma ","
+              RParen ")"
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              ReturnStmt
+                ReturnKw "return"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+              Dedent ""
+    "#]],
+    );
+}
+
+#[test]
+fn fn_no_params() {
+    check(
+        "fn f()\n    return 1\n",
+        &expect![[r#"
+        SourceFile
+          FnDef
+            FnKw "fn"
+            Whitespace " "
+            Ident "f"
+            ParamList
+              LParen "("
+              RParen ")"
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              ReturnStmt
+                ReturnKw "return"
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              Dedent ""
+    "#]],
+    );
+}
+
+#[test]
+fn args_decl() {
+    check(
+        "args file ...rest -v/--verbose --level=1\n",
+        &expect![[r#"
+        SourceFile
+          ArgsDecl
+            ArgsKw "args"
+            Whitespace " "
+            Signature
+              PositionalParam
+                Ident "file"
+              Whitespace " "
+              RestParam
+                DotDotDot "..."
+                Ident "rest"
+              Whitespace " "
+              SwitchParam
+                ShortFlag "-v"
+                Slash "/"
+                LongFlag "--verbose"
+              Whitespace " "
+              OptionParam
+                LongFlag "--level"
+                Eq "="
+                Word
+                  WordText "1"
+            Newline "\n"
+    "#]],
+    );
+}
+
+#[test]
+fn args_decl_empty() {
+    check(
+        "args\n",
+        &expect![[r#"
+        SourceFile
+          ArgsDecl
+            ArgsKw "args"
+            Signature
+            Newline "\n"
+    "#]],
+    );
+}

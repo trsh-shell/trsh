@@ -349,7 +349,7 @@ fn index(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     let m = lhs.precede(p);
     p.bump();
     expr(p);
-    p.expect(TokenKind::RBracket, Expected::CloseBracket);
+    p.expect_closer(TokenKind::RBracket, Expected::CloseBracket);
     m.complete(p, NodeKind::IndexExpr)
 }
 
@@ -372,7 +372,7 @@ fn arg_list(p: &mut Parser) {
     p.bump();
     let mut order = ArgOrder::Positional;
     comma_list(p, TokenKind::RParen, |p| order = call_arg(p, order));
-    p.expect(TokenKind::RParen, Expected::CloseParen);
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
     m.complete(p, NodeKind::ArgList);
 }
 
@@ -449,7 +449,7 @@ fn paren(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
     expr(p);
-    p.expect(TokenKind::RParen, Expected::CloseParen);
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
     m.complete(p, NodeKind::ParenExpr)
 }
 
@@ -462,7 +462,7 @@ fn list(p: &mut Parser) -> CompletedMarker {
     } else {
         NodeKind::ListExpr
     };
-    p.expect(TokenKind::RBracket, Expected::CloseBracket);
+    p.expect_closer(TokenKind::RBracket, Expected::CloseBracket);
     m.complete(p, kind)
 }
 
@@ -496,7 +496,7 @@ fn comprehension_clauses(p: &mut Parser) {
 fn comp_for(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     p.expect(TokenKind::InKw, Expected::In);
     expr(p);
     m.complete(p, NodeKind::CompFor);
@@ -514,7 +514,7 @@ fn map(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
     comma_list(p, TokenKind::RBrace, map_entry);
-    p.expect(TokenKind::RBrace, Expected::CloseBrace);
+    p.expect_closer(TokenKind::RBrace, Expected::CloseBrace);
     m.complete(p, NodeKind::MapExpr)
 }
 

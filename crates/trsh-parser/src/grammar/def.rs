@@ -16,7 +16,7 @@ const SIGNATURE_START: TokenSet = TokenSet::new(&[
 pub(super) fn cmd_def(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     signature(p);
     block_after_header(p);
     m.complete(p, NodeKind::CmdDef);
@@ -26,7 +26,7 @@ pub(super) fn cmd_def(p: &mut Parser) {
 pub(super) fn fn_def(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     if p.at(TokenKind::LParen) {
         param_list(p);
     } else {
@@ -82,7 +82,7 @@ fn positional_param(p: &mut Parser) {
 fn rest_param(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     m.complete(p, NodeKind::RestParam);
 }
 
@@ -125,13 +125,13 @@ fn param_list(p: &mut Parser) {
     let m = p.start();
     p.bump();
     comma_list(p, TokenKind::RParen, param);
-    p.expect(TokenKind::RParen, Expected::CloseParen);
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
     m.complete(p, NodeKind::ParamList);
 }
 
 fn param(p: &mut Parser) {
     let m = p.start();
-    p.expect(TokenKind::Ident, Expected::Name);
+    super::name(p);
     if p.eat(TokenKind::Eq) {
         expr::expr(p);
     }
