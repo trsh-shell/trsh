@@ -6,6 +6,7 @@ use std::ops::Range;
 use proptest::prelude::*;
 use trsh_lexer::{Lexed, Source, TokenIdx};
 use trsh_parser::{Node, Sink, replay};
+use trsh_syntax::ast::{self, Arity, Part};
 use trsh_syntax::{
     ErrorCause, NodeKind, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenAtOffset,
     TokenKind,
@@ -293,6 +294,66 @@ fn check_significant_children(src: &str, tree: &SyntaxTree) {
     }
 }
 
+/// A node's pieces, as [`ast::pieces`] finds them, are exactly its parts as the table states
+/// them, in order, each taking as many pieces as it can: an `Always` piece is there, a
+/// `Required` one is there or `Missing`, and an `OptionalRequired` one is there or `Missing`
+/// if the node has a token that begins it. A token part takes a run of its tokens, as
+/// `not in`. What an `Error` node holds is whatever was skipped.
+fn check_parts(src: &str, tree: &SyntaxTree) {
+    for node in tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+    {
+        let Some(parts) = ast::parts(node.kind()) else {
+            continue;
+        };
+        let pieces: Vec<SyntaxElement<'_>> = ast::pieces(node).collect();
+        assert!(
+            matches_parts(node, &pieces, parts),
+            "the {node:?} has pieces {pieces:?}, not its parts {parts:?}, in {src:?}"
+        );
+    }
+}
+
+/// Whether `pieces`, those of `node`, are exactly `parts`.
+fn matches_parts(node: SyntaxNode<'_>, pieces: &[SyntaxElement<'_>], parts: &[Part]) -> bool {
+    let mut rest = pieces;
+    for part in parts {
+        let one = rest.first().is_some_and(|&piece| part.takes(piece));
+        let begun = node
+            .children()
+            .filter_map(SyntaxElement::into_token)
+            .any(|token| part.after().contains(&token.kind()));
+        let taken = match part.arity() {
+            Arity::Always | Arity::Required | Arity::Optional | Arity::OptionalRequired if one => {
+                run(part, rest)
+            }
+            Arity::Always | Arity::Required => return false,
+            Arity::OptionalRequired if begun => return false,
+            Arity::Optional | Arity::OptionalRequired => 0,
+            Arity::Many | Arity::ManyRequired => {
+                rest.iter().take_while(|&&piece| part.takes(piece)).count()
+            }
+        };
+        rest = &rest[taken..];
+    }
+    rest.is_empty()
+}
+
+/// How many of `pieces` a single part that takes the first takes: one, or a run of tokens.
+fn run(part: &Part, pieces: &[SyntaxElement<'_>]) -> usize {
+    match pieces[0] {
+        SyntaxElement::Node(_) => 1,
+        SyntaxElement::Token(_) => pieces
+            .iter()
+            .take_while(|piece| {
+                matches!(piece, SyntaxElement::Token(_)) && part.accepts(piece.kind())
+            })
+            .count(),
+    }
+}
+
 /// The tokens of a node of `kind` that no accessor gives: punctuation and keywords fixed by
 /// the kind, a block's layout, a word's end, the `Cut` of a bracket or string the lexer cut,
 /// and the malformed rest of a signature word, an `Error` token the lexer reported. Every
@@ -438,6 +499,7 @@ fn check_all(src: &str) {
     check_navigation(src, &tree);
     check_shape(src, &tree);
     check_significant_children(src, &tree);
+    check_parts(src, &tree);
     check_coverage(src, &tree);
     check_every_view(&tree);
 }
