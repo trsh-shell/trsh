@@ -27,7 +27,7 @@
 //! - `Many<Required<T>>`: any number, each there or `Missing`, as a list's elements in
 //!   `[1, , 2]`.
 //!
-//! A piece is a view of a node, a [`SyntaxToken`](crate::SyntaxToken) for a name or text, or a [`Token<K>`] for an
+//! A piece is a view of a node, a [`SyntaxToken`] for a name or text, or a [`Token<K>`] for an
 //! operator or a literal, which reads the token as one of `K`'s kinds.
 //!
 //! # The table
@@ -66,7 +66,7 @@ pub trait AstNode<'a>: Copy {
     fn syntax(self) -> SyntaxNode<'a>;
 }
 
-/// What a piece can be: a view, a [`SyntaxToken`](crate::SyntaxToken), a [`Token<K>`] or a
+/// What a piece can be: a view, a [`SyntaxToken`], an [`InvalidToken`], a [`Token<K>`] or a
 /// [`Required<T>`]. The accessors make pieces; a user of the views has no need to.
 pub trait Piece<'a>: Copy {
     /// Whether a child of `kind` can be this piece. A `Missing` node never is.
