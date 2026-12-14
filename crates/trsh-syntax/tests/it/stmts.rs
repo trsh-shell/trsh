@@ -37,7 +37,7 @@ fn set_field_and_index() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "cfg"
                     Dot "."
@@ -52,7 +52,7 @@ fn set_field_and_index() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  IndexExpr
+                  IndexPlace
                     NameRef
                       Ident "xs"
                     LBracket "["
@@ -79,7 +79,7 @@ fn unset_stmt() {
                 UnsetKw "unset"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "env"
                     Dot "."
@@ -856,9 +856,9 @@ fn places() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
-                    IndexExpr
-                      FieldExpr
+                  FieldPlace
+                    IndexPlace
+                      FieldPlace
                         NameRef
                           Ident "a"
                         Dot "."
@@ -885,7 +885,7 @@ fn places() {
                 UnsetKw "unset"
                 Whitespace " "
                 Place
-                  IndexExpr
+                  IndexPlace
                     NameRef
                       Ident "xs"
                     LBracket "["

@@ -435,12 +435,14 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::SqString => &[T::SingleQuote, T::Cut],
         NodeKind::ParenExpr => &[T::LParen, T::RParen, T::Cut],
         NodeKind::ListExpr => &[T::LBracket, T::Comma, T::RBracket, T::Cut],
-        NodeKind::ListComp | NodeKind::IndexExpr => &[T::LBracket, T::RBracket, T::Cut],
+        NodeKind::ListComp | NodeKind::IndexExpr | NodeKind::IndexPlace => {
+            &[T::LBracket, T::RBracket, T::Cut]
+        }
         NodeKind::CompFor => &[T::ForKw, T::InKw],
         NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
         NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
         NodeKind::MapEntry => &[T::Colon],
-        NodeKind::FieldExpr => &[T::Dot],
+        NodeKind::FieldExpr | NodeKind::FieldPlace => &[T::Dot],
         NodeKind::ThenBranch => &[T::ThenKw],
         NodeKind::ElseBranch => &[T::ElseKw],
         NodeKind::Place
@@ -640,6 +642,10 @@ const SHAPES: &[&str] = &[
     "let x = \"\" '' $(a)\n",
     "set $a.b[c] = 1\n",
     "set a() = 1\n",
+    "set a.b. = 1
+",
+    "unset a[]
+",
     "let $x = 1\n",
 ];
 
@@ -674,7 +680,7 @@ fn a_command_subst_past_the_budget_is_missing_its_command_line() {
 }
 
 /// The node kinds that have a view: all but `Error` and `Missing`.
-const VIEW_KINDS: [NodeKind; 63] = {
+const VIEW_KINDS: [NodeKind; 65] = {
     use NodeKind as K;
     [
         K::SourceFile,
@@ -691,6 +697,8 @@ const VIEW_KINDS: [NodeKind; 63] = {
         K::WhileStmt,
         K::ReturnStmt,
         K::Place,
+        K::FieldPlace,
+        K::IndexPlace,
         K::Name,
         K::CmdDef,
         K::CmdName,

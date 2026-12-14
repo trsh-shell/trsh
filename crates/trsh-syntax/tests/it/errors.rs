@@ -1101,7 +1101,7 @@ fn set_missing_eq() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "x"
                     Dot "."
@@ -4737,7 +4737,7 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     VarRef
                       Var "$x"
                     Dot "."

@@ -10,7 +10,7 @@
 //! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
 //! unset        = 'unset' place Newline
-//! place        = name_ref ('.' Ident | '[' expr ']')*  (as in an expression)
+//! place        = name_ref ('.' Ident | '[' expr ']')*  (in `FieldPlace` and `IndexPlace`)
 //! return       = 'return' expr? Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline
@@ -40,18 +40,19 @@
 //! tokens, may come between them. So each piece is found by its position among the node's
 //! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
-//! `FieldExpr`, `CallExpr`) always has that operand first. Many pieces have a kind of their own
-//! as well, a node wrapping them if need be: an `if` expression's branches are a `ThenBranch`
-//! and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a
-//! `Place`, a `cmd` name a `CmdName`.
+//! `FieldExpr`, `CallExpr`, and a place's `FieldPlace` and `IndexPlace`) always has that
+//! operand first. Many pieces have a kind of their own as well, a node wrapping them if need
+//! be: an `if` expression's branches are a `ThenBranch` and an `ElseBranch`, a map key is a
+//! `MapKey`, a bound name a `Name`, a `set` target a `Place`, a `cmd` name a `CmdName`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
 //! an absent optional piece, with three exceptions told apart by kind: a `Command`'s head comes
 //! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
 //! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; and a flag
 //! parameter's long flag follows its optional short one, a `ShortFlag` token. Three required
-//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, a `RestParam`'s name, a `SigName`, and
-//! a flag parameter's long flag, a `LongFlag`; a `Missing` node there stands for the token.
+//! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
+//! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
+//! stands for the token.
 //!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last

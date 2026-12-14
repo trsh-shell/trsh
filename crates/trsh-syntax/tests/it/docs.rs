@@ -288,7 +288,7 @@ fn values() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "cfg"
                     Dot "."
@@ -374,7 +374,7 @@ fn environment() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "env"
                     Dot "."
@@ -391,7 +391,7 @@ fn environment() {
                 UnsetKw "unset"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "env"
                     Dot "."

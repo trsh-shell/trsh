@@ -44,8 +44,14 @@ pub enum NodeKind {
     ForStmt,
     WhileStmt,
     ReturnStmt,
-    /// The target of `set` or `unset`: a `NameRef`, `FieldExpr` or `IndexExpr`.
+    /// The target of `set` or `unset`: a `NameRef`, `VarRef`, `FieldPlace` or `IndexPlace`.
     Place,
+    /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace` or
+    /// `IndexPlace`.
+    FieldPlace,
+    /// `base[index]` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace` or
+    /// `IndexPlace`.
+    IndexPlace,
 
     /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.

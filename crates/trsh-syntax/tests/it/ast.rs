@@ -126,7 +126,7 @@ fn values() {
                   op: Add "+"
                   rhs: Literal Int "1"
               SetStmt
-                place: Place target: FieldExpr
+                place: Place target: FieldPlace
                   base: NameRef "cfg"
                   field: "port"
                 value: Literal Int "9090"
@@ -169,12 +169,12 @@ fn environment() {
               fallback: DqString
                 Text "vi"
           SetStmt
-            place: Place target: FieldExpr
+            place: Place target: FieldPlace
               base: NameRef "env"
               field: "RUST_LOG"
             value: DqString
               Text "debug"
-          UnsetStmt place: Place target: FieldExpr
+          UnsetStmt place: Place target: FieldPlace
             base: NameRef "env"
             field: "RUST_LOG"
           CommandStmt chain: FallbackChain
@@ -848,6 +848,37 @@ fn set_invalid_place() {
             place: Missing <- error 4..8: the target must be a name, a field or an index
             value: Literal Int "1"
     "#]],
+    );
+}
+
+#[test]
+fn place_steps() {
+    check(
+        "set a.b[c + 1].d = 1
+unset a.
+unset a[]
+",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                place: Place target: FieldPlace
+                  base: IndexPlace
+                    base: FieldPlace
+                      base: NameRef "a"
+                      field: "b"
+                    index: BinaryExpr
+                      lhs: NameRef "c"
+                      op: Add "+"
+                      rhs: Literal Int "1"
+                  field: "d"
+                value: Literal Int "1"
+              UnsetStmt place: Place target: FieldPlace
+                base: NameRef "a"
+                field: Missing <- error 29..29: expected a field name, found the end of the line
+              UnsetStmt place: Place target: IndexPlace
+                base: NameRef "a"
+                index: Missing <- error 38..38: expected an expression, found `]`
+        "#]],
     );
 }
 

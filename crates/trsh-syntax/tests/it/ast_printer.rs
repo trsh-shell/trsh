@@ -118,6 +118,7 @@ impl<'t> Printer<'t> {
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
             NodeKind::Place => self.place(view(node)),
+            NodeKind::FieldPlace | NodeKind::IndexPlace => self.place_target(view(node)),
             NodeKind::Name => self.name(view(node)),
             NodeKind::CmdName => self.cmd_name(view(node)),
             NodeKind::Signature => self.signature(view(node)),
@@ -381,12 +382,30 @@ impl<'t> Printer<'t> {
 
     fn place(&mut self, place: ast::Place<'t>) {
         self.inline(place, "Place", |p| {
-            p.part("target", place.target(), |p, target| match target {
-                ast::PlaceTarget::Name(name) => p.name_ref(name),
-                ast::PlaceTarget::Var(var) => p.var_ref(var),
-                ast::PlaceTarget::Field(field) => p.field_expr(field),
-                ast::PlaceTarget::Index(index) => p.index_expr(index),
-            });
+            p.part("target", place.target(), Self::place_target);
+        });
+    }
+
+    fn place_target(&mut self, target: ast::PlaceTarget<'t>) {
+        match target {
+            ast::PlaceTarget::Name(name) => self.name_ref(name),
+            ast::PlaceTarget::Var(var) => self.var_ref(var),
+            ast::PlaceTarget::Field(field) => self.field_place(field),
+            ast::PlaceTarget::Index(index) => self.index_place(index),
+        }
+    }
+
+    fn field_place(&mut self, place: ast::FieldPlace<'t>) {
+        self.node(place, "FieldPlace", |p| {
+            p.part("base", place.base(), Self::place_target);
+            p.required("field", place.field(), Self::token);
+        });
+    }
+
+    fn index_place(&mut self, place: ast::IndexPlace<'t>) {
+        self.node(place, "IndexPlace", |p| {
+            p.part("base", place.base(), Self::place_target);
+            p.required("index", place.index(), Self::expr);
         });
     }
 

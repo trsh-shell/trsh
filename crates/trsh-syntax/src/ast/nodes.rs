@@ -107,20 +107,31 @@ ast! {
         value: Option<Required<Expr>>,
     }
 
-    /// What `set` and `unset` change: a variable, then `.field` and `[index]` steps, in the
-    /// same nodes as an expression's.
+    /// What `set` and `unset` change: a variable, then `.field` and `[index]` steps. It always
+    /// holds a valid target: an invalid one is an `Error` node, and the place is `Missing`.
     struct Place {
         target: PlaceTarget,
     }
 
-    /// A place: a variable, or a field or element of a place. Inside a `FieldExpr` or
-    /// `IndexExpr` here, the base is a place too, though typed as an [`Expr`].
+    /// A place: a variable, or a field or element of a place.
     enum PlaceTarget {
         Name(NameRef),
         /// `$name`, which is reported: a place starts with a bare name.
         Var(VarRef),
-        Field(FieldExpr),
-        Index(IndexExpr),
+        Field(FieldPlace),
+        Index(IndexPlace),
+    }
+
+    /// `base.field` in a place.
+    struct FieldPlace {
+        base: PlaceTarget,
+        field: Required<token(Ident)>,
+    }
+
+    /// `base[index]` in a place.
+    struct IndexPlace {
+        base: PlaceTarget,
+        index: Required<Expr>,
     }
 
     /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a

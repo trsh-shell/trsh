@@ -354,16 +354,16 @@ const POSTFIX_START: TokenSet =
 /// `.name`, `[index]` or `(args)` after `lhs`. The caller checks [`POSTFIX_START`].
 fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     if p.at(TokenKind::Dot) {
-        field(p, lhs)
+        field(p, lhs, NodeKind::FieldExpr)
     } else if p.at(TokenKind::LBracket) {
-        index(p, lhs)
+        index(p, lhs, NodeKind::IndexExpr)
     } else {
         call(p, lhs)
     }
 }
 
-/// The target of `set` or `unset`: a name, then `.name` and `[expr]` steps, in the same
-/// `NameRef`, `FieldExpr` and `IndexExpr` nodes as the expression, inside a `Place`. A target
+/// The target of `set` or `unset`: a name, a `NameRef`, then `.name` and `[expr]` steps, each
+/// a `FieldPlace` or `IndexPlace` around the place before it, inside a `Place`. A target
 /// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
 /// the end of the line: it is an `Error` node, then a `Missing` one, with no `Place`. So a
 /// `Place` always holds a valid target. Anything else after the place is left to the
@@ -420,9 +420,9 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
             return PlaceSteps::TooDeep;
         }
         target = if p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen) {
-            field(p, target)
+            field(p, target, NodeKind::FieldPlace)
         } else if p.at(TokenKind::LBracket) {
-            index(p, target)
+            index(p, target, NodeKind::IndexPlace)
         } else if p.at(TokenKind::LParen) || p.at(TokenKind::Dot) {
             return PlaceSteps::Invalid;
         } else {
@@ -445,17 +445,21 @@ fn invalid_place(p: &mut Parser, m: Marker, start: SignificantIdx, end: TokenSet
         .cause
 }
 
-fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
+/// `.name` after `lhs`, as a `kind` node: a `FieldExpr`, or a `FieldPlace` in a place.
+fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarker {
+    debug_assert!(matches!(kind, NodeKind::FieldExpr | NodeKind::FieldPlace));
     let m = wrap_operand(p, lhs);
     p.bump();
     p.expect_piece(TokenKind::Ident, Expected::FieldName);
-    m.complete(p, NodeKind::FieldExpr)
+    m.complete(p, kind)
 }
 
-fn index(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
+/// `[expr]` after `lhs`, as a `kind` node: an `IndexExpr`, or an `IndexPlace` in a place.
+fn index(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarker {
+    debug_assert!(matches!(kind, NodeKind::IndexExpr | NodeKind::IndexPlace));
     let m = wrap_operand(p, lhs);
     index_brackets(p);
-    m.complete(p, NodeKind::IndexExpr)
+    m.complete(p, kind)
 }
 
 /// `[expr]`.
