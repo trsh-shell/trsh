@@ -499,6 +499,12 @@ impl Parser {
         self.prev_range().end
     }
 
+    /// Records that an `Error` or `Missing` node standing for `cause` ends at the spot.
+    fn error_node_ends(&mut self, cause: ErrorCause) {
+        let spot = self.spot();
+        self.last_error_node = Some(ErrorNodeEnd { spot, cause });
+    }
+
     fn mark_spot(&mut self, by: ErrorCause) {
         let spot = self.spot();
         self.mark = Some(Mark { spot, by });
@@ -1096,8 +1102,7 @@ impl Marker {
         }
         p.events.push(RawEvent::Close);
         if let Some(cause) = node.cause() {
-            let spot = p.spot();
-            p.last_error_node = Some(ErrorNodeEnd { spot, cause });
+            p.error_node_ends(cause);
         }
         CompletedMarker {
             index: self.index,
