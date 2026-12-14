@@ -1,4 +1,5 @@
 mod common;
+mod doc_examples;
 
 use common::check;
 use expect_test::expect;
@@ -6,16 +7,7 @@ use expect_test::expect;
 #[test]
 fn overview() {
     check(
-        r#"#!/usr/bin/env trsh
-let branch = $(git branch --show-current)
-let data = from_json($(curl -s ${env.API_URL}))
-
-for item in data.items
-    if item.qty > 0
-        echo "${item.name} is in stock"
-
-git push origin $branch
-"#,
+        doc_examples::OVERVIEW,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
@@ -120,15 +112,7 @@ git push origin $branch
 #[test]
 fn values() {
     check(
-        r#"let name = "world"
-let count = 0
-let files = ["a b.txt", "c.txt"]
-let cfg = {host: "localhost", port: 8080}
-
-set count = count + 1
-set cfg.port = 9090
-echo $name ...$files
-"#,
+        doc_examples::VALUES,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -226,12 +210,7 @@ echo $name ...$files
 #[test]
 fn environment() {
     check(
-        r#"echo ${env.HOME}
-let editor = env.EDITOR else "vi"
-set env.RUST_LOG = "debug"
-unset env.RUST_LOG
-RUST_LOG=debug cargo run        # for one command only
-"#,
+        doc_examples::ENVIRONMENT,
         &expect![[r##"
             WordText "echo"
             WordEnd
@@ -297,15 +276,7 @@ RUST_LOG=debug cargo run        # for one command only
 #[test]
 fn scoping() {
     check(
-        r#"if fast
-    let mode = "quick"
-echo $mode                          # error: `mode` isn't declared here
-
-let mode = if fast then "quick" else "full"   # if is an expression
-
-let path = args[0]
-let path = expand(path)             # shadowing: step-by-step transforms
-"#,
+        doc_examples::SCOPING,
         &expect![[r##"
             IfKw "if"
             Whitespace " "
@@ -389,13 +360,7 @@ let path = expand(path)             # shadowing: step-by-step transforms
 #[test]
 fn cmd_scope() {
     check(
-        r"cmd build
-    cd ./frontend        # only for the duration of `build`
-    npm run build
-
-build
-pwd                      # unchanged
-",
+        doc_examples::CMD_SCOPE,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -439,13 +404,7 @@ pwd                      # unchanged
 #[test]
 fn expressions() {
     check(
-        r"let total = a + b
-if n > 0 and n < 10
-    echo in range
-let n = len(lines($(git log --oneline))) + 1
-let adults = [u.name for u in users if u.age >= 18]
-rsync -a dist host:/srv/${stage}-blue
-",
+        doc_examples::EXPRESSIONS,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -567,10 +526,7 @@ rsync -a dist host:/srv/${stage}-blue
 #[test]
 fn capture() {
     check(
-        r"let branch = $(git branch --show-current)     # an external program
-let plan = $(deploy prod --dry)                # a cmd: its stdout, like any program
-let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's stdout
-",
+        doc_examples::CAPTURE,
         &expect![[r##"
             LetKw "let"
             Whitespace " "
@@ -644,9 +600,7 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
 #[test]
 fn pipes() {
     check(
-        r"git log --oneline | shout | head -n 5
-sort <<< $names
-",
+        doc_examples::PIPES,
         &expect![[r#"
             WordText "git"
             WordEnd
@@ -688,13 +642,7 @@ sort <<< $names
 #[test]
 fn strings() {
     check(
-        r#"'no $interpolation here'
-"hello $name"
-"branch: $(git branch --show-current)"
-"total: ${a + b}"
-"user: ${user.name}"
-"$file.txt"                 # $file followed by ".txt"
-"#,
+        doc_examples::STRINGS,
         &expect![[r##"
             SqString "'no $interpolation here'"
             WordEnd
@@ -757,17 +705,7 @@ fn strings() {
 #[test]
 fn cmd_deploy() {
     check(
-        r#"cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries=3
-    # Deploy the app to STAGE on the given HOSTS.
-    if dry
-        echo "would deploy to $stage"
-        return
-    for h in hosts
-        rsync -a ./dist $h:/srv/$stage
-
-deploy prod web1 web2 --dry
-deploy prod web1 --region eu-west-1 -v
-"#,
+        doc_examples::CMD_DEPLOY,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -891,19 +829,7 @@ deploy prod web1 --region eu-west-1 -v
 #[test]
 fn subcommands() {
     check(
-        r#"cmd deploy -v/--verbose --stage=staging
-    let host = host_for(stage)        # setup: runs before any subcommand
-
-    cmd prod --dry
-        rsync -a dist $host:/srv
-
-    cmd rollback version
-        if verbose
-            echo "rolling back $stage to $version"
-
-    default
-        echo "usage: deploy [prod|rollback]"
-"#,
+        doc_examples::SUBCOMMANDS,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -1015,14 +941,7 @@ fn subcommands() {
 #[test]
 fn functions() {
     check(
-        r"fn adults(users, min_age = 18)
-    return [u for u in users if u.age >= min_age]
-
-fn host_for(stage)
-    return trim($(lookup-host $stage))
-
-let names = adults(users, min_age = 21)
-",
+        doc_examples::FUNCTIONS,
         &expect![[r#"
             FnKw "fn"
             Whitespace " "
@@ -1115,9 +1034,7 @@ let names = adults(users, min_age = 21)
 #[test]
 fn script_args() {
     check(
-        r"#!/usr/bin/env trsh
-args stage --dry
-",
+        doc_examples::SCRIPT_ARGS,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
@@ -1136,11 +1053,7 @@ args stage --dry
 #[test]
 fn shorthands() {
     check(
-        r#"let out = $(git describe) else "none"
-fail "msg"
-raise $e
-exit 1
-"#,
+        doc_examples::SHORTHANDS,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -1184,4 +1097,9 @@ exit 1
             Newline "\n"
         "#]],
     );
+}
+
+#[test]
+fn every_doc_example_has_a_snapshot() {
+    assert_eq!(doc_examples::ALL.len(), 14);
 }
