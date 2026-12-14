@@ -31,7 +31,9 @@ fn check(src: &str, expect: &Expect) {
 
 /// The tree, then the parse errors.
 fn print_tree(tokens: &[Token], src: &str) -> String {
-    let parsed = parse(tokens, src);
+    let len: u32 = tokens.iter().map(|token| token.len).sum();
+    assert_eq!(len as usize, src.len(), "the tokens must cover the source");
+    let parsed = parse(tokens);
     let mut printer = Printer {
         src,
         out: String::new(),

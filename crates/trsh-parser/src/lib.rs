@@ -26,12 +26,9 @@ pub struct Parse {
     pub errors: Vec<ParseError>,
 }
 
-/// Parses a whole source file. `tokens` are the lexer's tokens for `src`,
-/// trivia included. Never panics on bad input, and every token ends up in the
-/// events.
-pub fn parse(tokens: &[Token], src: &str) -> Parse {
-    let total: usize = tokens.iter().map(|token| token.len as usize).sum();
-    assert_eq!(total, src.len(), "the tokens must cover the source exactly");
+/// Parses a whole source file from the lexer's tokens, trivia included.
+/// Never panics on bad input, and every token ends up in the events.
+pub fn parse(tokens: &[Token]) -> Parse {
     let mut p = parser::Parser::new(tokens);
     grammar::source_file(&mut p);
     p.finish()

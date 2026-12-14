@@ -133,9 +133,7 @@ fn token_strategy() -> impl Strategy<Value = Token> {
 }
 
 fn check_covers(tokens: &[Token]) {
-    let len: u32 = tokens.iter().map(|token| token.len).sum();
-    let src = "x".repeat(len as usize);
-    let parsed = parse(tokens, &src);
+    let parsed = parse(tokens);
     let mut recorder = Recorder::default();
     replay(&parsed.events, tokens, &mut recorder);
     assert_eq!(recorder.depth, 0);
