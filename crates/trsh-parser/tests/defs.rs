@@ -68,12 +68,13 @@ fn cmd_signature_parts() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],
@@ -97,16 +98,17 @@ fn cmd_without_signature() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "hi"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "hi"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],
@@ -164,16 +166,17 @@ fn nested_subcommands_and_default() {
                           Indent ""
                           Whitespace "            "
                           CommandStmt
-                            Pipeline
-                              Command
-                                CommandHead
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
                                   Word
-                                    WordText "echo"
+                                    WordText "deep"
                                     WordEnd ""
-                                Whitespace " "
-                                Word
-                                  WordText "deep"
-                                  WordEnd ""
                             Newline "\n"
                           Dedent ""
                       Dedent ""
@@ -185,16 +188,17 @@ fn nested_subcommands_and_default() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                WordText "default"
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "default"
-                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
@@ -374,12 +378,13 @@ fn option_with_an_empty_default() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],

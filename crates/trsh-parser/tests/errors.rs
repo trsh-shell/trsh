@@ -22,16 +22,17 @@ fn let_missing_value() {
                 Eq "="
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 7..7: expected an expression, found the end of the line
         "#]],
@@ -119,16 +120,17 @@ fn trailing_junk_after_expression() {
                   Int "3"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 10..13: expected the end of the line, found a number
         "#]],
@@ -230,16 +232,17 @@ fn unclosed_call() {
                     Cut ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 9..10: this `(` must be closed with `)`
         "#]],
@@ -296,16 +299,17 @@ fn unclosed_list() {
                   Cut ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 8..9: this `[` must be closed with `]`
         "#]],
@@ -447,16 +451,17 @@ fn unexpected_token_in_expression() {
                   Int "1"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 8..9: this `)` doesn't close any open bracket
         "#]],
@@ -620,12 +625,13 @@ fn var_in_expression() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 8..10: use a bare name here: write `name`, not `$name`
@@ -641,20 +647,21 @@ fn var_in_interpolation() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Interp
+                          DollarBrace "${"
+                          VarRef
+                            Var "$x"
+                          RBrace "}"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Interp
-                        DollarBrace "${"
-                        VarRef
-                          Var "$x"
-                        RBrace "}"
-                      WordEnd ""
                 Newline "\n"
             error 7..9: use a bare name here: write `name`, not `$name`
         "#]],
@@ -876,12 +883,13 @@ fn and_and_in_an_expression() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             lex error 5..7: `&&` isn't supported: use `and` for booleans
@@ -1121,16 +1129,17 @@ fn orphan_else() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
                 Newline "\n"
               Error
                 ElseClause
@@ -1140,16 +1149,17 @@ fn orphan_else() {
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "echo"
+                              WordText "b"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "b"
-                            WordEnd ""
                       Newline "\n"
                     Dedent ""
             error 7..11: `else` must follow an `if` or `elif` block
@@ -1174,16 +1184,17 @@ fn orphan_elif() {
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "echo"
+                              WordText "b"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "b"
-                            WordEnd ""
                       Newline "\n"
                     Dedent ""
             error 0..4: `elif` must follow an `if` or `elif` block
@@ -1207,12 +1218,13 @@ fn else_after_else() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
                 ElseClause
@@ -1222,12 +1234,13 @@ fn else_after_else() {
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
                       Newline "\n"
                     Dedent ""
               Error
@@ -1238,12 +1251,13 @@ fn else_after_else() {
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
                       Newline "\n"
                     Dedent ""
             error 28..32: `else` must follow an `if` or `elif` block
@@ -1267,12 +1281,13 @@ fn else_if_instead_of_elif() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
                 ElseClause
@@ -1287,12 +1302,13 @@ fn else_if_instead_of_elif() {
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
                       Newline "\n"
                     Dedent ""
             error 19..23: use `elif` here, not `else if`
@@ -1307,45 +1323,48 @@ fn unexpected_indent() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
                 Newline "\n"
               Error
                 Block
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "b"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "b"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "c"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "c"
-                      WordEnd ""
                 Newline "\n"
             error 7..7: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
@@ -1367,40 +1386,43 @@ fn line_break_in_a_header() {
                 Newline "\n"
               Error
                 CommandStmt
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "--dry"
-                          WordEnd ""
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "--dry"
+                            WordEnd ""
                   Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "rsync"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "rsync"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 9..27: expected an indented block, found a word
         "#]],
@@ -1432,28 +1454,30 @@ fn line_break_in_a_subcommand_header() {
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "--dry"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "--dry"
+                          WordEnd ""
                 Newline "\n"
               Error
                 Block
                   Indent ""
                   Whitespace "        "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "rsync"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "rsync"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   CutBlock ""
                   Whitespace "    "
@@ -1480,16 +1504,17 @@ fn line_break_in_a_subcommand_header() {
                       Indent ""
                       Whitespace "            "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                WordText "hi"
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "hi"
-                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
@@ -1499,16 +1524,17 @@ fn line_break_in_a_subcommand_header() {
                     CutBlock ""
                   Whitespace "        "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "usage"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "usage"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 24..24: expected an indented block, found the end of the block
@@ -1523,49 +1549,50 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
     check(
         "while a\n    if b\nlet y = 1\n    x\n",
         &expect![[r#"
-        SourceFile
-          WhileStmt
-            WhileKw "while"
-            Whitespace " "
-            NameRef
-              Ident "a"
-            Newline "\n"
-            Block
-              Indent ""
-              Whitespace "    "
-              IfStmt
-                IfKw "if"
+            SourceFile
+              WhileStmt
+                WhileKw "while"
                 Whitespace " "
                 NameRef
-                  Ident "b"
+                  Ident "a"
                 Newline "\n"
-              Dedent ""
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "y"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-          Error
-            Block
-              Indent ""
-              Whitespace "    "
-              CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "x"
-                        WordEnd ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Newline "\n"
+                  Dedent ""
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
                 Newline "\n"
-              Dedent ""
-        error 17..17: expected an indented block, found the end of the block
-        error 27..27: unexpected indent: only a block header like `if` or `for` opens a block
-    "#]],
+              Error
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 17..17: expected an indented block, found the end of the block
+            error 27..27: unexpected indent: only a block header like `if` or `for` opens a block
+        "#]],
     );
 }
 
@@ -1593,16 +1620,17 @@ fn misaligned_header_gets_no_missing_block_error() {
                     CutBlock ""
                   Whitespace "  "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "1"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "1"
-                          WordEnd ""
                     Newline "\n"
                   Whitespace "  "
                   IfStmt
@@ -1614,16 +1642,17 @@ fn misaligned_header_gets_no_missing_block_error() {
                     CutBlock ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "2"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "2"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
             lex error 14..16: this line's indentation must match an enclosing block
@@ -1639,30 +1668,32 @@ fn block_under_a_line_with_an_unclosed_string() {
             SourceFile
               Error
                 CommandStmt
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          DqString
-                            DoubleQuote "\""
-                            StrText "if a"
-                            Cut ""
-                          WordEnd ""
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            DqString
+                              DoubleQuote "\""
+                              StrText "if a"
+                              Cut ""
+                            WordEnd ""
                   Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "1"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "1"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
             lex error 0..1: this string must be closed with a matching quote on the same line
@@ -1681,29 +1712,31 @@ fn indented_first_line() {
                   Indent ""
                   Whitespace "  "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "b"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
                 Newline "\n"
             error 0..0: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
@@ -1735,12 +1768,13 @@ fn short_flag_without_long() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 6..8: a short flag must have a long name, as in `-v/--verbose`
@@ -1770,12 +1804,13 @@ fn short_flag_missing_long_after_slash() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 9..9: expected a long flag like `--verbose`, found the end of the word
@@ -1804,12 +1839,13 @@ fn rest_param_missing_name() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             lex error 6..9: `...` must be directly followed by what it spreads, as in `...hosts`
@@ -1863,35 +1899,36 @@ fn expr_arg_not_whole() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "echo"
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        LParen "("
+                        NameRef
+                          Ident "a"
+                        RParen ")"
+                        Error
+                          WordText "b"
                         WordEnd ""
-                    Whitespace " "
-                    ExprArg
-                      LParen "("
-                      NameRef
-                        Ident "a"
-                      RParen ")"
-                      Error
-                        WordText "b"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "x"
-                      Error "(c)"
-                      WordEnd ""
-                    Whitespace " "
-                    ExprArg
-                      LParen "("
-                      NameRef
-                        Ident "d"
-                      RParen ")"
-                      Error
-                        Error "(e)"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        Error "(c)"
+                        WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        LParen "("
+                        NameRef
+                          Ident "d"
+                        RParen ")"
+                        Error
+                          Error "(e)"
+                        WordEnd ""
                 Newline "\n"
             error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
             lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
@@ -1907,43 +1944,45 @@ fn env_without_command() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    EnvAssign
-                      EnvName "FOO"
-                      Eq "="
-                      Word
-                        WordText "bar"
-                      WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "FOO"
+                        Eq "="
+                        Word
+                          WordText "bar"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    EnvAssign
-                      EnvName "A"
-                      Eq "="
-                      Word
-                        WordText "1"
-                      WordEnd ""
-                    Whitespace " "
-                    EnvAssign
-                      EnvName "B"
-                      Eq "="
-                      Word
-                        WordText "2"
-                      WordEnd ""
-                  Whitespace " "
-                  Pipe "|"
-                  Whitespace " "
-                  Command
-                    CommandHead
-                      Word
-                        WordText "grep"
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "A"
+                        Eq "="
+                        Word
+                          WordText "1"
+                        WordEnd ""
+                      Whitespace " "
+                      EnvAssign
+                        EnvName "B"
+                        Eq "="
+                        Word
+                          WordText "2"
                         WordEnd ""
                     Whitespace " "
-                    Word
-                      WordText "x"
-                      WordEnd ""
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "grep"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        WordEnd ""
                 Newline "\n"
             error 0..7: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
             error 8..15: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
@@ -1966,16 +2005,17 @@ fn if_missing_block() {
                   Ident "a"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "b"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
                 Newline "\n"
             error 5..5: expected an indented block, found a word
         "#]],
@@ -1995,12 +2035,13 @@ fn if_missing_condition() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 2..2: expected an expression, found the end of the line
@@ -2026,12 +2067,13 @@ fn for_missing_in() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 5..5: expected `in`, found a name
@@ -2057,12 +2099,13 @@ fn for_missing_name() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 3..3: expected a name, found `in`
@@ -2084,12 +2127,13 @@ fn cmd_missing_name() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 3..3: expected a name, found the end of the line
@@ -2111,12 +2155,13 @@ fn cmd_missing_body() {
                 Signature
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "echo"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
                 Newline "\n"
             error 6..6: expected an indented block, found a word
         "#]],
@@ -2239,12 +2284,13 @@ fn default_with_junk() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
@@ -2262,27 +2308,29 @@ fn pipe_missing_command() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                  Whitespace " "
-                  Pipe "|"
-                  Command
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Command
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 3..3: expected a command, found the end of the line
         "#]],
@@ -2296,15 +2344,16 @@ fn redirect_missing_target() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "echo"
-                        WordEnd ""
-                    Whitespace " "
-                    Redirect
-                      RedirectOut ">"
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectOut ">"
                 Newline "\n"
             error 6..6: expected a redirect target, found the end of the line
         "#]],
@@ -2318,20 +2367,21 @@ fn spread_missing_operand() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Error "..."
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Error "..."
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "x"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        WordEnd ""
                 Newline "\n"
             lex error 5..8: `...` must be directly followed by what it spreads, as in `...$files`
         "#]],
@@ -2345,20 +2395,22 @@ fn empty_command_substitution() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                          RParen ")"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      CommandSubst
-                        DollarParen "$("
-                        Pipeline
-                          Command
-                        RParen ")"
-                      WordEnd ""
                 Newline "\n"
             error 7..7: expected a command, found `)`
         "#]],
@@ -2372,36 +2424,39 @@ fn unclosed_command_substitution() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "ls"
+                                    WordEnd ""
+                          Cut ""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      CommandSubst
-                        DollarParen "$("
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "ls"
-                                WordEnd ""
-                        Cut ""
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 5..7: this `$(` must be closed with `)`
         "#]],
@@ -2415,20 +2470,21 @@ fn unclosed_interpolation() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Interp
+                          DollarBrace "${"
+                          NameRef
+                            Ident "a"
+                          Cut ""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Interp
-                        DollarBrace "${"
-                        NameRef
-                          Ident "a"
-                        Cut ""
-                      WordEnd ""
                 Newline "\n"
             lex error 5..7: this `${` must be closed with `}`
         "#]],
@@ -2514,16 +2570,17 @@ fn cut_header_gets_no_missing_block_error() {
                     Cut ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 4..5: this `(` must be closed with `)`
         "#]],
@@ -2537,31 +2594,33 @@ fn unterminated_string() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        DqString
+                          DoubleQuote "\""
+                          StrText "abc"
+                          Cut ""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      DqString
-                        DoubleQuote "\""
-                        StrText "abc"
-                        Cut ""
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 5..6: this string must be closed with a matching quote on the same line
         "#]],
@@ -2575,38 +2634,40 @@ fn close_paren_in_a_command_is_an_error() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      Error ")"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      Error ")"
-                      WordText "c"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        Error ")"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "b"
+                        Error ")"
+                        WordText "c"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 7..8: this `)` doesn't close any open bracket
             lex error 10..11: this `)` doesn't close any open bracket
@@ -2621,28 +2682,30 @@ fn operator_character_starts_a_command_word() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "+"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "+"
+                        WordText "1"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "1"
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -2655,36 +2718,37 @@ fn rejected_operators_are_words() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "echo"
-                        WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
-                    Word
-                      Error ";"
-                      WordEnd ""
-                    Word
-                      WordText "b"
-                      WordEnd ""
-                    Whitespace " "
-                    Redirect
-                      RedirectOut ">"
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
                       Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
                       Word
                         Error ";"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "c"
-                      WordEnd ""
-                    Word
-                      Error "&"
-                      WordEnd ""
+                      Word
+                        WordText "b"
+                        WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          Error ";"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "c"
+                        WordEnd ""
+                      Word
+                        Error "&"
+                        WordEnd ""
                 Newline "\n"
             lex error 6..7: `;` isn't supported: put each statement on its own line
             lex error 11..12: `;` isn't supported: put each statement on its own line
@@ -2700,22 +2764,23 @@ fn lexer_error_inside_a_word_stays_in_it() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
+                        Error "\\"
+                        WordText "x"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      Error "\\"
-                      WordText "x"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "b"
+                        WordEnd ""
                 Newline "\n"
             lex error 6..7: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
         "#]],
@@ -2729,43 +2794,45 @@ fn lexer_error_token() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      Error "&&"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        Error "&&"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "b"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "c"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "c"
-                      WordEnd ""
-                    Word
-                      Error ";"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "d"
-                      WordEnd ""
+                      Word
+                        Error ";"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "d"
+                        WordEnd ""
                 Newline "\n"
             lex error 7..9: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
             lex error 18..19: `;` isn't supported: put each statement on its own line
@@ -2834,16 +2901,17 @@ echo ok
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "ok"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "ok"
-                      WordEnd ""
                 Newline "\n"
             error 3..3: expected a name, found `=`
             error 5..5: expected an expression, found the end of the line
@@ -3162,16 +3230,17 @@ fn match_statement_is_not_supported() {
                 Newline "\n"
                 Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 0..5: `match` is not supported yet
         "#]],
@@ -3234,16 +3303,17 @@ fn try_with_finally_is_one_error() {
                 Newline "\n"
                 Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             error 0..3: `try` is not supported yet
         "#]],
@@ -3301,26 +3371,27 @@ fn reserved_keyword_in_an_expression() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "ok"
-                            WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "b"
-                          WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "-"
-                          WordEnd ""
-                        Redirect
-                          RedirectOut ">"
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "ok"
+                              WordEnd ""
                           Whitespace " "
                           Word
                             WordText "b"
                             WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "-"
+                            WordEnd ""
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "b"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
               Error
@@ -3345,26 +3416,27 @@ fn reserved_keyword_in_an_expression() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "error"
-                            WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "_"
-                          WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "-"
-                          WordEnd ""
-                        Redirect
-                          RedirectOut ">"
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "error"
+                              WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "0"
+                            WordText "_"
                             WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "-"
+                            WordEnd ""
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "0"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
               LetStmt
@@ -3436,16 +3508,17 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                     Cut ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "next"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "next"
-                      WordEnd ""
                 Newline "\n"
             lex error 9..10: this `(` must be closed with `)`
               related 10..11
@@ -3623,29 +3696,31 @@ fn block_under_an_error_line() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "b"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
                 Newline "\n"
             error 10..11: expected the end of the line, found a number
         "#]],
@@ -3738,60 +3813,64 @@ fn redirect_before_head() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    Redirect
-                      RedirectOut ">"
+                FallbackChain
+                  Pipeline
+                    Command
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          WordText "out"
+                          WordEnd ""
+                      Whitespace " "
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
                       Whitespace " "
                       Word
-                        WordText "out"
-                        WordEnd ""
-                    Whitespace " "
-                    CommandHead
-                      Word
-                        WordText "echo"
-                        WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "hi"
-                      WordEnd ""
-                Newline "\n"
-              CommandStmt
-                Pipeline
-                  Command
-                    Redirect
-                      RedirectOut ">"
-                      Whitespace " "
-                      Word
-                        WordText "out"
+                        WordText "hi"
                         WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    EnvAssign
-                      EnvName "FOO"
-                      Eq "="
-                      Word
-                        WordText "1"
-                      WordEnd ""
-                    Whitespace " "
-                    Redirect
-                      RedirectOut ">"
-                      Whitespace " "
-                      Word
-                        WordText "out"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          WordText "out"
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    EnvAssign
-                      EnvName "FOO"
-                      Eq "="
-                      Word
-                        WordText "1"
-                      WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "FOO"
+                        Eq "="
+                        Word
+                          WordText "1"
+                        WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          WordText "out"
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "FOO"
+                        Eq "="
+                        Word
+                          WordText "1"
+                        WordEnd ""
                 Newline "\n"
             error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
             error 14..19: a command must start with its name: put redirects after it, as in `echo hi > out`
@@ -4046,33 +4125,36 @@ fn cut_command_substitution() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                          Cut ""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      CommandSubst
-                        DollarParen "$("
-                        Pipeline
-                          Command
-                        Cut ""
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "echo"
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        LParen "("
+                        Cut ""
                         WordEnd ""
-                    Whitespace " "
-                    ExprArg
-                      LParen "("
-                      Cut ""
-                      WordEnd ""
                 Newline "\n"
               LetStmt
                 LetKw "let"
@@ -4127,12 +4209,13 @@ fn var_where_a_name_belongs() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
               LetStmt
@@ -4209,12 +4292,13 @@ fn malformed_signature_words() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
                     Newline "\n"
                   Dedent ""
             error 12..15: expected the end of the word, found `/`

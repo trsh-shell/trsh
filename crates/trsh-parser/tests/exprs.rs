@@ -918,16 +918,17 @@ fn command_subst_fallback() {
                 FallbackExpr
                   CommandSubst
                     DollarParen "$("
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "git"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "git"
+                            WordText "describe"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "describe"
-                          WordEnd ""
                     RParen ")"
                   Whitespace " "
                   PipePipe "||"

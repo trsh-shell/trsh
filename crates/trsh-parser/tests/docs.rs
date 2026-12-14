@@ -32,20 +32,21 @@ fn overview() {
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Pipeline
-                    Command
-                      CommandHead
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
                         Word
-                          WordText "git"
+                          WordText "branch"
                           WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "branch"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "--show-current"
-                        WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "--show-current"
+                          WordEnd ""
                   RParen ")"
                 Newline "\n"
               LetStmt
@@ -62,27 +63,28 @@ fn overview() {
                     LParen "("
                     CommandSubst
                       DollarParen "$("
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "curl"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "curl"
+                              WordText "-s"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "-s"
-                            WordEnd ""
-                          Whitespace " "
-                          Word
-                            Interp
-                              DollarBrace "${"
-                              FieldExpr
-                                NameRef
-                                  Ident "env"
-                                Dot "."
-                                Ident "API_URL"
-                              RBrace "}"
-                            WordEnd ""
+                            Whitespace " "
+                            Word
+                              Interp
+                                DollarBrace "${"
+                                FieldExpr
+                                  NameRef
+                                    Ident "env"
+                                  Dot "."
+                                  Ident "API_URL"
+                                RBrace "}"
+                              WordEnd ""
                       RParen ")"
                     RParen ")"
                 Newline "\n"
@@ -122,50 +124,52 @@ fn overview() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                DqString
+                                  DoubleQuote "\""
+                                  Interp
+                                    DollarBrace "${"
+                                    FieldExpr
+                                      NameRef
+                                        Ident "item"
+                                      Dot "."
+                                      Ident "name"
+                                    RBrace "}"
+                                  StrText " is in stock"
+                                  DoubleQuote "\""
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              DqString
-                                DoubleQuote "\""
-                                Interp
-                                  DollarBrace "${"
-                                  FieldExpr
-                                    NameRef
-                                      Ident "item"
-                                    Dot "."
-                                    Ident "name"
-                                  RBrace "}"
-                                StrText " is in stock"
-                                DoubleQuote "\""
-                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
               TriviaNewline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "git"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "git"
+                        WordText "push"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "push"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "origin"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      Var "$branch"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "origin"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        Var "$branch"
+                        WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -279,22 +283,23 @@ fn values() {
                   Int "9090"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Var "$name"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Var "$name"
-                      WordEnd ""
-                    Whitespace " "
-                    Spread
-                      DotDotDot "..."
-                      Word
-                        Var "$files"
-                      WordEnd ""
+                      Whitespace " "
+                      Spread
+                        DotDotDot "..."
+                        Word
+                          Var "$files"
+                        WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -307,23 +312,24 @@ fn environment() {
         &expect![[r##"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Interp
+                          DollarBrace "${"
+                          FieldExpr
+                            NameRef
+                              Ident "env"
+                            Dot "."
+                            Ident "HOME"
+                          RBrace "}"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Interp
-                        DollarBrace "${"
-                        FieldExpr
-                          NameRef
-                            Ident "env"
-                          Dot "."
-                          Ident "HOME"
-                        RBrace "}"
-                      WordEnd ""
                 Newline "\n"
               LetStmt
                 LetKw "let"
@@ -370,23 +376,24 @@ fn environment() {
                   Ident "RUST_LOG"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    EnvAssign
-                      EnvName "RUST_LOG"
-                      Eq "="
-                      Word
-                        WordText "debug"
-                      WordEnd ""
-                    Whitespace " "
-                    CommandHead
-                      Word
-                        WordText "cargo"
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "RUST_LOG"
+                        Eq "="
+                        Word
+                          WordText "debug"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "run"
-                      WordEnd ""
+                      Whitespace " "
+                      CommandHead
+                        Word
+                          WordText "cargo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "run"
+                        WordEnd ""
                 Whitespace "        "
                 Comment "# for one command only"
                 Newline "\n"
@@ -423,16 +430,17 @@ fn scoping() {
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        Var "$mode"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Var "$mode"
-                      WordEnd ""
                 Whitespace "                          "
                 Comment "# error: `mode` isn't declared here"
                 Newline "\n"
@@ -521,53 +529,57 @@ fn cmd_scope() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "cd"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "cd"
+                            WordText "./frontend"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "./frontend"
-                          WordEnd ""
                     Whitespace "        "
                     Comment "# only for the duration of `build`"
                     Newline "\n"
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "npm"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "npm"
+                            WordText "run"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "run"
-                          WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "build"
-                          WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "build"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
               TriviaNewline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "build"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "build"
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "pwd"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "pwd"
+                          WordEnd ""
                 Whitespace "                      "
                 Comment "# unchanged"
                 Newline "\n"
@@ -625,20 +637,21 @@ fn expressions() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "in"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "in"
-                          WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "range"
-                          WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "range"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
               LetStmt
@@ -661,20 +674,21 @@ fn expressions() {
                           LParen "("
                           CommandSubst
                             DollarParen "$("
-                            Pipeline
-                              Command
-                                CommandHead
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "git"
+                                      WordEnd ""
+                                  Whitespace " "
                                   Word
-                                    WordText "git"
+                                    WordText "log"
                                     WordEnd ""
-                                Whitespace " "
-                                Word
-                                  WordText "log"
-                                  WordEnd ""
-                                Whitespace " "
-                                Word
-                                  WordText "--oneline"
-                                  WordEnd ""
+                                  Whitespace " "
+                                  Word
+                                    WordText "--oneline"
+                                    WordEnd ""
                             RParen ")"
                           RParen ")"
                       RParen ")"
@@ -726,30 +740,31 @@ fn expressions() {
                   RBracket "]"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "rsync"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "rsync"
+                        WordText "-a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "-a"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "dist"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "host:/srv/"
-                      Interp
-                        DollarBrace "${"
-                        NameRef
-                          Ident "stage"
-                        RBrace "}"
-                      WordText "-blue"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "dist"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "host:/srv/"
+                        Interp
+                          DollarBrace "${"
+                          NameRef
+                            Ident "stage"
+                          RBrace "}"
+                        WordText "-blue"
+                        WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -770,20 +785,21 @@ fn capture() {
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Pipeline
-                    Command
-                      CommandHead
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
                         Word
-                          WordText "git"
+                          WordText "branch"
                           WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "branch"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "--show-current"
-                        WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "--show-current"
+                          WordEnd ""
                   RParen ")"
                 Whitespace "     "
                 Comment "# an external program"
@@ -797,20 +813,21 @@ fn capture() {
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
-                  Pipeline
-                    Command
-                      CommandHead
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "deploy"
+                            WordEnd ""
+                        Whitespace " "
                         Word
-                          WordText "deploy"
+                          WordText "prod"
                           WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "prod"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "--dry"
-                        WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "--dry"
+                          WordEnd ""
                   RParen ")"
                 Whitespace "                "
                 Comment "# a cmd: its stdout, like any program"
@@ -824,6 +841,49 @@ fn capture() {
                 Whitespace " "
                 CommandSubst
                   DollarParen "$("
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "log"
+                          WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "--oneline"
+                          WordEnd ""
+                      Whitespace " "
+                      Pipe "|"
+                      Whitespace " "
+                      Command
+                        CommandHead
+                          Word
+                            WordText "grep"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "fix"
+                          WordEnd ""
+                  RParen ")"
+                Whitespace "    "
+                Comment "# a pipeline: the last stage's stdout"
+                Newline "\n"
+        "##]],
+    );
+}
+
+#[test]
+fn pipes() {
+    check(
+        doc_examples::PIPES,
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
                   Pipeline
                     Command
                       CommandHead
@@ -844,80 +904,40 @@ fn capture() {
                     Command
                       CommandHead
                         Word
-                          WordText "grep"
+                          WordText "shout"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "head"
                           WordEnd ""
                       Whitespace " "
                       Word
-                        WordText "fix"
+                        WordText "-n"
                         WordEnd ""
-                  RParen ")"
-                Whitespace "    "
-                Comment "# a pipeline: the last stage's stdout"
-                Newline "\n"
-        "##]],
-    );
-}
-
-#[test]
-fn pipes() {
-    check(
-        doc_examples::PIPES,
-        &expect![[r#"
-            SourceFile
-              CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "git"
-                        WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "log"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "--oneline"
-                      WordEnd ""
-                  Whitespace " "
-                  Pipe "|"
-                  Whitespace " "
-                  Command
-                    CommandHead
-                      Word
-                        WordText "shout"
-                        WordEnd ""
-                  Whitespace " "
-                  Pipe "|"
-                  Whitespace " "
-                  Command
-                    CommandHead
-                      Word
-                        WordText "head"
-                        WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "-n"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "5"
-                      WordEnd ""
-                Newline "\n"
-              CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        WordText "sort"
-                        WordEnd ""
-                    Whitespace " "
-                    Redirect
-                      HereString "<<<"
                       Whitespace " "
                       Word
-                        Var "$names"
+                        WordText "5"
                         WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "sort"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        HereString "<<<"
+                        Whitespace " "
+                        Word
+                          Var "$names"
+                          WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -930,108 +950,115 @@ fn strings() {
         &expect![[r##"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        SqString
-                          SingleQuote "'"
-                          StrText "no $interpolation here"
-                          SingleQuote "'"
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          SqString
+                            SingleQuote "'"
+                            StrText "no $interpolation here"
+                            SingleQuote "'"
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          StrText "hello "
-                          Var "$name"
-                          DoubleQuote "\""
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "hello "
+                            Var "$name"
+                            DoubleQuote "\""
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          StrText "branch: "
-                          CommandSubst
-                            DollarParen "$("
-                            Pipeline
-                              Command
-                                CommandHead
-                                  Word
-                                    WordText "git"
-                                    WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "branch: "
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
+                                Pipeline
+                                  Command
+                                    CommandHead
+                                      Word
+                                        WordText "git"
+                                        WordEnd ""
+                                    Whitespace " "
+                                    Word
+                                      WordText "branch"
+                                      WordEnd ""
+                                    Whitespace " "
+                                    Word
+                                      WordText "--show-current"
+                                      WordEnd ""
+                              RParen ")"
+                            DoubleQuote "\""
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "total: "
+                            Interp
+                              DollarBrace "${"
+                              BinaryExpr
+                                NameRef
+                                  Ident "a"
                                 Whitespace " "
-                                Word
-                                  WordText "branch"
-                                  WordEnd ""
+                                Plus "+"
                                 Whitespace " "
-                                Word
-                                  WordText "--show-current"
-                                  WordEnd ""
-                            RParen ")"
-                          DoubleQuote "\""
-                        WordEnd ""
+                                NameRef
+                                  Ident "b"
+                              RBrace "}"
+                            DoubleQuote "\""
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          StrText "total: "
-                          Interp
-                            DollarBrace "${"
-                            BinaryExpr
-                              NameRef
-                                Ident "a"
-                              Whitespace " "
-                              Plus "+"
-                              Whitespace " "
-                              NameRef
-                                Ident "b"
-                            RBrace "}"
-                          DoubleQuote "\""
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "user: "
+                            Interp
+                              DollarBrace "${"
+                              FieldExpr
+                                NameRef
+                                  Ident "user"
+                                Dot "."
+                                Ident "name"
+                              RBrace "}"
+                            DoubleQuote "\""
+                          WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          StrText "user: "
-                          Interp
-                            DollarBrace "${"
-                            FieldExpr
-                              NameRef
-                                Ident "user"
-                              Dot "."
-                              Ident "name"
-                            RBrace "}"
-                          DoubleQuote "\""
-                        WordEnd ""
-                Newline "\n"
-              CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          Var "$file"
-                          StrText ".txt"
-                          DoubleQuote "\""
-                        WordEnd ""
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            Var "$file"
+                            StrText ".txt"
+                            DoubleQuote "\""
+                          WordEnd ""
                 Whitespace "                 "
                 Comment "# $file followed by \".txt\""
                 Newline "\n"
@@ -1101,20 +1128,21 @@ fn cmd_deploy() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                DqString
+                                  DoubleQuote "\""
+                                  StrText "would deploy to "
+                                  Var "$stage"
+                                  DoubleQuote "\""
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              DqString
-                                DoubleQuote "\""
-                                StrText "would deploy to "
-                                Var "$stage"
-                                DoubleQuote "\""
-                              WordEnd ""
                         Newline "\n"
                       Whitespace "        "
                       ReturnStmt
@@ -1136,81 +1164,84 @@ fn cmd_deploy() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "rsync"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "rsync"
+                                WordText "-a"
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "-a"
-                              WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "./dist"
-                              WordEnd ""
-                            Whitespace " "
-                            Word
-                              Var "$h"
-                              WordText ":/srv/"
-                              Var "$stage"
-                              WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "./dist"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$h"
+                                WordText ":/srv/"
+                                Var "$stage"
+                                WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
               TriviaNewline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "deploy"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "deploy"
+                        WordText "prod"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "prod"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "web1"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "web2"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "--dry"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "web1"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "web2"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--dry"
+                        WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "deploy"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "deploy"
+                        WordText "prod"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "prod"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "web1"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "--region"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "eu-west-1"
-                      WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "-v"
-                      WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "web1"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--region"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "eu-west-1"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "-v"
+                        WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -1280,25 +1311,26 @@ fn subcommands() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "rsync"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "rsync"
+                                WordText "-a"
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "-a"
-                              WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "dist"
-                              WordEnd ""
-                            Whitespace " "
-                            Word
-                              Var "$host"
-                              WordText ":/srv"
-                              WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "dist"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$host"
+                                WordText ":/srv"
+                                WordEnd ""
                         Newline "\n"
                       Dedent ""
                   TriviaNewline "\n"
@@ -1327,22 +1359,23 @@ fn subcommands() {
                           Indent ""
                           Whitespace "            "
                           CommandStmt
-                            Pipeline
-                              Command
-                                CommandHead
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
                                   Word
-                                    WordText "echo"
+                                    DqString
+                                      DoubleQuote "\""
+                                      StrText "rolling back "
+                                      Var "$stage"
+                                      StrText " to "
+                                      Var "$version"
+                                      DoubleQuote "\""
                                     WordEnd ""
-                                Whitespace " "
-                                Word
-                                  DqString
-                                    DoubleQuote "\""
-                                    StrText "rolling back "
-                                    Var "$stage"
-                                    StrText " to "
-                                    Var "$version"
-                                    DoubleQuote "\""
-                                  WordEnd ""
                             Newline "\n"
                           Dedent ""
                       Dedent ""
@@ -1355,19 +1388,20 @@ fn subcommands() {
                       Indent ""
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                DqString
+                                  DoubleQuote "\""
+                                  StrText "usage: deploy [prod|rollback]"
+                                  DoubleQuote "\""
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              DqString
-                                DoubleQuote "\""
-                                StrText "usage: deploy [prod|rollback]"
-                                DoubleQuote "\""
-                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
@@ -1462,16 +1496,17 @@ fn functions() {
                         LParen "("
                         CommandSubst
                           DollarParen "$("
-                          Pipeline
-                            Command
-                              CommandHead
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "lookup-host"
+                                    WordEnd ""
+                                Whitespace " "
                                 Word
-                                  WordText "lookup-host"
+                                  Var "$stage"
                                   WordEnd ""
-                              Whitespace " "
-                              Word
-                                Var "$stage"
-                                WordEnd ""
                           RParen ")"
                         RParen ")"
                     Newline "\n"
@@ -1546,16 +1581,17 @@ fn shorthands() {
                 FallbackExpr
                   CommandSubst
                     DollarParen "$("
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "git"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "git"
+                            WordText "describe"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "describe"
-                          WordEnd ""
                     RParen ")"
                   Whitespace " "
                   PipePipe "||"
@@ -1566,43 +1602,46 @@ fn shorthands() {
                     DoubleQuote "\""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "fail"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "fail"
+                        DqString
+                          DoubleQuote "\""
+                          StrText "msg"
+                          DoubleQuote "\""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      DqString
-                        DoubleQuote "\""
-                        StrText "msg"
-                        DoubleQuote "\""
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "raise"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "raise"
+                        Var "$e"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      Var "$e"
-                      WordEnd ""
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "exit"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "exit"
+                        WordText "1"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "1"
-                      WordEnd ""
                 Newline "\n"
         "#]],
     );

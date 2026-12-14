@@ -165,16 +165,17 @@ else
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
                 ElifClause
@@ -187,16 +188,17 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "echo"
+                              WordText "b"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "b"
-                            WordEnd ""
                       Newline "\n"
                     Dedent ""
                 ElifClause
@@ -209,16 +211,17 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "echo"
+                              WordText "c"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "c"
-                            WordEnd ""
                       Newline "\n"
                     Dedent ""
                 ElseClause
@@ -228,16 +231,17 @@ else
                     Indent ""
                     Whitespace "    "
                     CommandStmt
-                      Pipeline
-                        Command
-                          CommandHead
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
                             Word
-                              WordText "echo"
+                              WordText "other"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "other"
-                            WordEnd ""
                       Newline "\n"
                     Dedent ""
         "#]],
@@ -264,16 +268,17 @@ fn for_stmt() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            Var "$x"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          Var "$x"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],
@@ -442,29 +447,31 @@ echo after
                       Dedent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "done"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "done"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "after"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "after"
-                      WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -478,68 +485,71 @@ fn command_in_expression_in_command() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        DqString
+                          DoubleQuote "\""
+                          Interp
+                            DollarBrace "${"
+                            CallExpr
+                              NameRef
+                                Ident "len"
+                              ArgList
+                                LParen "("
+                                CommandSubst
+                                  DollarParen "$("
+                                  FallbackChain
+                                    Pipeline
+                                      Command
+                                        CommandHead
+                                          Word
+                                            WordText "ls"
+                                            WordEnd ""
+                                        Whitespace " "
+                                        Word
+                                          DqString
+                                            DoubleQuote "\""
+                                            Interp
+                                              DollarBrace "${"
+                                              NameRef
+                                                Ident "dir"
+                                              RBrace "}"
+                                            StrText "/sub"
+                                            DoubleQuote "\""
+                                          WordEnd ""
+                                  RParen ")"
+                                RParen ")"
+                            RBrace "}"
+                          DoubleQuote "\""
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      DqString
-                        DoubleQuote "\""
-                        Interp
-                          DollarBrace "${"
-                          CallExpr
-                            NameRef
-                              Ident "len"
-                            ArgList
-                              LParen "("
-                              CommandSubst
-                                DollarParen "$("
+                      Whitespace " "
+                      ExprArg
+                        LParen "("
+                        CallExpr
+                          NameRef
+                            Ident "f"
+                          ArgList
+                            LParen "("
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
                                 Pipeline
                                   Command
                                     CommandHead
                                       Word
-                                        WordText "ls"
+                                        WordText "pwd"
                                         WordEnd ""
-                                    Whitespace " "
-                                    Word
-                                      DqString
-                                        DoubleQuote "\""
-                                        Interp
-                                          DollarBrace "${"
-                                          NameRef
-                                            Ident "dir"
-                                          RBrace "}"
-                                        StrText "/sub"
-                                        DoubleQuote "\""
-                                      WordEnd ""
-                                RParen ")"
                               RParen ")"
-                          RBrace "}"
-                        DoubleQuote "\""
-                      WordEnd ""
-                    Whitespace " "
-                    ExprArg
-                      LParen "("
-                      CallExpr
-                        NameRef
-                          Ident "f"
-                        ArgList
-                          LParen "("
-                          CommandSubst
-                            DollarParen "$("
-                            Pipeline
-                              Command
-                                CommandHead
-                                  Word
-                                    WordText "pwd"
-                                    WordEnd ""
                             RParen ")"
-                          RParen ")"
-                      RParen ")"
-                      WordEnd ""
+                        RParen ")"
+                        WordEnd ""
                 Newline "\n"
         "#]],
     );
@@ -552,22 +562,23 @@ fn line_continuation() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
-                    Whitespace " "
-                    LineContinuation "\\\n"
-                    Whitespace "    "
-                    Word
-                      WordText "b"
-                      WordEnd ""
+                      Whitespace " "
+                      LineContinuation "\\\n"
+                      Whitespace "    "
+                      Word
+                        WordText "b"
+                        WordEnd ""
                 Newline "\n"
               LetStmt
                 LetKw "let"
@@ -616,32 +627,34 @@ fn comments_and_blank_lines() {
                   TriviaNewline "\n"
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "a"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "a"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               TriviaNewline "\n"
               Comment "# after"
               TriviaNewline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "b"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "b"
-                      WordEnd ""
                 Newline "\n"
         "##]],
     );
@@ -654,16 +667,17 @@ fn no_trailing_newline() {
         &expect![[r#"
             SourceFile
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "a"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "a"
-                      WordEnd ""
                 Newline ""
         "#]],
     );
@@ -703,16 +717,17 @@ fn keyword_followed_by_an_expression_start() {
                   Indent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "big"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "big"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               ReturnStmt
@@ -721,16 +736,17 @@ fn keyword_followed_by_an_expression_start() {
                   Var "$x"
                 Newline "\n"
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "if-up"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "if-up"
+                        WordText "eth0"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "eth0"
-                      WordEnd ""
                 Newline "\n"
             error 29..31: use a bare name here: write `name`, not `$name`
         "#]],
@@ -769,43 +785,46 @@ fn nested_blocks_end_at_their_dedents() {
                       TriviaNewline "\n"
                       Whitespace "        "
                       CommandStmt
-                        Pipeline
-                          Command
-                            CommandHead
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
                               Word
-                                WordText "echo"
+                                WordText "a"
                                 WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "a"
-                              WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
                   CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
                           Word
-                            WordText "echo"
+                            WordText "b"
                             WordEnd ""
-                        Whitespace " "
-                        Word
-                          WordText "b"
-                          WordEnd ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
-                Pipeline
-                  Command
-                    CommandHead
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
                       Word
-                        WordText "echo"
+                        WordText "c"
                         WordEnd ""
-                    Whitespace " "
-                    Word
-                      WordText "c"
-                      WordEnd ""
                 Newline "\n"
         "##]],
     );
