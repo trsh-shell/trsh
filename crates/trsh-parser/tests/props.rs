@@ -11,18 +11,29 @@ use trsh_lexer::TokenKind;
 use trsh_parser::{NodeKind, Sink, parse, replay};
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
-/// error about something missing there is placed, to the end of its last token.
+/// error about something missing there is placed, to the end of its last token. Also its
+/// parent's kind, and its first and last non-trivia tokens, if it has any.
 struct Node {
     kind: NodeKind,
     range: Range<u32>,
+    parent: Option<NodeKind>,
+    first: Option<TokenKind>,
+    last: Option<TokenKind>,
+}
+
+/// A node still open in a replay.
+struct OpenNode {
+    kind: NodeKind,
+    start: u32,
+    first: Option<TokenKind>,
+    last: Option<TokenKind>,
 }
 
 /// Records the token ranges and nodes a replay produces.
 #[derive(Default)]
 struct Recorder {
     tokens: Vec<Range<u32>>,
-    /// Open nodes, with their start.
-    open: Vec<(NodeKind, u32)>,
+    open: Vec<OpenNode>,
     nodes: Vec<Node>,
     /// The end of the last token, and of the last non-trivia token.
     end: u32,
@@ -31,7 +42,12 @@ struct Recorder {
 
 impl Sink for Recorder {
     fn open(&mut self, kind: NodeKind) {
-        self.open.push((kind, self.significant_end));
+        self.open.push(OpenNode {
+            kind,
+            start: self.significant_end,
+            first: None,
+            last: None,
+        });
     }
 
     fn token(&mut self, kind: TokenKind, range: Range<u32>) {
@@ -39,15 +55,22 @@ impl Sink for Recorder {
         self.end = range.end;
         if !kind.is_trivia() {
             self.significant_end = range.end;
+            for node in &mut self.open {
+                node.first.get_or_insert(kind);
+                node.last = Some(kind);
+            }
         }
         self.tokens.push(range);
     }
 
     fn close(&mut self) {
-        let (kind, start) = self.open.pop().expect("more closes than opens");
+        let node = self.open.pop().expect("more closes than opens");
         self.nodes.push(Node {
-            kind,
-            range: start..self.end.max(start),
+            kind: node.kind,
+            range: node.start..self.end.max(node.start),
+            parent: self.open.last().map(|parent| parent.kind),
+            first: node.first,
+            last: node.last,
         });
     }
 }
@@ -116,9 +139,59 @@ fn check_error_nodes(src: &str, parsed: &Parsed) {
     }
 }
 
+/// Where nodes end, so that nothing has to look past a node for its end:
+/// - a statement, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
+///   block's `Dedent`, or a `CutBlock` in its node;
+/// - a `Block` runs from its `Indent` to its `Dedent`;
+/// - the node of a whole blank-separated word ends with its `WordEnd`.
+fn check_node_ends(src: &str, parsed: &Parsed) {
+    for node in &parsed.nodes {
+        let (kind, first, last) = (node.kind, node.first, node.last);
+        if matches!(node.parent, Some(NodeKind::SourceFile | NodeKind::Block)) {
+            assert!(
+                matches!(
+                    last,
+                    Some(TokenKind::Newline | TokenKind::Dedent | TokenKind::CutBlock)
+                ),
+                "the statement {kind:?} at {:?} ends with {last:?}, in {src:?}",
+                node.range
+            );
+        }
+        if kind == NodeKind::Block {
+            assert!(
+                first == Some(TokenKind::Indent) && last == Some(TokenKind::Dedent),
+                "the Block at {:?} runs from {first:?} to {last:?}, in {src:?}",
+                node.range
+            );
+        }
+        if WHOLE_WORDS.contains(&kind) {
+            assert_eq!(
+                last,
+                Some(TokenKind::WordEnd),
+                "the {kind:?} at {:?} ends with its WordEnd, in {src:?}",
+                node.range
+            );
+        }
+    }
+}
+
+/// The nodes of whole blank-separated words.
+const WHOLE_WORDS: [NodeKind; 9] = [
+    NodeKind::Word,
+    NodeKind::ExprArg,
+    NodeKind::Spread,
+    NodeKind::EnvAssign,
+    NodeKind::CmdName,
+    NodeKind::PositionalParam,
+    NodeKind::RestParam,
+    NodeKind::SwitchParam,
+    NodeKind::OptionParam,
+];
+
 fn check_all(src: &str) -> Parsed {
     let parsed = check_parse(src);
     check_error_nodes(src, &parsed);
+    check_node_ends(src, &parsed);
     parsed
 }
 
