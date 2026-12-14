@@ -155,6 +155,9 @@ impl Lexer<'_> {
 
     fn place_line(&mut self, line: ContentLine) {
         let after_misaligned = self.blocks.after_misaligned.take();
+        if self.cursor.slice(line.offset, line.indent).contains('\t') {
+            return self.place_tab_line(line);
+        }
         let mut closed_a_block = false;
         loop {
             match self.placement(line.indent) {
@@ -197,6 +200,16 @@ impl Lexer<'_> {
             self.error(start, line.indent, LexErrorKind::MisalignedDedent);
         }
         self.blocks.after_misaligned = Some(line.indent);
+    }
+
+    /// A line with a tab in its indentation can't be placed, since a tab has no width: it is
+    /// reported, and stays in the innermost block. If it is indented more, it may have been
+    /// meant as a block, so it gets a `CutBlock`, and a header before it isn't reported without
+    /// one; nor is it an unexpected indent.
+    fn place_tab_line(&mut self, line: ContentLine) {
+        if line.indent > self.blocks.top().indent {
+            self.emit_zero_width(TokenKind::CutBlock);
+        }
     }
 
     /// A line indented more than the misaligned line before it, that stays in the same block,

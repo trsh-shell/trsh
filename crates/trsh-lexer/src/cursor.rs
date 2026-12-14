@@ -66,7 +66,13 @@ impl<'s> Cursor<'s> {
     }
 
     pub(crate) fn text(&self, len: u32) -> &'s str {
-        &self.src[self.pos..self.pos + len as usize]
+        self.slice(0, len)
+    }
+
+    /// The `len` bytes starting `offset` bytes ahead.
+    pub(crate) fn slice(&self, offset: u32, len: u32) -> &'s str {
+        let start = self.pos + offset as usize;
+        &self.src[start..start + len as usize]
     }
 
     /// The char starting `offset` bytes ahead. The caller has checked there is one.

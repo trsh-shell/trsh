@@ -2,7 +2,7 @@
 //! named after it.
 //!
 //! ```text
-//! source_file  = stmt*
+//! source_file  = CutBlock? stmt*                   (a first line indented with a tab)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
 //! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
 //!              | expr_stmt | command_stmt

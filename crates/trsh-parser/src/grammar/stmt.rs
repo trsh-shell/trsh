@@ -16,8 +16,11 @@ pub(super) const RESERVED: TokenSet = TokenSet::new(&[
 /// Lines that continue a reserved construct: the parts of `try … with … finally`.
 const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, TokenKind::FinallyKw]);
 
+/// Statements. A `CutBlock` first stands for the block of a first line indented with a tab,
+/// which the lexer reported.
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
+    p.eat(TokenKind::CutBlock);
     let mut progress = Progress::default();
     while !p.at_eof() {
         progress.advanced(p);

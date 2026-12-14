@@ -8,6 +8,10 @@
 //! after them: a comment above a statement sits with it. At the end of input every open
 //! block gets a `Dedent`, before any trailing blank or comment lines.
 //!
+//! A line with a tab in its indentation has a `TabInIndentation` error and stays in the
+//! innermost block, since a tab has no width; if it is indented more than the block, it gets a
+//! `CutBlock` (see below), which may then come first in the input.
+//!
 //! A line indented between two enclosing blocks is misaligned: it stays in the inner block,
 //! with a `MisalignedDedent` error unless it lines up with a misaligned line already
 //! reported (at the column of the block's last one, or indented more than the line just

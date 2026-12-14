@@ -12,15 +12,14 @@ fn tab_in_indentation() {
             Whitespace " "
             Ident "a"
             Newline "\n"
-            Indent
-              Whitespace "\t"
-              WordText "echo"
-              WordEnd
-              Whitespace " "
-              WordText "1"
-              WordEnd
-              Newline "\n"
-            Dedent
+            CutBlock
+            Whitespace "\t"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "1"
+            WordEnd
+            Newline "\n"
             error 5..6: indentation must use spaces, not tabs
         "#]],
     );

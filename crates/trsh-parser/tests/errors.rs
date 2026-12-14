@@ -3280,6 +3280,38 @@ fn a_run_of_stray_closers_is_one_error() {
 }
 
 #[test]
+fn a_tab_in_indentation_causes_no_layout_errors() {
+    check(
+        "\tif x\n",
+        &expect![[r#"
+        SourceFile
+          CutBlock ""
+          Whitespace "\t"
+          IfStmt
+            IfKw "if"
+            Whitespace " "
+            NameRef
+              Ident "x"
+            Newline "\n"
+        error 6..6: expected an indented block, found the end of the file
+        lex error 0..1: indentation must use spaces, not tabs
+    "#]],
+    );
+    expect![[r#"
+        [
+            "lex error 5..6: indentation must use spaces, not tabs",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if a\n\techo 1\n"));
+    expect![[r#"
+        [
+            "lex error 16..17: indentation must use spaces, not tabs",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if a\n    echo 1\n\techo 2\necho 3\n"));
+}
+
+#[test]
 fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",

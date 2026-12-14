@@ -56,14 +56,14 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
 }
 
 /// `Indent`s and `Dedent`s balance within the nesting budget, and a `CutBlock`, like an
-/// `Indent`, comes right after a `Newline`.
+/// `Indent`, comes right after a `Newline` or first.
 fn check_layout_balanced(lexed: &Lexed) {
     let mut depth = 0i64;
     for (index, token) in lexed.tokens.iter().enumerate() {
         if token.kind == TokenKind::CutBlock {
             assert!(
-                index > 0 && lexed.tokens[index - 1].kind == TokenKind::Newline,
-                "CutBlock {index} must follow a Newline"
+                index == 0 || lexed.tokens[index - 1].kind == TokenKind::Newline,
+                "CutBlock {index} must follow a Newline or come first"
             );
         }
         if token.kind == TokenKind::Indent {
