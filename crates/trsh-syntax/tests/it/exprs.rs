@@ -749,9 +749,9 @@ fn precedence_comparison_over_additive() {
 }
 
 #[test]
-fn precedence_in_and_not_in() {
+fn precedence_in_and_not() {
     check(
-        "let x = a in xs and b not in ys\n",
+        "let x = a in xs and not b in ys\n",
         &expect![[r#"
             SourceFile
               LetStmt
@@ -774,16 +774,17 @@ fn precedence_in_and_not_in() {
                   Whitespace " "
                   AndKw "and"
                   Whitespace " "
-                  BinaryExpr
-                    NameRef
-                      Ident "b"
-                    Whitespace " "
+                  PrefixExpr
                     NotKw "not"
                     Whitespace " "
-                    InKw "in"
-                    Whitespace " "
-                    NameRef
-                      Ident "ys"
+                    BinaryExpr
+                      NameRef
+                        Ident "b"
+                      Whitespace " "
+                      InKw "in"
+                      Whitespace " "
+                      NameRef
+                        Ident "ys"
                 Newline "\n"
         "#]],
     );

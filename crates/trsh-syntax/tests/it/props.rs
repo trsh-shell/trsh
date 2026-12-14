@@ -680,7 +680,7 @@ else
 ",
     r"let x = -
 ",
-    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l not in m - n / o // p % q
+    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l - m / n // o % p
 ",
     r"let x = a +
 ",

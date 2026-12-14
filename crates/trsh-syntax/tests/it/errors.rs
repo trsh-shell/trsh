@@ -962,9 +962,8 @@ fn boolean_left_of_a_fallback() {
             let c = x and y || z
             let d = x or y || z
             let e = x in xs || y
-            let f = x not in xs || y
-            let g = (x == y) || z
-            let h = x || y or z
+            let f = (x == y) || z
+            let g = x || y or z
         "},
         &expect![[r#"
             SourceFile
@@ -1089,31 +1088,6 @@ fn boolean_left_of_a_fallback() {
                 Eq "="
                 Whitespace " "
                 FallbackExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    NotKw "not"
-                    Whitespace " "
-                    InKw "in"
-                    Whitespace " "
-                    NameRef
-                      Ident "xs"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "y"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "g"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
                   ParenExpr
                     LParen "("
                     BinaryExpr
@@ -1135,7 +1109,7 @@ fn boolean_left_of_a_fallback() {
                 LetKw "let"
                 Whitespace " "
                 Name
-                  Ident "h"
+                  Ident "g"
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -1159,7 +1133,144 @@ fn boolean_left_of_a_fallback() {
             error 55..57: `||` is a failure fallback: use `or` for booleans
             error 75..77: `||` is a failure fallback: use `or` for booleans
             error 96..98: `||` is a failure fallback: use `or` for booleans
-            error 121..123: `||` is a failure fallback: use `or` for booleans
+        "#]],
+    );
+}
+
+#[test]
+fn not_in_after_an_operand() {
+    check(
+        "let a = x not in xs\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                NameRef
+                  Ident "x"
+                Whitespace " "
+                Error -> parse error 0
+                  NotKw "not"
+                  Whitespace " "
+                  InKw "in"
+                  Whitespace " "
+                  Ident "xs"
+                Newline "\n"
+            error 10..19: expected the end of the line, found `not`
+        "#]],
+    );
+}
+
+#[test]
+fn not_before_a_membership_test() {
+    check(
+        "let a = not x in xs\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  NotKw "not"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn not_in_in_an_if_condition() {
+    check(
+        indoc! {"
+            if x not in xs
+                echo y
+        "},
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "x"
+                Whitespace " "
+                Error -> parse error 0
+                  NotKw "not"
+                  Whitespace " "
+                  InKw "in"
+                  Whitespace " "
+                  Ident "xs"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "y"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 5..14: expected the end of the line, found `not`
+        "#]],
+    );
+}
+
+#[test]
+fn not_in_in_an_expression_argument() {
+    check(
+        "echo (x not in xs)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          NameRef
+                            Ident "x"
+                          Whitespace " "
+                          Error -> parse error 0
+                            NotKw "not"
+                            Whitespace " "
+                            InKw "in"
+                            Whitespace " "
+                            Ident "xs"
+                          RParen ")"
+                        WordEnd ""
+                Newline "\n"
+            error 8..17: expected `)`, found `not`
         "#]],
     );
 }

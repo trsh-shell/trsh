@@ -147,8 +147,6 @@ token_kinds! {
         Gt = Gt,
         GtEq = GtEq,
         In = InKw,
-        /// `not in`: two tokens, `not` then `in`.
-        NotIn = NotKw InKw,
         Add = Plus,
         Sub = Minus,
         Mul = Star,
