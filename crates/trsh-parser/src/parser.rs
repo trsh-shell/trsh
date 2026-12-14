@@ -664,8 +664,20 @@ impl Parser {
     ) -> Skipped {
         let start = self.pos;
         let m = self.start();
+        self.skip_into_error(m, start, skip, report)
+    }
+
+    /// Skips tokens with `skip`, then completes `m`, started at token `start`, as an `Error`
+    /// node, whose error `report` gives from the range since `start`. `m` must hold something.
+    pub(crate) fn skip_into_error(
+        &mut self,
+        m: Marker,
+        start: usize,
+        skip: impl FnOnce(&mut Parser),
+        report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
+    ) -> Skipped {
         skip(self);
-        assert!(self.pos > start, "an Error node skips something");
+        assert!(self.pos > start, "an Error node holds something");
         let range = self.range_since(start);
         let cause = report(self, range);
         Skipped {

@@ -1136,13 +1136,13 @@ fn invalid_assign_target() {
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                Place
+                Error
                   NameRef
                     Ident "f"
-                  Error
-                    LParen "("
-                    Ident "x"
-                    RParen ")"
+                  LParen "("
+                  Ident "x"
+                  RParen ")"
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -1169,10 +1169,9 @@ fn invalid_assign_target() {
               UnsetStmt
                 UnsetKw "unset"
                 Whitespace " "
-                Place
-                  Error
-                    Int "3"
-                  Missing
+                Error
+                  Int "3"
+                Missing
                 Newline "\n"
             error 4..8: the target must be a name, a field or an index
             error 18..26: expected `=`, found `+`
@@ -3586,8 +3585,7 @@ echo ok
                   Whitespace "    "
                   SetStmt
                     SetKw "set"
-                    Place
-                      Missing
+                    Missing
                     Whitespace " "
                     Eq "="
                     Missing
@@ -4688,15 +4686,14 @@ fn place_must_start_with_a_name() {
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                Place
-                  Error
-                    LBracket "["
-                    Int "1"
-                    RBracket "]"
-                    LBracket "["
-                    Int "0"
-                    RBracket "]"
-                  Missing
+                Error
+                  LBracket "["
+                  Int "1"
+                  RBracket "]"
+                  LBracket "["
+                  Int "0"
+                  RBracket "]"
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4706,15 +4703,15 @@ fn place_must_start_with_a_name() {
               SetStmt
                 SetKw "set"
                 Whitespace " "
-                Place
+                Error
                   NameRef
                     Ident "f"
-                  Error
-                    LParen "("
-                    Ident "x"
-                    RParen ")"
-                    Dot "."
-                    Ident "y"
+                  LParen "("
+                  Ident "x"
+                  RParen ")"
+                  Dot "."
+                  Ident "y"
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4723,8 +4720,7 @@ fn place_must_start_with_a_name() {
                 Newline "\n"
               SetStmt
                 SetKw "set"
-                Place
-                  Missing
+                Missing
                 Whitespace " "
                 Eq "="
                 Whitespace " "
@@ -4733,8 +4729,7 @@ fn place_must_start_with_a_name() {
                 Newline "\n"
               UnsetStmt
                 UnsetKw "unset"
-                Place
-                  Missing
+                Missing
                 Newline "\n"
               SetStmt
                 SetKw "set"

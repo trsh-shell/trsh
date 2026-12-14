@@ -347,6 +347,9 @@ const WHOLE_WORDS: [NodeKind; 9] = [
 enum Part {
     /// A required piece: one child of these, or a `Missing` node.
     One(Kinds),
+    /// A piece that is never missing: one child of these. A node built only when its piece is
+    /// there, as a `Place`, has one.
+    Present(Kinds),
     /// An optional piece: at most one child of these.
     Opt(Kinds),
     /// An optional piece that is required once begun, as a `return`'s value: at most one child
@@ -423,7 +426,7 @@ const STATEMENTS: [NodeKind; 13] = [
 fn parts(kind: NodeKind) -> &'static [Part] {
     use Kinds::{Expr, Nodes, Stmt};
     use NodeKind as K;
-    use Part::{Begun, Elements, Many, One, Opt};
+    use Part::{Begun, Elements, Many, One, Opt, Present};
     const BLOCK: Part = One(Nodes(&[K::Block]));
     const NAME: Part = One(Nodes(&[K::Name]));
     const PARTS: Kinds = Nodes(&[K::DqString, K::SqString, K::CommandSubst, K::Interp]);
@@ -433,7 +436,7 @@ fn parts(kind: NodeKind) -> &'static [Part] {
         K::LetStmt | K::CompFor => &[NAME, One(Expr)],
         K::SetStmt => &[One(Nodes(&[K::Place])), One(Expr)],
         K::UnsetStmt => &[One(Nodes(&[K::Place]))],
-        K::Place => &[One(Nodes(&[
+        K::Place => &[Present(Nodes(&[
             K::NameRef,
             K::VarRef,
             K::FieldExpr,
@@ -603,6 +606,10 @@ fn matches_parts(children: &[Child], parts: &[Part]) -> bool {
         let taken = match part {
             Part::One(kinds) => match rest.first() {
                 Some(&child) if child == missing || kinds.take(child) => 1,
+                Some(_) | None => return false,
+            },
+            Part::Present(kinds) => match rest.first() {
+                Some(&child) if kinds.take(child) => 1,
                 Some(_) | None => return false,
             },
             Part::Opt(kinds) => usize::from(rest.first().is_some_and(|&child| kinds.take(child))),

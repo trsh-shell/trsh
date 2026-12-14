@@ -365,25 +365,30 @@ fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
 /// The target of `set` or `unset`: a name, then `.name` and `[expr]` steps, in the same
 /// `NameRef`, `FieldExpr` and `IndexExpr` nodes as the expression, inside a `Place`. A target
 /// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
-/// the end of the line. Anything else after the place is left to the statement, so `set x 1`
-/// is missing its `=`.
+/// the end of the line: it is an `Error` node, then a `Missing` one, with no `Place`. So a
+/// `Place` always holds a valid target. Anything else after the place is left to the
+/// statement, so `set x 1` is missing its `=`.
 pub(super) fn place(p: &mut Parser, end: TokenSet) {
+    if p.at_set(end) || p.at_line_end() {
+        p.missing_piece(Expected::Name);
+        return;
+    }
     let m = p.start();
     let start = p.position();
-    if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
-        match place_steps(p) {
-            PlaceSteps::Valid | PlaceSteps::TooDeep => {}
-            PlaceSteps::Invalid => {
-                invalid_place(p, start, end);
-            }
-        }
-    } else if p.at_set(end) || p.at_line_end() {
-        p.missing_piece(Expected::Name);
+    let steps = if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
+        place_steps(p)
     } else {
-        let error = invalid_place(p, start, end);
-        p.missing(error);
+        PlaceSteps::Invalid
+    };
+    match steps {
+        PlaceSteps::Valid | PlaceSteps::TooDeep => {
+            m.complete(p, NodeKind::Place);
+        }
+        PlaceSteps::Invalid => {
+            let error = invalid_place(p, m, start, end);
+            p.missing(error);
+        }
     }
-    m.complete(p, NodeKind::Place);
 }
 
 /// Whether a place's steps end where the place can end.
@@ -427,18 +432,17 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 }
 
 /// What can't be assigned: the rest of the target, up to a token in `end`, is skipped, and
-/// the whole target from the token at `start` is reported, unless something was reported at
-/// this spot already, which the skipped tokens then extend. Returns the error.
-fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) -> ErrorCause {
+/// the whole target, `m` from the token at `start`, becomes an `Error` node. It is reported,
+/// unless something was reported at this spot already, which the skipped tokens then extend.
+/// Returns the error.
+fn invalid_place(p: &mut Parser, m: Marker, start: usize, end: TokenSet) -> ErrorCause {
     let marked = p.marked();
-    p.skip_until(end, |p, _| match marked {
-        None => {
-            let range = p.range_since(start);
-            ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
-        }
+    let report = |p: &mut Parser, range| match marked {
+        None => ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget)),
         Some(marked) => extend_marked(p, marked),
-    })
-    .cause
+    };
+    p.skip_into_error(m, start, |p| p.bump_until(end), report)
+        .cause
 }
 
 /// Extends `marked`, reported where tokens were just skipped from, over them, if the parser
