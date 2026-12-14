@@ -1,7 +1,7 @@
 use std::fmt;
 use std::ops::Range;
 
-use trsh_lexer::TokenKind;
+use trsh_lexer::{StmtKeyword, TokenKind};
 
 use crate::parser::MAX_IF_EXPR_NESTING;
 
@@ -99,26 +99,27 @@ pub enum Reserved {
 }
 
 impl Reserved {
-    const ALL: [Reserved; 4] = [
-        Reserved::Match,
-        Reserved::Try,
-        Reserved::With,
-        Reserved::Finally,
-    ];
-
-    /// The reserved keyword a token is, if any.
+    /// The reserved keyword a token is, if any. Each is a statement keyword, so this is an
+    /// exhaustive match over those: a new statement keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
-        Reserved::ALL
-            .into_iter()
-            .find(|keyword| keyword.token() == kind)
-    }
-
-    fn token(self) -> TokenKind {
-        match self {
-            Reserved::Match => TokenKind::MatchKw,
-            Reserved::Try => TokenKind::TryKw,
-            Reserved::With => TokenKind::WithKw,
-            Reserved::Finally => TokenKind::FinallyKw,
+        match kind.stmt_keyword()? {
+            StmtKeyword::Match => Some(Reserved::Match),
+            StmtKeyword::Try => Some(Reserved::Try),
+            StmtKeyword::With => Some(Reserved::With),
+            StmtKeyword::Finally => Some(Reserved::Finally),
+            StmtKeyword::Let
+            | StmtKeyword::Set
+            | StmtKeyword::Unset
+            | StmtKeyword::If
+            | StmtKeyword::Elif
+            | StmtKeyword::Else
+            | StmtKeyword::For
+            | StmtKeyword::While
+            | StmtKeyword::Cmd
+            | StmtKeyword::Fn
+            | StmtKeyword::Return
+            | StmtKeyword::Default
+            | StmtKeyword::Args => None,
         }
     }
 

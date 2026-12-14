@@ -4524,3 +4524,21 @@ fn malformed_signature_words() {
         "#]],
     );
 }
+
+#[test]
+fn reserved_keywords_are_statement_keywords() {
+    use trsh_lexer::TokenKind;
+    use trsh_parser::Reserved;
+    let reserved = [
+        (TokenKind::MatchKw, Reserved::Match),
+        (TokenKind::TryKw, Reserved::Try),
+        (TokenKind::WithKw, Reserved::With),
+        (TokenKind::FinallyKw, Reserved::Finally),
+    ];
+    for (kind, keyword) in reserved {
+        assert_eq!(Reserved::from_token(kind), Some(keyword));
+    }
+    for kind in [TokenKind::LetKw, TokenKind::IfKw, TokenKind::Ident] {
+        assert_eq!(Reserved::from_token(kind), None);
+    }
+}
