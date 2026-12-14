@@ -30,9 +30,7 @@ impl Lexed {
             writeln!(
                 out,
                 "error {}..{}: {}",
-                error.range.start,
-                error.range.end,
-                error.kind.message()
+                error.range.start, error.range.end, error
             )
             .expect("writing to a String can't fail");
             for range in &error.related {

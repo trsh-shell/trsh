@@ -29,7 +29,7 @@ pub fn diagnostics(src: &str) -> Vec<String> {
     });
     let lex_errors = lexed.errors.iter().map(|error| {
         let Range { start, end } = &error.range;
-        let mut line = format!("lex error {start}..{end}: {}", error.kind.message());
+        let mut line = format!("lex error {start}..{end}: {error}");
         for Range { start, end } in &error.related {
             write!(line, "\n  related {start}..{end}").unwrap();
         }

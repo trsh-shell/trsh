@@ -1,6 +1,8 @@
-use crate::LexErrorKind;
+use std::fmt;
+
 use crate::frames::Bracket;
 use crate::nesting::MAX_NESTING;
+use crate::{LexError, LexErrorKind};
 
 /// Where a `$` appeared, so the message can say how to write a literal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,9 +27,17 @@ pub enum SpreadPlace {
     Signature,
 }
 
-impl LexErrorKind {
-    pub fn message(self) -> String {
-        match self {
+impl fmt::Display for LexError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+impl std::error::Error for LexError {}
+
+impl fmt::Display for LexErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match *self {
             Self::TabInIndentation => tab_in_indentation(),
             Self::MisalignedDedent => misaligned_dedent(),
             Self::TooDeeplyNested => too_deeply_nested(),
@@ -46,7 +56,8 @@ impl LexErrorKind {
             Self::Unclosed(bracket) => unclosed(bracket),
             Self::ParenInWord => paren_in_word(),
             Self::UnmatchedCloser(bracket) => unmatched_closer(bracket),
-        }
+        };
+        f.write_str(&message)
     }
 }
 

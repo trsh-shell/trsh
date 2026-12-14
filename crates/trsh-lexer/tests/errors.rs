@@ -790,6 +790,18 @@ let y = (a]
 }
 
 #[test]
+fn errors_display_their_message() {
+    let lexed = trsh_lexer::lex("echo a;b\n");
+    let messages: Vec<String> = lexed.errors.iter().map(ToString::to_string).collect();
+    expect![[r#"
+        [
+            "`;` isn't supported: put each statement on its own line",
+        ]
+    "#]]
+    .assert_debug_eq(&messages);
+}
+
+#[test]
 fn a_run_of_stray_closers_is_one_error() {
     check(
         "let x = a)))\necho a)))\nlet y = a)]\n",
