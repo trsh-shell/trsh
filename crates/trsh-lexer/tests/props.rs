@@ -35,7 +35,7 @@ fn check_invariants(src: &str) {
             token.len > 0
                 || matches!(
                     token.kind,
-                    TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+                    TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
                 ),
             "only layout tokens may be zero-width: {token:?}"
         );

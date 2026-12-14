@@ -27,10 +27,13 @@ git push origin $branch
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             Newline "\n"
             LetKw "let"
@@ -43,14 +46,17 @@ git push origin $branch
             LParen "("
             DollarParen "$("
             WordText "curl"
+            WordEnd
             Whitespace " "
             WordText "-s"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "env"
             Dot "."
             Ident "API_URL"
             RBrace "}"
+            WordEnd
             RParen ")"
             RParen ")"
             Newline "\n"
@@ -80,6 +86,7 @@ git push origin $branch
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 DollarBrace "${"
@@ -89,17 +96,22 @@ git push origin $branch
                 RBrace "}"
                 StrText " is in stock"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
                 TriviaNewline "\n"
               Dedent
             Dedent
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "push"
+            WordEnd
             Whitespace " "
             WordText "origin"
+            WordEnd
             Whitespace " "
             Var "$branch"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -198,11 +210,14 @@ echo $name ...$files
             Int "9090"
             Newline "\n"
             WordText "echo"
+            WordEnd
             Whitespace " "
             Var "$name"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
             Var "$files"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -219,12 +234,14 @@ RUST_LOG=debug cargo run        # for one command only
 "#,
         &expect![[r##"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "env"
             Dot "."
             Ident "HOME"
             RBrace "}"
+            WordEnd
             Newline "\n"
             LetKw "let"
             Whitespace " "
@@ -263,10 +280,13 @@ RUST_LOG=debug cargo run        # for one command only
             EnvName "RUST_LOG"
             Eq "="
             WordText "debug"
+            WordEnd
             Whitespace " "
             WordText "cargo"
+            WordEnd
             Whitespace " "
             WordText "run"
+            WordEnd
             Whitespace "        "
             Comment "# for one command only"
             Newline "\n"
@@ -305,8 +325,10 @@ let path = expand(path)             # shadowing: step-by-step transforms
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             Var "$mode"
+            WordEnd
             Whitespace "                          "
             Comment "# error: `mode` isn't declared here"
             Newline "\n"
@@ -382,23 +404,30 @@ pwd                      # unchanged
             Indent
               Whitespace "    "
               WordText "cd"
+              WordEnd
               Whitespace " "
               WordText "./frontend"
+              WordEnd
               Whitespace "        "
               Comment "# only for the duration of `build`"
               Newline "\n"
               Whitespace "    "
               WordText "npm"
+              WordEnd
               Whitespace " "
               WordText "run"
+              WordEnd
               Whitespace " "
               WordText "build"
+              WordEnd
               Newline "\n"
               TriviaNewline "\n"
             Dedent
             WordText "build"
+            WordEnd
             Newline "\n"
             WordText "pwd"
+            WordEnd
             Whitespace "                      "
             Comment "# unchanged"
             Newline "\n"
@@ -448,10 +477,13 @@ rsync -a dist host:/srv/${stage}-blue
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "in"
+              WordEnd
               Whitespace " "
               WordText "range"
+              WordEnd
               Newline "\n"
             Dedent
             LetKw "let"
@@ -466,10 +498,13 @@ rsync -a dist host:/srv/${stage}-blue
             LParen "("
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             RParen ")"
             RParen ")"
             RParen ")"
@@ -509,16 +544,20 @@ rsync -a dist host:/srv/${stage}-blue
             RBracket "]"
             Newline "\n"
             WordText "rsync"
+            WordEnd
             Whitespace " "
             WordText "-a"
+            WordEnd
             Whitespace " "
             WordText "dist"
+            WordEnd
             Whitespace " "
             WordText "host:/srv/"
             DollarBrace "${"
             Ident "stage"
             RBrace "}"
             WordText "-blue"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -540,10 +579,13 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             Whitespace "     "
             Comment "# an external program"
@@ -556,10 +598,13 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "--dry"
+            WordEnd
             RParen ")"
             Whitespace "                "
             Comment "# a cmd: its stdout, like any program"
@@ -572,16 +617,21 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "grep"
+            WordEnd
             Whitespace " "
             WordText "fix"
+            WordEnd
             RParen ")"
             Whitespace "    "
             Comment "# a pipeline: the last stage's stdout"
@@ -598,28 +648,37 @@ sort <<< $names
 ",
         &expect![[r#"
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "shout"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "head"
+            WordEnd
             Whitespace " "
             WordText "-n"
+            WordEnd
             Whitespace " "
             WordText "5"
+            WordEnd
             Newline "\n"
             WordText "sort"
+            WordEnd
             Whitespace " "
             HereString "<<<"
             Whitespace " "
             Var "$names"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -637,22 +696,28 @@ fn strings() {
 "#,
         &expect![[r##"
             SqString "'no $interpolation here'"
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "hello "
             Var "$name"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "branch: "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "total: "
@@ -664,6 +729,7 @@ fn strings() {
             Ident "b"
             RBrace "}"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "user: "
@@ -673,11 +739,13 @@ fn strings() {
             Ident "name"
             RBrace "}"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             Var "$file"
             StrText ".txt"
             DoubleQuote "\""
+            WordEnd
             Whitespace "                 "
             Comment "# $file followed by \".txt\""
             Newline "\n"
@@ -718,10 +786,12 @@ deploy prod web1 --region eu-west-1 -v
             LongFlag "--region"
             Eq "="
             WordText "us-east-1"
+            WordEnd
             Whitespace " "
             LongFlag "--retries"
             Eq "="
             WordText "3"
+            WordEnd
             Newline "\n"
             Whitespace "    "
             Comment "# Deploy the app to STAGE on the given HOSTS."
@@ -735,11 +805,13 @@ deploy prod web1 --region eu-west-1 -v
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 StrText "would deploy to "
                 Var "$stage"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
                 Whitespace "        "
                 ReturnKw "return"
@@ -757,39 +829,54 @@ deploy prod web1 --region eu-west-1 -v
               Indent
                 Whitespace "        "
                 WordText "rsync"
+                WordEnd
                 Whitespace " "
                 WordText "-a"
+                WordEnd
                 Whitespace " "
                 WordText "./dist"
+                WordEnd
                 Whitespace " "
                 Var "$h"
                 WordText ":/srv/"
                 Var "$stage"
+                WordEnd
                 Newline "\n"
                 TriviaNewline "\n"
               Dedent
             Dedent
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "web1"
+            WordEnd
             Whitespace " "
             WordText "web2"
+            WordEnd
             Whitespace " "
             WordText "--dry"
+            WordEnd
             Newline "\n"
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "web1"
+            WordEnd
             Whitespace " "
             WordText "--region"
+            WordEnd
             Whitespace " "
             WordText "eu-west-1"
+            WordEnd
             Whitespace " "
             WordText "-v"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -823,6 +910,7 @@ fn subcommands() {
             LongFlag "--stage"
             Eq "="
             WordText "staging"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "
@@ -850,13 +938,17 @@ fn subcommands() {
               Indent
                 Whitespace "        "
                 WordText "rsync"
+                WordEnd
                 Whitespace " "
                 WordText "-a"
+                WordEnd
                 Whitespace " "
                 WordText "dist"
+                WordEnd
                 Whitespace " "
                 Var "$host"
                 WordText ":/srv"
+                WordEnd
                 Newline "\n"
                 TriviaNewline "\n"
               Dedent
@@ -876,6 +968,7 @@ fn subcommands() {
                 Indent
                   Whitespace "            "
                   WordText "echo"
+                  WordEnd
                   Whitespace " "
                   DoubleQuote "\""
                   StrText "rolling back "
@@ -883,6 +976,7 @@ fn subcommands() {
                   StrText " to "
                   Var "$version"
                   DoubleQuote "\""
+                  WordEnd
                   Newline "\n"
                   TriviaNewline "\n"
                 Dedent
@@ -893,10 +987,12 @@ fn subcommands() {
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 StrText "usage: deploy [prod|rollback]"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
               Dedent
             Dedent
@@ -973,8 +1069,10 @@ let names = adults(users, min_age = 21)
               LParen "("
               DollarParen "$("
               WordText "lookup-host"
+              WordEnd
               Whitespace " "
               Var "$stage"
+              WordEnd
               RParen ")"
               RParen ")"
               Newline "\n"
@@ -1038,8 +1136,10 @@ exit 1
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "describe"
+            WordEnd
             RParen ")"
             Whitespace " "
             ElseKw "else"
@@ -1049,18 +1149,24 @@ exit 1
             DoubleQuote "\""
             Newline "\n"
             WordText "fail"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "msg"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             WordText "raise"
+            WordEnd
             Whitespace " "
             Var "$e"
+            WordEnd
             Newline "\n"
             WordText "exit"
+            WordEnd
             Whitespace " "
             WordText "1"
+            WordEnd
             Newline "\n"
         "#]],
     );

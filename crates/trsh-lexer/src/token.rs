@@ -1,3 +1,22 @@
+//! The token contract.
+//!
+//! # Words
+//!
+//! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word
+//! ends with a zero-width `WordEnd` placed right after its last part. A word is every
+//! non-trivia token since the previous `WordEnd`, operator or line start, so the parser never
+//! needs to look at trivia: trivia is truly ignorable. A command word ends at a blank, a line
+//! break, an operator (`|`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
+//! closer (`)` inside `$(`). A `\` and line break inside a word doesn't end it, as in bash:
+//! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
+//! Operators (`Pipe`, redirects) are not words and have no `WordEnd`.
+//!
+//! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
+//! (`(expr)`), then parts (`WordText`, `SqString`, `Var`, a `DoubleQuote … DoubleQuote` string,
+//! `DollarParen … RParen`, `DollarBrace … RBrace`, or an `Error`). An env assignment is one word:
+//! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
+//! before its `WordEnd`.
+
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +44,8 @@ pub enum TokenKind {
     Indent,
     /// Zero-width, one per closed block.
     Dedent,
+    /// Zero-width, right after the last part of a command or signature word.
+    WordEnd,
 
     // Statement and expression keywords
     LetKw,
@@ -147,6 +168,7 @@ impl TokenKind {
             TokenKind::Newline
             | TokenKind::Indent
             | TokenKind::Dedent
+            | TokenKind::WordEnd
             | TokenKind::LetKw
             | TokenKind::SetKw
             | TokenKind::UnsetKw
@@ -231,6 +253,7 @@ impl TokenKind {
             TokenKind::TriviaNewline | TokenKind::Newline => "the end of the line",
             TokenKind::Indent => "an indented block",
             TokenKind::Dedent => "the end of the block",
+            TokenKind::WordEnd => "the end of the word",
             TokenKind::LetKw => "`let`",
             TokenKind::SetKw => "`set`",
             TokenKind::UnsetKw => "`unset`",

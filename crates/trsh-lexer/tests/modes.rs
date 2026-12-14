@@ -29,26 +29,35 @@ args=1 cmd
             RParen ")"
             Newline "\n"
             WordText "f"
+            WordEnd
             Whitespace " "
             LParen "("
             Ident "x"
             RParen ")"
+            WordEnd
             Newline "\n"
             WordText "iffy"
+            WordEnd
             Whitespace " "
             WordText "thing"
+            WordEnd
             Newline "\n"
             WordText "if-up"
+            WordEnd
             Whitespace " "
             WordText "eth0"
+            WordEnd
             Newline "\n"
             WordText "match.sh"
+            WordEnd
             Newline "\n"
             EnvName "args"
             Eq "="
             WordText "1"
+            WordEnd
             Whitespace " "
             WordText "cmd"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -61,16 +70,22 @@ fn keywords_are_words_in_commands() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "if"
+            WordEnd
             Whitespace " "
             WordText "let"
+            WordEnd
             Whitespace " "
             WordText "match"
+            WordEnd
             Whitespace " "
             WordText "not-found"
+            WordEnd
             Whitespace " "
             WordText "ok"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -83,6 +98,7 @@ fn cmd_word_parts() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a"
             SqString "'b'"
@@ -95,14 +111,19 @@ fn cmd_word_parts() {
             RBrace "}"
             DollarParen "$("
             WordText "f"
+            WordEnd
             RParen ")"
             WordText "~/*.txt"
+            WordEnd
             Whitespace " "
             WordText "{x}"
+            WordEnd
             Whitespace " "
             WordText "=y"
+            WordEnd
             Whitespace " "
             WordText "-1"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -115,8 +136,10 @@ fn cmd_hash_starts_comment_only_at_word_start() {
 ",
         &expect![[r##"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a#b"
+            WordEnd
             Whitespace " "
             Comment "#c"
             Newline "\n"
@@ -131,6 +154,7 @@ fn cmd_paren_expr_argument() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             LParen "("
             Int "1"
@@ -139,6 +163,7 @@ fn cmd_paren_expr_argument() {
             Whitespace " "
             Int "2"
             RParen ")"
+            WordEnd
             Whitespace " "
             LParen "("
             Ident "f"
@@ -147,6 +172,7 @@ fn cmd_paren_expr_argument() {
             RParen ")"
             RParen ")"
             WordText ".txt"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -159,16 +185,20 @@ fn cmd_spread() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
             Var "$files"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
             LParen "("
             Ident "xs"
             RParen ")"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -181,15 +211,20 @@ fn cmd_close_paren_is_text_outside_capture() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a)b"
+            WordEnd
             Whitespace " "
             DollarParen "$("
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "c"
+            WordEnd
             RParen ")"
             WordText "d)"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -202,36 +237,46 @@ fn cmd_redirects() {
 ",
         &expect![[r#"
             WordText "sort"
+            WordEnd
             Whitespace " "
             RedirectIn "<"
             WordText "in"
+            WordEnd
             Whitespace " "
             RedirectOut ">"
             WordText "out"
+            WordEnd
             Whitespace " "
             RedirectAppend ">>"
             WordText "log"
+            WordEnd
             Whitespace " "
             HereString "<<<"
             Whitespace " "
             Var "$x"
+            WordEnd
             Whitespace " "
             RedirectAll "&>"
             WordText "all"
+            WordEnd
             Whitespace " "
             FdRedirectOut "2>"
             WordText "err"
+            WordEnd
             Whitespace " "
             FdRedirectAppend "2>>"
             WordText "err"
+            WordEnd
             Whitespace " "
             FdDup "10>&1"
             Whitespace " "
             FdDup ">&2"
             Whitespace " "
             WordText "a"
+            WordEnd
             RedirectOut ">"
             WordText "b"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -246,21 +291,27 @@ fn cmd_env_assignments() {
             EnvName "FOO"
             Eq "="
             WordText "bar"
+            WordEnd
             Whitespace " "
             EnvName "BAR"
             Eq "="
             Var "$x"
+            WordEnd
             Whitespace " "
             WordText "cmd"
+            WordEnd
             Whitespace " "
             WordText "A=b"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             EnvName "B"
             Eq "="
+            WordEnd
             Whitespace " "
             WordText "c"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -284,6 +335,7 @@ fn dq_parts() {
             StrText " "
             DollarParen "$("
             WordText "y"
+            WordEnd
             RParen ")"
             StrText " "
             DollarBrace "${"
@@ -291,6 +343,7 @@ fn dq_parts() {
             RBrace "}"
             StrText " {}()"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -308,6 +361,7 @@ fn dq_var_then_text() {
             Var "$a"
             StrText "-b"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -320,6 +374,7 @@ fn nested_modes() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a "
@@ -328,15 +383,18 @@ fn nested_modes() {
             LParen "("
             DollarParen "$("
             WordText "ls"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "x"
             DoubleQuote "\""
+            WordEnd
             RParen ")"
             RParen ")"
             RBrace "}"
             StrText " b"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -357,8 +415,10 @@ fn capture_inside_expr() {
             LBracket "["
             DollarParen "$("
             WordText "ls"
+            WordEnd
             Whitespace " "
             WordText "-a"
+            WordEnd
             RParen ")"
             Comma ","
             Whitespace " "
@@ -552,6 +612,7 @@ fn expr_map_in_dollar_brace() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Whitespace " "
@@ -570,6 +631,7 @@ fn expr_map_in_dollar_brace() {
             Ident "a"
             Whitespace " "
             RBrace "}"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -599,12 +661,14 @@ fn signature() {
             LongFlag "--region"
             Eq "="
             WordText "us-east-1"
+            WordEnd
             Whitespace " "
             LongFlag "--name"
             Eq "="
             DoubleQuote "\""
             StrText "a b"
             DoubleQuote "\""
+            WordEnd
             Whitespace " "
             Comment "# doc"
             Newline "\n"
@@ -619,28 +683,40 @@ fn cmd_operators_split_words() {
 ",
         &expect![[r#"
             WordText "ls"
+            WordEnd
             Pipe "|"
             WordText "grep"
+            WordEnd
             Whitespace " "
             WordText "x"
+            WordEnd
             RedirectOut ">"
             WordText "out"
+            WordEnd
             Whitespace " "
             WordText "a"
+            WordEnd
             RedirectAppend ">>"
             WordText "b"
+            WordEnd
             Whitespace " "
             WordText "c"
+            WordEnd
             RedirectIn "<"
             WordText "in"
+            WordEnd
             Whitespace " "
             WordText "d"
+            WordEnd
             HereString "<<<"
             Var "$x"
+            WordEnd
             Whitespace " "
             WordText "e"
+            WordEnd
             RedirectAll "&>"
             WordText "f"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -653,15 +729,20 @@ fn cmd_fd_redirect_only_at_word_start() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a2"
+            WordEnd
             RedirectOut ">"
             WordText "b"
+            WordEnd
             Whitespace " "
             FdDup "2>&1"
             WordText "x"
+            WordEnd
             Whitespace " "
             WordText "a2"
+            WordEnd
             FdDup ">&1"
             Newline "\n"
         "#]],
@@ -675,26 +756,36 @@ fn cmd_operators_after_word_parts() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             Var "$x"
+            WordEnd
             Pipe "|"
             WordText "tr"
+            WordEnd
             Whitespace " "
             WordText "a"
+            WordEnd
             Whitespace " "
             WordText "b"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "q"
             DoubleQuote "\""
+            WordEnd
             RedirectOut ">"
             WordText "out"
+            WordEnd
             Whitespace " "
             DollarParen "$("
             WordText "ls"
+            WordEnd
             RParen ")"
+            WordEnd
             Pipe "|"
             WordText "wc"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -707,12 +798,15 @@ fn cmd_operators_inside_quotes_are_literal() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a|b>c&d;e"
             DoubleQuote "\""
+            WordEnd
             Whitespace " "
             SqString "'f|g<h'"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -735,17 +829,22 @@ echo after
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             TriviaNewline "\n"
             Whitespace "    "
             Pipe "|"
             Whitespace " "
             WordText "grep"
+            WordEnd
             Whitespace " "
             WordText "fix"
+            WordEnd
             Whitespace "   "
             Comment "# only fixes"
             TriviaNewline "\n"
@@ -753,15 +852,20 @@ echo after
             Pipe "|"
             Whitespace " "
             WordText "head"
+            WordEnd
             Whitespace " "
             WordText "-n"
+            WordEnd
             Whitespace " "
             WordText "5"
+            WordEnd
             RParen ")"
             Newline "\n"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "after"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -785,32 +889,42 @@ echo out
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               DollarParen "$("
               WordText "ls"
+              WordEnd
               TriviaNewline "\n"
               Whitespace "        "
               DoubleQuote "\""
               StrText "dir"
               DoubleQuote "\""
+              WordEnd
               TriviaNewline "\n"
               Whitespace "      "
               Pipe "|"
               Whitespace " "
               WordText "sort"
+              WordEnd
               RParen ")"
+              WordEnd
               Whitespace " "
               WordText "done"
+              WordEnd
               Newline "\n"
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "next"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "out"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -832,6 +946,7 @@ fn capture_nested_frames_across_lines() {
             Whitespace " "
             DollarParen "$("
             WordText "echo"
+            WordEnd
             Whitespace " "
             LParen "("
             Int "1"
@@ -841,17 +956,22 @@ fn capture_nested_frames_across_lines() {
             Whitespace "    "
             Int "2"
             RParen ")"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a b"
             DoubleQuote "\""
+            WordEnd
             Whitespace " "
             DollarParen "$("
             WordText "ls"
+            WordEnd
             TriviaNewline "\n"
             Whitespace "    "
             WordText "-a"
+            WordEnd
             RParen ")"
+            WordEnd
             RParen ")"
             Newline "\n"
         "#]],
@@ -867,19 +987,24 @@ three"
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "one"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "  "
               WordText "two"
+              WordEnd
               Whitespace " "
               Var "$x"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "three"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             error 5..6: this string must be closed with a matching quote
             error 24..25: this string must be closed with a matching quote
@@ -895,13 +1020,16 @@ fn sq_string_ends_at_the_line_break() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             SqString "'one"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "  "
               WordText "two"
               SqString "'"
+              WordEnd
               Newline "\n"
             Dedent
             error 5..6: this string must be closed with a matching quote
@@ -927,24 +1055,31 @@ echo out
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               DoubleQuote "\""
               StrText "one"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "two"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "next"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "out"
+            WordEnd
             Newline "\n"
             error 14..15: this string must be closed with a matching quote
             error 22..23: this string must be closed with a matching quote
@@ -960,12 +1095,14 @@ fn dq_backslash_newline_is_an_escape() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a "
             Escape "\\\n"
             StrText "    b"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -985,6 +1122,7 @@ finally a.b
             Whitespace " "
             DollarParen "$("
             WordText "ls"
+            WordEnd
             RParen ")"
             Whitespace " "
             Ident "x"
@@ -994,13 +1132,17 @@ finally a.b
             Indent
               Whitespace "    "
               WordText "ok"
+              WordEnd
               Whitespace " "
               WordText "-"
+              WordEnd
               RedirectOut ">"
               Whitespace " "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "found"
+              WordEnd
               Newline "\n"
             Dedent
             WithKw "with"
@@ -1012,6 +1154,97 @@ finally a.b
             Ident "a"
             Dot "."
             Ident "b"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn keyword_must_be_the_whole_first_command_word() {
+    check(
+        r#"if:x
+let+1
+if"a"
+return$x
+else#x
+if \
+  x
+"#,
+        &expect![[r#"
+            WordText "if:x"
+            WordEnd
+            Newline "\n"
+            WordText "let+1"
+            WordEnd
+            Newline "\n"
+            WordText "if"
+            DoubleQuote "\""
+            StrText "a"
+            DoubleQuote "\""
+            WordEnd
+            Newline "\n"
+            WordText "return"
+            Var "$x"
+            WordEnd
+            Newline "\n"
+            WordText "else#x"
+            WordEnd
+            Newline "\n"
+            IfKw "if"
+            Whitespace " "
+            LineContinuation "\\\n"
+            Whitespace "  "
+            Ident "x"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn backslash_newline_joins_a_word_as_in_bash() {
+    check(
+        r"echo foo\
+bar
+echo foo\
+  bar
+echo foo \
+bar
+if\
+x
+",
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "foo"
+            LineContinuation "\\\n"
+            WordText "bar"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "foo"
+            WordEnd
+            LineContinuation "\\\n"
+            Whitespace "  "
+            WordText "bar"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "foo"
+            WordEnd
+            Whitespace " "
+            LineContinuation "\\\n"
+            WordText "bar"
+            WordEnd
+            Newline "\n"
+            WordText "if"
+            LineContinuation "\\\n"
+            WordText "x"
+            WordEnd
             Newline "\n"
         "#]],
     );

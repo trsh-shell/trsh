@@ -17,6 +17,12 @@ pub(crate) fn is_blank(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
 }
 
+/// Bytes that end a word wherever they appear and start an operator (or an error, for `&` and
+/// `;`). Digits only start an fd redirect at the start of a word, so `a2>b` is `a2` then `>b`.
+pub(crate) fn is_operator_start(byte: u8) -> bool {
+    matches!(byte, b'|' | b'>' | b'<' | b'&' | b';')
+}
+
 impl<'s> Cursor<'s> {
     pub(crate) fn new(src: &'s str) -> Self {
         Self { src, pos: 0 }
@@ -77,6 +83,26 @@ impl<'s> Cursor<'s> {
 
     pub(crate) fn line_cont_len(&self) -> Option<u32> {
         self.line_cont_len_at(0)
+    }
+
+    /// Whether a command word ends `offset` bytes ahead, in a frame that `closer` closes (`)`
+    /// inside `$(`): at a blank, a line break, an operator, the end of input or `closer`. This
+    /// is the one definition of a word's end. A line continuation doesn't end a word: the word
+    /// goes on after it, as in bash.
+    pub(crate) fn word_ends_at(&self, offset: u32, closer: Option<u8>) -> bool {
+        let mut offset = offset;
+        while let Some(len) = self.line_cont_len_at(offset) {
+            offset += len;
+        }
+        match self.peek_at(offset) {
+            None => true,
+            Some(byte) => {
+                is_blank(byte)
+                    || is_operator_start(byte)
+                    || Some(byte) == closer
+                    || self.newline_len_at(offset).is_some()
+            }
+        }
     }
 
     /// The number of bytes from `offset` on that satisfy `pred`.

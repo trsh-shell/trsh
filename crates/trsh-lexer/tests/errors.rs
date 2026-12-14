@@ -15,8 +15,10 @@ fn tab_in_indentation() {
             Indent
               Whitespace "\t"
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline "\n"
             Dedent
             error 5..6: indentation must use spaces, not tabs
@@ -41,23 +43,31 @@ echo 4
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline "\n"
               Whitespace "  "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "2"
+              WordEnd
               Newline "\n"
               Whitespace "  "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "3"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "4"
+            WordEnd
             Newline "\n"
             error 16..18: this line's indentation must match an enclosing block
             error 25..27: this line's indentation must match an enclosing block
@@ -354,13 +364,17 @@ echo next
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "abc"
+            WordEnd
             Newline "\n"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "next"
+            WordEnd
             Newline "\n"
             error 5..6: this string must be closed with a matching quote
         "#]],
@@ -375,12 +389,16 @@ echo next
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             SqString "'abc"
+            WordEnd
             Newline "\n"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "next"
+            WordEnd
             Newline "\n"
             error 5..6: this string must be closed with a matching quote
         "#]],
@@ -393,9 +411,11 @@ fn unterminated_string_at_eof() {
         "echo \"abc",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "abc"
+            WordEnd
             Newline
             error 5..6: this string must be closed with a matching quote
         "#]],
@@ -409,6 +429,7 @@ fn invalid_escape() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a"
@@ -416,6 +437,7 @@ fn invalid_escape() {
             StrText "b"
             Escape "\\é"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             error 7..9: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
             error 10..13: `\é` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
@@ -430,12 +452,14 @@ fn lone_dollar_in_string() {
 "#,
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "costs "
             Error "$"
             StrText "5"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             error 12..13: `$` must be followed by a name, `(` or `{`; write `\$` for a literal dollar sign
         "#]],
@@ -449,11 +473,14 @@ fn lone_dollar_in_word() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             Error "$"
+            WordEnd
             Whitespace " "
             Error "$"
             WordText "5"
+            WordEnd
             Newline "\n"
             error 5..6: `$` must be followed by a name, `(` or `{`; quote it as '$' for a literal dollar sign
             error 7..8: `$` must be followed by a name, `(` or `{`; quote it as '$' for a literal dollar sign
@@ -491,8 +518,10 @@ fn background() {
 ",
         &expect![[r#"
             WordText "sleep"
+            WordEnd
             Whitespace " "
             WordText "1"
+            WordEnd
             Whitespace " "
             Error "&"
             Newline "\n"
@@ -508,12 +537,15 @@ fn and_and() {
 ",
         &expect![[r#"
             WordText "make"
+            WordEnd
             Whitespace " "
             Error "&&"
             Whitespace " "
             WordText "make"
+            WordEnd
             Whitespace " "
             WordText "install"
+            WordEnd
             Newline "\n"
             error 5..7: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
         "#]],
@@ -527,14 +559,18 @@ fn semicolon() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a"
+            WordEnd
             Whitespace " "
             Error ";"
             Whitespace " "
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "b"
+            WordEnd
             Newline "\n"
             error 7..8: `;` isn't supported: put each statement on its own line
         "#]],
@@ -549,11 +585,14 @@ let x = \ 1
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a"
             Error "\\"
+            WordEnd
             Whitespace " "
             WordText "b"
+            WordEnd
             Newline "\n"
             LetKw "let"
             Whitespace " "
@@ -577,10 +616,12 @@ fn backslash_at_eof_in_string() {
         "echo \"a\\",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "a"
             StrText "\\"
+            WordEnd
             Newline
             error 5..6: this string must be closed with a matching quote
         "#]],
@@ -666,6 +707,7 @@ echo $(ls
             Whitespace " "
             DollarParen "$("
             WordText "ls"
+            WordEnd
             TriviaNewline "\n"
             Newline
             error 26..28: this `$(` must be closed with `)`
@@ -744,18 +786,25 @@ fn ampersand_and_semicolon_mid_word() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a"
+            WordEnd
             Error "&"
             WordText "b"
+            WordEnd
             Whitespace " "
             WordText "c"
+            WordEnd
             Error ";"
             WordText "d"
+            WordEnd
             Whitespace " "
             WordText "e"
+            WordEnd
             Error "&&"
             WordText "f"
+            WordEnd
             Newline "\n"
             error 6..7: `&` isn't supported: trsh has no background jobs
             error 10..11: `;` isn't supported: put each statement on its own line
@@ -780,19 +829,25 @@ echo c
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               DoubleQuote "\""
               StrText "abc"
+              WordEnd
               Newline "\n"
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "b"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "c"
+            WordEnd
             Newline "\n"
             error 14..15: this string must be closed with a matching quote
         "#]],
@@ -806,10 +861,13 @@ fn unterminated_sq_string_at_eof() {
 def",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             SqString "'abc"
+            WordEnd
             Newline "\n"
             WordText "def"
+            WordEnd
             Newline
             error 5..6: this string must be closed with a matching quote
         "#]],
@@ -824,17 +882,22 @@ fn unclosed_capture_at_eof() {
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DollarParen "$("
             WordText "ls"
+            WordEnd
             TriviaNewline "\n"
             Whitespace "    "
             Pipe "|"
             Whitespace " "
             WordText "grep"
+            WordEnd
             Whitespace " "
             WordText "x"
+            WordEnd
             TriviaNewline "\n"
+            WordEnd
             Newline
             error 5..7: this `$(` must be closed with `)`
         "#]],

@@ -32,15 +32,19 @@ echo 2
                 Indent
                   Whitespace "            "
                   WordText "echo"
+                  WordEnd
                   Whitespace " "
                   WordText "1"
+                  WordEnd
                   Newline "\n"
                 Dedent
               Dedent
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "2"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -69,19 +73,25 @@ echo 3
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 WordText "1"
+                WordEnd
                 Newline "\n"
               Dedent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "2"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "3"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -110,8 +120,10 @@ echo 2
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline "\n"
               Whitespace "  "
               Comment "# misaligned comment"
@@ -119,8 +131,10 @@ echo 2
               TriviaNewline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "2"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -137,15 +151,19 @@ let x = 1 + \
 ",
         &expect![[r#"
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "a"
+            WordEnd
             Whitespace " "
             LineContinuation "\\\n"
             Whitespace "    "
             WordText "b"
+            WordEnd
             Whitespace " "
             LineContinuation "\\\n"
             WordText "c"
+            WordEnd
             Newline "\n"
             LetKw "let"
             Whitespace " "
@@ -228,8 +246,10 @@ fn no_trailing_newline() {
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline
             Dedent
         "#]],
@@ -248,14 +268,18 @@ fn crlf() {
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline "\r\n"
               TriviaNewline "\r\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "2"
+            WordEnd
             Newline "\r\n"
         "#]],
     );
@@ -294,13 +318,17 @@ echo b
             Indent
               Whitespace "  "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "a"
+              WordEnd
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             WordText "b"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -322,8 +350,10 @@ fn trailing_blank_lines_before_dedent() {
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "1"
+              WordEnd
               Newline "\n"
               TriviaNewline "\n"
               TriviaNewline "\n"

@@ -28,21 +28,18 @@ impl Lexer<'_> {
         self.run_line(mode);
     }
 
-    /// A statement keyword must be the whole word: `if-up` and `match.sh` are commands, and
-    /// so is `args=1 cmd`.
+    /// A keyword leads the line only if the line's first command word, as the word scanner
+    /// finds it, is exactly the keyword: `if-up`, `if:x`, `let+1`, `if"a"` and `args=1` start
+    /// commands. A line whose first word starts with `name(` is a call.
     fn classify(&self) -> Lead {
         let len = self.cursor.ident_len();
-        let next = self.cursor.peek_at(len);
-        let keyword_ends = !next.is_some_and(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'/' | b'=')
-        });
-        let keyword = match len {
-            0 => None,
-            _ => StmtKeyword::from_text(self.cursor.text(len)),
-        };
+        if len == 0 {
+            return Lead::Command;
+        }
+        let keyword = StmtKeyword::from_text(self.cursor.text(len));
         match keyword {
-            Some(keyword) if keyword_ends => Lead::Keyword(keyword),
-            Some(_) | None if len > 0 && next == Some(b'(') => Lead::Call,
+            Some(keyword) if self.cursor.word_ends_at(len, None) => Lead::Keyword(keyword),
+            Some(_) | None if self.cursor.peek_at(len) == Some(b'(') => Lead::Call,
             Some(_) | None => Lead::Command,
         }
     }

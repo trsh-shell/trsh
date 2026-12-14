@@ -1,34 +1,13 @@
 //! Command mode: words, word parts, redirects and pipes.
 
-use crate::cursor::is_blank;
+use crate::cursor::{is_blank, is_operator_start};
 use crate::frames::{Bracket, FrameState, Position, Word};
 use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
-/// Bytes that end a word wherever they appear and start an operator (or an error, for `&` and
-/// `;`). Digits only start an fd redirect at the start of a word, so `a2>b` is `a2` then `>b`.
-fn is_operator_start(byte: u8) -> bool {
-    matches!(byte, b'|' | b'>' | b'<' | b'&' | b';')
-}
-
 impl Lexer<'_> {
-    /// Whether a command word ends `offset` bytes ahead: at a blank, a line break, an operator,
-    /// the end of input, or the byte that closes the innermost frame (`)` inside `$(`). A line
-    /// continuation doesn't end a word: the word goes on after it, as in bash.
+    /// Whether a command word ends `offset` bytes ahead, in the innermost frame.
     pub(crate) fn word_ends_at(&self, offset: u32) -> bool {
-        let mut offset = offset;
-        while let Some(len) = self.cursor.line_cont_len_at(offset) {
-            offset += len;
-        }
-        let closer = self.frame().kind.closer();
-        match self.cursor.peek_at(offset) {
-            None => true,
-            Some(byte) => {
-                is_blank(byte)
-                    || is_operator_start(byte)
-                    || Some(byte) == closer
-                    || self.cursor.newline_len_at(offset).is_some()
-            }
-        }
+        self.cursor.word_ends_at(offset, self.frame().kind.closer())
     }
 
     fn cmd_position(&self) -> Position {
