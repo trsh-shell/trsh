@@ -15,7 +15,8 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ```
 
 - The lexer and the parser don't share state, and the parser never looks at columns. The lexer picks each line's mode (command, expression, signature) lexically and owns layout: it emits `Newline`, `Indent`, `Dedent` and `WordEnd`, and applies the offside rule inside brackets. The token contract is documented in `crates/trsh-lexer/src/token.rs`.
-- The parser emits events and knows nothing about the tree library. The CST is lossless: printing it gives back the source byte for byte.
+- The parser emits events and knows nothing about the tree library. `trsh-syntax` builds the CST from them: `SyntaxTree::parse` runs the lexer and the parser and replays the events into a syntree tree (`replay` decides where trivia goes), keeping the text and both phases' diagnostics. The CST is lossless: printing it gives back the source byte for byte. Every `Error` and `Missing` node, and every `Error`, `Cut` and `CutBlock` token, carries the id of the diagnostic it stands for. syntree stays behind `SyntaxNode`, `SyntaxToken` and `SyntaxElement`.
+- The parser's snapshot tests are in `trsh-syntax` and print the CST; the parser's own tests are properties of its events.
 - AST types are typed views over CST nodes; accessors return `Option` or iterators, so broken code never panics.
 - Front-end phases (lexer, layout, parser, lowering, checker) are pure: they take values and return a result plus diagnostics, and never panic on bad user input. Only the driver and the runtime do I/O.
 - Keep the LSP in mind: every phase must work on broken code and keep spans back to the source.

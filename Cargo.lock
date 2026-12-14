@@ -369,6 +369,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "syntree"
+version = "0.20.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0b11f3c4647db2a806205e16755a70d5c2faa0c84d06de50454282fee7fea944"
+
+[[package]]
 name = "tempfile"
 version = "3.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -438,6 +444,19 @@ dependencies = [
  "proptest",
  "trsh-diag",
  "trsh-lexer",
+ "trsh-test-support",
+]
+
+[[package]]
+name = "trsh-syntax"
+version = "0.1.0"
+dependencies = [
+ "expect-test",
+ "proptest",
+ "syntree",
+ "trsh-diag",
+ "trsh-lexer",
+ "trsh-parser",
  "trsh-test-support",
 ]
 

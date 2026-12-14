@@ -243,7 +243,7 @@ fn unclosed_call() {
                     Whitespace " "
                     NameRef
                       Ident "b"
-                    Cut ""
+                    Cut "" -> lex error 0
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -283,7 +283,7 @@ fn unclosed_index() {
                   LBracket "["
                   Literal
                     Int "1"
-                  Cut ""
+                  Cut "" -> lex error 0
                 Newline "\n"
             lex error 9..10: this `[` must be closed with `]`
         "#]],
@@ -312,7 +312,7 @@ fn unclosed_list() {
                   Whitespace " "
                   Literal
                     Int "2"
-                  Cut ""
+                  Cut "" -> lex error 0
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -355,7 +355,7 @@ fn unclosed_map() {
                     Whitespace " "
                     Literal
                       Int "1"
-                  Cut ""
+                  Cut "" -> lex error 0
                 Newline "\n"
             lex error 8..9: this `{` must be closed with `}`
         "#]],
@@ -470,7 +470,7 @@ fn unexpected_token_in_expression() {
                 Eq "="
                 Whitespace " "
                 Error -> lex error 0
-                  Error ")"
+                  Error ")" -> lex error 0
                   Whitespace " "
                   Plus "+"
                   Whitespace " "
@@ -620,7 +620,7 @@ fn unclosed_paren_expr() {
                     Whitespace " "
                     NameRef
                       Ident "b"
-                  Cut ""
+                  Cut "" -> lex error 0
                 Newline "\n"
             lex error 8..9: this `(` must be closed with `)`
         "#]],
@@ -920,7 +920,7 @@ fn and_and_in_an_expression() {
                   Ident "a"
                 Whitespace " "
                 Error -> lex error 0
-                  Error "&&"
+                  Error "&&" -> lex error 0
                   Whitespace " "
                   Ident "b"
                 Newline "\n"
@@ -1542,7 +1542,7 @@ fn line_break_in_a_subcommand_header() {
                             WordText "a"
                             WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "    "
               CmdDef
@@ -1687,7 +1687,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                     NameRef
                       Ident "b"
                     Newline "\n"
-                    CutBlock ""
+                    CutBlock "" -> lex error 0
                     Missing -> lex error 0
                   Dedent ""
               Whitespace "  "
@@ -1783,7 +1783,7 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                         Command
                           CommandHead
                             Word
-                              Error ";"
+                              Error ";" -> lex error 0
                               WordEnd ""
                     Newline ""
                   Dedent ""
@@ -1866,7 +1866,7 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -1926,7 +1926,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -2018,7 +2018,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                                   WordText "x"
                                   WordEnd ""
                         Newline "\n"
-                      CutBlock ""
+                      CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
                   CommandStmt
@@ -2080,7 +2080,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -2190,7 +2190,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "    "
               CommandStmt
@@ -2202,7 +2202,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                           WordText "y"
                           WordEnd ""
                 Newline "\n"
-              CutBlock ""
+              CutBlock "" -> lex error 1
               Whitespace "  "
               CommandStmt
                 FallbackChain
@@ -2243,7 +2243,7 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -2269,8 +2269,8 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                               WordEnd ""
                     Newline "\n"
                   Dedent ""
-            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
             lex error 11..13: this line's indentation must match an enclosing block
+            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -2299,7 +2299,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                               WordText "x"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 0
                   Dedent ""
               Whitespace "  "
               IfStmt
@@ -2320,7 +2320,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                               WordText "w"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock ""
+                  CutBlock "" -> lex error 1
                   Dedent ""
               Whitespace "    "
               CommandStmt
@@ -2354,7 +2354,7 @@ fn block_under_a_line_with_an_unclosed_string() {
                             DqString
                               DoubleQuote "\""
                               StrText "if a"
-                              Cut ""
+                              Cut "" -> lex error 0
                             WordEnd ""
                   Newline "\n"
                 Block
@@ -2514,7 +2514,7 @@ fn rest_param_missing_name() {
                 Whitespace " "
                 Signature
                   Error -> lex error 0
-                    Error "..."
+                    Error "..." -> lex error 0
                     WordEnd ""
                 Newline "\n"
                 Block
@@ -2601,7 +2601,7 @@ fn expr_arg_not_whole() {
                       Whitespace " "
                       Word
                         WordText "x"
-                        Error "(c)"
+                        Error "(c)" -> lex error 0
                         WordEnd ""
                       Whitespace " "
                       ExprArg
@@ -2611,7 +2611,7 @@ fn expr_arg_not_whole() {
                             Ident "d"
                           RParen ")"
                         Error -> lex error 1
-                          Error "(e)"
+                          Error "(e)" -> lex error 1
                         WordEnd ""
                 Newline "\n"
             error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
@@ -2916,11 +2916,11 @@ fn fn_unclosed_params() {
                     Ident "return"
                     Whitespace " "
                     Int "1"
-                  Cut ""
+                  Cut "" -> lex error 0
                 Newline "\n"
                 Missing -> lex error 0
-            error 14..22: expected `,`, found a name
             lex error 4..5: this `(` must be closed with `)`
+            error 14..22: expected `,`, found a name
         "#]],
     );
 }
@@ -3080,7 +3080,7 @@ fn spread_missing_operand() {
                           WordEnd ""
                       Whitespace " "
                       Word
-                        Error "..."
+                        Error "..." -> lex error 0
                         WordEnd ""
                       Whitespace " "
                       Word
@@ -3147,7 +3147,7 @@ fn unclosed_command_substitution() {
                                   Word
                                     WordText "ls"
                                     WordEnd ""
-                          Cut ""
+                          Cut "" -> lex error 0
                         WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -3188,7 +3188,7 @@ fn unclosed_interpolation() {
                           DollarBrace "${"
                           NameRef
                             Ident "a"
-                          Cut ""
+                          Cut "" -> lex error 0
                         WordEnd ""
                 Newline "\n"
             lex error 5..7: this `${` must be closed with `}`
@@ -3211,15 +3211,15 @@ fn text_after_a_cut_string_is_not_string_text() {
                     DqString
                       DoubleQuote "\""
                       StrText "a"
-                      Cut ""
+                      Cut "" -> lex error 0
                     TriviaNewline "\n"
                     Whitespace "  "
                     Error -> parse error 0
                       Var "$x"
                     RParen ")"
                 Newline "\n"
-            error 7..9: expected `,`, found a `$` variable
             lex error 2..3: this string must be closed with a matching quote on the same line
+            error 7..9: expected `,`, found a `$` variable
         "#]],
     );
 }
@@ -3248,7 +3248,7 @@ fn cut_bracket_inside_a_skipped_run() {
                     Whitespace " "
                     LParen "("
                     Int "3"
-                    Cut ""
+                    Cut "" -> lex error 0
                   RBracket "]"
                 Newline "\n"
             error 11..15: expected `,`, found a number
@@ -3273,7 +3273,7 @@ fn cut_header_gets_no_missing_block_error() {
                     LParen "("
                     NameRef
                       Ident "a"
-                    Cut ""
+                    Cut "" -> lex error 0
                 Newline "\n"
                 Missing -> lex error 0
               CommandStmt
@@ -3313,7 +3313,7 @@ fn unterminated_string() {
                         DqString
                           DoubleQuote "\""
                           StrText "abc"
-                          Cut ""
+                          Cut "" -> lex error 0
                         WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -3354,12 +3354,12 @@ fn close_paren_in_a_command_is_an_error() {
                         WordEnd ""
                       Whitespace " "
                       Word
-                        Error ")"
+                        Error ")" -> lex error 0
                         WordEnd ""
                       Whitespace " "
                       Word
                         WordText "b"
-                        Error ")"
+                        Error ")" -> lex error 1
                         WordText "c"
                         WordEnd ""
                 Newline "\n"
@@ -3437,7 +3437,7 @@ fn rejected_operators_are_words() {
                         WordText "a"
                         WordEnd ""
                       Word
-                        Error ";"
+                        Error ";" -> lex error 0
                         WordEnd ""
                       Word
                         WordText "b"
@@ -3447,14 +3447,14 @@ fn rejected_operators_are_words() {
                         RedirectOut ">"
                         Whitespace " "
                         Word
-                          Error ";"
+                          Error ";" -> lex error 1
                           WordEnd ""
                       Whitespace " "
                       Word
                         WordText "c"
                         WordEnd ""
                       Word
-                        Error "&"
+                        Error "&" -> lex error 2
                         WordEnd ""
                 Newline "\n"
             lex error 6..7: `;` isn't supported: put each statement on its own line
@@ -3481,7 +3481,7 @@ fn lexer_error_inside_a_word_stays_in_it() {
                       Whitespace " "
                       Word
                         WordText "a"
-                        Error "\\"
+                        Error "\\" -> lex error 0
                         WordText "x"
                         WordEnd ""
                       Whitespace " "
@@ -3514,7 +3514,7 @@ fn lexer_error_token() {
                         WordEnd ""
                       Whitespace " "
                       Word
-                        Error "&&"
+                        Error "&&" -> lex error 0
                         WordEnd ""
                       Whitespace " "
                       Word
@@ -3534,7 +3534,7 @@ fn lexer_error_token() {
                         WordText "c"
                         WordEnd ""
                       Word
-                        Error ";"
+                        Error ";" -> lex error 1
                         WordEnd ""
                       Whitespace " "
                       Word
@@ -3613,7 +3613,7 @@ echo ok
                     Whitespace " "
                     ParamList
                       LParen "("
-                      Cut ""
+                      Cut "" -> lex error 0
                     Newline "\n"
                     Missing -> lex error 0
                   Dedent ""
@@ -4384,8 +4384,8 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                     SqString
                       SingleQuote "'"
                       StrText "abc"
-                      Cut ""
-                    Cut ""
+                      Cut "" -> lex error 0
+                    Cut "" -> lex error 0
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -4423,7 +4423,7 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
         "\tif x\n",
         &expect![[r#"
             SourceFile
-              CutBlock ""
+              CutBlock "" -> lex error 0
               Whitespace "\t"
               IfStmt
                 IfKw "if"
@@ -4432,8 +4432,8 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
                   Ident "x"
                 Newline "\n"
                 Missing -> parse error 0
-            error 6..6: expected an indented block, found the end of the file
             lex error 0..1: indentation must use spaces, not tabs
+            error 6..6: expected an indented block, found the end of the file
         "#]],
     );
     expect![[r#"
@@ -4478,8 +4478,8 @@ fn a_header_cut_by_the_lexer_reports_no_missing_block() {
     .assert_debug_eq(&diagnostics("if f(a\necho next\n"));
     expect![[r#"
         [
-            "error 17..21: expected `,`, found a name",
             "lex error 4..5: this `(` must be closed with `)`",
+            "error 17..21: expected `,`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("if f(a,\n    echo next\n"));
@@ -4953,7 +4953,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                   Comma ","
                   Whitespace " "
                   Error -> lex error 0
-                    Error "@"
+                    Error "@" -> lex error 0
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -4982,7 +4982,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                       Ident "x"
                     Comma ","
                     Error -> lex error 1
-                      Error "]"
+                      Error "]" -> lex error 1
                       Whitespace " "
                       Ident "y"
                       Whitespace " "
@@ -5017,7 +5017,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                         ThenKw "then"
                         Whitespace " "
                         Error -> lex error 2
-                          Error "@"
+                          Error "@" -> lex error 2
                           Whitespace " "
                           Eq "="
                           Whitespace " "
@@ -5110,7 +5110,7 @@ fn cut_command_substitution() {
                             Pipeline
                               Command
                                 Missing -> lex error 0
-                          Cut ""
+                          Cut "" -> lex error 0
                         WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -5126,7 +5126,7 @@ fn cut_command_substitution() {
                         ParenExpr
                           LParen "("
                           Missing -> lex error 1
-                          Cut ""
+                          Cut "" -> lex error 1
                         WordEnd ""
                 Newline "\n"
               LetStmt
@@ -5145,7 +5145,7 @@ fn cut_command_substitution() {
                     Whitespace " "
                     Plus "+"
                     Missing -> lex error 2
-                  Cut ""
+                  Cut "" -> lex error 2
                 Newline "\n"
             lex error 5..7: this `$(` must be closed with `)`
             lex error 13..14: this `(` must be closed with `)`
@@ -5256,12 +5256,12 @@ fn malformed_signature_words() {
                     WordEnd ""
                   Whitespace " "
                   Error -> lex error 0
-                    Error "1bad"
+                    Error "1bad" -> lex error 0
                     WordEnd ""
                   Whitespace " "
                   RestParam
                     DotDotDot "..."
-                    Error "2"
+                    Error "2" -> lex error 1
                     WordEnd ""
                   Whitespace " "
                   OptionParam
@@ -5336,16 +5336,16 @@ fn positional_after_named_only_where_an_operand_starts() {
 fn an_error_just_before_a_cut_is_not_repeated_after_it() {
     expect![[r#"
         [
+            "lex error 9..10: this `(` must be closed with `)`",
             "error 12..13: expected `)`, found a name",
             "error 15..16: expected the end of the line, found a name",
-            "lex error 9..10: this `(` must be closed with `)`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = [(a b] c\n"));
     expect![[r#"
         [
-            "error 6..19: expected `)`, found a name",
             "lex error 3..4: this `(` must be closed with `)`",
+            "error 6..19: expected `)`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("if (a b\n    echo hi\n"));

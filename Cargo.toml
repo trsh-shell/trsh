@@ -11,8 +11,10 @@ publish = false
 expect-test = "1.5"
 index_vec = "0.1.4"
 proptest = "1.11"
+syntree = "0.20.3"
 trsh-diag = { path = "crates/trsh-diag" }
 trsh-lexer = { path = "crates/trsh-lexer" }
+trsh-parser = { path = "crates/trsh-parser" }
 trsh-test-support = { path = "crates/trsh-test-support" }
 
 [workspace.lints.rust]
