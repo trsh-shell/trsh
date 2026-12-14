@@ -744,79 +744,6 @@ fn a_command_subst_past_the_budget_is_missing_its_command_line() {
     );
 }
 
-/// The node kinds that have a view: all but `Error` and `Missing`.
-const VIEW_KINDS: [NodeKind; 66] = {
-    use NodeKind as K;
-    [
-        K::SourceFile,
-        K::Block,
-        K::LetStmt,
-        K::SetStmt,
-        K::UnsetStmt,
-        K::ExprStmt,
-        K::CommandStmt,
-        K::IfStmt,
-        K::ElifClause,
-        K::ElseClause,
-        K::ForStmt,
-        K::WhileStmt,
-        K::ReturnStmt,
-        K::Place,
-        K::FieldPlace,
-        K::IndexPlace,
-        K::Name,
-        K::CmdDef,
-        K::CmdName,
-        K::FnDef,
-        K::ArgsDecl,
-        K::DefaultBlock,
-        K::Signature,
-        K::PositionalParam,
-        K::RestParam,
-        K::SwitchParam,
-        K::OptionParam,
-        K::ParamList,
-        K::Param,
-        K::FallbackChain,
-        K::Pipeline,
-        K::Command,
-        K::CommandHead,
-        K::EnvAssign,
-        K::Word,
-        K::WordParts,
-        K::ExprArg,
-        K::Spread,
-        K::Redirect,
-        K::CommandSubst,
-        K::Interp,
-        K::DqString,
-        K::SqString,
-        K::Literal,
-        K::NameRef,
-        K::VarRef,
-        K::ParenExpr,
-        K::ListExpr,
-        K::ListComp,
-        K::CompFor,
-        K::CompIf,
-        K::MapExpr,
-        K::MapEntry,
-        K::MapKey,
-        K::BinaryExpr,
-        K::PrefixExpr,
-        K::FallbackExpr,
-        K::FieldExpr,
-        K::IndexExpr,
-        K::CallExpr,
-        K::ArgList,
-        K::NamedArg,
-        K::ParamRef,
-        K::IfExpr,
-        K::ThenBranch,
-        K::ElseBranch,
-    ]
-};
-
 /// Over the doc examples and [`SHAPES`], every view is built, and each part is seen in every
 /// state its type allows, so that no type is looser than the trees: a `Required` piece both
 /// there and `Missing`, an `Option` one both there and absent, an `Option<Required<T>>` one
@@ -830,6 +757,7 @@ fn every_part_is_seen_in_every_state_its_type_allows() {
         .map(|example| example.src)
         .chain(SHAPES.iter().copied())
         .chain([deep.as_str()]);
+    let mut built: HashSet<NodeKind> = HashSet::new();
     let mut seen: HashMap<(NodeKind, usize), HashSet<Seen>> = HashMap::new();
     for src in sources {
         let tree = common::parse(src);
@@ -842,12 +770,12 @@ fn every_part_is_seen_in_every_state_its_type_allows() {
             for (index, state) in states.into_iter().enumerate() {
                 seen.entry((node.kind(), index)).or_default().insert(state);
             }
-            seen.entry((node.kind(), usize::MAX)).or_default();
+            built.insert(node.kind());
         }
     }
     let mut unseen = Vec::new();
-    for kind in VIEW_KINDS {
-        if !seen.contains_key(&(kind, usize::MAX)) {
+    for &kind in ast::VIEW_KINDS {
+        if !built.contains(&kind) {
             unseen.push(format!("no {kind:?}"));
             continue;
         }

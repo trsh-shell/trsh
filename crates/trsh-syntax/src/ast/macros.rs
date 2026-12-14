@@ -29,11 +29,16 @@
 //! For each struct the macro makes the view, its [`AstNode`](super::AstNode) impl, an
 //! accessor per part and its `PARTS`; for each enum, the enum and its
 //! [`AstNode`](super::AstNode) impl if all its variants are nodes, else a `syntax` method
-//! giving an element. At the end it makes [`parts`](super::parts), over every node kind.
+//! giving an element. At the end it makes [`VIEW_KINDS`](super::VIEW_KINDS) and
+//! [`parts`](super::parts), over every node kind.
 
 macro_rules! ast {
-    // Items, one at a time, collecting the structs' names for `parts`.
+    // Items, one at a time, collecting the structs' names for `VIEW_KINDS` and `parts`.
     (@items [$($structs:ident)*]) => {
+        /// The node kinds that have a view, in the table's order: all but `Error` and
+        /// `Missing`, as [`parts`] says.
+        pub const VIEW_KINDS: &[NodeKind] = &[$(NodeKind::$structs),*];
+
         /// The parts of a node of `kind`, in order, as its view's `PARTS`; `None` for an
         /// `Error` or `Missing` node, which has no view.
         pub fn parts(kind: NodeKind) -> Option<&'static [Part]> {
