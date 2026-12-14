@@ -1,0 +1,16 @@
+[package]
+name = "trsh-parser"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+trsh-lexer.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+proptest.workspace = true
+trsh-test-support.workspace = true

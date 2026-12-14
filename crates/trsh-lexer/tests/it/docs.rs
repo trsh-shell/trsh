@@ -1,21 +1,13 @@
-mod common;
+use crate::common;
 
 use common::check;
 use expect_test::expect;
+use trsh_test_support::{DocExample, doc_examples};
 
 #[test]
 fn overview() {
     check(
-        r#"#!/usr/bin/env trsh
-let branch = $(git branch --show-current)
-let data = from_json($(curl -s ${env.API_URL}))
-
-for item in data.items
-    if item.qty > 0
-        echo "${item.name} is in stock"
-
-git push origin $branch
-"#,
+        DocExample::OVERVIEW.src,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
@@ -27,10 +19,13 @@ git push origin $branch
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             Newline "\n"
             LetKw "let"
@@ -43,14 +38,17 @@ git push origin $branch
             LParen "("
             DollarParen "$("
             WordText "curl"
+            WordEnd
             Whitespace " "
             WordText "-s"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "env"
             Dot "."
             Ident "API_URL"
             RBrace "}"
+            WordEnd
             RParen ")"
             RParen ")"
             Newline "\n"
@@ -80,6 +78,7 @@ git push origin $branch
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 DollarBrace "${"
@@ -89,17 +88,22 @@ git push origin $branch
                 RBrace "}"
                 StrText " is in stock"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
             Dedent
+            TriviaNewline "\n"
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "push"
+            WordEnd
             Whitespace " "
             WordText "origin"
+            WordEnd
             Whitespace " "
             Var "$branch"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -108,15 +112,7 @@ git push origin $branch
 #[test]
 fn values() {
     check(
-        r#"let name = "world"
-let count = 0
-let files = ["a b.txt", "c.txt"]
-let cfg = {host: "localhost", port: 8080}
-
-set count = count + 1
-set cfg.port = 9090
-echo $name ...$files
-"#,
+        DocExample::VALUES.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -198,11 +194,14 @@ echo $name ...$files
             Int "9090"
             Newline "\n"
             WordText "echo"
+            WordEnd
             Whitespace " "
             Var "$name"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
             Var "$files"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -211,20 +210,17 @@ echo $name ...$files
 #[test]
 fn environment() {
     check(
-        r#"echo ${env.HOME}
-let editor = env.EDITOR else "vi"
-set env.RUST_LOG = "debug"
-unset env.RUST_LOG
-RUST_LOG=debug cargo run        # for one command only
-"#,
+        DocExample::ENVIRONMENT.src,
         &expect![[r##"
             WordText "echo"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "env"
             Dot "."
             Ident "HOME"
             RBrace "}"
+            WordEnd
             Newline "\n"
             LetKw "let"
             Whitespace " "
@@ -236,7 +232,7 @@ RUST_LOG=debug cargo run        # for one command only
             Dot "."
             Ident "EDITOR"
             Whitespace " "
-            ElseKw "else"
+            PipePipe "||"
             Whitespace " "
             DoubleQuote "\""
             StrText "vi"
@@ -263,10 +259,13 @@ RUST_LOG=debug cargo run        # for one command only
             EnvName "RUST_LOG"
             Eq "="
             WordText "debug"
+            WordEnd
             Whitespace " "
             WordText "cargo"
+            WordEnd
             Whitespace " "
             WordText "run"
+            WordEnd
             Whitespace "        "
             Comment "# for one command only"
             Newline "\n"
@@ -277,15 +276,7 @@ RUST_LOG=debug cargo run        # for one command only
 #[test]
 fn scoping() {
     check(
-        r#"if fast
-    let mode = "quick"
-echo $mode                          # error: `mode` isn't declared here
-
-let mode = if fast then "quick" else "full"   # if is an expression
-
-let path = args[0]
-let path = expand(path)             # shadowing: step-by-step transforms
-"#,
+        DocExample::SCOPING.src,
         &expect![[r##"
             IfKw "if"
             Whitespace " "
@@ -305,8 +296,10 @@ let path = expand(path)             # shadowing: step-by-step transforms
               Newline "\n"
             Dedent
             WordText "echo"
+            WordEnd
             Whitespace " "
             Var "$mode"
+            WordEnd
             Whitespace "                          "
             Comment "# error: `mode` isn't declared here"
             Newline "\n"
@@ -367,38 +360,40 @@ let path = expand(path)             # shadowing: step-by-step transforms
 #[test]
 fn cmd_scope() {
     check(
-        r"cmd build
-    cd ./frontend        # only for the duration of `build`
-    npm run build
-
-build
-pwd                      # unchanged
-",
+        DocExample::CMD_SCOPE.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "build"
+            SigName "build"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "
               WordText "cd"
+              WordEnd
               Whitespace " "
               WordText "./frontend"
+              WordEnd
               Whitespace "        "
               Comment "# only for the duration of `build`"
               Newline "\n"
               Whitespace "    "
               WordText "npm"
+              WordEnd
               Whitespace " "
               WordText "run"
+              WordEnd
               Whitespace " "
               WordText "build"
+              WordEnd
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             WordText "build"
+            WordEnd
             Newline "\n"
             WordText "pwd"
+            WordEnd
             Whitespace "                      "
             Comment "# unchanged"
             Newline "\n"
@@ -409,13 +404,7 @@ pwd                      # unchanged
 #[test]
 fn expressions() {
     check(
-        r"let total = a + b
-if n > 0 and n < 10
-    echo in range
-let n = len(lines($(git log --oneline))) + 1
-let adults = [u.name for u in users if u.age >= 18]
-rsync -a dist host:/srv/${stage}-blue
-",
+        DocExample::EXPRESSIONS.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -448,10 +437,13 @@ rsync -a dist host:/srv/${stage}-blue
             Indent
               Whitespace "    "
               WordText "echo"
+              WordEnd
               Whitespace " "
               WordText "in"
+              WordEnd
               Whitespace " "
               WordText "range"
+              WordEnd
               Newline "\n"
             Dedent
             LetKw "let"
@@ -466,10 +458,13 @@ rsync -a dist host:/srv/${stage}-blue
             LParen "("
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             RParen ")"
             RParen ")"
             RParen ")"
@@ -509,16 +504,20 @@ rsync -a dist host:/srv/${stage}-blue
             RBracket "]"
             Newline "\n"
             WordText "rsync"
+            WordEnd
             Whitespace " "
             WordText "-a"
+            WordEnd
             Whitespace " "
             WordText "dist"
+            WordEnd
             Whitespace " "
             WordText "host:/srv/"
             DollarBrace "${"
             Ident "stage"
             RBrace "}"
             WordText "-blue"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -527,10 +526,7 @@ rsync -a dist host:/srv/${stage}-blue
 #[test]
 fn capture() {
     check(
-        r"let branch = $(git branch --show-current)     # an external program
-let plan = $(deploy prod --dry)                # a cmd: its stdout, like any program
-let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's stdout
-",
+        DocExample::CAPTURE.src,
         &expect![[r##"
             LetKw "let"
             Whitespace " "
@@ -540,10 +536,13 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             Whitespace "     "
             Comment "# an external program"
@@ -556,10 +555,13 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "--dry"
+            WordEnd
             RParen ")"
             Whitespace "                "
             Comment "# a cmd: its stdout, like any program"
@@ -572,16 +574,21 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "grep"
+            WordEnd
             Whitespace " "
             WordText "fix"
+            WordEnd
             RParen ")"
             Whitespace "    "
             Comment "# a pipeline: the last stage's stdout"
@@ -593,33 +600,40 @@ let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's st
 #[test]
 fn pipes() {
     check(
-        r"git log --oneline | shout | head -n 5
-sort <<< $names
-",
+        DocExample::PIPES.src,
         &expect![[r#"
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "log"
+            WordEnd
             Whitespace " "
             WordText "--oneline"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "shout"
+            WordEnd
             Whitespace " "
             Pipe "|"
             Whitespace " "
             WordText "head"
+            WordEnd
             Whitespace " "
             WordText "-n"
+            WordEnd
             Whitespace " "
             WordText "5"
+            WordEnd
             Newline "\n"
             WordText "sort"
+            WordEnd
             Whitespace " "
             HereString "<<<"
             Whitespace " "
             Var "$names"
+            WordEnd
             Newline "\n"
         "#]],
     );
@@ -628,31 +642,33 @@ sort <<< $names
 #[test]
 fn strings() {
     check(
-        r#"'no $interpolation here'
-"hello $name"
-"branch: $(git branch --show-current)"
-"total: ${a + b}"
-"user: ${user.name}"
-"$file.txt"                 # $file followed by ".txt"
-"#,
+        DocExample::STRINGS.src,
         &expect![[r##"
-            SqString "'no $interpolation here'"
+            SingleQuote "'"
+            StrText "no $interpolation here"
+            SingleQuote "'"
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "hello "
             Var "$name"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "branch: "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "branch"
+            WordEnd
             Whitespace " "
             WordText "--show-current"
+            WordEnd
             RParen ")"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "total: "
@@ -664,6 +680,7 @@ fn strings() {
             Ident "b"
             RBrace "}"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             StrText "user: "
@@ -673,11 +690,13 @@ fn strings() {
             Ident "name"
             RBrace "}"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             DoubleQuote "\""
             Var "$file"
             StrText ".txt"
             DoubleQuote "\""
+            WordEnd
             Whitespace "                 "
             Comment "# $file followed by \".txt\""
             Newline "\n"
@@ -688,45 +707,42 @@ fn strings() {
 #[test]
 fn cmd_deploy() {
     check(
-        r#"cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries=3
-    # Deploy the app to STAGE on the given HOSTS.
-    if dry
-        echo "would deploy to $stage"
-        return
-    for h in hosts
-        rsync -a ./dist $h:/srv/$stage
-
-deploy prod web1 web2 --dry
-deploy prod web1 --region eu-west-1 -v
-"#,
+        DocExample::CMD_DEPLOY.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "deploy"
+            SigName "deploy"
+            WordEnd
             Whitespace " "
-            Ident "stage"
+            SigName "stage"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
-            Ident "hosts"
+            SigName "hosts"
+            WordEnd
             Whitespace " "
             LongFlag "--dry"
+            WordEnd
             Whitespace " "
             ShortFlag "-v"
             Slash "/"
             LongFlag "--verbose"
+            WordEnd
             Whitespace " "
             LongFlag "--region"
             Eq "="
             WordText "us-east-1"
+            WordEnd
             Whitespace " "
             LongFlag "--retries"
             Eq "="
             WordText "3"
+            WordEnd
             Newline "\n"
-            Whitespace "    "
-            Comment "# Deploy the app to STAGE on the given HOSTS."
-            TriviaNewline "\n"
             Indent
+              Whitespace "    "
+              Comment "# Deploy the app to STAGE on the given HOSTS."
+              TriviaNewline "\n"
               Whitespace "    "
               IfKw "if"
               Whitespace " "
@@ -735,11 +751,13 @@ deploy prod web1 --region eu-west-1 -v
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 StrText "would deploy to "
                 Var "$stage"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
                 Whitespace "        "
                 ReturnKw "return"
@@ -757,39 +775,54 @@ deploy prod web1 --region eu-west-1 -v
               Indent
                 Whitespace "        "
                 WordText "rsync"
+                WordEnd
                 Whitespace " "
                 WordText "-a"
+                WordEnd
                 Whitespace " "
                 WordText "./dist"
+                WordEnd
                 Whitespace " "
                 Var "$h"
                 WordText ":/srv/"
                 Var "$stage"
+                WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
             Dedent
+            TriviaNewline "\n"
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "web1"
+            WordEnd
             Whitespace " "
             WordText "web2"
+            WordEnd
             Whitespace " "
             WordText "--dry"
+            WordEnd
             Newline "\n"
             WordText "deploy"
+            WordEnd
             Whitespace " "
             WordText "prod"
+            WordEnd
             Whitespace " "
             WordText "web1"
+            WordEnd
             Whitespace " "
             WordText "--region"
+            WordEnd
             Whitespace " "
             WordText "eu-west-1"
+            WordEnd
             Whitespace " "
             WordText "-v"
+            WordEnd
             Newline "\n"
         "##]],
     );
@@ -798,31 +831,22 @@ deploy prod web1 --region eu-west-1 -v
 #[test]
 fn subcommands() {
     check(
-        r#"cmd deploy -v/--verbose --stage=staging
-    let host = host_for(stage)        # setup: runs before any subcommand
-
-    cmd prod --dry
-        rsync -a dist $host:/srv
-
-    cmd rollback version
-        if verbose
-            echo "rolling back $stage to $version"
-
-    default
-        echo "usage: deploy [prod|rollback]"
-"#,
+        DocExample::SUBCOMMANDS.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "deploy"
+            SigName "deploy"
+            WordEnd
             Whitespace " "
             ShortFlag "-v"
             Slash "/"
             LongFlag "--verbose"
+            WordEnd
             Whitespace " "
             LongFlag "--stage"
             Eq "="
             WordText "staging"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "
@@ -843,29 +867,37 @@ fn subcommands() {
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
-              Ident "prod"
+              SigName "prod"
+              WordEnd
               Whitespace " "
               LongFlag "--dry"
+              WordEnd
               Newline "\n"
               Indent
                 Whitespace "        "
                 WordText "rsync"
+                WordEnd
                 Whitespace " "
                 WordText "-a"
+                WordEnd
                 Whitespace " "
                 WordText "dist"
+                WordEnd
                 Whitespace " "
                 Var "$host"
                 WordText ":/srv"
+                WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
+              TriviaNewline "\n"
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
-              Ident "rollback"
+              SigName "rollback"
+              WordEnd
               Whitespace " "
-              Ident "version"
+              SigName "version"
+              WordEnd
               Newline "\n"
               Indent
                 Whitespace "        "
@@ -876,6 +908,7 @@ fn subcommands() {
                 Indent
                   Whitespace "            "
                   WordText "echo"
+                  WordEnd
                   Whitespace " "
                   DoubleQuote "\""
                   StrText "rolling back "
@@ -883,20 +916,23 @@ fn subcommands() {
                   StrText " to "
                   Var "$version"
                   DoubleQuote "\""
+                  WordEnd
                   Newline "\n"
-                  TriviaNewline "\n"
                 Dedent
               Dedent
+              TriviaNewline "\n"
               Whitespace "    "
               DefaultKw "default"
               Newline "\n"
               Indent
                 Whitespace "        "
                 WordText "echo"
+                WordEnd
                 Whitespace " "
                 DoubleQuote "\""
                 StrText "usage: deploy [prod|rollback]"
                 DoubleQuote "\""
+                WordEnd
                 Newline "\n"
               Dedent
             Dedent
@@ -907,14 +943,7 @@ fn subcommands() {
 #[test]
 fn functions() {
     check(
-        r"fn adults(users, min_age = 18)
-    return [u for u in users if u.age >= min_age]
-
-fn host_for(stage)
-    return trim($(lookup-host $stage))
-
-let names = adults(users, min_age = 21)
-",
+        DocExample::FUNCTIONS.src,
         &expect![[r#"
             FnKw "fn"
             Whitespace " "
@@ -956,8 +985,8 @@ let names = adults(users, min_age = 21)
               Ident "min_age"
               RBracket "]"
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             FnKw "fn"
             Whitespace " "
             Ident "host_for"
@@ -973,13 +1002,15 @@ let names = adults(users, min_age = 21)
               LParen "("
               DollarParen "$("
               WordText "lookup-host"
+              WordEnd
               Whitespace " "
               Var "$stage"
+              WordEnd
               RParen ")"
               RParen ")"
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             LetKw "let"
             Whitespace " "
             Ident "names"
@@ -1005,237 +1036,26 @@ let names = adults(users, min_age = 21)
 #[test]
 fn script_args() {
     check(
-        r"#!/usr/bin/env trsh
-args stage --dry
-",
+        DocExample::SCRIPT_ARGS.src,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
             ArgsKw "args"
             Whitespace " "
-            Ident "stage"
+            SigName "stage"
+            WordEnd
             Whitespace " "
             LongFlag "--dry"
+            WordEnd
             Newline "\n"
         "##]],
-    );
-}
-
-#[test]
-fn match_statement_and_value() {
-    check(
-        r#"match $(grep -q TODO main.rs)
-    ok -> echo found
-    exit 1 -> echo none
-    # exit 2 (missing file, bad regex) is unhandled, so it re-raises
-
-let branch = match $(git branch --show-current)
-    ok b -> b
-    exit 128 -> "main"
-"#,
-        &expect![[r##"
-            MatchKw "match"
-            Whitespace " "
-            DollarParen "$("
-            WordText "grep"
-            Whitespace " "
-            WordText "-q"
-            Whitespace " "
-            WordText "TODO"
-            Whitespace " "
-            WordText "main.rs"
-            RParen ")"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "found"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "1"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "echo"
-              Whitespace " "
-              WordText "none"
-              Newline "\n"
-              Whitespace "    "
-              Comment "# exit 2 (missing file, bad regex) is unhandled, so it re-raises"
-              TriviaNewline "\n"
-              TriviaNewline "\n"
-            Dedent
-            LetKw "let"
-            Whitespace " "
-            Ident "branch"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MatchKw "match"
-            Whitespace " "
-            DollarParen "$("
-            WordText "git"
-            Whitespace " "
-            WordText "branch"
-            Whitespace " "
-            WordText "--show-current"
-            RParen ")"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              OkKw "ok"
-              Whitespace " "
-              Ident "b"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              Ident "b"
-              Newline "\n"
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "128"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              DoubleQuote "\""
-              StrText "main"
-              DoubleQuote "\""
-              Newline "\n"
-            Dedent
-        "##]],
-    );
-}
-
-#[test]
-fn try_with_finally() {
-    check(
-        r#"try
-    git fetch
-    git rebase origin/main
-with
-    exit 1 ->
-        git rebase --abort
-        fail "rebase conflict"
-    not-found -> fail "git isn't installed"
-finally
-    git stash pop
-
-let n = try num(input) with
-    error _ -> 0
-"#,
-        &expect![[r#"
-            TryKw "try"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              WordText "git"
-              Whitespace " "
-              WordText "fetch"
-              Newline "\n"
-              Whitespace "    "
-              WordText "git"
-              Whitespace " "
-              WordText "rebase"
-              Whitespace " "
-              WordText "origin/main"
-              Newline "\n"
-            Dedent
-            WithKw "with"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              ExitKw "exit"
-              Whitespace " "
-              Int "1"
-              Whitespace " "
-              Arrow "->"
-              Newline "\n"
-              Indent
-                Whitespace "        "
-                WordText "git"
-                Whitespace " "
-                WordText "rebase"
-                Whitespace " "
-                WordText "--abort"
-                Newline "\n"
-                Whitespace "        "
-                WordText "fail"
-                Whitespace " "
-                DoubleQuote "\""
-                StrText "rebase conflict"
-                DoubleQuote "\""
-                Newline "\n"
-              Dedent
-              Whitespace "    "
-              NotFoundKw "not-found"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              WordText "fail"
-              Whitespace " "
-              DoubleQuote "\""
-              StrText "git isn't installed"
-              DoubleQuote "\""
-              Newline "\n"
-            Dedent
-            FinallyKw "finally"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              WordText "git"
-              Whitespace " "
-              WordText "stash"
-              Whitespace " "
-              WordText "pop"
-              Newline "\n"
-              TriviaNewline "\n"
-            Dedent
-            LetKw "let"
-            Whitespace " "
-            Ident "n"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            TryKw "try"
-            Whitespace " "
-            Ident "num"
-            LParen "("
-            Ident "input"
-            RParen ")"
-            Whitespace " "
-            WithKw "with"
-            Newline "\n"
-            Indent
-              Whitespace "    "
-              ErrorKw "error"
-              Whitespace " "
-              Underscore "_"
-              Whitespace " "
-              Arrow "->"
-              Whitespace " "
-              Int "0"
-              Newline "\n"
-            Dedent
-        "#]],
     );
 }
 
 #[test]
 fn shorthands() {
     check(
-        r#"let out = $(git describe) else "none"
-fail "msg"
-raise $e
-exit 1
-"#,
+        DocExample::SHORTHANDS.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -1245,30 +1065,43 @@ exit 1
             Whitespace " "
             DollarParen "$("
             WordText "git"
+            WordEnd
             Whitespace " "
             WordText "describe"
+            WordEnd
             RParen ")"
             Whitespace " "
-            ElseKw "else"
+            PipePipe "||"
             Whitespace " "
             DoubleQuote "\""
             StrText "none"
             DoubleQuote "\""
             Newline "\n"
             WordText "fail"
+            WordEnd
             Whitespace " "
             DoubleQuote "\""
             StrText "msg"
             DoubleQuote "\""
+            WordEnd
             Newline "\n"
             WordText "raise"
+            WordEnd
             Whitespace " "
             Var "$e"
+            WordEnd
             Newline "\n"
             WordText "exit"
+            WordEnd
             Whitespace " "
             WordText "1"
+            WordEnd
             Newline "\n"
         "#]],
     );
+}
+
+#[test]
+fn every_doc_example_has_a_snapshot() {
+    assert_eq!(doc_examples().len(), 14);
 }

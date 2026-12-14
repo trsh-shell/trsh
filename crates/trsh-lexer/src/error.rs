@@ -1,4 +1,8 @@
-use crate::LexErrorKind;
+use std::fmt;
+
+use crate::frames::Bracket;
+use crate::nesting::MAX_NESTING;
+use crate::{LexError, LexErrorKind};
 
 /// Where a `$` appeared, so the message can say how to write a literal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -8,26 +12,32 @@ pub enum DollarPlace {
     Expr,
 }
 
-/// An opening delimiter that starts a nested mode.
+/// Whether a mistake was in a command or an expression, so the message can say what to write
+/// there instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delim {
-    DollarParen,
-    DollarBrace,
-    Paren,
-    Square,
-    Curly,
+pub enum LinePlace {
+    Command,
+    Expr,
 }
 
+/// Where a bare `...` appeared, so the message can show what must follow it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClosingBracket {
-    Paren,
-    Square,
-    Curly,
+pub enum SpreadPlace {
+    Word,
+    Signature,
 }
 
-impl LexErrorKind {
-    pub fn message(self) -> String {
-        match self {
+impl fmt::Display for LexError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.kind.fmt(f)
+    }
+}
+
+impl std::error::Error for LexError {}
+
+impl fmt::Display for LexErrorKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match *self {
             Self::TabInIndentation => tab_in_indentation(),
             Self::MisalignedDedent => misaligned_dedent(),
             Self::TooDeeplyNested => too_deeply_nested(),
@@ -35,13 +45,19 @@ impl LexErrorKind {
             Self::InvalidEscape(found) => invalid_escape(found),
             Self::LoneDollar(place) => lone_dollar(place),
             Self::Background => background(),
-            Self::AndAnd => and_and(),
+            Self::BadFdDup => bad_fd_dup(),
+            Self::AndAnd(place) => and_and(place),
             Self::Semicolon => semicolon(),
             Self::StrayBackslash => stray_backslash(),
             Self::UnexpectedChar(found) => unexpected_char(found),
-            Self::Unclosed(delim) => unclosed(delim),
+            Self::BareSpread(place) => bare_spread(place),
+            Self::FlagWithoutName => flag_without_name(),
+            Self::UnexpectedInSignature(found) => unexpected_in_signature(found),
+            Self::Unclosed(bracket) => unclosed(bracket),
+            Self::ParenInWord => paren_in_word(),
             Self::UnmatchedCloser(bracket) => unmatched_closer(bracket),
-        }
+        };
+        f.write_str(&message)
     }
 }
 
@@ -54,16 +70,16 @@ fn misaligned_dedent() -> String {
 }
 
 fn too_deeply_nested() -> String {
-    format!("brackets, strings and `$(` must not nest more than {MAX_NESTING} deep")
+    format!("blocks and brackets must not nest more than {MAX_NESTING} deep")
 }
 
 fn unterminated_string() -> String {
-    "this string must be closed with a matching quote".to_owned()
+    "this string must be closed with a matching quote on the same line".to_owned()
 }
 
 fn invalid_escape(found: char) -> String {
     format!(
-        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by n, t, \\, \" or $",
+        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by n, t, \\, \", $ or a line break",
         found.escape_debug()
     )
 }
@@ -81,8 +97,15 @@ fn background() -> String {
     "`&` isn't supported: trsh has no background jobs".to_owned()
 }
 
-fn and_and() -> String {
-    "`&&` isn't supported: a failing command already stops the script, so put the next command on its own line".to_owned()
+fn bad_fd_dup() -> String {
+    "`>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`".to_owned()
+}
+
+fn and_and(place: LinePlace) -> String {
+    match place {
+        LinePlace::Command => "`&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback".to_owned(),
+        LinePlace::Expr => "`&&` isn't supported: use `and` for booleans".to_owned(),
+    }
 }
 
 fn semicolon() -> String {
@@ -98,24 +121,40 @@ fn unexpected_char(found: char) -> String {
     format!("unexpected character `{}`", found.escape_debug())
 }
 
-fn unclosed(delim: Delim) -> String {
-    let (open, close) = match delim {
-        Delim::DollarParen => ("$(", ")"),
-        Delim::DollarBrace => ("${", "}"),
-        Delim::Paren => ("(", ")"),
-        Delim::Square => ("[", "]"),
-        Delim::Curly => ("{", "}"),
+fn bare_spread(place: SpreadPlace) -> String {
+    let example = match place {
+        SpreadPlace::Word => "`...$files`",
+        SpreadPlace::Signature => "`...hosts`",
     };
-    format!("this `{open}` must be closed with `{close}`")
+    format!("`...` must be directly followed by what it spreads, as in {example}")
 }
 
-fn unmatched_closer(bracket: ClosingBracket) -> String {
-    let close = match bracket {
-        ClosingBracket::Paren => ')',
-        ClosingBracket::Square => ']',
-        ClosingBracket::Curly => '}',
-    };
-    format!("this `{close}` doesn't close any open bracket")
+fn flag_without_name() -> String {
+    "a flag must have a name after its dashes, as in `-v` or `--verbose`".to_owned()
 }
 
-pub(crate) const MAX_NESTING: usize = 128;
+fn unexpected_in_signature(found: char) -> String {
+    format!(
+        "unexpected `{}` in a signature: each word must be a name, `...name` or a flag",
+        found.escape_debug()
+    )
+}
+
+fn unclosed(bracket: Bracket) -> String {
+    format!(
+        "this `{}` must be closed with `{}`",
+        bracket.open_text(),
+        bracket.close_text()
+    )
+}
+
+fn paren_in_word() -> String {
+    "`(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'".to_owned()
+}
+
+fn unmatched_closer(bracket: Bracket) -> String {
+    format!(
+        "this `{}` doesn't close any open bracket",
+        bracket.close_text()
+    )
+}

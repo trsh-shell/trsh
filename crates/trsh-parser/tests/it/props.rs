@@ -1,0 +1,348 @@
+//! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
+//! so these generate source text, not token streams.
+
+use std::ops::Range;
+
+use proptest::prelude::*;
+use trsh_lexer::TokenKind;
+use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
+use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
+
+use crate::common;
+
+/// A node's kind and range: from the end of the last non-trivia token before it, where an
+/// error about something missing there is placed, to the end of its last token. Also its
+/// parent's kind, and its first and last non-trivia tokens, if it has any.
+struct Node {
+    kind: NodeKind,
+    range: Range<u32>,
+    parent: Option<NodeKind>,
+    first: Option<TokenKind>,
+    last: Option<TokenKind>,
+}
+
+/// A node still open in a replay.
+struct OpenNode {
+    kind: NodeKind,
+    start: u32,
+    /// How many non-trivia tokens came before it: its first is the next one.
+    significant_before: usize,
+}
+
+/// Records the token ranges and nodes a replay produces.
+#[derive(Default)]
+struct Recorder {
+    tokens: Vec<Range<u32>>,
+    /// The kind of every non-trivia token, so each node finds its first and last when it closes.
+    significant: Vec<TokenKind>,
+    open: Vec<OpenNode>,
+    nodes: Vec<Node>,
+    /// The end of the last token, and of the last non-trivia token.
+    end: u32,
+    significant_end: u32,
+    /// The most nodes open at once.
+    depth: usize,
+}
+
+impl Sink for Recorder {
+    fn open(&mut self, kind: NodeKind) {
+        self.open.push(OpenNode {
+            kind,
+            start: self.significant_end,
+            significant_before: self.significant.len(),
+        });
+        self.depth = self.depth.max(self.open.len());
+    }
+
+    fn token(&mut self, kind: TokenKind, range: Range<u32>) {
+        assert!(!self.open.is_empty(), "a token must be inside the root");
+        self.end = range.end;
+        if !kind.is_trivia() {
+            self.significant_end = range.end;
+            self.significant.push(kind);
+        }
+        self.tokens.push(range);
+    }
+
+    fn close(&mut self) {
+        let node = self.open.pop().expect("more closes than opens");
+        let inside = &self.significant[node.significant_before..];
+        self.nodes.push(Node {
+            kind: node.kind,
+            range: node.start..self.end.max(node.start),
+            parent: self.open.last().map(|parent| parent.kind),
+            first: inside.first().copied(),
+            last: inside.last().copied(),
+        });
+    }
+}
+
+/// Every diagnostic's range, from the lexer and the parser.
+struct Parsed {
+    diagnostics: Vec<Range<u32>>,
+    nodes: Vec<Node>,
+}
+
+/// Lexes and parses `src`, checking the tree covers every token once, in order.
+fn check_parse(src: &str) -> Parsed {
+    let lexed = common::lex(src);
+    let parsed = parse(&lexed.tokens);
+    let mut recorder = Recorder::default();
+    replay(&parsed.events, &lexed.tokens, &mut recorder);
+    assert!(recorder.open.is_empty(), "every node is closed");
+    assert!(
+        recorder.depth <= MAX_TREE_DEPTH,
+        "the tree is {} nodes deep, past the budget",
+        recorder.depth
+    );
+    let mut offset = 0;
+    let expected: Vec<Range<u32>> = lexed
+        .tokens
+        .iter()
+        .map(|token| {
+            let range = offset..offset + token.len;
+            offset += token.len;
+            range
+        })
+        .collect();
+    assert_eq!(
+        recorder.tokens, expected,
+        "the tree covers every token once"
+    );
+    assert!(
+        parsed.errors.is_sorted_by_key(|error| error.range.start),
+        "parser errors are in source order: {:?}, in {src:?}",
+        parsed.errors
+    );
+    let diagnostics = lexed
+        .errors
+        .iter()
+        .map(|error| error.range.clone())
+        .chain(parsed.errors.iter().map(|error| error.range.clone()))
+        .collect();
+    Parsed {
+        diagnostics,
+        nodes: recorder.nodes,
+    }
+}
+
+/// Every `Error` node overlaps a diagnostic, touching counting for zero-width ranges; so
+/// without diagnostics there are no `Error` nodes.
+fn check_error_nodes(src: &str, parsed: &Parsed) {
+    for node in parsed
+        .nodes
+        .iter()
+        .filter(|node| node.kind == NodeKind::Error)
+    {
+        let range = &node.range;
+        let overlaps = parsed
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.start <= range.end && range.start <= diagnostic.end);
+        assert!(
+            overlaps,
+            "the Error node at {range:?} must overlap a diagnostic, in {src:?}"
+        );
+    }
+}
+
+/// Where nodes end, so that nothing has to look past a node for its end:
+/// - a statement, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
+///   block's `Dedent`, or a `CutBlock` in its node;
+/// - a `Block` runs from its `Indent` to its `Dedent`;
+/// - the node of a whole blank-separated word ends with its `WordEnd`.
+fn check_node_ends(src: &str, parsed: &Parsed) {
+    for node in &parsed.nodes {
+        let (kind, first, last) = (node.kind, node.first, node.last);
+        if matches!(node.parent, Some(NodeKind::SourceFile | NodeKind::Block)) {
+            assert!(
+                matches!(
+                    last,
+                    Some(TokenKind::Newline | TokenKind::Dedent | TokenKind::CutBlock)
+                ),
+                "the statement {kind:?} at {:?} ends with {last:?}, in {src:?}",
+                node.range
+            );
+        }
+        if kind == NodeKind::Block {
+            assert!(
+                first == Some(TokenKind::Indent) && last == Some(TokenKind::Dedent),
+                "the Block at {:?} runs from {first:?} to {last:?}, in {src:?}",
+                node.range
+            );
+        }
+        if WHOLE_WORDS.contains(&kind) {
+            assert_eq!(
+                last,
+                Some(TokenKind::WordEnd),
+                "the {kind:?} at {:?} ends with its WordEnd, in {src:?}",
+                node.range
+            );
+        }
+    }
+}
+
+/// The nodes of whole blank-separated words.
+const WHOLE_WORDS: [NodeKind; 9] = [
+    NodeKind::Word,
+    NodeKind::ExprArg,
+    NodeKind::Spread,
+    NodeKind::EnvAssign,
+    NodeKind::CmdName,
+    NodeKind::PositionalParam,
+    NodeKind::RestParam,
+    NodeKind::SwitchParam,
+    NodeKind::OptionParam,
+];
+
+fn check_all(src: &str) -> Parsed {
+    let parsed = check_parse(src);
+    check_error_nodes(src, &parsed);
+    check_node_ends(src, &parsed);
+    parsed
+}
+
+/// Text built mostly from characters that mean something to the lexer and the parser.
+fn syntax_heavy() -> impl Strategy<Value = String> {
+    proptest::string::string_regex(
+        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |and |then |    ){0,80}",
+    )
+    .expect("the regex is valid")
+}
+
+/// The mistyped characters inserted by [`one_mistake_gives_few_diagnostics`].
+const MISTAKES: [char; 24] = [
+    '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-', '|',
+    '>', '#', '.', '=', ',', ':',
+];
+
+/// The most diagnostics, lexer and parser together, that one inserted character causes in a
+/// doc example. A cut gives one error however many frames it cuts, so the worst are mistakes
+/// that turn other text into code: a line break inside a comment, after which its text is a
+/// `for` statement; one inside a string, after which its closing quote opens a new one; or one
+/// inside a bracket that dedents the rest of the line out of its block, which cuts the bracket
+/// and makes the rest a statement.
+const DIAGNOSTICS_PER_MISTAKE: usize = 5;
+
+proptest! {
+    #![proptest_config(proptest_config(2048))]
+
+    #[test]
+    fn arbitrary_strings(src in any::<String>()) {
+        check_all(&src);
+    }
+
+    #[test]
+    fn syntax_heavy_strings(src in syntax_heavy()) {
+        check_all(&src);
+    }
+
+    #[test]
+    fn doc_examples_with_inserted_text(index in any::<usize>(), pos in any::<usize>(), text in syntax_heavy()) {
+        let examples = doc_examples();
+        check_all(&insert_wrapped(examples[index % examples.len()].src, pos, &text));
+    }
+
+    #[test]
+    fn deep_nesting_from_source(units in prop::collection::vec(prop::sample::select(vec![
+        "(", "[", "{", "$(", "${", "\"", "-", "not ", "if a then ", "echo (", "\n    ", "f(",
+        "a + ", "a.", "a[", "if ", "if a then 1 else ", "{a: ", "\"${", "echo \"$(",
+    ]), 0..3000), tail in syntax_heavy()) {
+        let src = format!("let x = {}{tail}", units.concat());
+        check_all(&src);
+    }
+}
+
+/// Lines that each repeat one unit, which nests one level deeper each time.
+const CHAINS: [(&str, &str); 14] = [
+    ("let x = ", "-"),
+    ("let x = ", "not "),
+    ("let x = a", " + a"),
+    ("let x = a", " * a + a"),
+    ("let x = a", " || a"),
+    ("let x = a", ".b"),
+    ("let x = a", "[0]"),
+    ("let x = f", "(1)"),
+    ("set a", ".b"),
+    ("let x = ", "if a then 1 else "),
+    ("let x = ", "if a then "),
+    ("let x = ", "if "),
+    ("echo ", "\"$(echo "),
+    ("if a\n", "    "),
+];
+
+/// Each chain 100,000 long, far past the budget.
+#[test]
+fn chains_of_100_000() {
+    for (head, unit) in CHAINS {
+        check_all(&format!("{head}{}", unit.repeat(100_000)));
+    }
+}
+
+proptest! {
+    #![proptest_config(proptest_config(16))]
+
+    /// Chains up to 100,000 long, half of them within a few times the budget, then any text.
+    #[test]
+    fn long_chains(
+        chain in prop::sample::select(CHAINS.to_vec()),
+        count in prop_oneof![0..4 * MAX_TREE_DEPTH, 0..100_000usize],
+        tail in syntax_heavy(),
+    ) {
+        let (head, unit) = chain;
+        check_all(&format!("{head}{}{tail}", unit.repeat(count)));
+    }
+}
+
+/// Every doc example with one mistyped character inserted at every position gives at most
+/// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics. Exhaustive, so the bound is exact.
+#[test]
+fn one_mistake_gives_few_diagnostics() {
+    let mut worst: Vec<(usize, String)> = Vec::new();
+    for example in doc_examples().iter().map(|example| example.src) {
+        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
+            for typo in MISTAKES {
+                let src = insert_wrapped(example, pos, &typo.to_string());
+                let count = check_all(&src).diagnostics.len();
+                if count > DIAGNOSTICS_PER_MISTAKE {
+                    worst.push((count, src));
+                }
+            }
+        }
+    }
+    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
+    worst.truncate(5);
+    assert!(
+        worst.is_empty(),
+        "one mistake gave more than {DIAGNOSTICS_PER_MISTAKE} diagnostics: {worst:#?}"
+    );
+}
+
+/// Inputs the properties once failed on.
+#[test]
+fn found_by_properties() {
+    for src in [
+        "()",
+        "let let and ",
+        "match \n    a",
+        "set cmd build\n    cd ./frontend\n",
+        "let x = (\"\n    (",
+        "let cfg = {h)ost: \"localhost\", port: 8080}\n",
+        "let names = adults(users,] min_age = 21)\n",
+        "let cfg = {hmatch and ost: \"localhost\"}\n",
+        "A=${*",
+        "A=${} > out",
+        "A=${*} > out",
+        "A=\"${1 +}\" > out",
+        "A=$(> x) > out",
+        "A=${}<",
+        "if a\n    x\n  y\nif b\n  z\n",
+        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        " \\\n",
+        "\\\n  \n  :",
+        "\\\n\n  ;",
+    ] {
+        check_all(src);
+    }
+}

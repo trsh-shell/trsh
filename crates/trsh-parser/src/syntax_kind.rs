@@ -1,0 +1,131 @@
+use trsh_lexer::TokenKind;
+
+/// The kind of a CST element: a token from the lexer or a node from the parser.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SyntaxKind {
+    Token(TokenKind),
+    Node(NodeKind),
+}
+
+impl From<TokenKind> for SyntaxKind {
+    fn from(kind: TokenKind) -> Self {
+        SyntaxKind::Token(kind)
+    }
+}
+
+impl From<NodeKind> for SyntaxKind {
+    fn from(kind: NodeKind) -> Self {
+        SyntaxKind::Node(kind)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NodeKind {
+    SourceFile,
+    /// Tokens skipped by error recovery, or a misplaced construct.
+    Error,
+    /// `Indent` statements `Dedent`.
+    Block,
+
+    // Statements. A simple statement ends with its `Newline`. A compound statement's header
+    // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
+    LetStmt,
+    SetStmt,
+    UnsetStmt,
+    ExprStmt,
+    CommandStmt,
+    IfStmt,
+    ElifClause,
+    ElseClause,
+    ForStmt,
+    WhileStmt,
+    ReturnStmt,
+    /// The target of `set` or `unset`: a `NameRef`, `FieldExpr` or `IndexExpr`.
+    Place,
+
+    /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
+    /// comprehension's `for`.
+    Name,
+
+    // Definitions. A signature word's node ends with its `WordEnd`, as the `cmd` name's does.
+    CmdDef,
+    /// The name of a `cmd`: `SigName WordEnd`.
+    CmdName,
+    FnDef,
+    ArgsDecl,
+    DefaultBlock,
+    Signature,
+    /// `stage`
+    PositionalParam,
+    /// `...hosts`
+    RestParam,
+    /// `--dry`, `-v/--verbose`
+    SwitchParam,
+    /// `--region=us-east-1`, or `--sep=` with the empty string as its default.
+    OptionParam,
+    /// `(users, min_age = 18)`
+    ParamList,
+    Param,
+
+    // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
+    // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
+    /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
+    /// one pipeline too.
+    FallbackChain,
+    /// Commands joined by `|`, or one command.
+    Pipeline,
+    Command,
+    /// The command's first argument that isn't a redirect: what it runs.
+    CommandHead,
+    /// `NAME=value` before a command.
+    EnvAssign,
+    /// A whole word of parts.
+    Word,
+    /// Parts inside a whole word's node: an env assignment's value, an option's default, what
+    /// `...` spreads.
+    WordParts,
+    /// `(expr)` as a whole argument: a `ParenExpr`.
+    ExprArg,
+    /// `...$xs`, `...(expr)`: `...`, then a `WordParts` or a `ParenExpr`.
+    Spread,
+    Redirect,
+    /// `$(…)`
+    CommandSubst,
+    /// `${…}`
+    Interp,
+    /// `"…"`
+    DqString,
+    /// `'…'`
+    SqString,
+
+    // Expressions
+    Literal,
+    NameRef,
+    /// `$name` in an expression: an error, kept for recovery.
+    VarRef,
+    ParenExpr,
+    ListExpr,
+    ListComp,
+    CompFor,
+    CompIf,
+    MapExpr,
+    /// `MapKey`, `:`, then the value.
+    MapEntry,
+    /// A bare name, taken literally, or a string.
+    MapKey,
+    BinaryExpr,
+    PrefixExpr,
+    /// `x || y`
+    FallbackExpr,
+    FieldExpr,
+    IndexExpr,
+    CallExpr,
+    ArgList,
+    NamedArg,
+    /// `if`, the condition, a `ThenBranch`, then an `ElseBranch` unless it is missing.
+    IfExpr,
+    /// `then` and an expression.
+    ThenBranch,
+    /// `else` and an expression.
+    ElseBranch,
+}

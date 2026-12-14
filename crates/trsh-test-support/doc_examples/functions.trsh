@@ -1,0 +1,7 @@
+fn adults(users, min_age = 18)
+    return [u for u in users if u.age >= min_age]
+
+fn host_for(stage)
+    return trim($(lookup-host $stage))
+
+let names = adults(users, min_age = 21)

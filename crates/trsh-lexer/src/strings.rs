@@ -1,17 +1,13 @@
 //! Single- and double-quoted strings, and the `$` forms shared by words, strings and expressions.
 
-use crate::frames::{FrameMode, Opener};
-use crate::{Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
+use crate::frames::Bracket;
+use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    /// `'...'`, raw. It may span lines.
-    pub(crate) fn lex_sq_string(&mut self) -> TokenKind {
-        let body = self.cursor.len_while(1, |byte| byte != b'\'');
-        if self.cursor.peek_at(1 + body) == Some(b'\'') {
-            return self.bump(TokenKind::SqString, body + 2);
-        }
-        self.error(self.cursor.pos(), 1, LexErrorKind::UnterminatedString);
-        self.bump(TokenKind::SqString, body + 1)
+    /// The text inside a `'` string, which is raw. The frame handles the closing `'`.
+    pub(crate) fn sq_token(&mut self) {
+        let len = self.cursor.len_until(0, |byte| byte == b'\'');
+        self.bump(TokenKind::StrText, len);
     }
 
     /// One token inside a double-quoted string. The frame handles the closing `"`.
@@ -24,38 +20,48 @@ impl Lexer<'_> {
             _ => {
                 let len = self
                     .cursor
-                    .len_while(0, |byte| !matches!(byte, b'"' | b'\\' | b'$'));
+                    .len_until(0, |byte| matches!(byte, b'"' | b'\\' | b'$'));
                 self.bump(TokenKind::StrText, len);
             }
         }
     }
 
+    /// `\n`, `\t`, `\\`, `\"`, `\$`, or `\` and a line break, which joins the next line and
+    /// stands for nothing. Any other escape is an error, but stays an `Escape` so the string
+    /// stays whole.
     fn lex_escape(&mut self) {
+        if let Some(len) = self.cursor.line_cont_len() {
+            self.bump(TokenKind::Escape, len);
+            return;
+        }
         match self.cursor.peek_at(1) {
             Some(b'n' | b't' | b'\\' | b'"' | b'$') => {
                 self.bump(TokenKind::Escape, 2);
             }
             Some(_) => {
                 let found = self.cursor.char_at(1);
-                self.bump_error(
-                    1 + found.len_utf8() as u32,
-                    LexErrorKind::InvalidEscape(found),
-                );
+                let len = 1 + found.len_utf8() as u32;
+                self.error(self.cursor.pos(), len, LexErrorKind::InvalidEscape(found));
+                self.bump(TokenKind::Escape, len);
             }
             None => {
-                self.stray_backslash();
+                self.bump(TokenKind::StrText, 1);
             }
         }
     }
 
     /// `$name`, `$(` or `${`.
-    pub(crate) fn lex_dollar(&mut self, place: DollarPlace) -> TokenKind {
+    pub(crate) fn lex_dollar(&mut self, place: DollarPlace) {
         match self.cursor.peek_at(1) {
-            Some(b'(') => self.open(Opener::Delim(Delim::DollarParen), FrameMode::Cmd),
-            Some(b'{') => self.open(Opener::Delim(Delim::DollarBrace), FrameMode::Expr),
+            Some(b'(') => self.open_bracket(Bracket::DollarParen),
+            Some(b'{') => self.open_bracket(Bracket::DollarBrace),
             _ => match self.cursor.ident_len_at(1) {
-                0 => self.bump_error(1, LexErrorKind::LoneDollar(place)),
-                name => self.bump(TokenKind::Var, 1 + name),
+                0 => {
+                    self.bump_error(1, LexErrorKind::LoneDollar(place));
+                }
+                name => {
+                    self.bump(TokenKind::Var, 1 + name);
+                }
             },
         }
     }

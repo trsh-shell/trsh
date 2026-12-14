@@ -1,0 +1,981 @@
+//! Command lines: words, arguments, redirects and pipelines.
+
+use expect_test::expect;
+
+use crate::common;
+
+use common::check;
+
+#[test]
+fn simple_command() {
+    check(
+        "git push origin main\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "git"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "push"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "origin"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "main"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn word_parts_join() {
+    check(
+        r#"echo a'b'"c$d"$e${f}$(g) x$y.txt
+"#,
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        SqString
+                          SingleQuote "'"
+                          StrText "b"
+                          SingleQuote "'"
+                        DqString
+                          DoubleQuote "\""
+                          StrText "c"
+                          Var "$d"
+                          DoubleQuote "\""
+                        Var "$e"
+                        Interp
+                          DollarBrace "${"
+                          NameRef
+                            Ident "f"
+                          RBrace "}"
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "g"
+                                    WordEnd ""
+                          RParen ")"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        Var "$y"
+                        WordText ".txt"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn env_assignments() {
+    check(
+        "A=1 B= C=$x cargo run\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      EnvAssign
+                        EnvName "A"
+                        Eq "="
+                        WordParts
+                          WordText "1"
+                        WordEnd ""
+                      Whitespace " "
+                      EnvAssign
+                        EnvName "B"
+                        Eq "="
+                        WordEnd ""
+                      Whitespace " "
+                      EnvAssign
+                        EnvName "C"
+                        Eq "="
+                        WordParts
+                          Var "$x"
+                        WordEnd ""
+                      Whitespace " "
+                      CommandHead
+                        Word
+                          WordText "cargo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "run"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn expr_argument() {
+    check(
+        "echo (a + 1) (xs[0])\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          BinaryExpr
+                            NameRef
+                              Ident "a"
+                            Whitespace " "
+                            Plus "+"
+                            Whitespace " "
+                            Literal
+                              Int "1"
+                          RParen ")"
+                        WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          IndexExpr
+                            NameRef
+                              Ident "xs"
+                            LBracket "["
+                            Literal
+                              Int "0"
+                            RBracket "]"
+                          RParen ")"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn spread() {
+    check(
+        "echo ...$files ...(xs + ys)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Spread
+                        DotDotDot "..."
+                        WordParts
+                          Var "$files"
+                        WordEnd ""
+                      Whitespace " "
+                      Spread
+                        DotDotDot "..."
+                        ParenExpr
+                          LParen "("
+                          BinaryExpr
+                            NameRef
+                              Ident "xs"
+                            Whitespace " "
+                            Plus "+"
+                            Whitespace " "
+                            NameRef
+                              Ident "ys"
+                          RParen ")"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn redirects() {
+    check(
+        "cmd1 > out.txt >> log 2> err 2>> err2 2>&1 >&2 &> all < in\nsort <<< (names)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "cmd1"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          WordText "out.txt"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectAppend ">>"
+                        Whitespace " "
+                        Word
+                          WordText "log"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        FdRedirectOut "2>"
+                        Whitespace " "
+                        Word
+                          WordText "err"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        FdRedirectAppend "2>>"
+                        Whitespace " "
+                        Word
+                          WordText "err2"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        FdDup "2>&1"
+                      Whitespace " "
+                      Redirect
+                        FdDup ">&2"
+                      Whitespace " "
+                      Redirect
+                        RedirectAll "&>"
+                        Whitespace " "
+                        Word
+                          WordText "all"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectIn "<"
+                        Whitespace " "
+                        Word
+                          WordText "in"
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "sort"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        HereString "<<<"
+                        Whitespace " "
+                        ExprArg
+                          ParenExpr
+                            LParen "("
+                            NameRef
+                              Ident "names"
+                            RParen ")"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn pipeline() {
+    check(
+        "a | b x | c > out\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "c"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectOut ">"
+                        Whitespace " "
+                        Word
+                          WordText "out"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn pipe_splits_words() {
+    check(
+        "ls|grep x\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "ls"
+                          WordEnd ""
+                    Pipe "|"
+                    Command
+                      CommandHead
+                        Word
+                          WordText "grep"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn command_substitution_with_pipeline() {
+    check(
+        "echo $(a | b)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "a"
+                                    WordEnd ""
+                              Whitespace " "
+                              Pipe "|"
+                              Whitespace " "
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "b"
+                                    WordEnd ""
+                          RParen ")"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn string_escapes_and_parts() {
+    check(
+        r#"echo "a\n\t\$ $x $(y) ${z}"
+"#,
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "a"
+                          Escape "\\n"
+                          Escape "\\t"
+                          Escape "\\$"
+                          StrText " "
+                          Var "$x"
+                          StrText " "
+                          CommandSubst
+                            DollarParen "$("
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "y"
+                                      WordEnd ""
+                            RParen ")"
+                          StrText " "
+                          Interp
+                            DollarBrace "${"
+                            NameRef
+                              Ident "z"
+                            RBrace "}"
+                          DoubleQuote "\""
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn glob_and_tilde() {
+    check(
+        "ls ~/src/*.rs\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "ls"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "~/src/*.rs"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn var_at_command_head() {
+    check(
+        "$tool --version\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          Var "$tool"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "--version"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn quoted_command_head() {
+    check(
+        "\"my tool\" arg\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "my tool"
+                            DoubleQuote "\""
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "arg"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn multiline_command_substitution() {
+    check(
+        "let x = $(git log\n    | grep fix)\necho $x\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CommandSubst
+                  DollarParen "$("
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "git"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "log"
+                          WordEnd ""
+                      TriviaNewline "\n"
+                      Whitespace "    "
+                      Pipe "|"
+                      Whitespace " "
+                      Command
+                        CommandHead
+                          Word
+                            WordText "grep"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "fix"
+                          WordEnd ""
+                  RParen ")"
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        Var "$x"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn multiline_string() {
+    check(
+        "echo \"a\nb $x\" 'c\nd'\necho next\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "a"
+                          Cut ""
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        Var "$x"
+                        DqString
+                          DoubleQuote "\""
+                          StrText " 'c"
+                          Cut ""
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "d"
+                          SqString
+                            SingleQuote "'"
+                            Cut ""
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "next"
+                        WordEnd ""
+                Newline "\n"
+            lex error 5..6: this string must be closed with a matching quote on the same line
+            lex error 12..13: this string must be closed with a matching quote on the same line
+            lex error 18..19: this string must be closed with a matching quote on the same line
+        "#]],
+    );
+}
+
+#[test]
+fn command_heads() {
+    check(
+        "$cmd a\n\"quoted cmd\" a\n(f(x)) a\n...$argv\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          Var "$cmd"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "quoted cmd"
+                            DoubleQuote "\""
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        ExprArg
+                          ParenExpr
+                            LParen "("
+                            CallExpr
+                              NameRef
+                                Ident "f"
+                              ArgList
+                                LParen "("
+                                NameRef
+                                  Ident "x"
+                                RParen ")"
+                            RParen ")"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Spread
+                          DotDotDot "..."
+                          WordParts
+                            Var "$argv"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn paren_inside_a_word_is_an_error() {
+    check(
+        "echo a(b) report(1).pdf (x).txt\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        Error "(b)"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "report"
+                        Error "(1)"
+                        WordText ".pdf"
+                        WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          NameRef
+                            Ident "x"
+                          RParen ")"
+                        Error
+                          WordText ".txt"
+                        WordEnd ""
+                Newline "\n"
+            error 27..31: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            lex error 6..9: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            lex error 16..19: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+        "#]],
+    );
+}
+
+#[test]
+fn trivia_inside_a_word() {
+    check(
+        "echo foo\\\nbar baz\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "foo"
+                        LineContinuation "\\\n"
+                        WordText "bar"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "baz"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn strings_are_never_split() {
+    check(
+        "echo \"a\\q b\" \"x\\\ny\" \"$ z\"\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "a"
+                          Escape "\\q"
+                          StrText " b"
+                          DoubleQuote "\""
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "x"
+                          Escape "\\\n"
+                          StrText "y"
+                          DoubleQuote "\""
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          Error "$"
+                          StrText " z"
+                          DoubleQuote "\""
+                        WordEnd ""
+                Newline "\n"
+            lex error 7..9: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            lex error 21..22: `$` must be followed by a name, `(` or `{`; write `\$` for a literal dollar sign
+        "#]],
+    );
+}
+
+#[test]
+fn command_substitution_has_a_pipeline() {
+    check(
+        "echo $(ls)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "ls"
+                                    WordEnd ""
+                          RParen ")"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn fallback_chain() {
+    check(
+        "a || b | c || d\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "c"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "d"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn fallback_chain_in_a_capture() {
+    check(
+        "let x = $(a || b)\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CommandSubst
+                  DollarParen "$("
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                    Whitespace " "
+                    PipePipe "||"
+                    Whitespace " "
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                  RParen ")"
+                Newline "\n"
+        "#]],
+    );
+}

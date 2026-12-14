@@ -1,28 +1,92 @@
 //! Keywords. Each position has its own set: a word is only a keyword where its set applies, so
 //! `if` in a command line is an ordinary word.
+//!
+//! Each set is declared once, as a list of variants with their text and token, so the list of
+//! all of them is built from the same declaration and can't leave one out.
 
 use crate::TokenKind;
 
-/// Keywords that lead a statement.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StmtKeyword {
-    Let,
-    Set,
-    Unset,
-    If,
-    Elif,
-    Else,
-    For,
-    While,
-    Cmd,
-    Fn,
-    Return,
-    Match,
-    Try,
-    With,
-    Finally,
-    Default,
-    Args,
+/// Declares a keyword enum from one list of variants, each with its text and the token it is
+/// lexed as, with `ALL`, `from_text`, `text` and `kind` built from that list.
+macro_rules! keywords {
+    (
+        $(#[$meta:meta])*
+        $vis:vis enum $name:ident {
+            $($variant:ident = $text:literal => $kind:ident,)*
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        $vis enum $name {
+            $($variant,)*
+        }
+
+        impl $name {
+            /// Every keyword of the set, in declaration order.
+            const ALL: &[Self] = &[$(Self::$variant,)*];
+
+            pub(crate) fn from_text(text: &str) -> Option<Self> {
+                Self::ALL.iter().copied().find(|keyword| keyword.text() == text)
+            }
+
+            fn text(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $text,)*
+                }
+            }
+
+            /// The token the keyword is lexed as.
+            $vis fn kind(self) -> TokenKind {
+                match self {
+                    $(Self::$variant => TokenKind::$kind,)*
+                }
+            }
+        }
+    };
+}
+
+keywords! {
+    /// Keywords that lead a statement: a line led by one is that statement, by the line rule.
+    pub enum StmtKeyword {
+        Let = "let" => LetKw,
+        Set = "set" => SetKw,
+        Unset = "unset" => UnsetKw,
+        If = "if" => IfKw,
+        Elif = "elif" => ElifKw,
+        Else = "else" => ElseKw,
+        For = "for" => ForKw,
+        While = "while" => WhileKw,
+        Cmd = "cmd" => CmdKw,
+        Fn = "fn" => FnKw,
+        Return = "return" => ReturnKw,
+        Match = "match" => MatchKw,
+        Try = "try" => TryKw,
+        With = "with" => WithKw,
+        Finally = "finally" => FinallyKw,
+        Default = "default" => DefaultKw,
+        Args = "args" => ArgsKw,
+    }
+}
+
+keywords! {
+    /// Keywords inside expressions.
+    pub(crate) enum ExprKeyword {
+        And = "and" => AndKw,
+        Or = "or" => OrKw,
+        Not = "not" => NotKw,
+        In = "in" => InKw,
+        If = "if" => IfKw,
+        Then = "then" => ThenKw,
+        Else = "else" => ElseKw,
+        Match = "match" => MatchKw,
+        Try = "try" => TryKw,
+        With = "with" => WithKw,
+        Finally = "finally" => FinallyKw,
+        For = "for" => ForKw,
+        True = "true" => TrueKw,
+        False = "false" => FalseKw,
+        Null = "null" => NullKw,
+    }
 }
 
 /// How the rest of a keyword-led line is lexed.
@@ -33,76 +97,15 @@ pub(crate) enum Rest {
 }
 
 impl StmtKeyword {
-    const ALL: [Self; 17] = [
-        Self::Let,
-        Self::Set,
-        Self::Unset,
-        Self::If,
-        Self::Elif,
-        Self::Else,
-        Self::For,
-        Self::While,
-        Self::Cmd,
-        Self::Fn,
-        Self::Return,
-        Self::Match,
-        Self::Try,
-        Self::With,
-        Self::Finally,
-        Self::Default,
-        Self::Args,
-    ];
-
-    pub(crate) fn from_text(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|keyword| keyword.text() == text)
-    }
-
-    fn text(self) -> &'static str {
-        match self {
-            Self::Let => "let",
-            Self::Set => "set",
-            Self::Unset => "unset",
-            Self::If => "if",
-            Self::Elif => "elif",
-            Self::Else => "else",
-            Self::For => "for",
-            Self::While => "while",
-            Self::Cmd => "cmd",
-            Self::Fn => "fn",
-            Self::Return => "return",
-            Self::Match => "match",
-            Self::Try => "try",
-            Self::With => "with",
-            Self::Finally => "finally",
-            Self::Default => "default",
-            Self::Args => "args",
-        }
+    pub(crate) fn from_kind(kind: TokenKind) -> Option<Self> {
+        Self::ALL
+            .iter()
+            .copied()
+            .find(|keyword| keyword.kind() == kind)
     }
 
     pub(crate) fn len(self) -> u32 {
         self.text().len() as u32
-    }
-
-    pub(crate) fn kind(self) -> TokenKind {
-        match self {
-            Self::Let => TokenKind::LetKw,
-            Self::Set => TokenKind::SetKw,
-            Self::Unset => TokenKind::UnsetKw,
-            Self::If => TokenKind::IfKw,
-            Self::Elif => TokenKind::ElifKw,
-            Self::Else => TokenKind::ElseKw,
-            Self::For => TokenKind::ForKw,
-            Self::While => TokenKind::WhileKw,
-            Self::Cmd => TokenKind::CmdKw,
-            Self::Fn => TokenKind::FnKw,
-            Self::Return => TokenKind::ReturnKw,
-            Self::Match => TokenKind::MatchKw,
-            Self::Try => TokenKind::TryKw,
-            Self::With => TokenKind::WithKw,
-            Self::Finally => TokenKind::FinallyKw,
-            Self::Default => TokenKind::DefaultKw,
-            Self::Args => TokenKind::ArgsKw,
-        }
     }
 
     /// `else`, `try`, `with`, `finally` and `default` normally stand alone; whatever follows
@@ -129,156 +132,19 @@ impl StmtKeyword {
     }
 }
 
-/// Keywords inside expressions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ExprKeyword {
-    And,
-    Or,
-    Not,
-    In,
-    If,
-    Then,
-    Else,
-    Match,
-    Try,
-    With,
-    For,
-    True,
-    False,
-    Null,
-}
-
-impl ExprKeyword {
-    const ALL: [Self; 14] = [
-        Self::And,
-        Self::Or,
-        Self::Not,
-        Self::In,
-        Self::If,
-        Self::Then,
-        Self::Else,
-        Self::Match,
-        Self::Try,
-        Self::With,
-        Self::For,
-        Self::True,
-        Self::False,
-        Self::Null,
-    ];
-
-    pub(crate) fn from_text(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|keyword| keyword.text() == text)
-    }
-
-    fn text(self) -> &'static str {
-        match self {
-            Self::And => "and",
-            Self::Or => "or",
-            Self::Not => "not",
-            Self::In => "in",
-            Self::If => "if",
-            Self::Then => "then",
-            Self::Else => "else",
-            Self::Match => "match",
-            Self::Try => "try",
-            Self::With => "with",
-            Self::For => "for",
-            Self::True => "true",
-            Self::False => "false",
-            Self::Null => "null",
-        }
-    }
-
-    pub(crate) fn kind(self) -> TokenKind {
-        match self {
-            Self::And => TokenKind::AndKw,
-            Self::Or => TokenKind::OrKw,
-            Self::Not => TokenKind::NotKw,
-            Self::In => TokenKind::InKw,
-            Self::If => TokenKind::IfKw,
-            Self::Then => TokenKind::ThenKw,
-            Self::Else => TokenKind::ElseKw,
-            Self::Match => TokenKind::MatchKw,
-            Self::Try => TokenKind::TryKw,
-            Self::With => TokenKind::WithKw,
-            Self::For => TokenKind::ForKw,
-            Self::True => TokenKind::TrueKw,
-            Self::False => TokenKind::FalseKw,
-            Self::Null => TokenKind::NullKw,
-        }
-    }
-}
-
-/// Keywords at the start of a match or `with` arm, before `->`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum PatternKeyword {
-    Ok,
-    Exit,
-    Signal,
-    Error,
-    If,
-    True,
-    False,
-    Null,
-}
-
-impl PatternKeyword {
-    const ALL: [Self; 8] = [
-        Self::Ok,
-        Self::Exit,
-        Self::Signal,
-        Self::Error,
-        Self::If,
-        Self::True,
-        Self::False,
-        Self::Null,
-    ];
-
-    pub(crate) fn from_text(text: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|keyword| keyword.text() == text)
-    }
-
-    fn text(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Exit => "exit",
-            Self::Signal => "signal",
-            Self::Error => "error",
-            Self::If => "if",
-            Self::True => "true",
-            Self::False => "false",
-            Self::Null => "null",
-        }
-    }
-
-    pub(crate) fn kind(self) -> TokenKind {
-        match self {
-            Self::Ok => TokenKind::OkKw,
-            Self::Exit => TokenKind::ExitKw,
-            Self::Signal => TokenKind::SignalKw,
-            Self::Error => TokenKind::ErrorKw,
-            Self::If => TokenKind::IfKw,
-            Self::True => TokenKind::TrueKw,
-            Self::False => TokenKind::FalseKw,
-            Self::Null => TokenKind::NullKw,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Each keyword's text and token lead back to it alone, so the lookups are unambiguous.
     #[test]
-    fn every_keyword_round_trips() {
-        for keyword in StmtKeyword::ALL {
+    fn lookups_round_trip() {
+        for &keyword in StmtKeyword::ALL {
             assert_eq!(StmtKeyword::from_text(keyword.text()), Some(keyword));
+            assert_eq!(StmtKeyword::from_kind(keyword.kind()), Some(keyword));
         }
-        for keyword in ExprKeyword::ALL {
+        for &keyword in ExprKeyword::ALL {
             assert_eq!(ExprKeyword::from_text(keyword.text()), Some(keyword));
-        }
-        for keyword in PatternKeyword::ALL {
-            assert_eq!(PatternKeyword::from_text(keyword.text()), Some(keyword));
         }
     }
 }

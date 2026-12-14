@@ -1,0 +1,10 @@
+cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries=3
+    # Deploy the app to STAGE on the given HOSTS.
+    if dry
+        echo "would deploy to $stage"
+        return
+    for h in hosts
+        rsync -a ./dist $h:/srv/$stage
+
+deploy prod web1 web2 --dry
+deploy prod web1 --region eu-west-1 -v

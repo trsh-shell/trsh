@@ -10,6 +10,8 @@ publish = false
 [workspace.dependencies]
 expect-test = "1.5"
 proptest = "1.11"
+trsh-lexer = { path = "crates/trsh-lexer" }
+trsh-test-support = { path = "crates/trsh-test-support" }
 
 [workspace.lints.rust]
 rust_2018_idioms = "deny"
@@ -47,3 +49,6 @@ print_stdout = "warn"
 todo = "warn"
 unimplemented = "warn"
 wildcard_enum_match_arm = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2

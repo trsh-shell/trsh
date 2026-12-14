@@ -1,0 +1,6 @@
+'no $interpolation here'
+"hello $name"
+"branch: $(git branch --show-current)"
+"total: ${a + b}"
+"user: ${user.name}"
+"$file.txt"                 # $file followed by ".txt"

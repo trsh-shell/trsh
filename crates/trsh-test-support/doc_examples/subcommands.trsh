@@ -1,0 +1,12 @@
+cmd deploy -v/--verbose --stage=staging
+    let host = host_for(stage)        # setup: runs before any subcommand
+
+    cmd prod --dry
+        rsync -a dist $host:/srv
+
+    cmd rollback version
+        if verbose
+            echo "rolling back $stage to $version"
+
+    default
+        echo "usage: deploy [prod|rollback]"

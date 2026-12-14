@@ -1,3 +1,125 @@
+//! The token contract.
+//!
+//! # Layout
+//!
+//! Each logical line has content, a token that isn't trivia, and ends with a `Newline`. The
+//! `Indent` or `Dedent`s for the next logical line come right after that `Newline` (or at the
+//! start of input), before the blank and comment-only lines that precede it, so those lines
+//! belong to the level of the statement after them: a comment above a statement sits with it.
+//! At the end of input every open block gets a `Dedent`, before any trailing blank or comment
+//! lines. So an `Indent` is followed by a line with content, blocks nest, and each closes with
+//! a `Dedent` between lines.
+//!
+//! A line continuation (`\` and a line break) with only blanks before it on its line joins
+//! nothing: like a blank line, it is trivia that neither starts a logical line nor counts as
+//! content, and the line after it is placed by its own indentation.
+//!
+//! A line with a tab in its indentation has a `TabInIndentation` error and stays in the
+//! innermost block, since a tab has no width; if it is indented more than the block, it gets a
+//! `CutBlock` (see below), which may then come first in the input.
+//!
+//! A line indented between two enclosing blocks is misaligned: it has a `MisalignedDedent`
+//! error, closes the inner block and goes in the outer one, at its own column, so a line
+//! indented more than it opens its block as usual. Its column then stands in for the outer
+//! block's, for as long as the mistake's effect lasts: until a line in that block is left of
+//! it. Meanwhile a line lined up with it is placed as if at the block's column, with no error,
+//! and a line left of it but right of the block's column is misaligned too: it has an error,
+//! stays in the block, and its column stands in from then on. A line back at the block's
+//! column ends the misaligned line's effect, so a block after it opens at any column.
+//!
+//! A `CutBlock` stands in place of an `Indent` where a block may have been meant but can't
+//! open, so that the parser doesn't also report a header without a block: before a misaligned
+//! line that closes no other block (before its `Dedent`, if it closes one), as the line before
+//! it may be a header whose block was pushed left.
+//!
+//! # Line breaks inside frames
+//!
+//! Brackets (`(`, `[`, `{`, `${`, an `(expr)` argument) and `$(` open frames. A line break
+//! inside one is a `TriviaNewline` if the next line with content continues the statement: it
+//! is indented more than the line the statement starts on, or it starts with the innermost
+//! frame's closer (a `]` or `)` on its own line). Blank, comment-only and empty continued
+//! lines between are trivia and don't count. Otherwise (the offside rule) the line break is
+//! the statement's `Newline`: every open frame is cut there (see below), and layout resumes.
+//! A `\` and line break is a `LineContinuation` and never offside. Strings are single-line: a
+//! line break ends a `"` or `'` string with an `UnterminatedString` error, and inside `"…"`,
+//! `\` and a line break is an `Escape` that joins the lines.
+//!
+//! # Cuts
+//!
+//! A frame closes with its closer, or is cut: by the offside rule, by the end of input, by a
+//! line break ending a string, or by the closer of an enclosing frame, as `]` closes `[`
+//! through the `(` in `[f(1]`. A cut frame gets a zero-width `Cut` token where its closer would
+//! be. The frames cut at once (by one line break, the end of input or one closer) get one
+//! error, `Unclosed` or `UnterminatedString`, at the outermost one's opener, with the other
+//! openers as its related spans: that is where the broken construct starts. So every
+//! `(`, `[`, `{`, `$(`, `${` and opening `"` or `'` is matched by its closer or a `Cut`,
+//! innermost first, and a closer only ever closes the innermost open frame.
+//!
+//! # Strings
+//!
+//! A `"` string is `DoubleQuote`, then `StrText`, `Escape`, `Var`, `DollarParen … RParen` and
+//! `DollarBrace … RBrace` parts, then its closing `DoubleQuote` or a `Cut`. A `'` string is
+//! raw: `SingleQuote`, its text as one `StrText` unless it is empty, then its closing
+//! `SingleQuote` or a `Cut`.
+//!
+//! # Stray closers
+//!
+//! A run of one closer (`)`, or in an expression also `]` or `}`) that closes no open frame is
+//! one `Error` token with one `UnmatchedCloser` error, in commands and expressions alike:
+//! `echo a)))` and `let x = a)))` each give one. In a command, `]` and `}` are word text.
+//!
+//! # Nesting
+//!
+//! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
+//! [`MAX_NESTING`](crate::MAX_NESTING) in the emitted tokens, which keeps the lexer's own
+//! frame stack, and the work it does per bracket, bounded. (A parser still needs a budget of
+//! its own for what nests without brackets, such as operator chains.) Past it, a block gets a `CutBlock` in place of its
+//! `Indent` and no `Dedent` (its lines sit at the deepest allowed level), and a bracket up to
+//! its matching closer is skipped as `Error` tokens. Each over-deep run gets one
+//! `TooDeeplyNested` error covering it. The parser needs no budget of its own to know that a
+//! header's block is missing because of it: the `CutBlock` says so.
+//!
+//! # Words
+//!
+//! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word
+//! ends with a zero-width `WordEnd` placed right after its last part. A word is every
+//! non-trivia token since the previous `WordEnd`, operator or line start, so the parser never
+//! needs to look at trivia: trivia is truly ignorable. A command word ends at a blank, a line
+//! break, an operator (`|`, `||`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
+//! closer (`)` inside `$(`). A `\` and line break inside a word doesn't end it, as in bash:
+//! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
+//! Operators (`Pipe`, `PipePipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
+//! rejects (`;`, `&`, `&&`, or `>&` without a file descriptor number) is a word of its own: an
+//! `Error` and its `WordEnd`. So in a command every `Error` token is part of a word.
+//!
+//! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
+//! (`(expr)`), then parts (`WordText`, `Var`, a `"` or `'` string, `DollarParen … RParen`,
+//! `DollarBrace … RBrace`, or an `Error`), each bracket or string closed by its closer or a
+//! `Cut`. An env assignment is one word:
+//! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
+//! before its `WordEnd`.
+//!
+//! Only a `(` that starts a word (after an optional `...`) opens an `(expr)` argument. A `(`
+//! later in a word is an `Error` with a `ParenInWord` error, running through its matching `)`
+//! in the word, or to the word's end. A `)` that closes no frame is an `Error` (see Stray
+//! closers above). Neither ends the word: `report(1).pdf` and `a)b` are each one word with one
+//! error.
+//!
+//! # Signatures
+//!
+//! After `cmd` and `args`, each blank-separated word is classified by its first character and
+//! ends with a `WordEnd`:
+//!
+//! - a name: `SigName` (letters, digits, `_` and `-`, as in `deploy-prod`);
+//! - a rest positional: `DotDotDot SigName`;
+//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, then optionally
+//!   `Eq` and a default value, which is a command word's parts (possibly none).
+//!
+//! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
+//! so the parser sees each signature word as exactly one item.
+
+use crate::StmtKeyword;
+
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,19 +134,29 @@ pub enum TokenKind {
     // Trivia
     Whitespace,
     Comment,
-    /// `\` followed by a newline: joins the next line.
+    /// `\` followed by a newline: joins the next line, unless only blanks come before it on its
+    /// line, where it joins nothing.
     LineContinuation,
-    /// A newline that doesn't end a statement: blank lines, comment-only
-    /// lines, and newlines inside brackets in expressions.
+    /// A line break that doesn't end a logical line: one ending a blank or comment-only line,
+    /// or one inside brackets or `$(`.
     TriviaNewline,
 
     // Layout
-    /// The `\n` (or `\r\n`) ending a logical line.
+    /// The line break ending a logical line. Zero-width only at the end of input, when the
+    /// last line has no line break.
     Newline,
-    /// Zero-width, before the first token of a more-indented line.
+    /// Zero-width: the next logical line opens a block. See the module docs for placement.
     Indent,
-    /// Zero-width, one per closed block.
+    /// Zero-width, one per closed block. See the module docs for placement.
     Dedent,
+    /// Zero-width, in place of the `Indent` of a block the lexer didn't open and reported. See
+    /// the module docs.
+    CutBlock,
+    /// Zero-width, right after the last part of a command or signature word.
+    WordEnd,
+    /// Zero-width: where the lexer closed a frame without its closer, and reported it. See
+    /// the module docs.
+    Cut,
 
     // Statement and expression keywords
     LetKw,
@@ -53,18 +185,8 @@ pub enum TokenKind {
     FalseKw,
     NullKw,
 
-    // Outcome pattern keywords (pattern mode only)
-    OkKw,
-    ExitKw,
-    SignalKw,
-    ErrorKw,
-    /// `not-found`, one token.
-    NotFoundKw,
-
     // Names and literals
     Ident,
-    /// `_`
-    Underscore,
     Int,
     Float,
     /// `$name`
@@ -85,12 +207,10 @@ pub enum TokenKind {
     GtEq,
     Eq,
     Dot,
-    DotDot,
     /// `...`: spread in commands, rest positional in signatures.
     DotDotDot,
     Comma,
     Colon,
-    Arrow,
     LParen,
     RParen,
     LBracket,
@@ -107,12 +227,14 @@ pub enum TokenKind {
     // Strings
     /// `"` opening or closing a double-quoted string.
     DoubleQuote,
-    /// Literal text inside a double-quoted string.
+    /// `'` opening or closing a single-quoted string.
+    SingleQuote,
+    /// Literal text inside a string.
     StrText,
-    /// `\n`, `\t`, `\\`, `\"`, `\$` inside a double-quoted string.
+    /// `\n`, `\t`, `\\`, `\"` or `\$` inside a double-quoted string, or `\` and a line break,
+    /// which joins the next line and stands for nothing. An invalid escape such as `\q` is
+    /// also an `Escape`, with a `LexError` over it, so the string stays whole.
     Escape,
-    /// A whole `'...'` string.
-    SqString,
 
     // Command mode
     /// Plain text of a command word.
@@ -120,6 +242,8 @@ pub enum TokenKind {
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
     Pipe,
+    /// `||`: a failure fallback, in commands and expressions.
+    PipePipe,
     /// `>`
     RedirectOut,
     /// `>>`
@@ -138,6 +262,8 @@ pub enum TokenKind {
     FdDup,
 
     // Signature mode
+    /// A command or positional name in a signature, which may contain `-`: `deploy-prod`.
+    SigName,
     /// `--name`
     LongFlag,
     /// `-n`
@@ -148,6 +274,12 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
+    /// The statement keyword this token is, if it is one. At the start of a line, such a token
+    /// leads the statement.
+    pub fn stmt_keyword(self) -> Option<StmtKeyword> {
+        StmtKeyword::from_kind(self)
+    }
+
     pub fn is_trivia(self) -> bool {
         match self {
             TokenKind::Whitespace
@@ -157,6 +289,9 @@ impl TokenKind {
             TokenKind::Newline
             | TokenKind::Indent
             | TokenKind::Dedent
+            | TokenKind::CutBlock
+            | TokenKind::WordEnd
+            | TokenKind::Cut
             | TokenKind::LetKw
             | TokenKind::SetKw
             | TokenKind::UnsetKw
@@ -182,13 +317,7 @@ impl TokenKind {
             | TokenKind::TrueKw
             | TokenKind::FalseKw
             | TokenKind::NullKw
-            | TokenKind::OkKw
-            | TokenKind::ExitKw
-            | TokenKind::SignalKw
-            | TokenKind::ErrorKw
-            | TokenKind::NotFoundKw
             | TokenKind::Ident
-            | TokenKind::Underscore
             | TokenKind::Int
             | TokenKind::Float
             | TokenKind::Var
@@ -206,11 +335,9 @@ impl TokenKind {
             | TokenKind::GtEq
             | TokenKind::Eq
             | TokenKind::Dot
-            | TokenKind::DotDot
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
-            | TokenKind::Arrow
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -220,12 +347,13 @@ impl TokenKind {
             | TokenKind::DollarParen
             | TokenKind::DollarBrace
             | TokenKind::DoubleQuote
+            | TokenKind::SingleQuote
             | TokenKind::StrText
             | TokenKind::Escape
-            | TokenKind::SqString
             | TokenKind::WordText
             | TokenKind::EnvName
             | TokenKind::Pipe
+            | TokenKind::PipePipe
             | TokenKind::RedirectOut
             | TokenKind::RedirectAppend
             | TokenKind::RedirectIn
@@ -234,9 +362,95 @@ impl TokenKind {
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup
+            | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag
             | TokenKind::Error => false,
+        }
+    }
+
+    /// How the token kind reads in a message, as in "found `)`".
+    pub fn describe(self) -> &'static str {
+        match self {
+            TokenKind::Whitespace => "whitespace",
+            TokenKind::Comment => "a comment",
+            TokenKind::LineContinuation => "a line continuation",
+            TokenKind::TriviaNewline | TokenKind::Newline => "the end of the line",
+            TokenKind::Indent => "an indented block",
+            TokenKind::Dedent => "the end of the block",
+            TokenKind::CutBlock => "a block that can't open",
+            TokenKind::WordEnd => "the end of the word",
+            TokenKind::Cut => "the end of an unclosed bracket or string",
+            TokenKind::LetKw => "`let`",
+            TokenKind::SetKw => "`set`",
+            TokenKind::UnsetKw => "`unset`",
+            TokenKind::IfKw => "`if`",
+            TokenKind::ElifKw => "`elif`",
+            TokenKind::ElseKw => "`else`",
+            TokenKind::ThenKw => "`then`",
+            TokenKind::ForKw => "`for`",
+            TokenKind::InKw => "`in`",
+            TokenKind::WhileKw => "`while`",
+            TokenKind::CmdKw => "`cmd`",
+            TokenKind::FnKw => "`fn`",
+            TokenKind::ReturnKw => "`return`",
+            TokenKind::MatchKw => "`match`",
+            TokenKind::TryKw => "`try`",
+            TokenKind::WithKw => "`with`",
+            TokenKind::FinallyKw => "`finally`",
+            TokenKind::DefaultKw => "`default`",
+            TokenKind::ArgsKw => "`args`",
+            TokenKind::AndKw => "`and`",
+            TokenKind::OrKw => "`or`",
+            TokenKind::NotKw => "`not`",
+            TokenKind::TrueKw => "`true`",
+            TokenKind::FalseKw => "`false`",
+            TokenKind::NullKw => "`null`",
+            TokenKind::Ident | TokenKind::SigName => "a name",
+            TokenKind::Int | TokenKind::Float => "a number",
+            TokenKind::Var => "a `$` variable",
+            TokenKind::Plus => "`+`",
+            TokenKind::Minus => "`-`",
+            TokenKind::Star => "`*`",
+            TokenKind::Slash => "`/`",
+            TokenKind::SlashSlash => "`//`",
+            TokenKind::Percent => "`%`",
+            TokenKind::EqEq => "`==`",
+            TokenKind::BangEq => "`!=`",
+            TokenKind::Lt => "`<`",
+            TokenKind::LtEq => "`<=`",
+            TokenKind::Gt => "`>`",
+            TokenKind::GtEq => "`>=`",
+            TokenKind::Eq => "`=`",
+            TokenKind::Dot => "`.`",
+            TokenKind::DotDotDot => "`...`",
+            TokenKind::Comma => "`,`",
+            TokenKind::Colon => "`:`",
+            TokenKind::LParen => "`(`",
+            TokenKind::RParen => "`)`",
+            TokenKind::LBracket => "`[`",
+            TokenKind::RBracket => "`]`",
+            TokenKind::LBrace => "`{`",
+            TokenKind::RBrace => "`}`",
+            TokenKind::DollarParen => "`$(`",
+            TokenKind::DollarBrace => "`${`",
+            TokenKind::DoubleQuote => "a `\"` string",
+            TokenKind::StrText | TokenKind::Escape => "string text",
+            TokenKind::SingleQuote => "a `'` string",
+            TokenKind::WordText => "a word",
+            TokenKind::EnvName => "an environment assignment",
+            TokenKind::Pipe => "`|`",
+            TokenKind::PipePipe => "`||`",
+            TokenKind::RedirectOut
+            | TokenKind::RedirectAppend
+            | TokenKind::RedirectIn
+            | TokenKind::HereString
+            | TokenKind::RedirectAll
+            | TokenKind::FdRedirectOut
+            | TokenKind::FdRedirectAppend
+            | TokenKind::FdDup => "a redirect",
+            TokenKind::LongFlag | TokenKind::ShortFlag => "a flag",
+            TokenKind::Error => "an invalid token",
         }
     }
 }

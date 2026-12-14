@@ -1,77 +1,59 @@
 //! Command mode: words, word parts, redirects and pipes.
 
-use std::convert::Infallible;
-use std::ops::ControlFlow;
-
-use crate::cursor::is_blank;
-use crate::frames::{FrameMode, Opener};
-use crate::lexer::{Boundary, Closer, FrameEnd, line_end};
-use crate::{Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
-
-/// Whether a `)` ends the word: it does inside `$(`, where it closes the frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Paren {
-    Closes,
-    Literal,
-}
-
-/// Whether the next word is at the head of a command, where `NAME=` is an env assignment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Position {
-    Head,
-    Arg,
-}
-
-/// Bytes that end a word wherever they appear and start an operator (or an error, for `&` and
-/// `;`). Digits only start an fd redirect at the start of a word, so `a2>b` is `a2` then `>b`.
-fn is_operator_start(byte: u8) -> bool {
-    matches!(byte, b'|' | b'>' | b'<' | b'&' | b';')
-}
+use crate::cursor::{is_blank, is_operator_start};
+use crate::frames::{Bracket, CmdState, Position, Quote, Word};
+use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, SpreadPlace, TokenKind};
 
 impl Lexer<'_> {
-    pub(crate) fn run_cmd_line(&mut self) -> Boundary {
-        let mut position = Position::Head;
-        line_end(self.run_line(|lx, byte| {
-            position = lx.cmd_token(byte, position, Paren::Literal);
-            ControlFlow::<Infallible>::Continue(())
-        }))
+    /// Whether a command word ends `offset` bytes ahead, in the innermost frame.
+    pub(crate) fn word_ends_at(&self, offset: u32) -> bool {
+        let closer = self.innermost_closer().map(|closer| closer.byte);
+        self.cursor.word_ends_at(offset, closer)
     }
 
-    pub(crate) fn run_cmd(&mut self, closer: Closer, paren: Paren) -> FrameEnd {
-        let mut position = Position::Head;
-        self.run_frame(closer, |lx, byte| {
-            position = lx.cmd_token(byte, position, paren);
-        })
+    /// Lexes one token in command mode, returning the changed state.
+    pub(crate) fn cmd_token(&mut self, mut state: CmdState, byte: u8) -> CmdState {
+        match state.word {
+            Word::Outside => self.between_words(&mut state, byte),
+            Word::Spread => self.after_spread(&mut state, byte),
+            Word::Parts => self.word_part(byte),
+        }
+        state
     }
 
-    fn cmd_token(&mut self, byte: u8, position: Position, paren: Paren) -> Position {
+    fn between_words(&mut self, state: &mut CmdState, byte: u8) {
         match byte {
             b' ' | b'\t' => {
                 self.bump_whitespace();
-                position
             }
             b'#' => {
                 self.bump_comment();
-                position
             }
-            b'|' => {
-                self.bump(TokenKind::Pipe, 1);
-                Position::Head
+            b'\\' if self.cursor.line_cont_len().is_some() => {
+                self.lex_backslash();
             }
-            b'>' | b'<' => self.lex_redirect(),
-            b'&' => self.lex_ampersand(),
-            b';' => {
-                self.bump_error(1, LexErrorKind::Semicolon);
-                position
-            }
-            b'0'..=b'9' => self.lex_digit_word(position, paren),
-            _ => self.lex_head_or_word(position, paren),
+            b'|' => self.lex_pipe(state),
+            b'>' | b'<' => self.lex_redirect(state),
+            b'&' => self.lex_ampersand(state),
+            b';' => self.bump_operator_error(1, LexErrorKind::Semicolon),
+            b'0'..=b'9' => self.lex_digit_word(state, byte),
+            _ => self.start_cmd_word(state, byte),
         }
     }
 
-    fn lex_redirect(&mut self) -> Position {
-        if let Some(len) = self.fd_dup_len(0) {
-            self.bump(TokenKind::FdDup, len);
+    /// `|` or `||`; a command starts after either.
+    fn lex_pipe(&mut self, state: &mut CmdState) {
+        if self.cursor.at("||") {
+            self.bump(TokenKind::PipePipe, 2);
+        } else {
+            self.bump(TokenKind::Pipe, 1);
+        }
+        state.position = Position::Head;
+    }
+
+    fn lex_redirect(&mut self, state: &mut CmdState) {
+        if self.cursor.at(">&") {
+            self.lex_fd_dup(0);
         } else if self.cursor.at(">>") {
             self.bump(TokenKind::RedirectAppend, 2);
         } else if self.cursor.at(">") {
@@ -81,55 +63,79 @@ impl Lexer<'_> {
         } else {
             self.bump(TokenKind::RedirectIn, 1);
         }
-        Position::Arg
+        state.position = Position::Arg;
     }
 
-    /// The length of `>&M` starting `offset` bytes ahead.
-    fn fd_dup_len(&self, offset: u32) -> Option<u32> {
-        let at_dup = self.cursor.peek_at(offset) == Some(b'>')
-            && self.cursor.peek_at(offset + 1) == Some(b'&');
-        let digits = self
-            .cursor
-            .len_while(offset + 2, |byte| byte.is_ascii_digit());
-        (at_dup && digits > 0).then_some(offset + 2 + digits)
+    /// `>&M`, with the `>` `offset` bytes ahead after an optional fd number. `M` must be a
+    /// number that ends the word: `>&file` and `2>&1x` are errors, the whole word.
+    fn lex_fd_dup(&mut self, offset: u32) {
+        let target = offset + 2;
+        let digits = self.cursor.len_while(target, |byte| byte.is_ascii_digit());
+        if digits > 0 && self.word_ends_at(target + digits) {
+            self.bump(TokenKind::FdDup, target + digits);
+        } else {
+            let len = self.rest_of_word_len(target);
+            self.bump_operator_error(len, LexErrorKind::BadFdDup);
+        }
     }
 
-    fn lex_ampersand(&mut self) -> Position {
+    /// An operator the lexer rejects stands as a word of its own, an `Error` and its `WordEnd`,
+    /// so every `Error` in a command is part of a word.
+    fn bump_operator_error(&mut self, len: u32, kind: LexErrorKind) {
+        self.bump_error(len, kind);
+        self.emit_zero_width(TokenKind::WordEnd);
+    }
+
+    /// The length from here to the end of the word, which is at least `min`, or to a line
+    /// continuation, whichever comes first.
+    fn rest_of_word_len(&self, min: u32) -> u32 {
+        let mut len = min;
+        while !self.word_ends_at(len) && self.cursor.line_cont_len_at(len).is_none() {
+            len += self.cursor.char_at(len).len_utf8() as u32;
+        }
+        len
+    }
+
+    fn lex_ampersand(&mut self, state: &mut CmdState) {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
-            self.bump_error(2, LexErrorKind::AndAnd);
+            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Command));
         } else {
-            self.bump_error(1, LexErrorKind::Background);
+            self.bump_operator_error(1, LexErrorKind::Background);
         }
-        Position::Arg
+        state.position = Position::Arg;
     }
 
     /// Digits followed by `>` are a redirect of that file descriptor: `2>`, `2>>`, `2>&1`.
-    fn lex_digit_word(&mut self, position: Position, paren: Paren) -> Position {
+    fn lex_digit_word(&mut self, state: &mut CmdState, byte: u8) {
         let digits = self.cursor.len_while(0, |byte| byte.is_ascii_digit());
         if self.cursor.peek_at(digits) != Some(b'>') {
-            return self.lex_head_or_word(position, paren);
+            return self.start_cmd_word(state, byte);
         }
-        if let Some(len) = self.fd_dup_len(digits) {
-            self.bump(TokenKind::FdDup, len);
+        if self.cursor.peek_at(digits + 1) == Some(b'&') {
+            self.lex_fd_dup(digits);
         } else if self.cursor.peek_at(digits + 1) == Some(b'>') {
             self.bump(TokenKind::FdRedirectAppend, digits + 2);
         } else {
             self.bump(TokenKind::FdRedirectOut, digits + 1);
         }
-        Position::Arg
+        state.position = Position::Arg;
     }
 
-    fn lex_head_or_word(&mut self, position: Position, paren: Paren) -> Position {
-        if position == Position::Head
+    /// At the head of a command, `NAME=` starts an env assignment, and the command's head is
+    /// still to come.
+    fn start_cmd_word(&mut self, state: &mut CmdState, byte: u8) {
+        if state.position == Position::Head
             && let Some(len) = self.env_name_len()
         {
-            self.lex_env_assignment(len, paren);
-            return Position::Head;
+            state.word = Word::Parts;
+            self.bump(TokenKind::EnvName, len);
+            self.bump(TokenKind::Eq, 1);
+            return;
         }
-        self.lex_word(paren);
-        Position::Arg
+        state.position = Position::Arg;
+        self.start_word(state, byte);
     }
 
     fn env_name_len(&self) -> Option<u32> {
@@ -137,58 +143,85 @@ impl Lexer<'_> {
         (len > 0 && self.cursor.peek_at(len) == Some(b'=')).then_some(len)
     }
 
-    fn lex_env_assignment(&mut self, name_len: u32, paren: Paren) {
-        self.bump(TokenKind::EnvName, name_len);
-        self.bump(TokenKind::Eq, 1);
-        self.lex_word_parts(paren);
-    }
-
     /// A word: an optional `...`, an optional `(expr)`, then word parts.
-    pub(crate) fn lex_word(&mut self, paren: Paren) {
-        if self.cursor.at("...") {
+    fn start_word(&mut self, state: &mut CmdState, byte: u8) {
+        if self.cursor.at("...") && self.word_ends_at(3) {
+            state.word = Word::Parts;
+            self.bump_error(3, LexErrorKind::BareSpread(SpreadPlace::Word));
+        } else if self.cursor.at("...") {
+            state.word = Word::Spread;
             self.bump(TokenKind::DotDotDot, 3);
+        } else {
+            self.after_spread(state, byte);
         }
-        if self.cursor.peek() == Some(b'(') {
-            self.open(Opener::Delim(Delim::Paren), FrameMode::Expr);
-        }
-        self.lex_word_parts(paren);
     }
 
-    /// Text, quoted strings and `$` forms, up to the end of the word.
-    pub(crate) fn lex_word_parts(&mut self, paren: Paren) {
-        while let Some(byte) = self.cursor.peek() {
-            match byte {
-                b' ' | b'\t' | b'\n' => return,
-                _ if is_operator_start(byte) => return,
-                b'\r' if self.cursor.newline_len().is_some() => return,
-                b')' if paren == Paren::Closes => return,
-                b'\\' if self.cursor.line_cont_len().is_some() => return,
-                b'\\' => {
-                    self.stray_backslash();
-                }
-                b'\'' => {
-                    self.lex_sq_string();
-                }
-                b'"' => {
-                    self.open(Opener::Quote, FrameMode::String);
-                }
-                b'$' => {
-                    self.lex_dollar(DollarPlace::Word);
-                }
-                _ => {
-                    self.lex_word_text(paren);
-                }
+    fn after_spread(&mut self, state: &mut CmdState, byte: u8) {
+        state.word = Word::Parts;
+        if byte == b'(' {
+            self.open_bracket(Bracket::Paren);
+        } else {
+            self.word_part(byte);
+        }
+    }
+
+    /// Text, a quoted string or a `$` form. The caller has checked the word goes on.
+    pub(crate) fn word_part(&mut self, byte: u8) {
+        debug_assert!(!self.word_ends_at(0), "a word part starts inside the word");
+        match byte {
+            b'\\' => {
+                self.lex_backslash();
             }
+            b'\'' => self.open_string(Quote::Single),
+            b'"' => self.open_string(Quote::Double),
+            b'$' => {
+                self.lex_dollar(DollarPlace::Word);
+            }
+            b'(' => self.paren_in_word(),
+            b')' => self.stray_closers(Bracket::Paren),
+            _ => self.lex_word_text(),
         }
     }
 
-    fn lex_word_text(&mut self, paren: Paren) -> TokenKind {
+    /// A `(` inside a word is an error, as in bash: only one that starts a word opens an
+    /// `(expr)` argument. The error runs through its matching `)` in the word, or to the end
+    /// of the word, so `report(1).pdf` gives one error and stays one word.
+    fn paren_in_word(&mut self) {
+        let mut depth: u32 = 0;
+        let mut len = 0;
+        loop {
+            match self.cursor.peek_at(len) {
+                Some(b'(') => depth += 1,
+                Some(b')') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        len += 1;
+                        break;
+                    }
+                }
+                Some(_) | None if self.paren_scan_ends_at(len) => break,
+                Some(_) | None => {}
+            }
+            len += self.cursor.char_at(len).len_utf8() as u32;
+        }
+        debug_assert!(len > 0, "the error covers the `(`");
+        self.bump_error(len, LexErrorKind::ParenInWord);
+    }
+
+    /// Whether the scan for a `(`'s match in a word stops `offset` bytes ahead: at the end of
+    /// the word, not counting a `)` that closes the frame, or at a line continuation.
+    fn paren_scan_ends_at(&self, offset: u32) -> bool {
+        self.cursor.word_ends_at(offset, None) || self.cursor.line_cont_len_at(offset).is_some()
+    }
+
+    fn lex_word_text(&mut self) {
+        let closer = self.innermost_closer().map(|closer| closer.byte);
         let len = self.cursor.len_until(0, |byte| {
             is_blank(byte)
-                || matches!(byte, b'\\' | b'\'' | b'"' | b'$')
+                || matches!(byte, b'\\' | b'\'' | b'"' | b'$' | b'(' | b')')
                 || is_operator_start(byte)
-                || (byte == b')' && paren == Paren::Closes)
+                || Some(byte) == closer
         });
-        self.bump(TokenKind::WordText, len)
+        self.bump(TokenKind::WordText, len);
     }
 }

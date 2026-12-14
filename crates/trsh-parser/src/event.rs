@@ -1,0 +1,183 @@
+use std::ops::Range;
+
+use trsh_lexer::{Token, TokenKind};
+
+use crate::NodeKind;
+
+/// One step of building the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    /// Opens a node. When `forward_parent` is set, the node's parent is the
+    /// `Open` that many events further on, which must be opened first (this is
+    /// how an already-parsed node gets wrapped, as in `a + b`).
+    Open {
+        kind: NodeKind,
+        forward_parent: Option<u32>,
+    },
+    Close,
+    /// Consumes the next non-trivia token.
+    Token,
+}
+
+/// Receives a tree as [`replay`] walks the events.
+pub trait Sink {
+    fn open(&mut self, kind: NodeKind);
+    /// Called for every token, trivia included, in source order.
+    fn token(&mut self, kind: TokenKind, range: Range<u32>);
+    fn close(&mut self);
+}
+
+/// Replays `events` over all of `tokens`, putting trivia back: trivia before a
+/// node goes to its parent, trivia before a token goes just before it, and
+/// trailing trivia goes to the root.
+pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
+    let mut replayer = Replayer {
+        tokens,
+        next: 0,
+        offset: 0,
+        depth: 0,
+        sink,
+    };
+    let mut moved = vec![false; events.len()];
+    let mut chain = Vec::new();
+    for (index, event) in events.iter().enumerate() {
+        match *event {
+            Event::Open {
+                kind,
+                forward_parent,
+            } => {
+                if moved[index] {
+                    continue;
+                }
+                forward_chain(events, index, kind, forward_parent, &mut moved, &mut chain);
+                replayer.open_chain(&chain);
+            }
+            Event::Close => replayer.close(),
+            Event::Token => replayer.token(),
+        }
+    }
+    assert_eq!(
+        replayer.next,
+        tokens.len(),
+        "the events must consume every token"
+    );
+}
+
+/// Checks that `events` form one balanced tree consuming `tokens` non-trivia tokens, each
+/// forward parent being an `Open` further on that wraps one node.
+pub(crate) fn check_tree(events: &[Event], tokens: usize) {
+    let mut moved = vec![false; events.len()];
+    let mut chain = Vec::new();
+    let mut depth: usize = 0;
+    let mut roots = 0;
+    let mut consumed = 0;
+    for (index, event) in events.iter().enumerate() {
+        match *event {
+            Event::Open { .. } if moved[index] => {}
+            Event::Open {
+                kind,
+                forward_parent,
+            } => {
+                forward_chain(events, index, kind, forward_parent, &mut moved, &mut chain);
+                if depth == 0 {
+                    roots += 1;
+                }
+                depth += chain.len();
+            }
+            Event::Close => depth = depth.checked_sub(1).expect("a Close closes an Open"),
+            Event::Token => {
+                assert!(depth > 0, "every token is inside the root");
+                consumed += 1;
+            }
+        }
+    }
+    assert_eq!(depth, 0, "every node is closed");
+    assert_eq!(roots, 1, "the events form one tree");
+    assert_eq!(consumed, tokens, "every token is consumed exactly once");
+}
+
+/// Collects `kind` and its forward parents, innermost first, and marks the
+/// parents as moved so they aren't opened again in place.
+fn forward_chain(
+    events: &[Event],
+    index: usize,
+    kind: NodeKind,
+    forward_parent: Option<u32>,
+    moved: &mut [bool],
+    chain: &mut Vec<NodeKind>,
+) {
+    chain.clear();
+    chain.push(kind);
+    let mut parent = forward_parent;
+    let mut at = index;
+    while let Some(distance) = parent {
+        assert!(distance > 0, "a forward parent comes later");
+        at += distance as usize;
+        assert!(!moved[at], "a node wraps one forward child");
+        moved[at] = true;
+        match events[at] {
+            Event::Open {
+                kind,
+                forward_parent,
+            } => {
+                chain.push(kind);
+                parent = forward_parent;
+            }
+            Event::Close | Event::Token => panic!("a forward parent must be an Open event"),
+        }
+    }
+}
+
+struct Replayer<'a, S> {
+    tokens: &'a [Token],
+    next: usize,
+    offset: u32,
+    depth: u32,
+    sink: &'a mut S,
+}
+
+impl<S: Sink> Replayer<'_, S> {
+    fn open_chain(&mut self, chain: &[NodeKind]) {
+        if self.depth > 0 {
+            self.trivia();
+        }
+        for &kind in chain.iter().rev() {
+            self.sink.open(kind);
+            self.depth += 1;
+        }
+    }
+
+    fn close(&mut self) {
+        if self.depth == 1 {
+            self.trivia();
+        }
+        self.sink.close();
+        self.depth -= 1;
+    }
+
+    fn token(&mut self) {
+        self.trivia();
+        let token = self.tokens[self.next];
+        assert!(
+            !token.kind.is_trivia(),
+            "a Token event must consume a non-trivia token"
+        );
+        self.emit(token);
+    }
+
+    fn trivia(&mut self) {
+        while let Some(&token) = self.tokens.get(self.next) {
+            if !token.kind.is_trivia() {
+                break;
+            }
+            self.emit(token);
+        }
+    }
+
+    fn emit(&mut self, token: Token) {
+        let end = self.offset + token.len;
+        self.sink.token(token.kind, self.offset..end);
+        self.offset = end;
+        self.next += 1;
+    }
+}

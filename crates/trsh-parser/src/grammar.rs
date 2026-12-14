@@ -1,0 +1,252 @@
+//! The grammar, as functions over the [`Parser`]. Each function parses one construct and is
+//! named after it.
+//!
+//! ```text
+//! source_file  = CutBlock? stmt*                   (a first line indented with a tab)
+//! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
+//! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
+//!              | expr_stmt | command_stmt
+//! let          = 'let' name '=' expr Newline
+//! name         = Ident                              (a binding, in a `Name`)
+//! set          = 'set' place '=' expr Newline
+//! unset        = 'unset' place Newline
+//! place        = name_ref ('.' Ident | '[' expr ']')*  (as in an expression)
+//! return       = 'return' expr? Newline
+//! expr_stmt    = expr Newline                       (a line starting with `name(`)
+//! command_stmt = command_line Newline
+//! command_line = pipeline ('||' pipeline)*          (always in a `FallbackChain`)
+//! if           = 'if' expr Newline block elif* else?
+//! elif         = 'elif' expr Newline block
+//! else         = 'else' Newline block
+//! for          = 'for' name 'in' expr Newline block
+//! while        = 'while' expr Newline block
+//! cmd          = 'cmd' cmd_name signature Newline block
+//! cmd_name     = SigName WordEnd
+//! fn           = 'fn' name param_list Newline block
+//! args         = 'args' signature Newline
+//! default      = 'default' Newline block
+//! ```
+//!
+//! ```text
+//! if_expr      = 'if' expr then_branch else_branch     (a missing `else` is reported)
+//!                                                  (an `else if` chain is parsed in a loop)
+//! then_branch  = 'then' expr
+//! else_branch  = 'else' expr
+//! map_entry    = map_key ':' expr
+//! ```
+//!
+//! **Children by kind.** Each child of a node is identified by its kind or by a node wrapping
+//! it, never by its position, so a missing piece shifts nothing: an `if` expression's branches
+//! are a `ThenBranch` and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
+//! `set` target a `Place`, a `cmd` name a `CmdName`. A node made by wrapping an operand already
+//! parsed (`BinaryExpr`, `IndexExpr`, `FieldExpr`, `CallExpr`) always has that operand first,
+//! so its other expression child is the one after the operator or `[`.
+//!
+//! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
+//! statement's header line ends with its `Newline`, and the statement ends with its last
+//! block's `Dedent`, which the lexer emits right after the `Newline` of the block's last
+//! line. So every statement ends at a token it owns, and nothing looks back.
+//!
+//! **Words.** In commands and signatures, the lexer ends every blank-separated word with a
+//! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
+//! `CmdName`, a signature parameter); parts nested inside one of those are in a `WordParts`,
+//! and an `(expr)` in a `ParenExpr`.
+//!
+//! **One error per spot.** Only the first thing missing at a spot (the end of the last
+//! consumed token) is reported, and tokens skipped there extend that error. A spot is passed
+//! by consuming a token past it, so nothing carries over to the next line.
+//!
+//! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
+//! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
+//! is reported, since the lexer reported the cut; tokens skipped after it still are.
+//!
+//! **A block under an error.** Each statement returns how it ended, and the statement loop of
+//! each block keeps the previous one's. An indented block that no header opens is an
+//! unexpected indent, unless the line above it ended in an error, or is the line right after a
+//! header reported without a block in the same block (a header split from its block by a line
+//! break): then the block is part of that error, and the statement and the block, parsed as a
+//! block, are wrapped in one `Error` node. A header's missing block is reported even after an
+//! error on its line, unless the lexer cut a bracket or string at the line's end, which may
+//! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
+//! never reported here: after a header it is in the header's node, and after any other line
+//! in the enclosing block's.
+//!
+//! **Depth.** No tree is more than [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH) nodes deep, so
+//! every pass over it can recurse once per node. Blocks, brackets, operator chains, prefix
+//! operators and `if` expressions all count, as the nodes they make. An expression or command
+//! line with no room to nest, and an operator or `else if` whose node would be too deep, skips
+//! the rest of its line or bracket in an `Error` node with one error; nothing around it reports
+//! anything more at that spot. The parser tracks each open node's depth and each completed
+//! node's height, so a node wrapped after it was parsed, as `a` in `a + b`, is counted too.
+//!
+//! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
+//! is skipped with its block, and so are the `with` and `finally` lines after it; in an
+//! expression, the rest of the construct is skipped. Each gives one error.
+
+mod command;
+mod def;
+mod expr;
+mod stmt;
+
+use trsh_lexer::TokenKind;
+
+use crate::parser::{CompletedMarker, ErrorId, Marker, Parser, Progress};
+use crate::token_set::TokenSet;
+use crate::{Expected, NodeKind, ParseErrorKind};
+
+pub(crate) use stmt::source_file;
+
+/// How a statement ended, which decides what an indented block right after it is.
+#[derive(Debug, Clone, Copy)]
+enum Outcome {
+    Clean,
+    /// Its line ended in an error: a block under it is part of that error.
+    LineError,
+    /// It is a header whose block is missing, reported as this error. A header split from its
+    /// block by a line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and
+    /// `--dry`, has its block under the next line: a block under the next statement is part of
+    /// this error.
+    MissingBlock(ErrorId),
+}
+
+/// A parsed statement: its node, and how it ended.
+struct Stmt {
+    marker: CompletedMarker,
+    outcome: Outcome,
+}
+
+impl Stmt {
+    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> Stmt {
+        Stmt {
+            marker: m.complete(p, kind),
+            outcome,
+        }
+    }
+}
+
+/// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
+/// block the lexer didn't open and reported, so it isn't reported missing here; nor is a block
+/// after a line the lexer cut, which may have taken the block into the cut bracket. A block
+/// missing after any other error on the line is reported.
+fn block_after_header(p: &mut Parser) -> Outcome {
+    let line = line_end(p);
+    if p.at(TokenKind::Indent) {
+        block(p);
+        return Outcome::Clean;
+    }
+    if p.eat(TokenKind::CutBlock) {
+        return Outcome::Clean;
+    }
+    match line {
+        LineEnd::Clean | LineEnd::Error => Outcome::MissingBlock(p.error_missing_block()),
+        LineEnd::Cut => Outcome::LineError,
+    }
+}
+
+/// `Indent` statements `Dedent`.
+fn block(p: &mut Parser) -> CompletedMarker {
+    p.in_block(|p| {
+        let m = p.start();
+        p.bump();
+        stmt::statements(p, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        assert!(
+            p.eat(TokenKind::Dedent),
+            "the lexer closes every block with a Dedent"
+        );
+        m.complete(p, NodeKind::Block)
+    })
+}
+
+/// How a line ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineEnd {
+    Clean,
+    /// In an error, reported at its end or skipped up to it.
+    Error,
+    /// Where the lexer cut a bracket or string, which may have taken the lines after it.
+    Cut,
+}
+
+/// Ends a simple statement or a header line: consumes its `Newline`, after skipping and
+/// reporting anything left on the line.
+fn line_end(p: &mut Parser) -> LineEnd {
+    let skipped = !p.at_line_end();
+    if skipped {
+        p.skip_to_line_end(Expected::LineEnd);
+    }
+    let end = if p.after_cut() {
+        LineEnd::Cut
+    } else if skipped || p.marked().is_some() {
+        LineEnd::Error
+    } else {
+        LineEnd::Clean
+    };
+    p.eat(TokenKind::Newline);
+    end
+}
+
+/// Ends a simple statement with its line, completing its node.
+fn simple_stmt_end(p: &mut Parser, m: Marker, kind: NodeKind) -> Stmt {
+    let outcome = match line_end(p) {
+        LineEnd::Clean => Outcome::Clean,
+        LineEnd::Error | LineEnd::Cut => Outcome::LineError,
+    };
+    Stmt::new(p, m, kind, outcome)
+}
+
+/// Whether a list goes on after an element.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ListStep {
+    Next,
+    End,
+}
+
+/// Comma-separated elements up to `close`, which is not consumed: the caller closes the
+/// bracket. A trailing comma is allowed.
+fn comma_list(p: &mut Parser, close: TokenKind, mut element: impl FnMut(&mut Parser)) {
+    let mut progress = Progress::default();
+    while !p.at(close) && !p.at_cut() {
+        progress.advanced(p);
+        element(p);
+        match separator(p, close) {
+            ListStep::Next => {}
+            ListStep::End => break,
+        }
+    }
+}
+
+/// After a list element: a `,`, or the end of the list. Anything else is reported and
+/// skipped up to the next `,` or the end of the list, so one bad element gives one error.
+fn separator(p: &mut Parser, close: TokenKind) -> ListStep {
+    if !p.at(TokenKind::Comma) && !p.at(close) && !p.at_cut() {
+        p.recover(Expected::Comma, TokenSet::new(&[TokenKind::Comma, close]));
+    }
+    if p.eat(TokenKind::Comma) {
+        ListStep::Next
+    } else {
+        ListStep::End
+    }
+}
+
+/// The name bound by `let`, `for`, `fn` or a parameter, in a `Name` node. `$name` is taken as
+/// the name, with an error. If there is no name, skips up to a token in `stop`.
+fn name(p: &mut Parser, stop: TokenSet) {
+    if !p.at(TokenKind::Ident) && !p.at(TokenKind::Var) {
+        p.recover(Expected::Name, stop);
+        return;
+    }
+    let m = p.start();
+    if p.at(TokenKind::Var) {
+        var_in_expression(p);
+    } else {
+        p.bump();
+    }
+    m.complete(p, NodeKind::Name);
+}
+
+/// `$name` where a bare name belongs: reported, and consumed.
+fn var_in_expression(p: &mut Parser) {
+    let range = p.current_range();
+    p.error(range, ParseErrorKind::VarInExpression);
+    p.bump();
+}

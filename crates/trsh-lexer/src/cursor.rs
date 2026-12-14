@@ -1,5 +1,16 @@
+use crate::Source;
+
 /// A position in the source. Every offset it hands out lies on a char boundary, because the
 /// lexer only stops at ASCII bytes or steps over whole chars.
+/// The next line with content, past blank and comment-only lines.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ContentLine {
+    /// Bytes from the cursor to the line's start.
+    pub(crate) offset: u32,
+    /// The line's leading blanks.
+    pub(crate) indent: u32,
+}
+
 pub(crate) struct Cursor<'s> {
     src: &'s str,
     pos: usize,
@@ -17,21 +28,35 @@ pub(crate) fn is_blank(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
 }
 
+/// Bytes that end a word wherever they appear and start an operator (or an error, for `&` and
+/// `;`). Digits only start an fd redirect at the start of a word, so `a2>b` is `a2` then `>b`.
+pub(crate) fn is_operator_start(byte: u8) -> bool {
+    matches!(byte, b'|' | b'>' | b'<' | b'&' | b';')
+}
+
 impl<'s> Cursor<'s> {
-    pub(crate) fn new(src: &'s str) -> Self {
-        Self { src, pos: 0 }
+    pub(crate) fn new(src: Source<'s>) -> Self {
+        Self {
+            src: src.text(),
+            pos: 0,
+        }
     }
 
+    /// Fits in a `u32`, since the source does.
     pub(crate) fn pos(&self) -> u32 {
         self.pos as u32
     }
 
-    pub(crate) fn is_eof(&self) -> bool {
-        self.pos >= self.src.len()
-    }
-
     pub(crate) fn advance(&mut self, len: u32) {
         self.pos += len as usize;
+    }
+
+    pub(crate) fn on_char_boundary(&self) -> bool {
+        self.src.is_char_boundary(self.pos)
+    }
+
+    pub(crate) fn is_char_boundary(&self, pos: u32) -> bool {
+        self.src.is_char_boundary(pos as usize)
     }
 
     pub(crate) fn peek(&self) -> Option<u8> {
@@ -47,7 +72,13 @@ impl<'s> Cursor<'s> {
     }
 
     pub(crate) fn text(&self, len: u32) -> &'s str {
-        &self.src[self.pos..self.pos + len as usize]
+        self.slice(0, len)
+    }
+
+    /// The `len` bytes starting `offset` bytes ahead.
+    pub(crate) fn slice(&self, offset: u32, len: u32) -> &'s str {
+        let start = self.pos + offset as usize;
+        &self.src[start..start + len as usize]
     }
 
     /// The char starting `offset` bytes ahead. The caller has checked there is one.
@@ -71,11 +102,35 @@ impl<'s> Cursor<'s> {
         self.newline_len_at(0)
     }
 
-    /// The length of `\` followed by a line break.
-    pub(crate) fn line_cont_len(&self) -> Option<u32> {
-        match self.peek() {
-            Some(b'\\') => self.newline_len_at(1).map(|len| len + 1),
+    /// The length of `\` followed by a line break, starting `offset` bytes ahead.
+    pub(crate) fn line_cont_len_at(&self, offset: u32) -> Option<u32> {
+        match self.peek_at(offset) {
+            Some(b'\\') => self.newline_len_at(offset + 1).map(|len| len + 1),
             _ => None,
+        }
+    }
+
+    pub(crate) fn line_cont_len(&self) -> Option<u32> {
+        self.line_cont_len_at(0)
+    }
+
+    /// Whether a command word ends `offset` bytes ahead, in a frame that `closer` closes (`)`
+    /// inside `$(`): at a blank, a line break, an operator, the end of input or `closer`. This
+    /// is the one definition of a word's end. A line continuation doesn't end a word: the word
+    /// goes on after it, as in bash.
+    pub(crate) fn word_ends_at(&self, offset: u32, closer: Option<u8>) -> bool {
+        let mut offset = offset;
+        while let Some(len) = self.line_cont_len_at(offset) {
+            offset += len;
+        }
+        match self.peek_at(offset) {
+            None => true,
+            Some(byte) => {
+                is_blank(byte)
+                    || is_operator_start(byte)
+                    || Some(byte) == closer
+                    || self.newline_len_at(offset).is_some()
+            }
         }
     }
 
@@ -113,6 +168,31 @@ impl<'s> Cursor<'s> {
 
     pub(crate) fn ident_len(&self) -> u32 {
         self.ident_len_at(0)
+    }
+
+    /// Looks past blank, comment-only and empty continued lines, starting `offset` bytes ahead
+    /// at the start of a line, for the next line with content. `None` at the end of input.
+    pub(crate) fn next_content_line(&self, offset: u32) -> Option<ContentLine> {
+        let mut offset = offset;
+        loop {
+            let indent = self.len_while(offset, is_blank);
+            let after = offset + indent;
+            if let Some(line_end) = self
+                .newline_len_at(after)
+                .or_else(|| self.line_cont_len_at(after))
+            {
+                offset = after + line_end;
+                continue;
+            }
+            match self.peek_at(after) {
+                None => return None,
+                Some(b'#') => {
+                    let comment = self.len_until(after, |_| false);
+                    offset = after + comment + self.newline_len_at(after + comment)?;
+                }
+                Some(_) => return Some(ContentLine { offset, indent }),
+            }
+        }
     }
 
     pub(crate) fn blank_len(&self) -> u32 {

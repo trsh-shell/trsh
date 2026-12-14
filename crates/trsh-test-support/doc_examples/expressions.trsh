@@ -1,0 +1,6 @@
+let total = a + b
+if n > 0 and n < 10
+    echo in range
+let n = len(lines($(git log --oneline))) + 1
+let adults = [u.name for u in users if u.age >= 18]
+rsync -a dist host:/srv/${stage}-blue

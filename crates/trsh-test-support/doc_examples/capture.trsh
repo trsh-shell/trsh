@@ -1,0 +1,3 @@
+let branch = $(git branch --show-current)     # an external program
+let plan = $(deploy prod --dry)                # a cmd: its stdout, like any program
+let fixes = $(git log --oneline | grep fix)    # a pipeline: the last stage's stdout
