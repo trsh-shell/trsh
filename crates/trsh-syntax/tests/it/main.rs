@@ -5,6 +5,8 @@
 //! set `PROPTEST_CASES`, e.g. `PROPTEST_CASES=100000 cargo test -p trsh-syntax props::`.
 
 mod api;
+mod ast;
+mod ast_printer;
 mod commands;
 mod common;
 mod defs;

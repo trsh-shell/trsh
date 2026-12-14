@@ -4,7 +4,7 @@ use super::command::{self, WORD_PART};
 use super::{Stmt, block_after_header, comma_list, expr, name, simple_stmt_end};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, Node, NodeKind, ParseErrorKind};
+use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
@@ -91,10 +91,15 @@ fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
     m.complete_node(p, node);
 }
 
-/// `...name`. The lexer makes anything but a name after `...` an invalid token.
+/// `...name`. The lexer makes anything but a name after `...` an invalid token, which it
+/// reports: the name is `Missing` for that error, and the token is the word's malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
-    p.eat(TokenKind::SigName);
+    assert!(
+        p.at(TokenKind::SigName) || p.at(TokenKind::Error),
+        "the lexer follows `...` in a signature with a name or an invalid token"
+    );
+    p.expect_piece(TokenKind::SigName, Expected::Name);
 }
 
 /// `--name`, `-n/--name`, either with `=default`.
@@ -120,7 +125,8 @@ fn flag_names(p: &mut Parser) {
     if p.eat(TokenKind::Slash) {
         p.expect_piece(TokenKind::LongFlag, Expected::LongFlag);
     } else {
-        p.error(short, ParseErrorKind::ShortFlagWithoutLong);
+        let error = p.error(short, ParseErrorKind::ShortFlagWithoutLong);
+        p.missing(ErrorCause::Parse(error));
     }
 }
 

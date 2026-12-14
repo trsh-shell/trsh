@@ -1101,7 +1101,7 @@ fn set_missing_eq() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     NameRef
                       Ident "x"
                     Dot "."
@@ -2437,6 +2437,7 @@ fn short_flag_without_long() {
                 Signature
                   SwitchParam
                     ShortFlag "-v"
+                    Missing -> parse error 0
                     WordEnd ""
                   Whitespace " "
                   SwitchParam
@@ -2548,7 +2549,8 @@ fn positional_after_named() {
               ArgList
                 LParen "("
                 NamedArg
-                  Ident "a"
+                  ParamRef
+                    Ident "a"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -2561,7 +2563,8 @@ fn positional_after_named() {
                 Comma ","
                 Whitespace " "
                 NamedArg
-                  Ident "c"
+                  ParamRef
+                    Ident "c"
                   Whitespace " "
                   Eq "="
                   Whitespace " "
@@ -3602,6 +3605,7 @@ echo ok
                 Signature
                   SwitchParam
                     ShortFlag "-v"
+                    Missing -> parse error 9
                     WordEnd ""
                 Newline "\n"
                 Block
@@ -4735,7 +4739,7 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
-                  FieldExpr
+                  FieldPlace
                     VarRef
                       Var "$x"
                     Dot "."
@@ -5261,6 +5265,7 @@ fn malformed_signature_words() {
                   Whitespace " "
                   RestParam
                     DotDotDot "..."
+                    Missing -> lex error 1
                     Error "2" -> lex error 1
                     WordEnd ""
                   Whitespace " "

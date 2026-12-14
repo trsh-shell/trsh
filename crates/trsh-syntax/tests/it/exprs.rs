@@ -213,7 +213,8 @@ fn call_named_args() {
                     Comma ","
                     Whitespace " "
                     NamedArg
-                      Ident "name"
+                      ParamRef
+                        Ident "name"
                       Whitespace " "
                       Eq "="
                       Whitespace " "
@@ -222,7 +223,8 @@ fn call_named_args() {
                     Comma ","
                     Whitespace " "
                     NamedArg
-                      Ident "other"
+                      ParamRef
+                        Ident "other"
                       Whitespace " "
                       Eq "="
                       Whitespace " "
@@ -232,7 +234,8 @@ fn call_named_args() {
                         ArgList
                           LParen "("
                           NamedArg
-                            Ident "x"
+                            ParamRef
+                              Ident "x"
                             Whitespace " "
                             Eq "="
                             Whitespace " "

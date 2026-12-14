@@ -16,6 +16,7 @@
 //! diagnostic, which its `cause` names: [`SyntaxTree::diagnostic`] gets it, and its
 //! [`ErrorCause::guaranteed`] is the proof it was emitted.
 
+pub mod ast;
 mod build;
 mod debug;
 mod diagnostic;
@@ -31,6 +32,7 @@ use trsh_parser::{Parse, ParseErrorIdx};
 
 pub use diagnostic::Diagnostic;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
+pub use trsh_diag::ErrorGuaranteed;
 pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};
 pub use trsh_parser::{ErrorCause, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 

@@ -6,6 +6,7 @@ use std::ops::Range;
 use proptest::prelude::*;
 use trsh_lexer::{Lexed, Source, TokenIdx};
 use trsh_parser::{Node, Sink, replay};
+use trsh_syntax::ast::{self, Arity, AstNode, Part};
 use trsh_syntax::{
     ErrorCause, NodeKind, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenAtOffset,
     TokenKind,
@@ -14,7 +15,7 @@ use trsh_test_support::{
     doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
 };
 
-use crate::common;
+use crate::{ast_printer, common};
 
 fn tokens<'a>(elements: &[SyntaxElement<'a>]) -> Vec<SyntaxToken<'a>> {
     elements
@@ -293,6 +294,246 @@ fn check_significant_children(src: &str, tree: &SyntaxTree) {
     }
 }
 
+/// A node's pieces, as [`ast::pieces`] finds them, are exactly its parts as the table states
+/// them, in order, each taking as many pieces as it can: an `Always` piece is there, a
+/// `Required` one is there or `Missing`, and an `OptionalRequired` one is there or `Missing`
+/// exactly when it is [begun](Part::begun_by). A piece is one of them, but `not in` is two.
+/// What an `Error` node holds is whatever was skipped.
+fn check_parts(src: &str, tree: &SyntaxTree) {
+    for node in tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+    {
+        read_parts(node).unwrap_or_else(|| {
+            let pieces: Vec<SyntaxElement<'_>> = ast::pieces(node).collect();
+            panic!(
+                "the {node:?} has pieces {pieces:?}, not its parts {:?}, in {src:?}",
+                ast::parts(node.kind())
+            )
+        });
+    }
+}
+
+/// What a node has of one of its parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Seen {
+    /// No piece, or for a list, none.
+    Absent,
+    /// A piece, or for a list, pieces, none of them `Missing`.
+    Present,
+    /// A `Missing` node, or for a list, pieces with a `Missing` node among them.
+    Missing,
+}
+
+/// What `node` has of each of its parts, if its pieces are exactly its parts; `None` if they
+/// aren't. Empty for an `Error` or `Missing` node, which has no parts.
+fn read_parts(node: SyntaxNode<'_>) -> Option<Vec<Seen>> {
+    let Some(parts) = ast::parts(node.kind()) else {
+        return Some(Vec::new());
+    };
+    let pieces: Vec<SyntaxElement<'_>> = ast::pieces(node).collect();
+    let mut rest = &pieces[..];
+    let mut seen = Vec::new();
+    for part in parts {
+        let taken = match part.arity() {
+            Arity::Many | Arity::ManyRequired => {
+                rest.iter().take_while(|&&piece| part.takes(piece)).count()
+            }
+            Arity::Always | Arity::Required | Arity::Optional | Arity::OptionalRequired => {
+                match rest.first() {
+                    Some(&piece) if part.takes(piece) => part.width(piece.kind()),
+                    Some(_) | None => 0,
+                }
+            }
+        };
+        let taken_pieces = rest.get(..taken)?;
+        let state = if taken == 0 {
+            Seen::Absent
+        } else if taken_pieces.iter().any(|piece| is_missing(*piece)) {
+            Seen::Missing
+        } else {
+            Seen::Present
+        };
+        let fits = match part.arity() {
+            Arity::Always => state == Seen::Present,
+            Arity::Required => state != Seen::Absent,
+            Arity::Optional | Arity::Many | Arity::ManyRequired => true,
+            Arity::OptionalRequired => (state != Seen::Absent) == begun(node, part),
+        };
+        if !fits {
+            return None;
+        }
+        assert!(
+            part.begun_by().is_empty() || part.arity() == Arity::OptionalRequired,
+            "only an Option<Required<T>> part is begun by tokens: {part:?}"
+        );
+        seen.push(state);
+        rest = &rest[taken..];
+    }
+    rest.is_empty().then_some(seen)
+}
+
+fn is_missing(element: SyntaxElement<'_>) -> bool {
+    element
+        .into_node()
+        .is_some_and(|node| node.kind() == NodeKind::Missing)
+}
+
+/// Whether `part`, an `Option<Required<T>>` part of `node`, is begun: `node` has a token of a
+/// kind that begins it, or if none do, anything but the tokens its kind fixes.
+fn begun(node: SyntaxNode<'_>, part: &Part) -> bool {
+    if part.begun_by().is_empty() {
+        node.significant_children().any(|child| match child {
+            SyntaxElement::Node(_) => true,
+            SyntaxElement::Token(token) => !unexposed(node.kind()).contains(&token.kind()),
+        })
+    } else {
+        node.children()
+            .filter_map(SyntaxElement::into_token)
+            .any(|token| part.begun_by().contains(&token.kind()))
+    }
+}
+
+/// The tokens of a node of `kind` that no accessor gives: punctuation and keywords fixed by
+/// the kind, a block's layout, a word's end, the `Cut` of a bracket or string the lexer cut,
+/// and the malformed rest of a signature word, an `Error` token the lexer reported. Every
+/// other token is a piece.
+fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
+    use TokenKind as T;
+    match kind {
+        NodeKind::SourceFile => &[T::CutBlock],
+        NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
+        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
+        NodeKind::UnsetStmt => &[T::UnsetKw, T::Newline],
+        NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
+        NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
+        NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],
+        NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
+        NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
+        NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
+        NodeKind::ArgsDecl => &[T::ArgsKw, T::Newline],
+        NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
+        NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
+        NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],
+        NodeKind::SwitchParam => &[T::Slash, T::WordEnd, T::Error],
+        NodeKind::OptionParam => &[T::Slash, T::Eq, T::WordEnd, T::Error],
+        NodeKind::ParamList | NodeKind::ArgList => &[T::LParen, T::Comma, T::RParen, T::Cut],
+        NodeKind::Param | NodeKind::NamedArg => &[T::Eq],
+        NodeKind::FallbackChain | NodeKind::FallbackExpr => &[T::PipePipe],
+        NodeKind::Pipeline => &[T::Pipe],
+        NodeKind::EnvAssign => &[T::Eq, T::WordEnd],
+        NodeKind::Word | NodeKind::ExprArg => &[T::WordEnd],
+        NodeKind::Spread => &[T::DotDotDot, T::WordEnd],
+        NodeKind::CommandSubst => &[T::DollarParen, T::RParen, T::Cut],
+        NodeKind::Interp => &[T::DollarBrace, T::RBrace, T::Cut],
+        NodeKind::DqString => &[T::DoubleQuote, T::Cut],
+        NodeKind::SqString => &[T::SingleQuote, T::Cut],
+        NodeKind::ParenExpr => &[T::LParen, T::RParen, T::Cut],
+        NodeKind::ListExpr => &[T::LBracket, T::Comma, T::RBracket, T::Cut],
+        NodeKind::ListComp | NodeKind::IndexExpr | NodeKind::IndexPlace => {
+            &[T::LBracket, T::RBracket, T::Cut]
+        }
+        NodeKind::CompFor => &[T::ForKw, T::InKw],
+        NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
+        NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
+        NodeKind::MapEntry => &[T::Colon],
+        NodeKind::FieldExpr | NodeKind::FieldPlace => &[T::Dot],
+        NodeKind::ThenBranch => &[T::ThenKw],
+        NodeKind::ElseBranch => &[T::ElseKw],
+        NodeKind::Place
+        | NodeKind::Name
+        | NodeKind::Signature
+        | NodeKind::Command
+        | NodeKind::CommandHead
+        | NodeKind::WordParts
+        | NodeKind::Redirect
+        | NodeKind::Literal
+        | NodeKind::NameRef
+        | NodeKind::ParamRef
+        | NodeKind::VarRef
+        | NodeKind::MapKey
+        | NodeKind::PrefixExpr
+        | NodeKind::BinaryExpr
+        | NodeKind::CallExpr => &[],
+        NodeKind::Error | NodeKind::Missing => {
+            unreachable!("an Error node isn't walked, and a Missing one is empty")
+        }
+    }
+}
+
+/// Walking the views from the root, through their accessors alone, visits once each node that
+/// isn't an `Error` node or inside one, and each of their tokens that isn't trivia or
+/// [`unexposed`]; it visits no other. Every `Missing` node is reached as a missing piece.
+fn check_coverage(src: &str, tree: &SyntaxTree) {
+    let visits = ast_printer::visit(tree);
+    let (mut nodes, mut tokens) = (0, 0);
+    let mut open = vec![tree.root()];
+    while let Some(node) = open.pop() {
+        nodes += 1;
+        assert_eq!(
+            visits.nodes.get(&node),
+            Some(&1),
+            "{node:?} is visited once, in {src:?}"
+        );
+        if node.kind() == NodeKind::Missing {
+            assert_eq!(
+                visits.missing.get(&node),
+                Some(&1),
+                "{node:?} is a missing piece, in {src:?}"
+            );
+        }
+        for child in node.children() {
+            match child {
+                SyntaxElement::Node(child) if child.kind() == NodeKind::Error => {}
+                SyntaxElement::Node(child) => open.push(child),
+                SyntaxElement::Token(token) if token.kind().is_trivia() => {}
+                SyntaxElement::Token(token) => {
+                    let expected = if unexposed(node.kind()).contains(&token.kind()) {
+                        None
+                    } else {
+                        tokens += 1;
+                        Some(&1)
+                    };
+                    assert_eq!(
+                        visits.tokens.get(&token),
+                        expected,
+                        "{token:?} in {node:?} is visited {expected:?} times, in {src:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        visits.nodes.len(),
+        nodes,
+        "only the nodes outside Error nodes are visited"
+    );
+    assert_eq!(
+        visits.tokens.len(),
+        tokens,
+        "only their exposed tokens are visited"
+    );
+}
+
+/// Every node's view, inside `Error` nodes too, walks through all its accessors without
+/// panicking.
+fn check_every_view(tree: &SyntaxTree) {
+    for node in tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+    {
+        let printed = ast_printer::print_node(tree, node);
+        let has_view = !matches!(node.kind(), NodeKind::Error | NodeKind::Missing);
+        assert_eq!(printed.is_some(), has_view, "{node:?}");
+    }
+}
+
 fn check_all(src: &str) {
     let tree = common::parse(src);
     check_lossless(src, &tree);
@@ -302,6 +543,9 @@ fn check_all(src: &str) {
     check_navigation(src, &tree);
     check_shape(src, &tree);
     check_significant_children(src, &tree);
+    check_parts(src, &tree);
+    check_coverage(src, &tree);
+    check_every_view(&tree);
 }
 
 proptest! {
@@ -340,4 +584,216 @@ fn every_doc_example() {
     for example in doc_examples() {
         check_all(example.src);
     }
+}
+
+/// Inputs that build each shape of each view: every required piece missing, every optional one
+/// absent, and the shapes the generators rarely build, as environment assignments before a
+/// misplaced redirect.
+const SHAPES: &[&str] = &[
+    "",
+    r"let
+",
+    r"set
+",
+    r"unset
+",
+    r"if
+",
+    r"if a
+    b
+elif
+else
+",
+    r"if a
+    b
+elif c
+    d
+else
+    e
+",
+    r"for in
+",
+    r"while
+",
+    r"while a
+    b
+",
+    r"return
+",
+    r"return )
+",
+    r"cmd
+",
+    r"fn
+",
+    r"default
+",
+    r"args
+",
+    r"cmd c -v -w/ --dry -x/--long -y/=1 -z=2 --sep= ...rest ...2 name
+    echo
+",
+    r"fn f(= 1, a, b = , c = 2)
+    return
+",
+    r"A=1 >f cmd
+",
+    r"A= B=1 >f
+",
+    r"> out
+",
+    r"echo >
+",
+    r"echo 2>&1 > f >> g < h <<< $x &> i 2> j 2>> k
+",
+    r#"echo ...$xs ...(f(1)) (a) a$b"c${d}$(e)\n$f"'' 'g' ${} $(
+"#,
+    r#"echo report(1).pdf "a\qb"
+"#,
+    r"a | b || c | d
+",
+    r"f(1, , n = , m = 2)
+",
+    r"let x = [1, , 3]
+",
+    r"let x = [for a in b]
+",
+    r"let x = [a for in if]
+",
+    r"let x = [a for b in]
+",
+    r"let x = [a for b in c if]
+",
+    r"let x = [a for b in c if d for e in f]
+",
+    r#"let x = {: , a: 1, 'b': 2, "c": 3, d}
+"#,
+    r"let x = {}
+",
+    r"let x = if then else
+",
+    r"let x = if a then b
+",
+    r"let x = if a then b else if c then d else e
+",
+    r"let x = - not a
+",
+    r"let x = -
+",
+    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l not in m - n / o // p % q
+",
+    r"let x = a +
+",
+    r"let x = a ||
+",
+    r"let x = a || b
+",
+    r"let x = a.
+",
+    r"let x = a.b[c](d)
+",
+    r"let x = a[]
+",
+    r"let x = ()
+",
+    r"let x = $x
+",
+    r"let x = 1 1.5 true false null
+",
+    r#"let x = "" '' $(a)
+"#,
+    r"set $a.b[c] = 1
+",
+    r"set a() = 1
+",
+    r"set a.b. = 1
+",
+    r"unset a[]
+",
+    r"let $x = 1
+",
+];
+
+#[test]
+fn shapes() {
+    for src in SHAPES {
+        check_all(src);
+    }
+}
+
+/// `$(…)` past the recursion budget, where its command line is missing.
+fn deep_command_subst() -> String {
+    format!("let x = {}$(a)\n", "- ".repeat(254))
+}
+
+#[test]
+fn a_command_subst_past_the_budget_is_missing_its_command_line() {
+    let src = deep_command_subst();
+    check_all(&src);
+    let tree = common::parse(&src);
+    let subst = tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+        .find_map(ast::CommandSubst::cast)
+        .expect("there is a `$(…)`");
+    assert!(
+        matches!(subst.chain(), ast::Required::Missing(_)),
+        "{}",
+        tree.debug_diagnostics().join("\n")
+    );
+}
+
+/// Over the doc examples and [`SHAPES`], every view is built, and each part is seen in every
+/// state its type allows, so that no type is looser than the trees: a `Required` piece both
+/// there and `Missing`, an `Option` one both there and absent, an `Option<Required<T>>` one
+/// there, `Missing` and absent, a `Many` one with pieces, and a `Many<Required<T>>` one with a
+/// `Missing` among them.
+#[test]
+fn every_part_is_seen_in_every_state_its_type_allows() {
+    let deep = deep_command_subst();
+    let sources = doc_examples()
+        .iter()
+        .map(|example| example.src)
+        .chain(SHAPES.iter().copied())
+        .chain([deep.as_str()]);
+    let mut built: HashSet<NodeKind> = HashSet::new();
+    let mut seen: HashMap<(NodeKind, usize), HashSet<Seen>> = HashMap::new();
+    for src in sources {
+        let tree = common::parse(src);
+        for node in tree
+            .root()
+            .descendants()
+            .filter_map(SyntaxElement::into_node)
+        {
+            let states = read_parts(node).expect("the pieces are the parts");
+            for (index, state) in states.into_iter().enumerate() {
+                seen.entry((node.kind(), index)).or_default().insert(state);
+            }
+            built.insert(node.kind());
+        }
+    }
+    let mut unseen = Vec::new();
+    for &kind in ast::VIEW_KINDS {
+        if !built.contains(&kind) {
+            unseen.push(format!("no {kind:?}"));
+            continue;
+        }
+        let parts = ast::parts(kind).expect("a view kind has parts");
+        for (index, part) in parts.iter().enumerate() {
+            let expected: &[Seen] = match part.arity() {
+                Arity::Always | Arity::Many => &[Seen::Present],
+                Arity::Required | Arity::ManyRequired => &[Seen::Present, Seen::Missing],
+                Arity::Optional => &[Seen::Present, Seen::Absent],
+                Arity::OptionalRequired => &[Seen::Present, Seen::Missing, Seen::Absent],
+            };
+            let states = seen.get(&(kind, index)).cloned().unwrap_or_default();
+            for state in expected {
+                if !states.contains(state) {
+                    unseen.push(format!("{kind:?}::{} never {state:?}", part.name()));
+                }
+            }
+        }
+    }
+    assert!(unseen.is_empty(), "unseen: {unseen:#?}");
 }

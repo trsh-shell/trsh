@@ -10,7 +10,7 @@
 //! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
 //! unset        = 'unset' place Newline
-//! place        = name_ref ('.' Ident | '[' expr ']')*  (as in an expression)
+//! place        = name_ref ('.' Ident | '[' expr ']')*  (in `FieldPlace` and `IndexPlace`)
 //! return       = 'return' expr? Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline
@@ -40,17 +40,20 @@
 //! tokens, may come between them. So each piece is found by its position among the node's
 //! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
-//! `FieldExpr`, `CallExpr`) always has that operand first. Many pieces have a kind of their own
-//! as well, a node wrapping them if need be: an `if` expression's branches are a `ThenBranch`
-//! and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a
-//! `Place`, a `cmd` name a `CmdName`.
+//! `FieldExpr`, `CallExpr`, and a place's `FieldPlace` and `IndexPlace`) always has that
+//! operand first. Many pieces have a kind of their own as well, a node wrapping them if need
+//! be: an `if` expression's branches are a `ThenBranch` and an `ElseBranch`, a map key is a
+//! `MapKey`, a bound name a `Name`, a `set` target a `Place`, a `cmd` name a `CmdName`, a
+//! named argument's name a `ParamRef`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
-//! an absent optional piece, with two exceptions told apart by kind: a `Command`'s head comes
+//! an absent optional piece, with three exceptions told apart by kind: a `Command`'s head comes
 //! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
-//! neither; and an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block. Two required
-//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, and the long flag after `-v/` in a
-//! `SwitchParam` or `OptionParam`; a `Missing` node there stands for the token.
+//! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; and a flag
+//! parameter's long flag follows its optional short one, a `ShortFlag` token. Three required
+//! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
+//! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
+//! stands for the token.
 //!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last
@@ -79,10 +82,11 @@
 //! parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
-//! name, a map entry's key and value, an `if` expression's `else` branch, and the long flag
-//! after `-v/`. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
-//! stands for the lexer's error. A missing piece at or right after a `Cut`, or a block missing
-//! after a line the lexer cut, stands for the cut's error.
+//! name, a map entry's key and value, an `if` expression's `else` branch, the name of a
+//! rest parameter, and the long flag of a flag parameter, as after `-v/` or for a lone `-v`.
+//! A `CutBlock` in a block's place is a missing block: a `Missing` node after it stands for
+//! the lexer's error. A missing piece at or right after a `Cut`, or a block missing after a
+//! line the lexer cut, stands for the cut's error.
 //!
 //! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
