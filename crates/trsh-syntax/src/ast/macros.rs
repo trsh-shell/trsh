@@ -15,9 +15,9 @@
 //!
 //! A part's type is `P`, `Required<P>`, `Option<P>`, `Option<Required<P>>`, `Many<P>` or
 //! `Many<Required<P>>`, and `Option<Required<P>>` may say which tokens begin it, as in
-//! `default: Option<Required<Expr>> after [Eq]`. A piece `P` is a view, or `[Ident | Var]`
-//! for a [`SyntaxToken`](crate::SyntaxToken) of one of those kinds. An enum lists its
-//! variants, each holding a piece.
+//! `default: Option<Required<Expr>> begun by [Eq]`; see [`Part::begun_by`](super::Part::begun_by).
+//! A piece `P` is a view, or `[Ident | Var]` for a [`SyntaxToken`](crate::SyntaxToken) of
+//! one of those kinds. An enum lists its variants, each holding a piece.
 //!
 //! The `@parts` arms are tried in order, but no two of them match the same part, so their order
 //! doesn't matter: a piece is one token tree, so `Option<$piece:tt>` can't match
@@ -98,12 +98,12 @@ macro_rules! ast {
         }
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
-        $(#[$attr:meta])* $part:ident : Option<Required<$piece:tt>> $(after [$($after:ident)|+])?,
+        $(#[$attr:meta])* $part:ident : Option<Required<$piece:tt>> $(begun by [$($begun_by:ident)|+])?,
         $($rest:tt)*
     ) => {
         ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
             $(#[$attr])* $part OptionalRequired optional_required
-            (Option<Required<'a, ast!(@type $piece)>>) $piece [$($($after)+)?]
+            (Option<Required<'a, ast!(@type $piece)>>) $piece [$($($begun_by)+)?]
             $($rest)*);
     };
     (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
@@ -155,7 +155,7 @@ macro_rules! ast {
     // One part: its `Part`, and its accessor, which calls `support::$find`.
     (@part $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
         $(#[$attr:meta])* $part:ident $arity:ident $find:ident ($($ty:tt)*) $piece:tt
-        [$($after:ident)*]
+        [$($begun_by:ident)*]
         $($rest:tt)*
     ) => {
         ast!(@parts $name [$($index)* + 1]
@@ -164,7 +164,7 @@ macro_rules! ast {
                 arity: Arity::$arity,
                 accepts: ast!(@accepts $piece),
                 width: ast!(@width $piece),
-                after: &[$(TokenKind::$after),*],
+                begun_by: &[$(TokenKind::$begun_by),*],
             },]
             [$($accessors)*
                 $(#[$attr])*

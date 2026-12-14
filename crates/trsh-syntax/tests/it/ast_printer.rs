@@ -308,10 +308,10 @@ impl<'t> Printer<'t> {
                 p.required("place", stmt.place(), Self::place);
             }),
             ast::Stmt::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
-                p.required("expr", stmt.expr(), Self::expr);
+                p.part("expr", stmt.expr(), Self::expr);
             }),
             ast::Stmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
-                p.required("chain", stmt.chain(), Self::fallback_chain);
+                p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
             ast::Stmt::If(stmt) => self.if_stmt(stmt),
             ast::Stmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
@@ -429,7 +429,7 @@ impl<'t> Printer<'t> {
             }),
             ast::SigParam::Valued(param) => self.node(param, "OptionParam", |p| {
                 p.optional("short", param.short(), Self::token);
-                p.optional_required("long", param.long(), Self::token);
+                p.optional("long", param.long(), Self::token);
                 p.optional("default", param.default(), Self::word_parts);
             }),
         }

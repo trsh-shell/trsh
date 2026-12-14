@@ -60,12 +60,12 @@ ast! {
 
     /// A line starting with `name(`: an expression, a function call, run for its effects.
     struct ExprStmt {
-        expr: Required<Expr>,
+        expr: Expr,
     }
 
     /// A line that is a command line.
     struct CommandStmt {
-        chain: Required<FallbackChain>,
+        chain: FallbackChain,
     }
 
     /// `if condition` and its block, then `elif` clauses and an `else` clause.
@@ -191,9 +191,9 @@ ast! {
     struct SwitchParam {
         /// The short alias, `-v`.
         short: Option<[ShortFlag]>,
-        /// The long flag, `--verbose`, after which the switch is named. Required after a `/`;
+        /// The long flag, `--verbose`, after which the switch is named: required after a `/`.
         /// `None` for a short flag alone, which is reported, with no `Missing` node.
-        long: Option<Required<[LongFlag]>> after [Slash],
+        long: Option<Required<[LongFlag]>> begun by [Slash | LongFlag],
     }
 
     /// `--region=us-east-1`: an option with a default, bound as a string, or as a number if
@@ -201,8 +201,10 @@ ast! {
     struct OptionParam {
         /// The short alias, `-r`.
         short: Option<[ShortFlag]>,
-        /// The long flag, as [`SwitchParam::long`].
-        long: Option<Required<[LongFlag]>> after [Slash],
+        /// The long flag, `--region`, after which the option is named. `None` for a short flag
+        /// alone, which is reported, with no `Missing` node. Never missing after a `/`: the lexer
+        /// makes `-r/=1` one invalid token.
+        long: Option<[LongFlag]>,
         /// The default's parts; `None` for `--sep=`, whose default is the empty string.
         default: Option<WordParts>,
     }
@@ -215,7 +217,7 @@ ast! {
     /// A function's parameter: a name, and a default after `=`.
     struct Param {
         name: Required<Name>,
-        default: Option<Required<Expr>> after [Eq],
+        default: Option<Required<Expr>> begun by [Eq],
     }
 
     // Commands.
@@ -321,7 +323,7 @@ ast! {
         op: RedirectOp,
         /// The file or value; `None` for `N>&M`, which has none.
         target: Option<Required<RedirectTarget>>
-            after [RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
+            begun by [RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
                 | FdRedirectOut | FdRedirectAppend],
     }
 

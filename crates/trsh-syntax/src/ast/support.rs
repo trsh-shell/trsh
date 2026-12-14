@@ -7,6 +7,14 @@ use trsh_parser::{NodeKind, SyntaxKind};
 use super::{AstNode, Many, MissingPiece, Part, Piece, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken};
 
+// A statement is at most `MAX_NESTING` blocks deep, well within the recursion budget, so the
+// budget never cuts its expression or command line: `ExprStmt::expr` and `CommandStmt::chain`
+// are always there.
+const _: () = assert!(
+    trsh_lexer::MAX_NESTING < trsh_parser::MAX_RECURSION,
+    "a statement's expression or command line is within the recursion budget"
+);
+
 /// Whether `element`, a child of a node with `parts`, is one of its pieces: a node but an
 /// `Error` one, or a token of a kind one of `parts` takes. Trivia never is.
 pub(super) fn is_piece(element: SyntaxElement<'_>, parts: &[Part]) -> bool {

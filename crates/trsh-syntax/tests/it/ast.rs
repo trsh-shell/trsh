@@ -1351,7 +1351,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
     let Some(ast::Stmt::Command(stmt)) = statements.next() else {
         panic!("the second statement is a command");
     };
-    let chain = stmt.chain().present().expect("the command line is there");
+    let chain = stmt.chain();
     let command = chain
         .pipelines()
         .next()

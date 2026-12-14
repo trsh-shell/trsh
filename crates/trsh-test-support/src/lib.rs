@@ -79,7 +79,7 @@ pub fn proptest_config(default: u32) -> ProptestConfig {
 /// parser.
 pub fn syntax_heavy() -> impl Strategy<Value = String> {
     proptest::string::string_regex(
-        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |and |then |    ){0,80}",
+        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |not in |and |then |A=1 |>f |2>&1 |elif |    ){0,80}",
     )
     .expect("the regex is valid")
 }

@@ -227,7 +227,7 @@ pub struct Part {
     arity: Arity,
     accepts: fn(SyntaxKind) -> bool,
     width: fn(SyntaxKind) -> usize,
-    after: &'static [TokenKind],
+    begun_by: &'static [TokenKind],
 }
 
 /// How many of a part a node has, as its accessor's return type says.
@@ -275,10 +275,12 @@ impl Part {
         self.arity
     }
 
-    /// The tokens that begin an `Option<Required<T>>` piece: if the node has one, the piece is
-    /// there or `Missing`, as a parameter's default after its `=`. Empty for every other part.
-    pub fn after(&self) -> &'static [TokenKind] {
-        self.after
+    /// What begins an `Option<Required<T>>` piece, which is then there or `Missing`, and
+    /// otherwise absent: a token of one of these kinds in the node, as the `=` of a
+    /// parameter's default. If there are none, as for a `return`'s value, anything in the node
+    /// but the tokens its kind fixes begins it. Empty for every other part.
+    pub fn begun_by(&self) -> &'static [TokenKind] {
+        self.begun_by
     }
 
     /// Whether a child of `kind` is this part's piece. A `Missing` node never is.
@@ -309,7 +311,7 @@ impl fmt::Debug for Part {
         f.debug_struct("Part")
             .field("name", &self.name)
             .field("arity", &self.arity)
-            .field("after", &self.after)
+            .field("begun_by", &self.begun_by)
             .finish_non_exhaustive()
     }
 }
