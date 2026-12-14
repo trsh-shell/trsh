@@ -8,6 +8,8 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+expect-test = "1.5"
+proptest = "1.11"
 
 [workspace.lints.rust]
 rust_2018_idioms = "deny"
