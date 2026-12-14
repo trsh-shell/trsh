@@ -60,9 +60,33 @@ pub(crate) struct Parser {
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
-    open: Vec<usize>,
+    open: Vec<Reach>,
     /// The recursion level the parser is at.
     level: Level,
+}
+
+/// How deep the levels in a node go.
+#[derive(Debug, Clone, Copy)]
+enum Reach {
+    /// No node in it is deeper than this level.
+    Level(usize),
+    /// The budget ran out in it, and the rest of its construct was skipped as part of this
+    /// error.
+    Exhausted(ErrorId),
+}
+
+impl Reach {
+    /// The reach of a node holding both: running out of budget outweighs any level, and the
+    /// later error, `other`, is kept.
+    fn merge(self, other: Reach) -> Reach {
+        match (self, other) {
+            (Reach::Level(a), Reach::Level(b)) => Reach::Level(a.max(b)),
+            (Reach::Exhausted(error), Reach::Level(_))
+            | (Reach::Level(_) | Reach::Exhausted(_), Reach::Exhausted(error)) => {
+                Reach::Exhausted(error)
+            }
+        }
+    }
 }
 
 /// A recursion level: how deep it is, the top level being 1, and how many nodes were open
@@ -264,7 +288,7 @@ impl Parser {
         );
         let index = self.events.len();
         self.events.push(RawEvent::Pending);
-        self.open.push(self.level.depth);
+        self.open.push(Reach::Level(self.level.depth));
         Marker {
             index,
             depth: self.open.len(),
@@ -342,7 +366,28 @@ impl Parser {
     /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
     /// the skipped tokens extend a parser error here, and are part of an invalid token's.
     pub(crate) fn skip_too_deep(&mut self) {
-        let marked = self.marked();
+        self.skip_too_deep_after(None);
+    }
+
+    /// Skips the rest of a construct whose operand, `node`, is too deep to wrap, like
+    /// [`skip_too_deep`](Parser::skip_too_deep). If the budget ran out inside `node`, as in
+    /// `(- - … a) + b`, the skipped tokens extend that error: the mistake is reported once.
+    pub(crate) fn skip_too_deep_to_wrap(&mut self, node: CompletedMarker) {
+        let earlier = match node.reach {
+            Reach::Exhausted(error) => Some(error),
+            Reach::Level(_) => None,
+        };
+        self.skip_too_deep_after(earlier);
+    }
+
+    /// Records, in the innermost open node, that the budget ran out in it, as `error`.
+    fn exhausted(&mut self, error: ErrorId) {
+        let reach = self.open.last_mut().expect("the root is open");
+        *reach = reach.merge(Reach::Exhausted(error));
+    }
+
+    fn skip_too_deep_after(&mut self, earlier: Option<ErrorId>) {
+        let marked = self.marked().or(earlier.map(Marked::Parser));
         let range = if self.at_set(CLOSERS) || self.at_cut() {
             self.current_range()
         } else {
@@ -354,11 +399,13 @@ impl Parser {
         };
         match marked {
             None => {
-                self.error(range, ParseErrorKind::TooDeeplyNested);
+                let error = self.error(range, ParseErrorKind::TooDeeplyNested);
+                self.exhausted(error);
             }
             Some(Marked::Parser(error)) => {
                 self.extend_error(error);
                 self.mark_spot(Marked::Parser(error));
+                self.exhausted(error);
             }
             Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
         }
@@ -772,7 +819,7 @@ impl Marker {
         assert_eq!(p.open.len(), self.depth, "nodes complete innermost first");
         let reach = p.open.pop().expect("an open node");
         if let Some(parent) = p.open.last_mut() {
-            *parent = (*parent).max(reach);
+            *parent = parent.merge(reach);
         }
         match p.events[self.index] {
             RawEvent::Pending => {
@@ -799,8 +846,9 @@ pub(crate) struct CompletedMarker {
     index: usize,
     kind: NodeKind,
     /// The deepest level of any node in it: the level it was started at, or the level past
-    /// the deepest one in the node it wraps, or the deepest level in a node inside it.
-    reach: usize,
+    /// the deepest one in the node it wraps, or the deepest level in a node inside it; or that
+    /// the budget ran out in it.
+    reach: Reach,
 }
 
 impl CompletedMarker {
@@ -811,7 +859,10 @@ impl CompletedMarker {
     /// Whether this node may be wrapped in one more node: the wrapper takes the level past
     /// the deepest one in it, which must be within [`MAX_RECURSION`].
     pub(crate) fn room_to_wrap(self) -> bool {
-        self.reach < MAX_RECURSION
+        match self.reach {
+            Reach::Level(level) => level < MAX_RECURSION,
+            Reach::Exhausted(_) => false,
+        }
     }
 
     /// Starts a node that will wrap this one, one level past the deepest one in it. The caller
@@ -821,8 +872,11 @@ impl CompletedMarker {
             self.room_to_wrap(),
             "the grammar keeps wrappers within MAX_RECURSION"
         );
+        let Reach::Level(level) = self.reach else {
+            unreachable!("a node the budget ran out in has no room to wrap")
+        };
         let parent = p.start();
-        *p.open.last_mut().expect("the wrapper is open") = self.reach + 1;
+        *p.open.last_mut().expect("the wrapper is open") = Reach::Level(level + 1);
         let distance = (parent.index - self.index) as u32;
         match &mut p.events[self.index] {
             RawEvent::Open { forward_parent, .. } => {

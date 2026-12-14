@@ -3920,6 +3920,30 @@ fn if_expressions_within_the_budget() {
     assert_eq!(diagnostics(&thens), Vec::<String>::new());
 }
 
+/// The budget runs out inside a bracket, and the bracket's node is then too deep to wrap: the
+/// rest of the line extends the one error.
+#[test]
+fn too_deep_in_a_bracket_then_an_operator_is_one_error() {
+    let deep = format!("{}a", "-".repeat(300));
+    let chain = format!("a{}", " + a".repeat(300));
+    for src in [
+        format!("let x = ({deep}) + b"),
+        format!("let x = [{deep}] + b"),
+        format!("let x = f({deep}) + b"),
+        format!("let x = \"${{{deep}}}\" + b"),
+        format!("let x = ({deep}).b"),
+        format!("let x = ({deep})[0]"),
+        format!("let x = if ({deep}) + b then 1 else 2"),
+        format!("set a[({deep})].b = 1"),
+        format!("let x = f(({deep}) + b)"),
+        format!("let x = ({chain}) + b"),
+    ] {
+        let found = diagnostics(&format!("{src}\necho next\n"));
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert!(found[0].contains("nests too deeply"), "{src}: {found:?}");
+    }
+}
+
 #[test]
 fn a_long_else_if_chain_is_one_error() {
     let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(10_000));

@@ -294,6 +294,48 @@ proptest! {
     }
 }
 
+/// Chains that run past the budget, with what ends one.
+const DEEP_CHAINS: [(&str, &str); 6] = [
+    ("-", "a"),
+    ("not ", "a"),
+    ("if a then 1 else ", "3"),
+    ("if ", "a"),
+    ("a + ", "a"),
+    ("a.", "b"),
+];
+
+/// Brackets around an operand, opener and closer.
+const BRACKETS: [(&str, &str); 6] = [
+    ("(", ")"),
+    ("[", "]"),
+    ("f(", ")"),
+    ("f(b = ", ")"),
+    ("{a: ", "}"),
+    ("\"${", "}\""),
+];
+
+/// What can follow an operand: an operator or a postfix.
+const FOLLOWERS: [&str; 6] = [" + b", " || b", " == b", ".b", "[0]", "(1)"];
+
+proptest! {
+    #![proptest_config(proptest_config(64))]
+
+    /// A chain past the budget in a bracket, then an operator or a postfix after the bracket:
+    /// the operand is too deep to wrap because of the same mistake, so there is one error.
+    #[test]
+    fn too_deep_in_a_bracket_then_an_operator(
+        chain in prop::sample::select(DEEP_CHAINS.to_vec()),
+        bracket in prop::sample::select(BRACKETS.to_vec()),
+        follower in prop::sample::select(FOLLOWERS.to_vec()),
+        count in MAX_RECURSION..4 * MAX_RECURSION,
+    ) {
+        let ((unit, end), (open, close)) = (chain, bracket);
+        let src = format!("let x = {open}{}{end}{close}{follower}\n", unit.repeat(count));
+        let parsed = check_all(&src);
+        prop_assert_eq!(parsed.diagnostics.len(), 1);
+    }
+}
+
 /// Every doc example with one mistyped character inserted at every position gives at most
 /// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics. Exhaustive, so the bound is exact.
 #[test]

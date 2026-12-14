@@ -266,7 +266,7 @@ fn operators(
         progress.advanced(p);
         if POSTFIX >= min_bp && p.at_set(POSTFIX_START) {
             if !lhs.room_to_wrap() {
-                p.skip_too_deep();
+                p.skip_too_deep_to_wrap(lhs);
                 break;
             }
             lhs = postfix(p, lhs);
@@ -281,7 +281,7 @@ fn operators(
             break;
         }
         if !lhs.room_to_wrap() {
-            p.skip_too_deep();
+            p.skip_too_deep_to_wrap(lhs);
             break;
         }
         lhs = binary(p, lhs, op, outermost, stop);
@@ -409,7 +409,7 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
         let step =
             (p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen)) || p.at(TokenKind::LBracket);
         if step && !target.room_to_wrap() {
-            p.skip_too_deep();
+            p.skip_too_deep_to_wrap(target);
             return PlaceSteps::TooDeep;
         }
         target = if p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen) {
