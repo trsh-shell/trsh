@@ -197,9 +197,10 @@ fn cmd_spread() {
             RParen ")"
             WordEnd
             Whitespace " "
-            DotDotDot "..."
+            Error "..."
             WordEnd
             Newline "\n"
+            error 23..26: `...` must be directly followed by what it spreads, as in `...$files`
         "#]],
     );
 }
@@ -645,18 +646,23 @@ fn signature() {
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "deploy"
+            SigName "deploy"
+            WordEnd
             Whitespace " "
-            Ident "stage"
+            SigName "stage"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
-            Ident "hosts"
+            SigName "hosts"
+            WordEnd
             Whitespace " "
             LongFlag "--dry"
+            WordEnd
             Whitespace " "
             ShortFlag "-v"
             Slash "/"
             LongFlag "--verbose"
+            WordEnd
             Whitespace " "
             LongFlag "--region"
             Eq "="
@@ -1244,6 +1250,71 @@ x
             WordText "if"
             LineContinuation "\\\n"
             WordText "x"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn signature_names_may_contain_dashes() {
+    check(
+        r"cmd deploy-prod --dry-run -v/--verbose out-dir --region=us-east-1 ...more-hosts
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "deploy-prod"
+            WordEnd
+            Whitespace " "
+            LongFlag "--dry-run"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-v"
+            Slash "/"
+            LongFlag "--verbose"
+            WordEnd
+            Whitespace " "
+            SigName "out-dir"
+            WordEnd
+            Whitespace " "
+            LongFlag "--region"
+            Eq "="
+            WordText "us-east-1"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "more-hosts"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn signature_default_is_a_command_word() {
+    check(
+        r#"args --name="a b"c --empty= --x=$HOME/y
+"#,
+        &expect![[r#"
+            ArgsKw "args"
+            Whitespace " "
+            LongFlag "--name"
+            Eq "="
+            DoubleQuote "\""
+            StrText "a b"
+            DoubleQuote "\""
+            WordText "c"
+            WordEnd
+            Whitespace " "
+            LongFlag "--empty"
+            Eq "="
+            WordEnd
+            Whitespace " "
+            LongFlag "--x"
+            Eq "="
+            Var "$HOME"
+            WordText "/y"
             WordEnd
             Newline "\n"
         "#]],

@@ -2,7 +2,7 @@
 
 use crate::cursor::{is_blank, is_operator_start};
 use crate::frames::{Bracket, FrameState, Position, Word};
-use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
+use crate::{DollarPlace, LexErrorKind, Lexer, SpreadPlace, TokenKind};
 
 impl Lexer<'_> {
     /// Whether a command word ends `offset` bytes ahead, in the innermost frame.
@@ -10,26 +10,31 @@ impl Lexer<'_> {
         self.cursor.word_ends_at(offset, self.frame().kind.closer())
     }
 
-    fn cmd_position(&self) -> Position {
-        match self.frame().state {
-            FrameState::Cmd { position, .. } => position,
-            FrameState::Signature { .. } | FrameState::Plain => {
-                unreachable!("only command frames have a position")
-            }
+    fn cmd_state(&mut self) -> (&mut Position, &mut Word) {
+        match &mut self.frame_mut().state {
+            FrameState::Cmd { position, word } => (position, word),
+            FrameState::Signature { .. } | FrameState::Plain => unreachable!("a command frame"),
         }
+    }
+
+    fn cmd_position(&mut self) -> Position {
+        let (position, _) = self.cmd_state();
+        *position
     }
 
     fn set_position(&mut self, new: Position) {
-        match &mut self.frame_mut().state {
-            FrameState::Cmd { position, .. } => *position = new,
-            FrameState::Signature { .. } | FrameState::Plain => {
-                unreachable!("only command frames have a position")
-            }
-        }
+        let (position, _) = self.cmd_state();
+        *position = new;
+    }
+
+    fn set_word(&mut self, new: Word) {
+        let (_, word) = self.cmd_state();
+        *word = new;
     }
 
     pub(crate) fn cmd_token(&mut self, byte: u8) {
-        match self.frame().word().expect("a command frame has words") {
+        let (_, word) = self.cmd_state();
+        match *word {
             Word::Outside => self.between_words(byte),
             Word::Spread => self.after_spread(byte),
             Word::Parts => self.word_part(byte),
@@ -119,7 +124,7 @@ impl Lexer<'_> {
         if self.cmd_position() == Position::Head
             && let Some(len) = self.env_name_len()
         {
-            self.frame_mut().set_word(Word::Parts);
+            self.set_word(Word::Parts);
             self.bump(TokenKind::EnvName, len);
             self.bump(TokenKind::Eq, 1);
             return;
@@ -134,17 +139,20 @@ impl Lexer<'_> {
     }
 
     /// A word: an optional `...`, an optional `(expr)`, then word parts.
-    pub(crate) fn start_word(&mut self, byte: u8) {
-        if self.cursor.at("...") {
-            self.frame_mut().set_word(Word::Spread);
+    fn start_word(&mut self, byte: u8) {
+        if self.cursor.at("...") && self.word_ends_at(3) {
+            self.set_word(Word::Parts);
+            self.bump_error(3, LexErrorKind::BareSpread(SpreadPlace::Word));
+        } else if self.cursor.at("...") {
+            self.set_word(Word::Spread);
             self.bump(TokenKind::DotDotDot, 3);
         } else {
             self.after_spread(byte);
         }
     }
 
-    pub(crate) fn after_spread(&mut self, byte: u8) {
-        self.frame_mut().set_word(Word::Parts);
+    fn after_spread(&mut self, byte: u8) {
+        self.set_word(Word::Parts);
         if byte == b'(' {
             self.open_bracket(Bracket::Paren);
         } else {

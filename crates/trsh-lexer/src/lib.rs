@@ -26,7 +26,7 @@ use cursor::Cursor;
 use frames::Frame;
 use layout::{BlockStack, Progress};
 
-pub use error::DollarPlace;
+pub use error::{DollarPlace, SpreadPlace};
 pub use frames::Bracket;
 pub use token::{Token, TokenKind};
 
@@ -54,6 +54,13 @@ pub enum LexErrorKind {
     /// `\` that isn't an escape in a string and doesn't end a line.
     StrayBackslash,
     UnexpectedChar(char),
+    /// `...` with nothing directly after it.
+    BareSpread(SpreadPlace),
+    /// `-` or `--` with no name, in a signature.
+    FlagWithoutName,
+    /// A signature word that isn't a name, `...name` or a flag, or junk after one; the error
+    /// covers the rest of the word.
+    UnexpectedInSignature(char),
     Unclosed(Bracket),
     /// A closer that closes no open bracket; `)` is reported as `Bracket::Paren`.
     UnmatchedCloser(Bracket),

@@ -16,6 +16,19 @@
 //! `DollarParen … RParen`, `DollarBrace … RBrace`, or an `Error`). An env assignment is one word:
 //! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
 //! before its `WordEnd`.
+//!
+//! # Signatures
+//!
+//! After `cmd` and `args`, each blank-separated word is classified by its first character and
+//! ends with a `WordEnd`:
+//!
+//! - a name: `SigName` (letters, digits, `_` and `-`, as in `deploy-prod`);
+//! - a rest positional: `DotDotDot SigName`;
+//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, then optionally
+//!   `Eq` and a default value, which is a command word's parts (possibly none).
+//!
+//! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
+//! so the parser sees each signature word as exactly one item.
 
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
@@ -149,6 +162,8 @@ pub enum TokenKind {
     FdDup,
 
     // Signature mode
+    /// A command or positional name in a signature, which may contain `-`: `deploy-prod`.
+    SigName,
     /// `--name`
     LongFlag,
     /// `-n`
@@ -238,6 +253,7 @@ impl TokenKind {
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup
+            | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag
             | TokenKind::Error => false,
@@ -279,7 +295,7 @@ impl TokenKind {
             TokenKind::TrueKw => "`true`",
             TokenKind::FalseKw => "`false`",
             TokenKind::NullKw => "`null`",
-            TokenKind::Ident => "a name",
+            TokenKind::Ident | TokenKind::SigName => "a name",
             TokenKind::Int | TokenKind::Float => "a number",
             TokenKind::Var => "a `$` variable",
             TokenKind::Plus => "`+`",

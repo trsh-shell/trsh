@@ -5,7 +5,7 @@
 //! iteration of the loop asks the innermost frame what the next token is.
 
 use crate::error::MAX_NESTING;
-use crate::frames::{Bracket, Frame, FrameKind, LineMode, Mode, Word};
+use crate::frames::{Bracket, Frame, FrameKind, LineMode, Mode};
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
 
 impl Lexer<'_> {
@@ -131,12 +131,8 @@ impl Lexer<'_> {
 
     /// Ends the innermost frame's command word with a `WordEnd` if the word ends here.
     fn end_word_if_ended(&mut self) {
-        let open = self
-            .frame()
-            .word()
-            .is_some_and(|word| word != Word::Outside);
-        if open && self.word_ends_at(0) {
-            self.frame_mut().set_word(Word::Outside);
+        if self.frame().in_word() && self.word_ends_at(0) {
+            self.frame_mut().leave_word();
             self.emit_zero_width(TokenKind::WordEnd);
         }
     }
@@ -168,20 +164,14 @@ impl Lexer<'_> {
 
     fn close_frame(&mut self) {
         let frame = self.frames.pop().expect("a line is being lexed");
-        assert!(
-            frame.word().is_none_or(|word| word == Word::Outside),
-            "a frame's word ends before its closer"
-        );
+        assert!(!frame.in_word(), "a frame's word ends before its closer");
         self.bump(frame.kind.close_kind(), 1);
     }
 
     /// Pops the innermost frame, which is still open, with an error at its opener.
     fn pop_unclosed(&mut self) {
         let frame = self.frames.pop().expect("a line is being lexed");
-        assert!(
-            frame.word().is_none_or(|word| word == Word::Outside),
-            "a frame's word ends before the frame"
-        );
+        assert!(!frame.in_word(), "a frame's word ends before the frame");
         match frame.kind {
             FrameKind::Line(_) => unreachable!("a line always closes"),
             FrameKind::Bracket(bracket) => {

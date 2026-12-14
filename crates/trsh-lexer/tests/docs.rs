@@ -399,7 +399,8 @@ pwd                      # unchanged
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "build"
+            SigName "build"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "
@@ -770,18 +771,23 @@ deploy prod web1 --region eu-west-1 -v
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "deploy"
+            SigName "deploy"
+            WordEnd
             Whitespace " "
-            Ident "stage"
+            SigName "stage"
+            WordEnd
             Whitespace " "
             DotDotDot "..."
-            Ident "hosts"
+            SigName "hosts"
+            WordEnd
             Whitespace " "
             LongFlag "--dry"
+            WordEnd
             Whitespace " "
             ShortFlag "-v"
             Slash "/"
             LongFlag "--verbose"
+            WordEnd
             Whitespace " "
             LongFlag "--region"
             Eq "="
@@ -901,11 +907,13 @@ fn subcommands() {
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
-            Ident "deploy"
+            SigName "deploy"
+            WordEnd
             Whitespace " "
             ShortFlag "-v"
             Slash "/"
             LongFlag "--verbose"
+            WordEnd
             Whitespace " "
             LongFlag "--stage"
             Eq "="
@@ -931,9 +939,11 @@ fn subcommands() {
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
-              Ident "prod"
+              SigName "prod"
+              WordEnd
               Whitespace " "
               LongFlag "--dry"
+              WordEnd
               Newline "\n"
               Indent
                 Whitespace "        "
@@ -955,9 +965,11 @@ fn subcommands() {
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
-              Ident "rollback"
+              SigName "rollback"
+              WordEnd
               Whitespace " "
-              Ident "version"
+              SigName "version"
+              WordEnd
               Newline "\n"
               Indent
                 Whitespace "        "
@@ -1111,9 +1123,11 @@ args stage --dry
             TriviaNewline "\n"
             ArgsKw "args"
             Whitespace " "
-            Ident "stage"
+            SigName "stage"
+            WordEnd
             Whitespace " "
             LongFlag "--dry"
+            WordEnd
             Newline "\n"
         "##]],
     );

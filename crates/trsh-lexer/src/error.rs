@@ -9,6 +9,13 @@ pub enum DollarPlace {
     Expr,
 }
 
+/// Where a bare `...` appeared, so the message can show what must follow it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpreadPlace {
+    Word,
+    Signature,
+}
+
 impl LexErrorKind {
     pub fn message(self) -> String {
         match self {
@@ -23,6 +30,9 @@ impl LexErrorKind {
             Self::Semicolon => semicolon(),
             Self::StrayBackslash => stray_backslash(),
             Self::UnexpectedChar(found) => unexpected_char(found),
+            Self::BareSpread(place) => bare_spread(place),
+            Self::FlagWithoutName => flag_without_name(),
+            Self::UnexpectedInSignature(found) => unexpected_in_signature(found),
             Self::Unclosed(bracket) => unclosed(bracket),
             Self::UnmatchedCloser(bracket) => unmatched_closer(bracket),
         }
@@ -80,6 +90,25 @@ fn stray_backslash() -> String {
 
 fn unexpected_char(found: char) -> String {
     format!("unexpected character `{}`", found.escape_debug())
+}
+
+fn bare_spread(place: SpreadPlace) -> String {
+    let example = match place {
+        SpreadPlace::Word => "`...$files`",
+        SpreadPlace::Signature => "`...hosts`",
+    };
+    format!("`...` must be directly followed by what it spreads, as in {example}")
+}
+
+fn flag_without_name() -> String {
+    "a flag must have a name after its dashes, as in `-v` or `--verbose`".to_owned()
+}
+
+fn unexpected_in_signature(found: char) -> String {
+    format!(
+        "unexpected `{}` in a signature: each word must be a name, `...name` or a flag",
+        found.escape_debug()
+    )
 }
 
 fn unclosed(bracket: Bracket) -> String {

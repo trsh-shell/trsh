@@ -148,11 +148,27 @@ pub(crate) enum Word {
     Parts,
 }
 
+/// Where the lexer is in a signature word. Each word is classified by its first character.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SigWord {
+    Outside,
+    /// After `...`: a name must follow.
+    Spread,
+    /// After a flag's name: `/` and another flag, or `=` and a default, may follow.
+    Flag,
+    /// After `/`: a flag must follow.
+    Slash,
+    /// In a flag's default value, a command word's parts.
+    Default,
+    /// The word is complete; anything more before its end is an error.
+    Done,
+}
+
 /// What a frame remembers between its tokens.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FrameState {
     Cmd { position: Position, word: Word },
-    Signature { word: Word },
+    Signature { word: SigWord },
     Plain,
 }
 
@@ -172,24 +188,26 @@ impl Frame {
                 word: Word::Outside,
             },
             Mode::Signature => FrameState::Signature {
-                word: Word::Outside,
+                word: SigWord::Outside,
             },
             Mode::Expr | Mode::String => FrameState::Plain,
         };
         Self { kind, start, state }
     }
 
-    /// The frame's command word, if its mode has words.
-    pub(crate) fn word(self) -> Option<Word> {
+    /// Whether the frame is inside a command or signature word.
+    pub(crate) fn in_word(self) -> bool {
         match self.state {
-            FrameState::Cmd { word, .. } | FrameState::Signature { word } => Some(word),
-            FrameState::Plain => None,
+            FrameState::Cmd { word, .. } => word != Word::Outside,
+            FrameState::Signature { word } => word != SigWord::Outside,
+            FrameState::Plain => false,
         }
     }
 
-    pub(crate) fn set_word(&mut self, new: Word) {
+    pub(crate) fn leave_word(&mut self) {
         match &mut self.state {
-            FrameState::Cmd { word, .. } | FrameState::Signature { word } => *word = new,
+            FrameState::Cmd { word, .. } => *word = Word::Outside,
+            FrameState::Signature { word } => *word = SigWord::Outside,
             FrameState::Plain => unreachable!("only command and signature frames have words"),
         }
     }

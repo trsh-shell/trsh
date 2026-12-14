@@ -667,15 +667,17 @@ fn unexpected_char_in_signature() {
         &expect![[r#"
             CmdKw "cmd"
             Whitespace " "
-            Ident "f"
+            SigName "f"
+            WordEnd
             Whitespace " "
             Error "--"
+            WordEnd
             Whitespace " "
-            Error "@"
-            Ident "x"
+            Error "@x"
+            WordEnd
             Newline "\n"
-            error 6..8: unexpected character `-`
-            error 9..10: unexpected character `@`
+            error 6..8: a flag must have a name after its dashes, as in `-v` or `--verbose`
+            error 9..11: unexpected `@` in a signature: each word must be a name, `...name` or a flag
         "#]],
     );
 }
@@ -900,6 +902,126 @@ fn unclosed_capture_at_eof() {
             WordEnd
             Newline
             error 5..7: this `$(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn flag_without_name() {
+    check(
+        r"cmd f - -- ---x --=1
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            Error "-"
+            WordEnd
+            Whitespace " "
+            Error "--"
+            WordEnd
+            Whitespace " "
+            Error "---x"
+            WordEnd
+            Whitespace " "
+            Error "--=1"
+            WordEnd
+            Newline "\n"
+            error 6..7: a flag must have a name after its dashes, as in `-v` or `--verbose`
+            error 8..10: a flag must have a name after its dashes, as in `-v` or `--verbose`
+            error 11..15: a flag must have a name after its dashes, as in `-v` or `--verbose`
+            error 16..20: a flag must have a name after its dashes, as in `-v` or `--verbose`
+        "#]],
+    );
+}
+
+#[test]
+fn malformed_signature_words() {
+    check(
+        r"cmd f stage! 3x -v/verbose -v /--verbose ...-x =1 a.b
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            SigName "stage"
+            Error "!"
+            WordEnd
+            Whitespace " "
+            Error "3x"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-v"
+            Slash "/"
+            Error "verbose"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-v"
+            WordEnd
+            Whitespace " "
+            Error "/--verbose"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            Error "-x"
+            WordEnd
+            Whitespace " "
+            Error "=1"
+            WordEnd
+            Whitespace " "
+            SigName "a"
+            Error ".b"
+            WordEnd
+            Newline "\n"
+            error 11..12: unexpected `!` in a signature: each word must be a name, `...name` or a flag
+            error 13..15: unexpected `3` in a signature: each word must be a name, `...name` or a flag
+            error 19..26: unexpected `v` in a signature: each word must be a name, `...name` or a flag
+            error 30..40: unexpected `/` in a signature: each word must be a name, `...name` or a flag
+            error 44..46: unexpected `-` in a signature: each word must be a name, `...name` or a flag
+            error 47..49: unexpected `=` in a signature: each word must be a name, `...name` or a flag
+            error 51..53: unexpected `.` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
+fn bare_spread() {
+    check(
+        r"cmd f ... ...
+echo ... $x ...
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            Error "..."
+            WordEnd
+            Whitespace " "
+            Error "..."
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            Error "..."
+            WordEnd
+            Whitespace " "
+            Var "$x"
+            WordEnd
+            Whitespace " "
+            Error "..."
+            WordEnd
+            Newline "\n"
+            error 6..9: `...` must be directly followed by what it spreads, as in `...hosts`
+            error 10..13: `...` must be directly followed by what it spreads, as in `...hosts`
+            error 19..22: `...` must be directly followed by what it spreads, as in `...$files`
+            error 26..29: `...` must be directly followed by what it spreads, as in `...$files`
         "#]],
     );
 }
