@@ -450,9 +450,17 @@ fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarke
     debug_assert!(matches!(kind, NodeKind::FieldExpr | NodeKind::FieldPlace));
     let m = wrap_operand(p, lhs);
     p.bump();
-    p.expect_piece(TokenKind::Ident, Expected::FieldName);
+    if p.at_set(WRONG_FIELD_NAME) {
+        p.wrong_piece(Expected::FieldName);
+    } else {
+        p.expect_piece(TokenKind::Ident, Expected::FieldName);
+    }
     m.complete(p, kind)
 }
+
+/// What can't be a field name but stands for one after a `.`, as in `a.1`: a number, which
+/// can't follow an expression either, so taking it as the field name loses nothing.
+const WRONG_FIELD_NAME: TokenSet = TokenSet::new(&[TokenKind::Int, TokenKind::Float]);
 
 /// `[expr]` after `lhs`, as a `kind` node: an `IndexExpr`, or an `IndexPlace` in a place.
 fn index(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarker {

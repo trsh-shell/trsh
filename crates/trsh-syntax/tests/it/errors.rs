@@ -236,9 +236,9 @@ fn field_name_is_a_number() {
                   NameRef
                     Ident "a"
                   Dot "."
+                  Error -> parse error 0
+                    Int "1"
                   Missing -> parse error 0
-                Error -> parse error 0
-                  Int "1"
                 Newline ""
             error 10..11: expected a field name, found a number
         "#]],
@@ -263,9 +263,9 @@ fn field_name_is_a_number_then_more() {
                   NameRef
                     Ident "a"
                   Dot "."
+                  Error -> parse error 0
+                    Float "1.2"
                   Missing -> parse error 0
-                Error -> parse error 0
-                  Float "1.2"
                 Newline ""
             error 10..13: expected a field name, found a number
         "#]],
@@ -282,22 +282,24 @@ fn field_name_is_a_number_then_more() {
                 Whitespace " "
                 Eq "="
                 Whitespace " "
-                FieldExpr
+                BinaryExpr
                   FieldExpr
-                    NameRef
-                      Ident "a"
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Ident "b"
                     Dot "."
-                    Ident "b"
-                  Dot "."
-                  Missing -> parse error 0
-                Error -> parse error 0
-                  Int "1"
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
                   Whitespace " "
                   Plus "+"
                   Whitespace " "
-                  Int "2"
+                  Literal
+                    Int "2"
                 Newline ""
-            error 12..17: expected a field name, found a number
+            error 12..13: expected a field name, found a number
         "#]],
     );
 }
@@ -325,9 +327,9 @@ fn field_name_is_a_number_in_brackets() {
                       NameRef
                         Ident "a"
                       Dot "."
+                      Error -> parse error 0
+                        Int "1"
                       Missing -> parse error 0
-                    Error -> parse error 0
-                      Int "1"
                     RParen ")"
                 Newline ""
             error 12..13: expected a field name, found a number
@@ -351,9 +353,9 @@ fn field_name_is_a_number_in_brackets() {
                     NameRef
                       Ident "a"
                     Dot "."
+                    Error -> parse error 0
+                      Int "1"
                     Missing -> parse error 0
-                  Error -> parse error 0
-                    Int "1"
                   RBracket "]"
                 Newline ""
             error 11..12: expected a field name, found a number
@@ -1349,6 +1351,101 @@ fn set_missing_eq() {
             error 5..5: expected `=`, found a number
             error 15..15: expected `=`, found a number
             error 26..27: expected the end of the line, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number() {
+    check(
+        "set a.1 = 1",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline ""
+            error 6..7: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "unset a.1",
+        &expect![[r#"
+            SourceFile
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Newline ""
+            error 8..9: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number_and_missing_eq() {
+    check(
+        "set a.1 2",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Literal
+                  Int "2"
+                Newline ""
+            error 6..7: expected a field name, found a number
+            error 7..7: expected `=`, found a number
+        "#]],
+    );
+    check(
+        "set a.1",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Missing -> parse error 1
+                Newline ""
+            error 6..7: expected a field name, found a number
+            error 7..7: expected `=`, found the end of the line
         "#]],
     );
 }

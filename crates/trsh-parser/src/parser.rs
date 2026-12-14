@@ -472,10 +472,15 @@ impl Parser {
     // Errors
 
     pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
-        debug_assert!(range.start <= range.end, "error ranges are ordered");
-        let error = self.errors.emit(ParseError { range, kind });
+        let error = self.error_unmarked(range, kind);
         self.mark_spot(ErrorCause::Parse(error));
         error
+    }
+
+    /// Reports an error without marking the spot: what follows is a separate mistake.
+    fn error_unmarked(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
+        debug_assert!(range.start <= range.end, "error ranges are ordered");
+        self.errors.emit(ParseError { range, kind })
     }
 
     /// The end of the last consumed token.
@@ -586,6 +591,32 @@ impl Parser {
             Recovered::Missing(cause) => cause,
         };
         self.missing(cause)
+    }
+
+    /// A required piece that the current token stands in place of but can't be, as a number
+    /// where a field name belongs: the token is skipped in an `Error` node, and a `Missing`
+    /// node after it stands for the piece. The token is reported, unless something was
+    /// reported here, which it then extends. The spot after it isn't marked: the parser knows
+    /// what the token was, so what follows is a separate mistake, as the missing `=` in
+    /// `set a.1 2`.
+    pub(crate) fn wrong_piece(&mut self, expected: Expected) -> CompletedMarker {
+        debug_assert!(
+            !self.at_line_end()
+                && !self.at_cut()
+                && !self.at_set(OPENERS)
+                && !self.at(TokenKind::Error),
+            "a wrong piece is one valid token"
+        );
+        let marked = self.marked();
+        let found = self.found();
+        let skipped = self.skip_in_error(Parser::bump, |p, range| match marked {
+            None => {
+                let kind = ParseErrorKind::Expected { expected, found };
+                ErrorCause::Parse(p.error_unmarked(range, kind))
+            }
+            Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+        });
+        self.missing(skipped.cause)
     }
 
     /// Consumes `kind`, a required piece, or reports it missing and puts a `Missing` node in
