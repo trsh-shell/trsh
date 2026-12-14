@@ -3,7 +3,7 @@ use std::ops::Range;
 use proptest::prelude::*;
 use trsh_lexer::{Token, TokenKind};
 
-use crate::{NodeKind, Sink, parse, replay};
+use trsh_parser::{NodeKind, Sink, parse, replay};
 
 /// Every token kind. Keep in step with `TokenKind`.
 const ALL_KINDS: &[TokenKind] = &[

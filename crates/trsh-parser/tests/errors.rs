@@ -3,8 +3,11 @@
 use expect_test::expect;
 use trsh_lexer::{Token, TokenKind};
 
-use super::{check, print_tree};
-use crate::ParseErrorKind;
+use trsh_parser::ParseErrorKind;
+
+mod common;
+
+use common::{check, print_tree};
 
 // Missing pieces still produce the node.
 
@@ -2416,7 +2419,7 @@ fn misplaced_not() {
 /// The parse errors of `src`.
 fn errors(src: &str) -> Vec<ParseErrorKind> {
     let lexed = trsh_lexer::lex(src);
-    crate::parse(&lexed.tokens)
+    trsh_parser::parse(&lexed.tokens)
         .errors
         .into_iter()
         .map(|error| error.kind)

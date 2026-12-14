@@ -2,7 +2,9 @@
 
 use expect_test::expect;
 
-use super::check;
+mod common;
+
+use common::check;
 
 #[test]
 fn cmd_signature_parts() {

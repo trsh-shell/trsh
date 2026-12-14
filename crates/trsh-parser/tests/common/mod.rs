@@ -1,25 +1,16 @@
 //! Snapshot tests print the tree replayed from the events, trivia included,
 //! then every lexer and parser error.
 
-mod commands;
-mod defs;
-mod docs;
-mod errors;
-mod exprs;
-mod patterns;
-mod props;
-mod stmts;
-
 use std::fmt::Write as _;
 use std::ops::Range;
 
 use expect_test::Expect;
 use trsh_lexer::{Token, TokenKind};
 
-use crate::{NodeKind, Sink, parse, replay};
+use trsh_parser::{NodeKind, Sink, parse, replay};
 
 /// Lexes and parses `src`, and compares the tree and errors with `expect`.
-fn check(src: &str, expect: &Expect) {
+pub fn check(src: &str, expect: &Expect) {
     let lexed = trsh_lexer::lex(src);
     let mut out = print_tree(&lexed.tokens, src);
     for error in &lexed.errors {
@@ -30,7 +21,7 @@ fn check(src: &str, expect: &Expect) {
 }
 
 /// The tree, then the parse errors.
-fn print_tree(tokens: &[Token], src: &str) -> String {
+pub fn print_tree(tokens: &[Token], src: &str) -> String {
     let len: u32 = tokens.iter().map(|token| token.len).sum();
     assert_eq!(len as usize, src.len(), "the tokens must cover the source");
     let parsed = parse(tokens);
