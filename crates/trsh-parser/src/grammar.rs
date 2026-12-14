@@ -68,22 +68,21 @@
 //!
 //! **Error nodes.** An `Error` or `Missing` node is made only from the error that explains it
 //! ([`Marker::complete_error`], [`Parser::missing`]): a parser error, or the lexer error of an
-//! invalid token or cut it is there because of. Where nothing new is reported because something was at the spot,
-//! the node stands for that.
+//! invalid token or cut it is there because of. Where nothing new is reported because something
+//! was at the spot, the node stands for that.
 //!
 //! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
 //! place, after any tokens skipped where it should be, standing for the error that says it is
-//! missing, as in `let x =`. The required pieces are the name and value of `let`,
-//! the place and value of `set`, the place of `unset`; the condition and block of `if`, `elif`
-//! and `while`, the block of `else` and `default`; the name, iterable and block of `for`; the
-//! name, parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
+//! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
+//! value of `set`, the place of `unset`; the condition and block of `if`, `elif` and `while`,
+//! the block of `else` and `default`; the name, iterable and block of `for`; the name,
+//! parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
 //! name, a map entry's key and value, an `if` expression's `else` branch, and the long flag
 //! after `-v/`. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
-//! stands for the lexer's error. A missing
-//! piece at or right after a `Cut`, or a block missing after a line the lexer cut, stands for
-//! the cut's error.
+//! stands for the lexer's error. A missing piece at or right after a `Cut`, or a block missing
+//! after a line the lexer cut, stands for the cut's error.
 //!
 //! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it

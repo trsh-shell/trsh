@@ -35,7 +35,6 @@ pub use keyword::StmtKeyword;
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use token::{Token, TokenKind};
-pub use trsh_diag::ErrorGuaranteed;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LexError {

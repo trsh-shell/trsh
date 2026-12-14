@@ -453,7 +453,7 @@ impl Parser {
     fn report_too_deep(&mut self, marked: Option<ErrorCause>, range: Range<u32>) -> ErrorCause {
         let cause = match marked {
             None => ErrorCause::Parse(self.error(range, ParseErrorKind::TooDeeplyNested)),
-            Some(marked) => self.continue_marked(marked),
+            Some(marked) => self.continue_marked(marked, MarkSpot::Move),
         };
         if let ErrorCause::Parse(error) = cause {
             self.exhausted(error);
@@ -538,13 +538,16 @@ impl Parser {
     }
 
     /// Continues what was reported at the spot the parser skipped from, `marked`, over the
-    /// tokens skipped since, and marks the new spot: a parser error extends over them, and they
-    /// are part of an invalid token's error.
-    fn continue_marked(&mut self, marked: ErrorCause) -> ErrorCause {
+    /// tokens skipped since: a parser error extends over them, and they are part of an invalid
+    /// token's error. `spot` says whether the new spot is marked too.
+    pub(crate) fn continue_marked(&mut self, marked: ErrorCause, spot: MarkSpot) -> ErrorCause {
         if let ErrorCause::Parse(error) = marked {
             self.extend_error(error);
         }
-        self.mark_spot(marked);
+        match spot {
+            MarkSpot::Move => self.mark_spot(marked),
+            MarkSpot::Keep => {}
+        }
         marked
     }
 
@@ -563,7 +566,7 @@ impl Parser {
         let here = self.here();
         let skipped = self.skip_until(stop, |p, range| match marked {
             None => p.report_expected(range, expected, here),
-            Some(marked) => p.continue_marked(marked),
+            Some(marked) => p.continue_marked(marked, MarkSpot::Move),
         });
         Recovered::Skipped(skipped)
     }
@@ -941,6 +944,15 @@ fn finish_event(event: RawEvent) -> Event {
         RawEvent::Close => Event::Close,
         RawEvent::Token => Event::Token,
     }
+}
+
+/// Whether continuing a marked error past skipped tokens marks the spot after them too, so
+/// that what is missing there is part of it. Recovering from a missing piece does; skipping an
+/// invalid place or a reserved keyword doesn't, which keeps their diagnostics as they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarkSpot {
+    Move,
+    Keep,
 }
 
 #[must_use = "a marker must be completed"]

@@ -40,11 +40,11 @@ pub(super) fn statements(p: &mut Parser, end: impl Fn(&Parser) -> bool) {
 /// A statement, and an indented block under it that no header opened, if the block is part
 /// of an error: of the statement's line, if that ended in an error, or of the statement
 /// `before`, a header reported without a block whose block comes one line late. The block is
-/// parsed as a block, and the statement and the block are wrapped in one `Error` node with no
-/// error of their own; or, if the statement is too deep to wrap within the recursion budget, the
-/// block alone. Any other indented block is the next statement's, an unexpected indent.
-/// A `CutBlock` under a line that opens no block was reported by the lexer, and is consumed
-/// here.
+/// parsed as a block, and the statement and the block are wrapped in one `Error` node that
+/// stands for that error, reporting nothing new; or, if the statement is too deep to wrap
+/// within the recursion budget, the block alone. Any other indented block is the next
+/// statement's, an unexpected indent. A `CutBlock` under a line that opens no block was
+/// reported by the lexer, and is consumed here.
 fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
     let Stmt { marker, outcome } = stmt(p);
     if !p.at(TokenKind::Indent) {

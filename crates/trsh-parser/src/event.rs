@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use trsh_lexer::{ErrorGuaranteed, LexErrorId, Token, TokenKind};
+use trsh_diag::ErrorGuaranteed;
+use trsh_lexer::{LexErrorId, Token, TokenKind};
 
 use crate::parser::MAX_TREE_DEPTH;
 use crate::{NodeKind, ParseErrorId};
@@ -76,6 +77,8 @@ pub enum ErrorCause {
 }
 
 impl ErrorCause {
+    /// The proof the error was emitted, for what a later phase builds from it, as a view's
+    /// missing piece.
     pub fn guaranteed(self) -> ErrorGuaranteed {
         match self {
             ErrorCause::Lex(error) => error.guaranteed(),

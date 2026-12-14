@@ -2,7 +2,7 @@ use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, Marker, Parser, Progress};
+use crate::parser::{CompletedMarker, MarkSpot, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
 
@@ -439,20 +439,10 @@ fn invalid_place(p: &mut Parser, m: Marker, start: usize, end: TokenSet) -> Erro
     let marked = p.marked();
     let report = |p: &mut Parser, range| match marked {
         None => ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget)),
-        Some(marked) => extend_marked(p, marked),
+        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
     };
     p.skip_into_error(m, start, |p| p.bump_until(end), report)
         .cause
-}
-
-/// Extends `marked`, reported where tokens were just skipped from, over them, if the parser
-/// reported it; an invalid token's error covers them already.
-fn extend_marked(p: &mut Parser, marked: ErrorCause) -> ErrorCause {
-    match marked {
-        ErrorCause::Parse(error) => p.extend_error(error),
-        ErrorCause::Lex(_) => {}
-    }
-    marked
 }
 
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
@@ -595,7 +585,7 @@ fn reserved(p: &mut Parser) -> ErrorCause {
     };
     let skipped = p.skip_in_error(skip, |p, _| match marked {
         None => ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword })),
-        Some(marked) => extend_marked(p, marked),
+        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
     });
     skipped.cause
 }
