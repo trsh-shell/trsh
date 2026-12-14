@@ -1,5 +1,5 @@
 use proptest::prelude::*;
-use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
+use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenKind};
 use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
 
 /// The byte range of each token.
@@ -126,7 +126,9 @@ fn is_block_layout(kind: TokenKind) -> bool {
     )
 }
 
-/// Errors lie on char boundaries, come in source order, and cover every `Error` token.
+/// Errors lie on char boundaries and come in source order. Every `Error` token stands for the
+/// error that covers it, and every `Cut` and `CutBlock` for some error; no other token stands
+/// for one.
 fn check_errors(src: &str, lexed: &Lexed) {
     for error in &lexed.errors {
         let range = error.range.start as usize..error.range.end as usize;
@@ -141,17 +143,40 @@ fn check_errors(src: &str, lexed: &Lexed) {
         "errors must be in source order: {:?}",
         lexed.errors
     );
-    for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
+    assert!(
+        lexed.reported.is_sorted_by_key(|reported| reported.token),
+        "reported tokens must be in order"
+    );
+    let reported = lexed
+        .reported
+        .iter()
+        .map(|reported| reported.token as usize);
+    let expected = lexed
+        .tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, token)| {
+            matches!(
+                token.kind,
+                TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
+            )
+            .then_some(index)
+        });
+    assert!(
+        reported.eq(expected),
+        "exactly the Error, Cut and CutBlock tokens must stand for an error"
+    );
+    for ((index, token), range) in lexed.tokens.iter().enumerate().zip(ranges(&lexed.tokens)) {
         if token.kind != TokenKind::Error {
             continue;
         }
-        let covered = lexed
-            .errors
-            .iter()
-            .any(|error| error.range.start <= range.start && range.end <= error.range.end);
+        let error = lexed
+            .reported_error(index)
+            .expect("an Error token is reported");
+        let error = &lexed.errors[error.index()].range;
         assert!(
-            covered,
-            "the Error token at {range:?} must be covered by an error"
+            error.start <= range.start && range.end <= error.end,
+            "the Error token at {range:?} must be covered by its error, at {error:?}"
         );
     }
 }
@@ -454,6 +479,8 @@ fn lazy_lexer_matches_lex() {
     let mut lexer = Lexer::new(source(src));
     let first = lexer.next();
     assert_eq!(first.map(|token| token.kind), Some(TokenKind::IfKw));
-    let errors = lexer.finish();
-    assert_eq!(errors, trsh_lexer::lex(source(src)).errors);
+    let LexErrors { errors, reported } = lexer.finish();
+    let all_at_once = trsh_lexer::lex(source(src));
+    assert_eq!(errors, all_at_once.errors);
+    assert_eq!(reported, all_at_once.reported);
 }

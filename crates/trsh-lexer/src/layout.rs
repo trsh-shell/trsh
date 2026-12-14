@@ -4,7 +4,7 @@ use std::cmp::Ordering;
 
 use crate::cursor::{ContentLine, is_blank};
 use crate::nesting::MAX_NESTING;
-use crate::{LexErrorKind, Lexer, TokenKind};
+use crate::{LexErrorId, LexErrorKind, Lexer, TokenKind};
 
 #[derive(Clone, Copy, Debug)]
 struct Block {
@@ -12,13 +12,17 @@ struct Block {
     /// The column of the block's last misaligned line, right of its indent, while it stands in
     /// for the block's column: until a line in the block is left of it.
     misaligned: Option<u32>,
+    /// Past the nesting budget, the error of the run of blocks it is in, which its `CutBlock`
+    /// stands for.
+    too_deep: Option<LexErrorId>,
 }
 
 impl Block {
-    fn new(indent: u32) -> Self {
+    fn new(indent: u32, too_deep: Option<LexErrorId>) -> Self {
         Self {
             indent,
             misaligned: None,
+            too_deep,
         }
     }
 }
@@ -31,7 +35,7 @@ pub(crate) struct BlockStack {
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
-            blocks: vec![Block::new(0)],
+            blocks: vec![Block::new(0, None)],
         }
     }
 }
@@ -107,7 +111,7 @@ impl Lexer<'_> {
     /// statement belongs with it. At end of input, closes every block.
     ///
     /// A frame's `Unclosed` error is only known when the frame closes, after the errors inside
-    /// it, so the line's errors are sorted into source order once the line ends.
+    /// it, so [`finish`](Lexer::finish) sorts the errors into source order.
     pub(crate) fn lex_next_line(&mut self) {
         if let Progress::Done = self.progress {
             return;
@@ -129,10 +133,8 @@ impl Lexer<'_> {
             Some(0),
             "trivia lines end at the content line"
         );
-        self.lex_indentation(line.indent);
-        let first_error = self.errors.len();
+        self.bump_blank(line.indent);
         self.lex_line(line.indent);
-        self.errors[first_error..].sort_by_key(|error| error.range.start);
     }
 
     /// Lexes blank, comment-only and empty continued lines as trivia, up to the next content
@@ -169,13 +171,6 @@ impl Lexer<'_> {
         }
     }
 
-    fn lex_indentation(&mut self, indent: u32) {
-        if self.cursor.text(indent).contains('\t') {
-            self.error(self.cursor.pos(), indent, LexErrorKind::TabInIndentation);
-        }
-        self.bump_blank(indent);
-    }
-
     fn place_line(&mut self, line: ContentLine) {
         if self.cursor.slice(line.offset, line.indent).contains('\t') {
             return self.place_tab_line(line);
@@ -207,8 +202,10 @@ impl Lexer<'_> {
     /// block's last misaligned line, and may be a header whose block was pushed left: it gets a
     /// `CutBlock` first, so that a header there isn't reported without a block as well.
     fn misaligned(&mut self, line: ContentLine, place: Misaligned, closed_a_block: bool) {
+        let start = self.cursor.pos() + line.offset;
+        let error = self.error(start, line.indent, LexErrorKind::MisalignedDedent);
         if !closed_a_block {
-            self.emit_zero_width(TokenKind::CutBlock);
+            self.emit_reported(TokenKind::CutBlock, error);
         }
         match place {
             Misaligned::LeftOfBlock => self.close_block(),
@@ -223,8 +220,6 @@ impl Lexer<'_> {
             "a misaligned line is right of the block it goes in, and not lined up"
         );
         block.misaligned = Some(line.indent);
-        let start = self.cursor.pos() + line.offset;
-        self.error(start, line.indent, LexErrorKind::MisalignedDedent);
     }
 
     /// A line with a tab in its indentation can't be placed, since a tab has no width: it is
@@ -232,8 +227,10 @@ impl Lexer<'_> {
     /// meant as a block, so it gets a `CutBlock`, and a header before it isn't reported without
     /// one; nor is it an unexpected indent.
     fn place_tab_line(&mut self, line: ContentLine) {
+        let start = self.cursor.pos() + line.offset;
+        let error = self.error(start, line.indent, LexErrorKind::TabInIndentation);
         if line.indent > self.blocks.top().indent {
-            self.emit_zero_width(TokenKind::CutBlock);
+            self.emit_reported(TokenKind::CutBlock, error);
         }
     }
 
@@ -262,16 +259,28 @@ impl Lexer<'_> {
     /// Past the nesting budget a block gets a `CutBlock` in place of its `Indent`, and the
     /// first such block of a run gets an error.
     fn open_block(&mut self, line: ContentLine) {
-        match self.blocks.depth().cmp(&MAX_NESTING) {
-            Ordering::Less => self.emit_zero_width(TokenKind::Indent),
+        let too_deep = match self.blocks.depth().cmp(&MAX_NESTING) {
+            Ordering::Less => {
+                self.emit_zero_width(TokenKind::Indent);
+                None
+            }
             Ordering::Equal => {
                 let start = self.cursor.pos() + line.offset;
-                self.error(start, line.indent, LexErrorKind::TooDeeplyNested);
-                self.emit_zero_width(TokenKind::CutBlock);
+                let error = self.error(start, line.indent, LexErrorKind::TooDeeplyNested);
+                self.emit_reported(TokenKind::CutBlock, error);
+                Some(error)
             }
-            Ordering::Greater => self.emit_zero_width(TokenKind::CutBlock),
-        }
-        self.blocks.blocks.push(Block::new(line.indent));
+            Ordering::Greater => {
+                let error = self
+                    .blocks
+                    .top()
+                    .too_deep
+                    .expect("a block past the budget is in a run that was reported");
+                self.emit_reported(TokenKind::CutBlock, error);
+                Some(error)
+            }
+        };
+        self.blocks.blocks.push(Block::new(line.indent, too_deep));
     }
 
     fn close_block(&mut self) {

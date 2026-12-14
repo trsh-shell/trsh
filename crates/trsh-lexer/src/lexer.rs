@@ -9,7 +9,7 @@ use std::ops::Range;
 
 use crate::frames::{Bracket, Closer, Frame, FrameKind, Line, LineMode, Quote, WordState};
 use crate::nesting::MAX_NESTING;
-use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
+use crate::{LexError, LexErrorId, LexErrorKind, Lexer, ReportedToken, Token, TokenKind};
 
 /// Whether the line after a line break inside a frame continues the statement.
 enum NextLine {
@@ -18,9 +18,22 @@ enum NextLine {
 }
 
 impl Lexer<'_> {
+    /// Emits the next `len` bytes as a token of `kind`. An `Error` token goes through
+    /// [`bump_reported`](Lexer::bump_reported), with its error.
     pub(crate) fn bump(&mut self, kind: TokenKind, len: u32) -> TokenKind {
+        assert_ne!(kind, TokenKind::Error, "an Error token has an error");
+        self.advance(kind, len)
+    }
+
+    /// Emits the next `len` bytes as an `Error` token, which `error` is about.
+    pub(crate) fn bump_reported(&mut self, len: u32, error: LexErrorId) -> TokenKind {
+        self.record_reported(error);
+        self.advance(TokenKind::Error, len)
+    }
+
+    fn advance(&mut self, kind: TokenKind, len: u32) -> TokenKind {
         assert!(len > 0, "only layout tokens are zero-width");
-        self.queue.push_back(Token { kind, len });
+        self.queue_token(Token { kind, len });
         self.cursor.advance(len);
         debug_assert!(
             self.cursor.on_char_boundary(),
@@ -30,24 +43,47 @@ impl Lexer<'_> {
     }
 
     /// Only layout tokens, `CutBlock`, `WordEnd` and `Cut` are zero-width, and `Newline` only
-    /// at the end of input.
+    /// at the end of input. A `Cut` or `CutBlock` goes through
+    /// [`emit_reported`](Lexer::emit_reported), with its error.
     pub(crate) fn emit_zero_width(&mut self, kind: TokenKind) {
         assert!(
             matches!(
                 kind,
-                TokenKind::Indent
-                    | TokenKind::Dedent
-                    | TokenKind::CutBlock
-                    | TokenKind::WordEnd
-                    | TokenKind::Cut
+                TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
             ) || (kind == TokenKind::Newline && self.cursor.peek().is_none()),
             "{kind:?} can't be zero-width here"
         );
-        self.queue.push_back(Token { kind, len: 0 });
+        self.queue_token(Token { kind, len: 0 });
     }
 
-    pub(crate) fn error(&mut self, start: u32, len: u32, kind: LexErrorKind) {
-        self.error_with_related(start, len, kind, Box::default());
+    /// Emits a zero-width `Cut` or `CutBlock`, which the lexer emits because of `error`.
+    pub(crate) fn emit_reported(&mut self, kind: TokenKind, error: LexErrorId) {
+        assert!(
+            matches!(kind, TokenKind::Cut | TokenKind::CutBlock),
+            "only a Cut or CutBlock stands for an error without text"
+        );
+        self.record_reported(error);
+        self.queue_token(Token { kind, len: 0 });
+    }
+
+    /// Links the next token queued to `error`.
+    fn record_reported(&mut self, error: LexErrorId) {
+        self.reported.push(ReportedToken {
+            token: self.queued,
+            error,
+        });
+    }
+
+    fn queue_token(&mut self, token: Token) {
+        self.queue.push_back(token);
+        self.queued = self
+            .queued
+            .checked_add(1)
+            .expect("the source is within u32 offsets, and so is its token count");
+    }
+
+    pub(crate) fn error(&mut self, start: u32, len: u32, kind: LexErrorKind) -> LexErrorId {
+        self.error_with_related(start, len, kind, Box::default())
     }
 
     pub(crate) fn error_with_related(
@@ -56,7 +92,7 @@ impl Lexer<'_> {
         len: u32,
         kind: LexErrorKind,
         related: Box<[Range<u32>]>,
-    ) {
+    ) -> LexErrorId {
         for range in std::iter::once(start..start + len).chain(related.iter().cloned()) {
             debug_assert!(
                 self.cursor.is_char_boundary(range.start)
@@ -68,17 +104,17 @@ impl Lexer<'_> {
             related.is_sorted_by_key(|range| range.start),
             "related spans are in source order"
         );
-        self.errors.push(LexError {
+        self.errors.emit(LexError {
             range: start..start + len,
             kind,
             related,
-        });
+        })
     }
 
     /// Emits the next `len` bytes as an `Error` token, with an error over them.
     pub(crate) fn bump_error(&mut self, len: u32, kind: LexErrorKind) -> TokenKind {
-        self.error(self.cursor.pos(), len, kind);
-        self.bump(TokenKind::Error, len)
+        let error = self.error(self.cursor.pos(), len, kind);
+        self.bump_reported(len, error)
     }
 
     pub(crate) fn bump_whitespace(&mut self) -> TokenKind {
@@ -212,7 +248,7 @@ impl Lexer<'_> {
             }
             FrameKind::DoubleQuote => self.dq_token(byte),
             FrameKind::SingleQuote => self.sq_token(),
-            FrameKind::TooDeep { depth } => self.skip_too_deep(depth),
+            FrameKind::TooDeep { depth, error } => self.skip_too_deep(depth, error),
         }
     }
 
@@ -365,10 +401,11 @@ impl Lexer<'_> {
     /// token, so it gets no `Cut`, and keeps its own error.
     ///
     /// The error is at the outermost opener because the cut closes everything inside it: that
-    /// is where the broken construct starts, and it stays put as more is typed inside.
+    /// is where the broken construct starts, and it stays put as more is typed inside. It is
+    /// reported before the `Cut`s, which stand for it.
     fn cut_frames(&mut self, outermost: usize) {
         assert!(outermost < self.frames.len(), "a cut cuts a frame");
-        let mut cut = Vec::new();
+        let error = self.report_cut(outermost);
         while self.frames.len() > outermost {
             if self.in_word() {
                 self.end_word();
@@ -378,27 +415,31 @@ impl Lexer<'_> {
                 !frame.kind.in_word(),
                 "a frame's word ends before the frame"
             );
-            let opener = match frame.kind {
-                FrameKind::Expr(bracket) => Opener::Bracket(bracket.bracket()),
-                FrameKind::Subst(_) => Opener::Bracket(Bracket::DollarParen),
-                FrameKind::DoubleQuote | FrameKind::SingleQuote => Opener::Quote,
-                FrameKind::TooDeep { .. } => {
-                    self.report_too_deep(frame.start);
-                    continue;
-                }
-            };
-            self.emit_zero_width(TokenKind::Cut);
-            cut.push((frame.start, opener));
+            match frame.kind {
+                FrameKind::TooDeep { error, .. } => self.finish_too_deep(error, frame.start),
+                FrameKind::Expr(_)
+                | FrameKind::Subst(_)
+                | FrameKind::DoubleQuote
+                | FrameKind::SingleQuote => self.emit_reported(
+                    TokenKind::Cut,
+                    error.expect("a cut frame with an opener is reported"),
+                ),
+            }
         }
-        let Some((&(start, opener), inner)) = cut.split_last() else {
-            return;
-        };
+    }
+
+    /// The one error for cutting the frames from `outermost` in, if any has an opener token.
+    fn report_cut(&mut self, outermost: usize) -> Option<LexErrorId> {
+        let cut: Vec<(u32, Opener)> = self.frames[outermost..]
+            .iter()
+            .filter_map(|frame| Some((frame.start, Opener::of(frame.kind)?)))
+            .collect();
+        let (&(start, opener), inner) = cut.split_first()?;
         let related = inner
             .iter()
-            .rev()
             .map(|&(start, opener)| start..start + opener.len())
             .collect();
-        self.error_with_related(start, opener.len(), opener.cut_error(), related);
+        Some(self.error_with_related(start, opener.len(), opener.cut_error(), related))
     }
 }
 
@@ -410,6 +451,16 @@ enum Opener {
 }
 
 impl Opener {
+    /// What opened a frame, unless it is a skipped one, which has no opener token.
+    fn of(kind: FrameKind) -> Option<Opener> {
+        match kind {
+            FrameKind::Expr(bracket) => Some(Opener::Bracket(bracket.bracket())),
+            FrameKind::Subst(_) => Some(Opener::Bracket(Bracket::DollarParen)),
+            FrameKind::DoubleQuote | FrameKind::SingleQuote => Some(Opener::Quote),
+            FrameKind::TooDeep { .. } => None,
+        }
+    }
+
     fn len(self) -> u32 {
         match self {
             Self::Bracket(bracket) => bracket.open_len(),

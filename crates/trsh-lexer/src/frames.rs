@@ -2,7 +2,7 @@
 //! kind of frame carries the state its mode keeps between tokens, so a frame can't be in a
 //! mode it has no state for.
 
-use crate::TokenKind;
+use crate::{LexErrorId, TokenKind};
 
 /// A bracket that opens a frame. Its texts are spelled here and nowhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,8 +180,8 @@ pub(crate) enum FrameKind {
     /// A `'` string.
     SingleQuote,
     /// A bracket past the nesting budget, and everything up to its matching closer: `depth`
-    /// brackets are open in the skipped text.
-    TooDeep { depth: u32 },
+    /// brackets are open in the skipped text. `error` covers the run once it ends.
+    TooDeep { depth: u32, error: LexErrorId },
 }
 
 /// What closes a frame: its byte, and the token that byte is.
