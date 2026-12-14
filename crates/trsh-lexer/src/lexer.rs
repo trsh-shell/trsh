@@ -60,7 +60,7 @@ impl Closer {
 }
 
 /// The end of a run that never breaks.
-pub(crate) fn line_end(stop: LineStop<Infallible>) -> Boundary {
+pub(crate) fn line_end(stop: LineStop<!>) -> Boundary {
     match stop {
         LineStop::Break(never) => match never {},
         LineStop::End(boundary) => boundary,
