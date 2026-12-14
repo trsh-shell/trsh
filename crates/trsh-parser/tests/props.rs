@@ -1,7 +1,7 @@
 //! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
 //! so these generate source text, not token streams.
 
-#[path = "../../trsh-lexer/tests/doc_examples/mod.rs"]
+#[path = "../../trsh-lexer/tests/it/doc_examples.rs"]
 mod doc_examples;
 
 use std::ops::Range;

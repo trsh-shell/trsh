@@ -1,4 +1,4 @@
-mod doc_examples;
+use crate::doc_examples;
 
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};

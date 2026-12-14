@@ -1,5 +1,5 @@
-mod common;
-mod doc_examples;
+use crate::common;
+use crate::doc_examples;
 
 use common::check;
 use expect_test::expect;

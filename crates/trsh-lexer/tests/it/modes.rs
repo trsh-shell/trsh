@@ -1,4 +1,4 @@
-mod common;
+use crate::common;
 
 use common::check;
 use expect_test::expect;
