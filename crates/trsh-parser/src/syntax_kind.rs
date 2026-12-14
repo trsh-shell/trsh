@@ -109,7 +109,10 @@ pub enum NodeKind {
     CompFor,
     CompIf,
     MapExpr,
+    /// `MapKey`, `:`, then the value.
     MapEntry,
+    /// A bare name, taken literally, or a string.
+    MapKey,
     BinaryExpr,
     PrefixExpr,
     /// `x || y`
@@ -119,5 +122,10 @@ pub enum NodeKind {
     CallExpr,
     ArgList,
     NamedArg,
+    /// `if`, the condition, a `ThenBranch`, then an `ElseBranch` unless it is missing.
     IfExpr,
+    /// `then` and an expression.
+    ThenBranch,
+    /// `else` and an expression.
+    ElseBranch,
 }

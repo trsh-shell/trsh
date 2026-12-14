@@ -241,7 +241,8 @@ fn values() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "host"
+                    MapKey
+                      Ident "host"
                     Colon ":"
                     Whitespace " "
                     DqString
@@ -251,7 +252,8 @@ fn values() {
                   Comma ","
                   Whitespace " "
                   MapEntry
-                    Ident "port"
+                    MapKey
+                      Ident "port"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -475,19 +477,21 @@ fn scoping() {
                   NameRef
                     Ident "fast"
                   Whitespace " "
-                  ThenKw "then"
+                  ThenBranch
+                    ThenKw "then"
+                    Whitespace " "
+                    DqString
+                      DoubleQuote "\""
+                      StrText "quick"
+                      DoubleQuote "\""
                   Whitespace " "
-                  DqString
-                    DoubleQuote "\""
-                    StrText "quick"
-                    DoubleQuote "\""
-                  Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  DqString
-                    DoubleQuote "\""
-                    StrText "full"
-                    DoubleQuote "\""
+                  ElseBranch
+                    ElseKw "else"
+                    Whitespace " "
+                    DqString
+                      DoubleQuote "\""
+                      StrText "full"
+                      DoubleQuote "\""
                 Whitespace "   "
                 Comment "# if is an expression"
                 Newline "\n"

@@ -662,16 +662,24 @@ impl Marker {
             }
         }
         p.events.push(RawEvent::Close);
-        CompletedMarker { index: self.index }
+        CompletedMarker {
+            index: self.index,
+            kind,
+        }
     }
 }
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompletedMarker {
     index: usize,
+    kind: NodeKind,
 }
 
 impl CompletedMarker {
+    pub(crate) fn kind(self) -> NodeKind {
+        self.kind
+    }
+
     /// Starts a node that will wrap this one.
     pub(crate) fn precede(self, p: &mut Parser) -> Marker {
         let parent = p.start();

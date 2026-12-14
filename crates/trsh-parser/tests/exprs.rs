@@ -110,7 +110,8 @@ fn map_keys() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "a"
+                    MapKey
+                      Ident "a"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -118,10 +119,11 @@ fn map_keys() {
                   Comma ","
                   Whitespace " "
                   MapEntry
-                    SqString
-                      SingleQuote "'"
-                      StrText "b"
-                      SingleQuote "'"
+                    MapKey
+                      SqString
+                        SingleQuote "'"
+                        StrText "b"
+                        SingleQuote "'"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -129,10 +131,11 @@ fn map_keys() {
                   Comma ","
                   Whitespace " "
                   MapEntry
-                    DqString
-                      DoubleQuote "\""
-                      StrText "c"
-                      DoubleQuote "\""
+                    MapKey
+                      DqString
+                        DoubleQuote "\""
+                        StrText "c"
+                        DoubleQuote "\""
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -374,15 +377,17 @@ fn if_expr() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  ThenKw "then"
+                  ThenBranch
+                    ThenKw "then"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
                   Whitespace " "
-                  NameRef
-                    Ident "b"
-                  Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  NameRef
-                    Ident "c"
+                  ElseBranch
+                    ElseKw "else"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
                 Newline "\n"
         "#]],
     );
@@ -408,28 +413,32 @@ fn if_expr_nested_in_else() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  ThenKw "then"
-                  Whitespace " "
-                  Literal
-                    Int "1"
-                  Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  IfExpr
-                    IfKw "if"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
-                    Whitespace " "
+                  ThenBranch
                     ThenKw "then"
                     Whitespace " "
                     Literal
-                      Int "2"
-                    Whitespace " "
+                      Int "1"
+                  Whitespace " "
+                  ElseBranch
                     ElseKw "else"
                     Whitespace " "
-                    Literal
-                      Int "3"
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Whitespace " "
+                        Literal
+                          Int "2"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        Literal
+                          Int "3"
                 Newline "\n"
         "#]],
     );
@@ -455,28 +464,32 @@ fn if_expr_in_then_branch_takes_the_first_else() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  ThenKw "then"
-                  Whitespace " "
-                  IfExpr
-                    IfKw "if"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
-                    Whitespace " "
+                  ThenBranch
                     ThenKw "then"
                     Whitespace " "
-                    Literal
-                      Int "1"
-                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        Literal
+                          Int "2"
+                  Whitespace " "
+                  ElseBranch
                     ElseKw "else"
                     Whitespace " "
                     Literal
-                      Int "2"
-                  Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  Literal
-                    Int "3"
+                      Int "3"
                 Newline "\n"
         "#]],
     );
@@ -502,21 +515,23 @@ fn if_expr_then_branch_holds_a_fallback() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  ThenKw "then"
-                  Whitespace " "
-                  FallbackExpr
-                    NameRef
-                      Ident "b"
+                  ThenBranch
+                    ThenKw "then"
                     Whitespace " "
-                    PipePipe "||"
+                    FallbackExpr
+                      NameRef
+                        Ident "b"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "c"
+                  Whitespace " "
+                  ElseBranch
+                    ElseKw "else"
                     Whitespace " "
                     NameRef
-                      Ident "c"
-                  Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  NameRef
-                    Ident "d"
+                      Ident "d"
                 Newline "\n"
         "#]],
     );
@@ -988,7 +1003,8 @@ fn multiline_brackets() {
                   TriviaNewline "\n"
                   Whitespace "    "
                   MapEntry
-                    Ident "a"
+                    MapKey
+                      Ident "a"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -997,7 +1013,8 @@ fn multiline_brackets() {
                   TriviaNewline "\n"
                   Whitespace "    "
                   MapEntry
-                    Ident "b"
+                    MapKey
+                      Ident "b"
                     Colon ":"
                     Whitespace " "
                     ListExpr

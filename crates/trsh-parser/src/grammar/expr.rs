@@ -280,6 +280,19 @@ fn operators(
     lhs
 }
 
+/// Starts a node around `lhs`, the first operand of an operator or the base of a postfix
+/// step. It is always an expression, never an `Error`: an `Error` operand skips to the end of
+/// its construct, so no operator follows it. So such a node always has its first child, and
+/// its second expression child, if any, is the one after the operator or `[`.
+fn wrap_operand(p: &mut Parser, lhs: CompletedMarker) -> Marker {
+    debug_assert_ne!(
+        lhs.kind(),
+        NodeKind::Error,
+        "an operator follows an expression"
+    );
+    lhs.precede(p)
+}
+
 fn binary_op(p: &Parser) -> Option<BinaryOp> {
     if p.at(TokenKind::PipePipe) {
         Some(BinaryOp::Fallback)
@@ -317,7 +330,7 @@ fn binary(
         let range = p.current_range();
         p.error(range, ParseErrorKind::BooleanFallback);
     }
-    let m = lhs.precede(p);
+    let m = wrap_operand(p, lhs);
     for _ in 0..op.token_count() {
         p.bump();
     }
@@ -385,14 +398,14 @@ fn invalid_place(p: &mut Parser, end: TokenSet) {
 }
 
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
-    let m = lhs.precede(p);
+    let m = wrap_operand(p, lhs);
     p.bump();
     p.expect(TokenKind::Ident, Expected::FieldName);
     m.complete(p, NodeKind::FieldExpr)
 }
 
 fn index(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
-    let m = lhs.precede(p);
+    let m = wrap_operand(p, lhs);
     index_brackets(p);
     m.complete(p, NodeKind::IndexExpr)
 }
@@ -407,7 +420,7 @@ fn index_brackets(p: &mut Parser) {
 }
 
 fn call(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
-    let m = lhs.precede(p);
+    let m = wrap_operand(p, lhs);
     arg_list(p);
     m.complete(p, NodeKind::CallExpr)
 }
@@ -616,21 +629,31 @@ fn map_entry(p: &mut Parser) {
     m.complete(p, NodeKind::MapEntry);
 }
 
-/// A map key: a bare name (taken literally) or a string.
+/// A map key, in a `MapKey`: a bare name (taken literally) or a string.
 fn map_key(p: &mut Parser) {
-    if p.at(TokenKind::Ident) {
-        p.bump();
-    } else if p.at(TokenKind::DoubleQuote) {
-        command::dq_string(p);
-    } else if p.at(TokenKind::SingleQuote) {
-        command::sq_string(p);
-    } else {
+    if !p.at_set(MAP_KEY_START) {
         p.recover(
             Expected::MapKey,
             TokenSet::new(&[TokenKind::Colon, TokenKind::Comma]),
         );
+        return;
     }
+    let m = p.start();
+    if p.at(TokenKind::DoubleQuote) {
+        command::dq_string(p);
+    } else if p.at(TokenKind::SingleQuote) {
+        command::sq_string(p);
+    } else {
+        p.bump();
+    }
+    m.complete(p, NodeKind::MapKey);
 }
+
+const MAP_KEY_START: TokenSet = TokenSet::new(&[
+    TokenKind::Ident,
+    TokenKind::DoubleQuote,
+    TokenKind::SingleQuote,
+]);
 
 /// `if cond then a else b`. Each branch extends as far as it can: `else` is no operator, so
 /// the `then` branch ends at it, and a nested `if` takes the first `else`. `stop` holds what
@@ -642,14 +665,22 @@ fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     }
 }
 
+/// `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of each branch in its node.
 fn if_expr_parts(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     let m = p.start();
     p.bump();
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
+    let then = p.start();
     p.expect(TokenKind::ThenKw, Expected::Then);
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
-    if p.expect(TokenKind::ElseKw, Expected::Else) {
+    then.complete(p, NodeKind::ThenBranch);
+    if p.at(TokenKind::ElseKw) {
+        let branch = p.start();
+        p.bump();
         expr_before(p, stop);
+        branch.complete(p, NodeKind::ElseBranch);
+    } else {
+        p.error_missing(Expected::Else);
     }
     m.complete(p, NodeKind::IfExpr)
 }

@@ -343,7 +343,8 @@ fn unclosed_map() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "a"
+                    MapKey
+                      Ident "a"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -372,7 +373,8 @@ fn map_missing_colon() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "a"
+                    MapKey
+                      Ident "a"
                     Whitespace " "
                     Error
                       Int "1"
@@ -503,13 +505,15 @@ fn if_expr_missing_then() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  NameRef
-                    Ident "b"
+                  ThenBranch
+                    NameRef
+                      Ident "b"
                   Whitespace " "
-                  ElseKw "else"
-                  Whitespace " "
-                  NameRef
-                    Ident "c"
+                  ElseBranch
+                    ElseKw "else"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
                 Newline "\n"
             error 12..12: expected `then`, found a name
         "#]],
@@ -536,10 +540,11 @@ fn if_expr_missing_else() {
                   NameRef
                     Ident "a"
                   Whitespace " "
-                  ThenKw "then"
-                  Whitespace " "
-                  NameRef
-                    Ident "b"
+                  ThenBranch
+                    ThenKw "then"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
                 Newline "\n"
             error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
         "#]],
@@ -3704,6 +3709,67 @@ fn errors_come_in_source_order() {
 }
 
 #[test]
+fn a_missing_piece_does_not_shift_the_others() {
+    check(
+        "let x = if a then else b\nlet m = {: 1, \"a\"}\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenBranch
+                    ThenKw "then"
+                  Whitespace " "
+                  ElseBranch
+                    ElseKw "else"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "m"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                MapExpr
+                  LBrace "{"
+                  MapEntry
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Comma ","
+                  Whitespace " "
+                  MapEntry
+                    MapKey
+                      DqString
+                        DoubleQuote "\""
+                        StrText "a"
+                        DoubleQuote "\""
+                  RBrace "}"
+                Newline "\n"
+            error 17..17: expected an expression, found `else`
+            error 34..34: expected a map key (a name or a string), found `:`
+            error 42..42: expected `:`, found `}`
+        "#]],
+    );
+}
+
+#[test]
 fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",
@@ -3986,7 +4052,8 @@ fn bad_list_elements() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "a"
+                    MapKey
+                      Ident "a"
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -4120,7 +4187,8 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                 MapExpr
                   LBrace "{"
                   MapEntry
-                    Ident "k"
+                    MapKey
+                      Ident "k"
                     Colon ":"
                     Whitespace " "
                     IfExpr
@@ -4129,23 +4197,26 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                       NameRef
                         Ident "a"
                       Whitespace " "
-                      ThenKw "then"
-                      Whitespace " "
-                      Error
-                        Error "@"
+                      ThenBranch
+                        ThenKw "then"
                         Whitespace " "
-                        Eq "="
+                        Error
+                          Error "@"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          Int "1"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
                         Whitespace " "
-                        Int "1"
-                      Whitespace " "
-                      ElseKw "else"
-                      Whitespace " "
-                      Literal
-                        Int "2"
+                        Literal
+                          Int "2"
                   Comma ","
                   Whitespace " "
                   MapEntry
-                    Ident "j"
+                    MapKey
+                      Ident "j"
                     Colon ":"
                     Whitespace " "
                     Literal

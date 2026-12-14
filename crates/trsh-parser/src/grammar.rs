@@ -27,6 +27,20 @@
 //! default      = 'default' Newline block
 //! ```
 //!
+//! ```text
+//! if_expr      = 'if' expr then_branch else_branch     (a missing `else` is reported)
+//! then_branch  = 'then' expr
+//! else_branch  = 'else' expr
+//! map_entry    = map_key ':' expr
+//! ```
+//!
+//! **Children by kind.** Each child of a node is identified by its kind or by a node wrapping
+//! it, never by its position, so a missing piece shifts nothing: an `if` expression's branches
+//! are a `ThenBranch` and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
+//! `set` target a `Place`, a `cmd` name a `CmdName`. A node made by wrapping an operand already
+//! parsed (`BinaryExpr`, `IndexExpr`, `FieldExpr`, `CallExpr`) always has that operand first,
+//! so its other expression child is the one after the operator or `[`.
+//!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last
 //! block's `Dedent`, which the lexer emits right after the `Newline` of the block's last
