@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 expect-test = "1.5"
+indoc = "2"
 index_vec = "0.1.4"
 proptest = "1.11"
 syntree = "0.20.3"

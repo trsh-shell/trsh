@@ -76,6 +76,8 @@ pub(crate) struct Parser {
     errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
     mark: Option<Mark>,
+    /// The last `Error` or `Missing` node completed, where it ended.
+    last_error_node: Option<ErrorNodeEnd>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
@@ -131,6 +133,14 @@ struct Level {
 struct Mark {
     spot: u32,
     by: ErrorCause,
+}
+
+/// Where an `Error` or `Missing` node ended, at the spot then, and the error it stands for. A
+/// line whose last node is one ended in an error, whether or not its spot is marked.
+#[derive(Debug, Clone, Copy)]
+struct ErrorNodeEnd {
+    spot: u32,
+    cause: ErrorCause,
 }
 
 /// The recursion budget: the most levels the grammar nests, the top level included. A level
@@ -205,6 +215,7 @@ impl Parser {
             events: IndexVec::new(),
             errors: Diagnostics::new(),
             mark: None,
+            last_error_node: None,
             nesting: Vec::new(),
             open: IndexVec::new(),
             level: Level {
@@ -499,6 +510,15 @@ impl Parser {
         self.mark
             .filter(|mark| mark.spot == spot)
             .map(|mark| mark.by)
+    }
+
+    /// The error of an `Error` or `Missing` node ending at the parser's spot, if one does: the
+    /// code up to here ended in an error.
+    pub(crate) fn error_node_here(&self) -> Option<ErrorCause> {
+        let spot = self.spot();
+        self.last_error_node
+            .filter(|end| end.spot == spot)
+            .map(|end| end.cause)
     }
 
     /// The cut's error, if the last consumed token, past any `WordEnd`, is a `Cut`: the lexer
@@ -1056,6 +1076,10 @@ impl Marker {
             }
         }
         p.events.push(RawEvent::Close);
+        if let Some(cause) = node.cause() {
+            let spot = p.spot();
+            p.last_error_node = Some(ErrorNodeEnd { spot, cause });
+        }
         CompletedMarker {
             index: self.index,
             kind: node.kind(),

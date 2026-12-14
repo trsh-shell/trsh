@@ -2,6 +2,7 @@
 
 use crate::common;
 use expect_test::expect;
+use indoc::indoc;
 use trsh_lexer::MAX_NESTING;
 use trsh_parser::MAX_RECURSION;
 
@@ -1446,6 +1447,195 @@ fn set_field_name_is_a_number_and_missing_eq() {
                 Newline ""
             error 6..7: expected a field name, found a number
             error 7..7: expected `=`, found the end of the line
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_a_block() {
+    check(
+        indoc! {"
+            let x = a.1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Name
+                    Ident "x"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 10..11: expected a field name, found a number
+        "#]],
+    );
+    check(
+        indoc! {"
+            unset a.1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                UnsetStmt
+                  UnsetKw "unset"
+                  Whitespace " "
+                  Place
+                    FieldPlace
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 8..9: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number_then_a_block() {
+    check(
+        indoc! {"
+            set a.1 = 1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              Error -> parse error 1
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 6..7: expected a field name, found a number
+            error 12..16: unexpected indent: only a block header like `if` or `for` opens a block
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_separate_mistakes() {
+    check(
+        "let x = a.1 + b.2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  FieldExpr
+                    NameRef
+                      Ident "b"
+                    Dot "."
+                    Error -> parse error 1
+                      Int "2"
+                    Missing -> parse error 1
+                Newline ""
+            error 10..11: expected a field name, found a number
+            error 16..17: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "set a.b 2 3",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Ident "b"
+                Whitespace " "
+                Literal
+                  Int "2"
+                Whitespace " "
+                Error -> parse error 1
+                  Int "3"
+                Newline ""
+            error 7..7: expected `=`, found a number
+            error 10..11: expected the end of the line, found a number
         "#]],
     );
 }
