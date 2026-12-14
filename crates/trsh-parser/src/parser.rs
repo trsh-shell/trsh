@@ -147,9 +147,24 @@ const _: () = assert!(
 pub const MAX_NODES_PER_LEVEL: usize = 9;
 
 /// The most nodes nested in a tree the parser emits, the root included: at most
-/// [`MAX_NODES_PER_LEVEL`] in each of [`MAX_RECURSION`] levels, a wrapper taking a level of its
-/// own. So every pass over the tree can recurse once per node. The parser checks every tree
-/// it emits against it.
+/// [`MAX_NODES_PER_LEVEL`] in each of [`MAX_RECURSION`] levels. So every pass over the tree can
+/// recurse once per node. The parser checks every tree it emits against it.
+///
+/// Why it holds, along any path from the root down. A node started in a level is counted
+/// there while it is open, so each level holds at most `MAX_NODES_PER_LEVEL` of the path's
+/// nodes; that includes a wrapper whose later child, as `b` in `a + b`, is on the path, since
+/// it is open while that child is parsed. What the count misses is a run of wrappers whose
+/// first child, the node they wrap, is on the path: they sit above that node's nodes without
+/// having been open while it was parsed. Each wrapper in the run takes the level past the
+/// deepest one in what it wraps, so the run takes levels above every level in the wrapped
+/// node. Nothing else on the path uses them: the nodes outside the run were started at levels
+/// no deeper than the one the run was made at, which the wrapped node's reach includes, and a
+/// run further out takes levels above this one's. So no level on the path holds more than
+/// `MAX_NODES_PER_LEVEL` nodes, and none is past the budget.
+///
+/// The bound is loose. A level holds that many nodes only through a bracket, and the lexer
+/// keeps brackets within [`MAX_NESTING`]; the deepest tree fuzzing has found is about 1,000
+/// nodes deep.
 pub const MAX_TREE_DEPTH: usize = MAX_RECURSION * MAX_NODES_PER_LEVEL;
 
 impl Parser {

@@ -78,10 +78,19 @@
 //! as `+` wraps `a` in `a + b`, makes a node one level past the deepest one in the operand,
 //! so a chain of them counts one level per operator. An expression or command line past the
 //! budget, and an operator whose node would be, skips the rest of its line or bracket in an
-//! `Error` node with one error; nothing around it reports anything more at that spot. The
-//! parser asserts that no level nests more than [`MAX_NODES_PER_LEVEL`](crate::MAX_NODES_PER_LEVEL)
-//! nodes, and checks every tree against [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH), so every
-//! pass over a tree can recurse once per node.
+//! `Error` node with one error; nothing around it reports anything more at that spot. An
+//! operand too deep to wrap because the budget ran out inside it extends that error rather
+//! than reporting another.
+//!
+//! The parser asserts that no level nests more than
+//! [`MAX_NODES_PER_LEVEL`](crate::MAX_NODES_PER_LEVEL) nodes. A wrapper whose later operand is
+//! on a path down the tree is open while it is parsed, so its level counts it; a run of
+//! wrappers whose first operand is on the path takes levels above every one in that operand,
+//! which nothing else on the path uses. So no tree is deeper than
+//! [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH), `MAX_RECURSION * MAX_NODES_PER_LEVEL`, and every
+//! pass over a tree can recurse once per node; the parser checks every tree against it. The
+//! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
+//! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
