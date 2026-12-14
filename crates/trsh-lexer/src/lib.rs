@@ -50,6 +50,8 @@ pub enum LexErrorKind {
     LoneDollar(DollarPlace),
     /// A lone `&`.
     Background,
+    /// `>&` not followed by a file descriptor number that ends the word: `>&file`, `2>&1x`.
+    BadFdDup,
     /// `&&`.
     AndAnd,
     Semicolon,

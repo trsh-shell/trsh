@@ -69,8 +69,8 @@ impl Lexer<'_> {
     }
 
     fn lex_redirect(&mut self) {
-        if let Some(len) = self.fd_dup_len(0) {
-            self.bump(TokenKind::FdDup, len);
+        if self.cursor.at(">&") {
+            self.lex_fd_dup(0);
         } else if self.cursor.at(">>") {
             self.bump(TokenKind::RedirectAppend, 2);
         } else if self.cursor.at(">") {
@@ -83,14 +83,27 @@ impl Lexer<'_> {
         self.set_position(Position::Arg);
     }
 
-    /// The length of `>&M` starting `offset` bytes ahead.
-    fn fd_dup_len(&self, offset: u32) -> Option<u32> {
-        let at_dup = self.cursor.peek_at(offset) == Some(b'>')
-            && self.cursor.peek_at(offset + 1) == Some(b'&');
-        let digits = self
-            .cursor
-            .len_while(offset + 2, |byte| byte.is_ascii_digit());
-        (at_dup && digits > 0).then_some(offset + 2 + digits)
+    /// `>&M`, with the `>` `offset` bytes ahead after an optional fd number. `M` must be a
+    /// number that ends the word: `>&file` and `2>&1x` are errors, the whole word.
+    fn lex_fd_dup(&mut self, offset: u32) {
+        let target = offset + 2;
+        let digits = self.cursor.len_while(target, |byte| byte.is_ascii_digit());
+        if digits > 0 && self.word_ends_at(target + digits) {
+            self.bump(TokenKind::FdDup, target + digits);
+        } else {
+            let len = self.rest_of_word_len(target);
+            self.bump_error(len, LexErrorKind::BadFdDup);
+        }
+    }
+
+    /// The length from here to the end of the word, which is at least `min`, or to a line
+    /// continuation, whichever comes first.
+    fn rest_of_word_len(&self, min: u32) -> u32 {
+        let mut len = min;
+        while !self.word_ends_at(len) && self.cursor.line_cont_len_at(len).is_none() {
+            len += self.cursor.char_at(len).len_utf8() as u32;
+        }
+        len
     }
 
     fn lex_ampersand(&mut self) {
@@ -110,8 +123,8 @@ impl Lexer<'_> {
         if self.cursor.peek_at(digits) != Some(b'>') {
             return self.start_cmd_word(byte);
         }
-        if let Some(len) = self.fd_dup_len(digits) {
-            self.bump(TokenKind::FdDup, len);
+        if self.cursor.peek_at(digits + 1) == Some(b'&') {
+            self.lex_fd_dup(digits);
         } else if self.cursor.peek_at(digits + 1) == Some(b'>') {
             self.bump(TokenKind::FdRedirectAppend, digits + 2);
         } else {

@@ -445,7 +445,7 @@ fn offside_line_closes_open_frames() {
               WordEnd
               Newline "\n"
             Dedent
-            error 18..19: this `(` must be closed with `)`
+            error 18..19: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -521,8 +521,8 @@ fn only_the_innermost_closer_continues() {
             WordText ")"
             WordEnd
             Newline "\n"
-            error 10..11: this `[` must be closed with `]`
-            error 9..10: this `(` must be closed with `)`
+            error 9..10: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 10..11: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -570,7 +570,7 @@ echo b
             WordText "b"
             WordEnd
             Newline "\n"
-            error 34..35: this `[` must be closed with `]`
+            error 34..35: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
         "##]],
     );
 }
@@ -602,8 +602,8 @@ echo b
             WordText "b"
             WordEnd
             Newline "\n"
-            error 10..11: this `(` must be closed with `)`
-            error 5..7: this `$(` must be closed with `)`
+            error 5..7: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 10..11: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -626,7 +626,7 @@ fn unclosed_string_in_brackets_recovers_on_the_next_line() {
             Ident "x"
             RParen ")"
             Newline "\n"
-            error 2..3: this string must be closed with a matching quote
+            error 2..3: this string must be closed with a matching quote on the same line
         "#]],
     );
 }

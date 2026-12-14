@@ -3,6 +3,7 @@
 //! letter or `_` a name. Anywhere after the first character a dash is part of the name, so
 //! `deploy-prod`, `--dry-run` and `out-dir` are single names.
 
+use crate::cursor::is_blank;
 use crate::frames::{FrameState, SigWord};
 use crate::{LexErrorKind, Lexer, SpreadPlace, TokenKind};
 
@@ -107,10 +108,18 @@ impl Lexer<'_> {
         self.rest_of_sig_word(LexErrorKind::UnexpectedInSignature(found));
     }
 
-    /// The rest of a malformed word, up to its end or a line continuation, as one error.
+    /// The rest of a malformed word as one error. Signature words are blank-separated, so this
+    /// runs to a blank, a line break, a line continuation or the end of input; an operator
+    /// such as `|` doesn't split it into more errors.
     fn rest_of_sig_word(&mut self, kind: LexErrorKind) {
         let mut len = self.cursor.char_at(0).len_utf8() as u32;
-        while !self.word_ends_at(len) && self.cursor.line_cont_len_at(len).is_none() {
+        while let Some(byte) = self.cursor.peek_at(len) {
+            let ends = is_blank(byte)
+                || self.cursor.newline_len_at(len).is_some()
+                || self.cursor.line_cont_len_at(len).is_some();
+            if ends {
+                break;
+            }
             len += self.cursor.char_at(len).len_utf8() as u32;
         }
         *self.sig_word() = SigWord::Done;

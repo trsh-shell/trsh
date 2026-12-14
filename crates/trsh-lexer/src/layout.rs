@@ -69,6 +69,9 @@ impl Lexer<'_> {
     /// lines before it, then the line itself. The layout tokens come first so that the lines
     /// between two statements belong to the level of the second, as a comment above a
     /// statement belongs with it. At end of input, closes every block.
+    ///
+    /// A frame's `Unclosed` error is only known when the frame closes, after the errors inside
+    /// it, so the line's errors are sorted into source order once the line ends.
     pub(crate) fn lex_next_line(&mut self) {
         if let Progress::Done = self.progress {
             return;
@@ -87,7 +90,9 @@ impl Lexer<'_> {
             "trivia lines end at the content line"
         );
         self.lex_indentation(line.indent);
+        let first_error = self.errors.len();
         self.lex_line(line.indent);
+        self.errors[first_error..].sort_by_key(|error| error.range.start);
     }
 
     /// Lexes blank and comment-only lines as trivia, up to the next content line or the end of

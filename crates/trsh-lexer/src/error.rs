@@ -27,6 +27,7 @@ impl LexErrorKind {
             Self::InvalidEscape(found) => invalid_escape(found),
             Self::LoneDollar(place) => lone_dollar(place),
             Self::Background => background(),
+            Self::BadFdDup => bad_fd_dup(),
             Self::AndAnd => and_and(),
             Self::Semicolon => semicolon(),
             Self::StrayBackslash => stray_backslash(),
@@ -53,7 +54,7 @@ fn too_deeply_nested() -> String {
 }
 
 fn unterminated_string() -> String {
-    "this string must be closed with a matching quote".to_owned()
+    "this string must be closed with a matching quote on the same line".to_owned()
 }
 
 fn invalid_escape(found: char) -> String {
@@ -74,6 +75,10 @@ fn lone_dollar(place: DollarPlace) -> String {
 
 fn background() -> String {
     "`&` isn't supported: trsh has no background jobs".to_owned()
+}
+
+fn bad_fd_dup() -> String {
+    "`>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`".to_owned()
 }
 
 fn and_and() -> String {
@@ -114,7 +119,7 @@ fn unexpected_in_signature(found: char) -> String {
 
 fn unclosed(bracket: Bracket) -> String {
     format!(
-        "this `{}` must be closed with `{}`",
+        "this `{}` must be closed with `{}`; the lines inside it must be indented more than the statement's first line",
         bracket.open_text(),
         bracket.close_text()
     )

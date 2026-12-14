@@ -743,14 +743,13 @@ fn cmd_fd_redirect_only_at_word_start() {
             WordText "b"
             WordEnd
             Whitespace " "
-            FdDup "2>&1"
-            WordText "x"
-            WordEnd
+            Error "2>&1x"
             Whitespace " "
             WordText "a2"
             WordEnd
             FdDup ">&1"
             Newline "\n"
+            error 10..15: `>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`
         "#]],
     );
 }
@@ -1012,8 +1011,8 @@ three"
             DoubleQuote "\""
             WordEnd
             Newline "\n"
-            error 5..6: this string must be closed with a matching quote
-            error 24..25: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
+            error 24..25: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -1038,8 +1037,8 @@ fn sq_string_ends_at_the_line_break() {
               WordEnd
               Newline "\n"
             Dedent
-            error 5..6: this string must be closed with a matching quote
-            error 15..16: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
+            error 15..16: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -1087,8 +1086,8 @@ echo out
             WordText "out"
             WordEnd
             Newline "\n"
-            error 14..15: this string must be closed with a matching quote
-            error 22..23: this string must be closed with a matching quote
+            error 14..15: this string must be closed with a matching quote on the same line
+            error 22..23: this string must be closed with a matching quote on the same line
         "#]],
     );
 }

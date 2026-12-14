@@ -370,7 +370,7 @@ echo next
             WordText "next"
             WordEnd
             Newline "\n"
-            error 5..6: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -394,7 +394,7 @@ echo next
             WordText "next"
             WordEnd
             Newline "\n"
-            error 5..6: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -411,7 +411,7 @@ fn unterminated_string_at_eof() {
             StrText "abc"
             WordEnd
             Newline
-            error 5..6: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -617,7 +617,7 @@ fn backslash_at_eof_in_string() {
             StrText "\\"
             WordEnd
             Newline
-            error 5..6: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -709,9 +709,9 @@ echo $(ls
             WordEnd
             WordEnd
             Newline "\n"
-            error 9..10: this `(` must be closed with `)`
-            error 17..19: this `${` must be closed with `}`
-            error 26..28: this `$(` must be closed with `)`
+            error 9..10: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 17..19: this `${` must be closed with `}`; the lines inside it must be indented more than the statement's first line
+            error 26..28: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -732,7 +732,7 @@ fn unclosed_bracket_at_eof() {
             Int "1"
             Comma ","
             Newline "\n"
-            error 8..9: this `[` must be closed with `]`
+            error 8..9: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -770,8 +770,8 @@ let y = (a]
             error 9..10: this `)` doesn't close any open bracket
             error 11..12: this `]` doesn't close any open bracket
             error 13..14: this `}` doesn't close any open bracket
+            error 23..24: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
             error 25..26: this `]` doesn't close any open bracket
-            error 23..24: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -846,7 +846,7 @@ echo c
             WordText "c"
             WordEnd
             Newline "\n"
-            error 14..15: this string must be closed with a matching quote
+            error 14..15: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -866,7 +866,7 @@ def",
             WordText "def"
             WordEnd
             Newline
-            error 5..6: this string must be closed with a matching quote
+            error 5..6: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -895,7 +895,7 @@ fn unclosed_capture_at_eof() {
             WordEnd
             WordEnd
             Newline "\n"
-            error 5..7: this `$(` must be closed with `)`
+            error 5..7: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
         "#]],
     );
 }
@@ -1073,4 +1073,63 @@ fn blocks_and_brackets_share_the_budget() {
     assert_eq!(count(&lexed, TokenKind::Indent), MAX_NESTING + 1);
     assert_eq!(count(&lexed, TokenKind::Dedent), MAX_NESTING + 1);
     assert_eq!(count(&lexed, TokenKind::LParen), 1);
+}
+
+#[test]
+fn bad_fd_dup() {
+    check(
+        r"run >&file 2>&1x 2>& >&2 2>&1 | x
+",
+        &expect![[r#"
+            WordText "run"
+            WordEnd
+            Whitespace " "
+            Error ">&file"
+            Whitespace " "
+            Error "2>&1x"
+            Whitespace " "
+            Error "2>&"
+            Whitespace " "
+            FdDup ">&2"
+            Whitespace " "
+            FdDup "2>&1"
+            Whitespace " "
+            Pipe "|"
+            Whitespace " "
+            WordText "x"
+            WordEnd
+            Newline "\n"
+            error 4..10: `>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`
+            error 11..16: `>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`
+            error 17..20: `>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`
+        "#]],
+    );
+}
+
+#[test]
+fn signature_junk_is_one_error_per_word() {
+    check(
+        r"cmd f a|b 2>&1 x
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            SigName "a"
+            WordEnd
+            Error "|b"
+            WordEnd
+            Whitespace " "
+            Error "2>&1"
+            WordEnd
+            Whitespace " "
+            SigName "x"
+            WordEnd
+            Newline "\n"
+            error 7..9: unexpected `|` in a signature: each word must be a name, `...name` or a flag
+            error 10..14: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
 }
