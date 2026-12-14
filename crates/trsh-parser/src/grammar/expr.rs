@@ -2,7 +2,7 @@ use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, MarkSpot, Marker, Parser, Progress, SignificantIdx};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
 
@@ -438,7 +438,7 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 fn invalid_place(p: &mut Parser, m: Marker, start: SignificantIdx, end: TokenSet) -> ErrorCause {
     let marked = p.marked();
     let report = |p: &mut Parser, range| {
-        p.continue_or_report(marked, MarkSpot::Keep, |p| {
+        p.continue_or_report(marked, |p| {
             ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
         })
     };
@@ -602,7 +602,7 @@ fn reserved(p: &mut Parser) -> ErrorCause {
         p.bump_to_cut();
     };
     let skipped = p.skip_in_error(skip, |p, _| {
-        p.continue_or_report(marked, MarkSpot::Keep, |p| {
+        p.continue_or_report(marked, |p| {
             ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword }))
         })
     });
