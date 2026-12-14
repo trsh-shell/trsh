@@ -406,6 +406,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "trsh-diag"
+version = "0.1.0"
+
+[[package]]
 name = "trsh-lexer"
 version = "0.1.0"
 dependencies = [
