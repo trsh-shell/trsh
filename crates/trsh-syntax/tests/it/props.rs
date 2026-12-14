@@ -591,63 +591,127 @@ fn every_doc_example() {
 /// misplaced redirect.
 const SHAPES: &[&str] = &[
     "",
-    "let\n",
-    "set\n",
-    "unset\n",
-    "if\n",
-    "if a\n    b\nelif\nelse\n",
-    "if a\n    b\nelif c\n    d\nelse\n    e\n",
-    "for in\n",
-    "while\n",
-    "while a\n    b\n",
-    "return\n",
-    "return )\n",
-    "cmd\n",
-    "fn\n",
-    "default\n",
-    "args\n",
-    "cmd c -v -w/ --dry -x/--long -y/=1 -z=2 --sep= ...rest ...2 name\n    echo\n",
-    "fn f(= 1, a, b = , c = 2)\n    return\n",
-    "A=1 >f cmd\n",
-    "A= B=1 >f\n",
-    "> out\n",
-    "echo >\n",
-    "echo 2>&1 > f >> g < h <<< $x &> i 2> j 2>> k\n",
-    "echo ...$xs ...(f(1)) (a) a$b\"c${d}$(e)\\n$f\"'' 'g' ${} $(\n",
-    "echo report(1).pdf \"a\\qb\"\n",
-    "a | b || c | d\n",
-    "f(1, , n = , m = 2)\n",
-    "let x = [1, , 3]\n",
-    "let x = [for a in b]\n",
-    "let x = [a for in if]\n",
-    "let x = [a for b in]\n",
-    "let x = [a for b in c if]\n",
-    "let x = [a for b in c if d for e in f]\n",
-    "let x = {: , a: 1, 'b': 2, \"c\": 3, d}\n",
-    "let x = {}\n",
-    "let x = if then else\n",
-    "let x = if a then b\n",
-    "let x = if a then b else if c then d else e\n",
-    "let x = - not a\n",
-    "let x = -\n",
-    "let x = a + b * c or d and e == f != g < h <= i > j >= k in l not in m - n / o // p % q\n",
-    "let x = a +\n",
-    "let x = a ||\n",
-    "let x = a || b\n",
-    "let x = a.\n",
-    "let x = a.b[c](d)\n",
-    "let x = a[]\n",
-    "let x = ()\n",
-    "let x = $x\n",
-    "let x = 1 1.5 true false null\n",
-    "let x = \"\" '' $(a)\n",
-    "set $a.b[c] = 1\n",
-    "set a() = 1\n",
-    "set a.b. = 1
+    r"let
 ",
-    "unset a[]
+    r"set
 ",
-    "let $x = 1\n",
+    r"unset
+",
+    r"if
+",
+    r"if a
+    b
+elif
+else
+",
+    r"if a
+    b
+elif c
+    d
+else
+    e
+",
+    r"for in
+",
+    r"while
+",
+    r"while a
+    b
+",
+    r"return
+",
+    r"return )
+",
+    r"cmd
+",
+    r"fn
+",
+    r"default
+",
+    r"args
+",
+    r"cmd c -v -w/ --dry -x/--long -y/=1 -z=2 --sep= ...rest ...2 name
+    echo
+",
+    r"fn f(= 1, a, b = , c = 2)
+    return
+",
+    r"A=1 >f cmd
+",
+    r"A= B=1 >f
+",
+    r"> out
+",
+    r"echo >
+",
+    r"echo 2>&1 > f >> g < h <<< $x &> i 2> j 2>> k
+",
+    r#"echo ...$xs ...(f(1)) (a) a$b"c${d}$(e)\n$f"'' 'g' ${} $(
+"#,
+    r#"echo report(1).pdf "a\qb"
+"#,
+    r"a | b || c | d
+",
+    r"f(1, , n = , m = 2)
+",
+    r"let x = [1, , 3]
+",
+    r"let x = [for a in b]
+",
+    r"let x = [a for in if]
+",
+    r"let x = [a for b in]
+",
+    r"let x = [a for b in c if]
+",
+    r"let x = [a for b in c if d for e in f]
+",
+    r#"let x = {: , a: 1, 'b': 2, "c": 3, d}
+"#,
+    r"let x = {}
+",
+    r"let x = if then else
+",
+    r"let x = if a then b
+",
+    r"let x = if a then b else if c then d else e
+",
+    r"let x = - not a
+",
+    r"let x = -
+",
+    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l not in m - n / o // p % q
+",
+    r"let x = a +
+",
+    r"let x = a ||
+",
+    r"let x = a || b
+",
+    r"let x = a.
+",
+    r"let x = a.b[c](d)
+",
+    r"let x = a[]
+",
+    r"let x = ()
+",
+    r"let x = $x
+",
+    r"let x = 1 1.5 true false null
+",
+    r#"let x = "" '' $(a)
+"#,
+    r"set $a.b[c] = 1
+",
+    r"set a() = 1
+",
+    r"set a.b. = 1
+",
+    r"unset a[]
+",
+    r"let $x = 1
+",
 ];
 
 #[test]
