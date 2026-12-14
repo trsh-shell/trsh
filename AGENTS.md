@@ -28,9 +28,11 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`. Short owned strings are `CompactString`.
 - Prefer typed errors to string errors: an error whose variants say what went wrong, keeping the source error rather than its message. Diagnostics carry a message for people; results callers branch on are enums.
 - Represent "absent" with `Option` or a variant, never a sentinel (`""`, a zero span, `-1`).
+- The never type `!` is stable: write `ControlFlow<!>` or `Result<T, !>`, not `Infallible`.
 - Don't access tuple fields as `.0`, `.1`: destructure. Name results with structs, not tuples of three or more.
 - Don't decide control flow by counting diagnostics; have the step return a variant.
 - An internal invariant violation panics. Never fall back to a default silently.
+- Assert aggressively. State every invariant you rely on as an assert: token lengths adding up, a stack being non-empty, ranges being ordered and on char boundaries, nodes being balanced. Use `debug_assert!` for checks on hot paths or checks that cost real time (walking a list, rescanning text), so release builds stay fast and tests still catch the bug where it happens. Use `assert!` where the check is cheap and a violation would corrupt later results.
 - Log through `tracing`, never `println!`/`eprintln!`: what happened as the message, what it's about as fields. A script's own output and rendered diagnostics aren't logs.
 - Put code needed by more than one crate in a shared crate rather than copying it.
 
@@ -51,5 +53,6 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ## Process
 
 - Language decisions belong to the user. Ask, with options, rather than picking one silently, and record the answer in the design doc.
+- Report anything in the implementation that doesn't feel clean: a state flag threaded through many functions, a rule that needs lookahead or a second pass, a limit raised to make a test pass, a token or node kind stretched to cover a second meaning. A clean design leads to a clean implementation, so awkward code is often a sign of a design problem. Say where it is and what design change might remove it, rather than working around it quietly.
 - Commit as you go, one change per commit. Don't sweep unrelated files into a commit.
 - Each git worktree needs its own `CARGO_TARGET_DIR`, or builds overwrite each other and tests run another worktree's code.
