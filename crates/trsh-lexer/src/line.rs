@@ -12,8 +12,8 @@ enum Lead {
 }
 
 impl Lexer<'_> {
-    /// Lexes one logical line, ending with its `Newline`.
-    pub(crate) fn lex_line(&mut self) {
+    /// Lexes one logical line, indented by `indent`, ending with its `Newline`.
+    pub(crate) fn lex_line(&mut self, indent: u32) {
         let mode = match self.classify() {
             Lead::Keyword(keyword) => {
                 self.bump(keyword.kind(), keyword.len());
@@ -25,7 +25,7 @@ impl Lexer<'_> {
             Lead::Call => LineMode::Expr,
             Lead::Command => LineMode::Cmd,
         };
-        self.run_line(mode);
+        self.run_line(mode, indent);
     }
 
     /// A keyword leads the line only if the line's first command word, as the word scanner

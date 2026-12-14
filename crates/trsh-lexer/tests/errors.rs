@@ -699,22 +699,25 @@ echo $(ls
             Ident "f"
             LParen "("
             Ident "a"
-            TriviaNewline "\n"
-            Ident "echo"
+            Newline "\n"
+            WordText "echo"
+            WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "a"
-            TriviaNewline "\n"
-            Ident "echo"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
             Whitespace " "
             DollarParen "$("
             WordText "ls"
             WordEnd
-            TriviaNewline "\n"
-            Newline
-            error 26..28: this `$(` must be closed with `)`
-            error 17..19: this `${` must be closed with `}`
+            WordEnd
+            Newline "\n"
             error 9..10: this `(` must be closed with `)`
+            error 17..19: this `${` must be closed with `}`
+            error 26..28: this `$(` must be closed with `)`
         "#]],
     );
 }
@@ -734,8 +737,7 @@ fn unclosed_bracket_at_eof() {
             LBracket "["
             Int "1"
             Comma ","
-            TriviaNewline "\n"
-            Newline
+            Newline "\n"
             error 8..9: this `[` must be closed with `]`
         "#]],
     );
@@ -770,8 +772,7 @@ let y = (a]
             LParen "("
             Ident "a"
             Error "]"
-            TriviaNewline "\n"
-            Newline
+            Newline "\n"
             error 9..10: this `)` doesn't close any open bracket
             error 11..12: this `]` doesn't close any open bracket
             error 13..14: this `}` doesn't close any open bracket
@@ -898,9 +899,8 @@ fn unclosed_capture_at_eof() {
             Whitespace " "
             WordText "x"
             WordEnd
-            TriviaNewline "\n"
             WordEnd
-            Newline
+            Newline "\n"
             error 5..7: this `$(` must be closed with `)`
         "#]],
     );

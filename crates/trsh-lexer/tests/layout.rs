@@ -411,3 +411,248 @@ echo 2
         "##]],
     );
 }
+
+#[test]
+fn offside_line_closes_open_frames() {
+    check(
+        r"if a
+    let x = f(1,
+    echo next
+",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              LetKw "let"
+              Whitespace " "
+              Ident "x"
+              Whitespace " "
+              Eq "="
+              Whitespace " "
+              Ident "f"
+              LParen "("
+              Int "1"
+              Comma ","
+              Newline "\n"
+              Whitespace "    "
+              WordText "echo"
+              WordEnd
+              Whitespace " "
+              WordText "next"
+              WordEnd
+              Newline "\n"
+            Dedent
+            error 18..19: this `(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn closer_at_the_statements_column_continues() {
+    check(
+        r"if a
+    let x = [
+        1,
+    ]
+    echo $(ls
+    )
+",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              LetKw "let"
+              Whitespace " "
+              Ident "x"
+              Whitespace " "
+              Eq "="
+              Whitespace " "
+              LBracket "["
+              TriviaNewline "\n"
+              Whitespace "        "
+              Int "1"
+              Comma ","
+              TriviaNewline "\n"
+              Whitespace "    "
+              RBracket "]"
+              Newline "\n"
+              Whitespace "    "
+              WordText "echo"
+              WordEnd
+              Whitespace " "
+              DollarParen "$("
+              WordText "ls"
+              WordEnd
+              TriviaNewline "\n"
+              Whitespace "    "
+              RParen ")"
+              WordEnd
+              Newline "\n"
+            Dedent
+        "#]],
+    );
+}
+
+#[test]
+fn only_the_innermost_closer_continues() {
+    check(
+        r"let x = f([1,
+)
+",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Ident "f"
+            LParen "("
+            LBracket "["
+            Int "1"
+            Comma ","
+            Newline "\n"
+            WordText ")"
+            WordEnd
+            Newline "\n"
+            error 10..11: this `[` must be closed with `]`
+            error 9..10: this `(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn comment_lines_dont_count_for_the_offside_rule() {
+    check(
+        r"let x = [
+# inside
+    1]
+let y = [1,
+# above echo
+echo b
+",
+        &expect![[r##"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            LBracket "["
+            TriviaNewline "\n"
+            Comment "# inside"
+            TriviaNewline "\n"
+            Whitespace "    "
+            Int "1"
+            RBracket "]"
+            Newline "\n"
+            LetKw "let"
+            Whitespace " "
+            Ident "y"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            LBracket "["
+            Int "1"
+            Comma ","
+            Newline "\n"
+            Comment "# above echo"
+            TriviaNewline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "b"
+            WordEnd
+            Newline "\n"
+            error 34..35: this `[` must be closed with `]`
+        "##]],
+    );
+}
+
+#[test]
+fn offside_closes_capture_and_expr_argument_words() {
+    check(
+        r"echo $(ls (a +
+echo b
+",
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            DollarParen "$("
+            WordText "ls"
+            WordEnd
+            Whitespace " "
+            LParen "("
+            Ident "a"
+            Whitespace " "
+            Plus "+"
+            WordEnd
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "b"
+            WordEnd
+            Newline "\n"
+            error 10..11: this `(` must be closed with `)`
+            error 5..7: this `$(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn unclosed_string_in_brackets_recovers_on_the_next_line() {
+    check(
+        r#"f("abc
+  , x)
+"#,
+        &expect![[r#"
+            Ident "f"
+            LParen "("
+            DoubleQuote "\""
+            StrText "abc"
+            TriviaNewline "\n"
+            Whitespace "  "
+            Comma ","
+            Whitespace " "
+            Ident "x"
+            RParen ")"
+            Newline "\n"
+            error 2..3: this string must be closed with a matching quote
+        "#]],
+    );
+}
+
+#[test]
+fn line_continuation_in_brackets_isnt_offside() {
+    check(
+        r"let x = (1 + \
+2)
+",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            LParen "("
+            Int "1"
+            Whitespace " "
+            Plus "+"
+            Whitespace " "
+            LineContinuation "\\\n"
+            Int "2"
+            RParen ")"
+            Newline "\n"
+        "#]],
+    );
+}

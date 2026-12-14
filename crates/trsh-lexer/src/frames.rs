@@ -94,8 +94,12 @@ pub(crate) enum Mode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FrameKind {
-    /// The logical line: the root frame, closed by a line break or the end of input.
-    Line(LineMode),
+    /// The logical line: the root frame, closed by a line break or the end of input. `indent`
+    /// is the column its statement starts at, which continuation lines must be right of.
+    Line {
+        mode: LineMode,
+        indent: u32,
+    },
     Bracket(Bracket),
     /// A `"` string.
     Quote,
@@ -104,9 +108,18 @@ pub(crate) enum FrameKind {
 impl FrameKind {
     pub(crate) fn mode(self) -> Mode {
         match self {
-            Self::Line(LineMode::Cmd) => Mode::Cmd,
-            Self::Line(LineMode::Expr) => Mode::Expr,
-            Self::Line(LineMode::Signature) => Mode::Signature,
+            Self::Line {
+                mode: LineMode::Cmd,
+                ..
+            } => Mode::Cmd,
+            Self::Line {
+                mode: LineMode::Expr,
+                ..
+            } => Mode::Expr,
+            Self::Line {
+                mode: LineMode::Signature,
+                ..
+            } => Mode::Signature,
             Self::Bracket(bracket) => bracket.mode(),
             Self::Quote => Mode::String,
         }
@@ -115,7 +128,7 @@ impl FrameKind {
     /// The byte that closes the frame. The line has none: a line break ends it.
     pub(crate) fn closer(self) -> Option<u8> {
         match self {
-            Self::Line(_) => None,
+            Self::Line { .. } => None,
             Self::Bracket(bracket) => Some(bracket.close_byte()),
             Self::Quote => Some(b'"'),
         }
@@ -123,7 +136,7 @@ impl FrameKind {
 
     pub(crate) fn close_kind(self) -> TokenKind {
         match self {
-            Self::Line(_) => unreachable!("a line is closed by its line break"),
+            Self::Line { .. } => unreachable!("a line is closed by its line break"),
             Self::Bracket(bracket) => bracket.close_kind(),
             Self::Quote => TokenKind::DoubleQuote,
         }

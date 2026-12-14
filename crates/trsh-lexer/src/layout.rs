@@ -74,7 +74,7 @@ impl Lexer<'_> {
             "trivia lines end at the content line"
         );
         self.lex_indentation(line.indent);
-        self.lex_line();
+        self.lex_line(line.indent);
     }
 
     /// Lexes blank and comment-only lines as trivia, up to the next content line or the end of

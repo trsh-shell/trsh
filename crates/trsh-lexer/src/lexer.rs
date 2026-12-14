@@ -8,6 +8,12 @@ use crate::error::MAX_NESTING;
 use crate::frames::{Bracket, Frame, FrameKind, LineMode, Mode};
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
 
+/// Whether the line after a line break inside a frame continues the statement.
+enum NextLine {
+    Continues,
+    Offside,
+}
+
 impl Lexer<'_> {
     pub(crate) fn bump(&mut self, kind: TokenKind, len: u32) -> TokenKind {
         assert!(len > 0, "only layout tokens are zero-width");
@@ -99,10 +105,11 @@ impl Lexer<'_> {
     }
 
     /// Lexes the rest of a logical line in `mode`, through the `Newline` that ends it.
-    pub(crate) fn run_line(&mut self, mode: LineMode) {
+    pub(crate) fn run_line(&mut self, mode: LineMode, indent: u32) {
         assert!(self.frames.is_empty(), "lines don't nest");
         let start = self.cursor.pos();
-        self.frames.push(Frame::new(FrameKind::Line(mode), start));
+        self.frames
+            .push(Frame::new(FrameKind::Line { mode, indent }, start));
         while !self.frames.is_empty() {
             self.step();
         }
@@ -140,29 +147,68 @@ impl Lexer<'_> {
     /// Ends the innermost frame's command word with a `WordEnd` if the word ends here.
     fn end_word_if_ended(&mut self) {
         if self.frame().in_word() && self.word_ends_at(0) {
-            self.frame_mut().leave_word();
-            self.emit_zero_width(TokenKind::WordEnd);
+            self.end_word();
         }
     }
 
-    /// A line break ends the line, ends a string unclosed, and is trivia inside brackets.
+    fn end_word(&mut self) {
+        self.frame_mut().leave_word();
+        self.emit_zero_width(TokenKind::WordEnd);
+    }
+
+    /// A line break ends the line, and ends a string unclosed. Inside brackets and `$(` it is
+    /// trivia if the next line with content continues the statement, and otherwise ends the
+    /// line, closing every frame unclosed.
     fn line_break(&mut self, len: u32) {
         match self.frame().kind {
-            FrameKind::Line(_) => {
+            FrameKind::Line { .. } => {
                 self.bump(TokenKind::Newline, len);
                 self.frames.pop();
             }
             FrameKind::Quote => self.pop_unclosed(),
-            FrameKind::Bracket(_) => {
-                self.bump(TokenKind::TriviaNewline, len);
+            FrameKind::Bracket(bracket) => match self.next_line_after(len, bracket.close_byte()) {
+                NextLine::Continues => {
+                    self.bump(TokenKind::TriviaNewline, len);
+                    self.lex_trivia_lines();
+                }
+                NextLine::Offside => self.close_open_frames(),
+            },
+        }
+    }
+
+    /// The offside rule. The next line with content continues the statement if it is indented
+    /// more than the line the statement starts on, or if it starts with `closer`, the
+    /// innermost frame's closer, as a `]` or `)` on its own line does. Blank and comment-only
+    /// lines don't count. The end of input doesn't continue anything.
+    fn next_line_after(&self, newline: u32, closer: u8) -> NextLine {
+        let FrameKind::Line { indent, .. } = self.frames[0].kind else {
+            unreachable!("the root frame is the line");
+        };
+        match self.cursor.next_content_line(newline) {
+            Some(line)
+                if line.indent > indent
+                    || self.cursor.peek_at(line.offset + line.indent) == Some(closer) =>
+            {
+                NextLine::Continues
             }
+            Some(_) | None => NextLine::Offside,
+        }
+    }
+
+    /// Closes every frame but the line, each with an error at its opener.
+    fn close_open_frames(&mut self) {
+        while self.frames.len() > 1 {
+            if self.frame().in_word() {
+                self.end_word();
+            }
+            self.pop_unclosed();
         }
     }
 
     /// The end of input closes every frame; only the line closes without an error.
     fn end_of_input(&mut self) {
         match self.frame().kind {
-            FrameKind::Line(_) => {
+            FrameKind::Line { .. } => {
                 self.emit_zero_width(TokenKind::Newline);
                 self.frames.pop();
             }
@@ -181,7 +227,7 @@ impl Lexer<'_> {
         let frame = self.frames.pop().expect("a line is being lexed");
         assert!(!frame.in_word(), "a frame's word ends before the frame");
         match frame.kind {
-            FrameKind::Line(_) => unreachable!("a line always closes"),
+            FrameKind::Line { .. } => unreachable!("a line always closes"),
             FrameKind::Bracket(bracket) => {
                 self.error(
                     frame.start,

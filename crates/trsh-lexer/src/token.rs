@@ -9,6 +9,18 @@
 //! block gets a `Dedent`, before any trailing blank or comment lines. A line indented between
 //! two enclosing blocks gets a `MisalignedDedent` error and stays in the inner block.
 //!
+//! # Line breaks inside frames
+//!
+//! Brackets (`(`, `[`, `{`, `${`, an `(expr)` argument) and `$(` open frames. A line break
+//! inside one is a `TriviaNewline` if the next line with content continues the statement: it
+//! is indented more than the line the statement starts on, or it starts with the innermost
+//! frame's closer (a `]` or `)` on its own line). Blank and comment-only lines between are
+//! trivia and don't count. Otherwise (the offside rule) the line break is the statement's
+//! `Newline`: every open frame closes there with an `Unclosed` error at its opener, and layout
+//! resumes. A `\` and line break is a `LineContinuation` and never offside. Strings are
+//! single-line: a line break ends a `"` or `'` string with an `UnterminatedString` error, and
+//! inside `"…"`, `\` and a line break is an `Escape` that joins the lines.
+//!
 //! # Words
 //!
 //! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word
