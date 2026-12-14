@@ -58,10 +58,25 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Open `if` expressions, which nest without brackets: see [`Parser::in_if_expr`].
     if_exprs: usize,
+    /// The last header reported without a block: see [`Parser::split_header_block`].
+    split_header: Option<SplitHeader>,
 }
 
+/// A header reported without a block, whose block may come one line late.
+#[derive(Debug, Clone, Copy)]
+struct SplitHeader {
+    /// The position of the first statement after the header.
+    next_stmt: usize,
+    /// The missing block's error, in `errors`.
+    error: ErrorId,
+}
+
+/// An error the parser reported, by its index in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ErrorId(usize);
+
 /// Whether an error has been reported since the last consumed token, not counting the
-/// `Newline` that ends a line. Only the first thing missing at a spot is reported, and a
+/// `Newline` that ends a line or a zero-width `WordEnd`. Only the first thing missing at a spot is reported, and a
 /// block under a line that ended in an error is taken as part of that error, so one mistake
 /// gives one error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -109,6 +124,7 @@ impl Parser {
             gap: Gap::Clean,
             nesting: Vec::new(),
             if_exprs: 0,
+            split_header: None,
         }
     }
 
@@ -190,7 +206,7 @@ impl Parser {
         self.pos += 1;
         if kind == TokenKind::Cut {
             self.gap = Gap::Cut;
-        } else if kind != TokenKind::Newline {
+        } else if kind != TokenKind::Newline && kind != TokenKind::WordEnd {
             self.gap = Gap::Clean;
         }
     }
@@ -263,14 +279,15 @@ impl Parser {
 
     // Errors
 
-    pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) {
+    pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ErrorId {
         debug_assert!(range.start <= range.end, "error ranges are ordered");
         self.errors.push(ParseError { range, kind });
         self.gap = Gap::Reported;
+        ErrorId(self.errors.len() - 1)
     }
 
     /// Whether an error was reported since the last consumed token, not counting a line's
-    /// `Newline`.
+    /// `Newline` or a `WordEnd`.
     pub(crate) fn after_error(&self) -> bool {
         match self.gap {
             Gap::Clean => false,
@@ -280,13 +297,44 @@ impl Parser {
 
     /// Reports `expected` as missing, just after the last consumed token, unless an error was
     /// reported there or the lexer cut a bracket or string here.
-    pub(crate) fn error_missing(&mut self, expected: Expected) {
+    pub(crate) fn error_missing(&mut self, expected: Expected) -> Option<ErrorId> {
         if self.after_error() || self.at(TokenKind::Cut) {
-            return;
+            return None;
         }
         let range = self.gap_range();
         let found = self.found();
-        self.report_expected(range, expected, found);
+        self.report_expected(range, expected, found)
+    }
+
+    /// Reports a header's block missing, after its line. A header split from its block by a
+    /// line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and `--dry`, has
+    /// its block under the next line: [`Parser::split_header_block`] takes that block as part
+    /// of this error.
+    pub(crate) fn error_missing_block(&mut self) {
+        self.split_header = self.error_missing(Expected::Block).map(|error| {
+            let mut next_stmt = self.pos;
+            while self.significant.get(next_stmt).map(|token| token.kind) == Some(TokenKind::Dedent)
+            {
+                next_stmt += 1;
+            }
+            SplitHeader { next_stmt, error }
+        });
+    }
+
+    /// If the statement that started at `start` is the line right after a header reported
+    /// without a block, and an indented block follows it, the block is the header's, split
+    /// from it: returns the header's error, to take the block as part of.
+    pub(crate) fn split_header_block(&self, start: usize) -> Option<ErrorId> {
+        let split = self.split_header?;
+        (split.next_stmt == start && self.at(TokenKind::Indent)).then_some(split.error)
+    }
+
+    /// Extends `error` over everything consumed since, which was skipped because of it.
+    pub(crate) fn extend_error(&mut self, error: ErrorId) {
+        let end = self.prev_range().end;
+        let ErrorId(index) = error;
+        let error = &mut self.errors[index];
+        error.range.end = error.range.end.max(end);
     }
 
     /// Reports `expected` as missing. Unless the current token is in `stop`, a closer or
@@ -303,7 +351,9 @@ impl Parser {
         let found = self.found();
         let range = self.skip_until(stop);
         match gap {
-            Gap::Clean | Gap::Cut => self.report_expected(range, expected, found),
+            Gap::Clean | Gap::Cut => {
+                self.report_expected(range, expected, found);
+            }
             Gap::Reported => self.extend_last_error(range),
             Gap::Lexer => self.gap = Gap::Lexer,
         }
@@ -449,11 +499,17 @@ impl Parser {
     }
 
     /// An invalid token already has a lexer error, so it gets no other.
-    fn report_expected(&mut self, range: Range<u32>, expected: Expected, found: Found) {
+    fn report_expected(
+        &mut self,
+        range: Range<u32>,
+        expected: Expected,
+        found: Found,
+    ) -> Option<ErrorId> {
         if found == Found::Token(TokenKind::Error) {
             self.gap = Gap::Lexer;
+            None
         } else {
-            self.error(range, ParseErrorKind::Expected { expected, found });
+            Some(self.error(range, ParseErrorKind::Expected { expected, found }))
         }
     }
 

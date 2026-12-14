@@ -26,16 +26,22 @@ pub(crate) fn source_file(p: &mut Parser) {
     m.complete(p, NodeKind::SourceFile);
 }
 
-/// A statement, and an indented block under it if the line ended in an error: the block is
-/// taken as part of that error and skipped, and the statement and the block are wrapped in
-/// one `Error` node with no error of their own. A `CutBlock` under a line that opens no block
-/// was reported by the lexer, and is consumed here.
+/// A statement, and an indented block under it if the line ended in an error, or if the
+/// block is a split header's: the block is taken as part of that error and skipped, and the
+/// statement and the block are wrapped in one `Error` node with no error of their own. A
+/// `CutBlock` under a line that opens no block was reported by the lexer, and is consumed
+/// here.
 pub(super) fn stmt_and_stray_block(p: &mut Parser) {
+    let start = p.position();
     let stmt = stmt(p);
-    if p.at(TokenKind::Indent) && p.after_error() {
+    let split_header = p.split_header_block(start);
+    if p.at(TokenKind::Indent) && (p.after_error() || split_header.is_some()) {
         let m = stmt.precede(p);
         p.bump_block();
         m.complete(p, NodeKind::Error);
+        if let Some(error) = split_header {
+            p.extend_error(error);
+        }
     } else {
         p.eat(TokenKind::CutBlock);
     }

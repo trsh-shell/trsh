@@ -48,6 +48,7 @@ echo 4
               WordText "1"
               WordEnd
               Newline "\n"
+              CutBlock
               Whitespace "  "
               WordText "echo"
               WordEnd
@@ -70,7 +71,6 @@ echo 4
             WordEnd
             Newline "\n"
             error 16..18: this line's indentation must match an enclosing block
-            error 25..27: this line's indentation must match an enclosing block
         "#]],
     );
 }

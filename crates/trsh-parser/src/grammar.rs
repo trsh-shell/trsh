@@ -39,8 +39,9 @@
 //! it is reported, since the lexer reported the cut; tokens skipped after it still are.
 //!
 //! **A block under an error.** An indented block that no header opens is an error, unless the
-//! line above it ended in an error: then the block is taken as part of that error and
-//! skipped, and the statement and the block are wrapped in one `Error` node. A `CutBlock`, a
+//! line above it ended in an error, or is the line right after a header reported without a
+//! block (a header split from its block by a line break): then the block is taken as part of
+//! that error and skipped, and the statement and the block are wrapped in one `Error` node. A `CutBlock`, a
 //! block the lexer didn't open and reported, is never reported here: after a header it is in
 //! the header's node, and after any other line in the enclosing block's.
 //!
@@ -68,7 +69,7 @@ fn block_after_header(p: &mut Parser) {
     if p.at(TokenKind::Indent) {
         block(p);
     } else if !p.eat(TokenKind::CutBlock) {
-        p.error_missing(Expected::Block);
+        p.error_missing_block();
     }
 }
 

@@ -9,17 +9,31 @@ use crate::{LexErrorKind, Lexer, TokenKind};
 #[derive(Clone, Copy, Debug)]
 struct Block {
     indent: u32,
+    /// The column of the last misaligned line in the block, which was reported.
+    misaligned: Option<u32>,
+}
+
+impl Block {
+    fn new(indent: u32) -> Self {
+        Self {
+            indent,
+            misaligned: None,
+        }
+    }
 }
 
 /// The open blocks. The root block, at column 0, is never closed.
 pub(crate) struct BlockStack {
     blocks: Vec<Block>,
+    /// The column of the previous line, if it was misaligned.
+    after_misaligned: Option<u32>,
 }
 
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
-            blocks: vec![Block { indent: 0 }],
+            blocks: vec![Block::new(0)],
+            after_misaligned: None,
         }
     }
 }
@@ -27,6 +41,12 @@ impl Default for BlockStack {
 impl BlockStack {
     fn top(&self) -> Block {
         *self.blocks.last().expect("the root block is never closed")
+    }
+
+    fn top_mut(&mut self) -> &mut Block {
+        self.blocks
+            .last_mut()
+            .expect("the root block is never closed")
     }
 
     /// Open blocks, not counting the root.
@@ -134,16 +154,57 @@ impl Lexer<'_> {
     }
 
     fn place_line(&mut self, line: ContentLine) {
+        let after_misaligned = self.blocks.after_misaligned.take();
+        let mut closed_a_block = false;
         loop {
             match self.placement(line.indent) {
-                Placement::Here => return,
-                Placement::Outer => self.close_block(),
+                Placement::Here => return self.cut_misaligned_block(after_misaligned, line),
+                Placement::Outer => {
+                    self.close_block();
+                    closed_a_block = true;
+                }
                 Placement::Inner => return self.open_block(line),
                 Placement::Misaligned => {
-                    let start = self.cursor.pos() + line.offset;
-                    return self.error(start, line.indent, LexErrorKind::MisalignedDedent);
+                    return self.misaligned(line, after_misaligned, closed_a_block);
                 }
             }
+        }
+    }
+
+    /// A misaligned line stays in the inner block. One mistake can push several lines out of
+    /// line, so it is reported unless it lines up with a misaligned line already reported: at
+    /// the column of the block's last one, or indented more than the line just before, if that
+    /// was misaligned.
+    ///
+    /// If it closes no block, the line before it is in the same block, and unless that line
+    /// is a misaligned one at the same column, this one may be its block, pushed left: it
+    /// gets a `CutBlock`, so that a header there isn't reported without a block as well.
+    fn misaligned(
+        &mut self,
+        line: ContentLine,
+        after_misaligned: Option<u32>,
+        closed_a_block: bool,
+    ) {
+        if !closed_a_block && after_misaligned != Some(line.indent) {
+            self.emit_zero_width(TokenKind::CutBlock);
+        }
+        let in_misaligned_block = after_misaligned.is_some_and(|column| line.indent > column);
+        let block = self.blocks.top_mut();
+        let lined_up = in_misaligned_block || block.misaligned == Some(line.indent);
+        block.misaligned = Some(line.indent);
+        if !lined_up {
+            let start = self.cursor.pos() + line.offset;
+            self.error(start, line.indent, LexErrorKind::MisalignedDedent);
+        }
+        self.blocks.after_misaligned = Some(line.indent);
+    }
+
+    /// A line indented more than the misaligned line before it, that stays in the same block,
+    /// is that line's block, which the lexer can't open: it gets a `CutBlock`, so a header
+    /// on the misaligned line isn't reported without one.
+    fn cut_misaligned_block(&mut self, after_misaligned: Option<u32>, line: ContentLine) {
+        if after_misaligned.is_some_and(|column| line.indent > column) {
+            self.emit_zero_width(TokenKind::CutBlock);
         }
     }
 
@@ -172,9 +233,7 @@ impl Lexer<'_> {
             }
             Ordering::Greater => self.emit_zero_width(TokenKind::CutBlock),
         }
-        self.blocks.blocks.push(Block {
-            indent: line.indent,
-        });
+        self.blocks.blocks.push(Block::new(line.indent));
     }
 
     fn close_block(&mut self) {

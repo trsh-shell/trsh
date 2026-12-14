@@ -136,13 +136,11 @@ fn syntax_heavy() -> impl Strategy<Value = String> {
     .expect("the regex is valid")
 }
 
-/// One mistyped character.
-fn mistake() -> impl Strategy<Value = char> {
-    proptest::sample::select(vec![
-        '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-',
-        '|', '>', '#', '.', '=', ',', ':',
-    ])
-}
+/// The mistyped characters inserted by [`one_mistake_gives_few_diagnostics`].
+const MISTAKES: [char; 24] = [
+    '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-', '|',
+    '>', '#', '.', '=', ',', ':',
+];
 
 /// `text` inserted at the char boundary at or before `pos`, wrapped into `src`.
 fn insert(src: &str, pos: usize, text: &str) -> String {
@@ -155,12 +153,12 @@ fn insert(src: &str, pos: usize, text: &str) -> String {
     out
 }
 
-/// The most diagnostics, lexer and parser together, that one inserted character may cause
-/// in a doc example. Most give at most 4. The worst are layout cascades: a line break or `\`
-/// inserted in `cmd prod --dry` in `SUBCOMMANDS` splits the header from its block, and every
-/// line after it that no longer aligns gets a lexer error, and every header left without a
-/// block a parser error.
-const DIAGNOSTICS_PER_MISTAKE: usize = 7;
+/// The most diagnostics, lexer and parser together, that one inserted character causes in a
+/// doc example. The worst are quotes inserted in `from_json($(curl -s ${env.API_URL}))`: the
+/// string takes the closers, so the lexer reports it and each of the three frames it cuts,
+/// and the parser reports the string where it expected `}` or a field name. Layout mistakes,
+/// such as a line break inserted in `cmd prod --dry`, give at most 3.
+const DIAGNOSTICS_PER_MISTAKE: usize = 5;
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2048))]
@@ -182,25 +180,36 @@ proptest! {
     }
 
     #[test]
-    fn one_mistake_gives_few_diagnostics(index in any::<usize>(), pos in any::<usize>(), typo in mistake()) {
-        let examples = doc_examples::ALL;
-        let src = insert(examples[index % examples.len()], pos, &typo.to_string());
-        let parsed = check_all(&src);
-        prop_assert!(
-            parsed.diagnostics.len() <= DIAGNOSTICS_PER_MISTAKE,
-            "{} diagnostics for one mistake in {src:?}: {:?}",
-            parsed.diagnostics.len(),
-            parsed.diagnostics
-        );
-    }
-
-    #[test]
     fn deep_nesting_from_source(units in prop::collection::vec(prop::sample::select(vec![
         "(", "[", "{", "$(", "${", "\"", "-", "not ", "if a then ", "echo (", "\n    ", "f(",
     ]), 0..400), tail in syntax_heavy()) {
         let src = format!("let x = {}{tail}", units.concat());
         check_all(&src);
     }
+}
+
+/// Every doc example with one mistyped character inserted at every position gives at most
+/// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics. Exhaustive, so the bound is exact.
+#[test]
+fn one_mistake_gives_few_diagnostics() {
+    let mut worst: Vec<(usize, String)> = Vec::new();
+    for example in doc_examples::ALL {
+        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
+            for typo in MISTAKES {
+                let src = insert(example, pos, &typo.to_string());
+                let count = check_all(&src).diagnostics.len();
+                if count > DIAGNOSTICS_PER_MISTAKE {
+                    worst.push((count, src));
+                }
+            }
+        }
+    }
+    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
+    worst.truncate(5);
+    assert!(
+        worst.is_empty(),
+        "one mistake gave more than {DIAGNOSTICS_PER_MISTAKE} diagnostics: {worst:#?}"
+    );
 }
 
 /// Inputs the properties once failed on.

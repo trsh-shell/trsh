@@ -6,8 +6,17 @@
 //! line come right after that `Newline` (or at the start of input), before the blank and
 //! comment-only lines that precede it, so those lines belong to the level of the statement
 //! after them: a comment above a statement sits with it. At the end of input every open
-//! block gets a `Dedent`, before any trailing blank or comment lines. A line indented between
-//! two enclosing blocks gets a `MisalignedDedent` error and stays in the inner block.
+//! block gets a `Dedent`, before any trailing blank or comment lines.
+//!
+//! A line indented between two enclosing blocks is misaligned: it stays in the inner block,
+//! with a `MisalignedDedent` error unless it lines up with a misaligned line already
+//! reported (at the column of the block's last one, or indented more than the line just
+//! before, if that was misaligned). A `CutBlock` stands in place of an `Indent` where a block
+//! may have been meant but can't open, so that the parser doesn't also report a header
+//! without a block: before a misaligned line that closes no block, unless the line before is
+//! misaligned at the same column (it may be the block of the line before, pushed left), and
+//! before a line indented more than the misaligned line just before it, staying in the same
+//! block (it would be that line's block).
 //!
 //! # Line breaks inside frames
 //!

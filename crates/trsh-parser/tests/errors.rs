@@ -1312,6 +1312,160 @@ fn unexpected_indent() {
 }
 
 #[test]
+fn line_break_in_a_header() {
+    check(
+        "cmd prod\n--dry\n    rsync a\necho next\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                SigName "prod"
+                WordEnd ""
+                Signature
+                Newline "\n"
+              Error
+                CommandStmt
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "--dry"
+                          WordEnd ""
+                  Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "rsync"
+                WordEnd ""
+                Whitespace " "
+                WordText "a"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "next"
+                      WordEnd ""
+                Newline "\n"
+            error 9..27: expected an indented block, found a word
+        "#]],
+    );
+}
+
+#[test]
+fn line_break_in_a_subcommand_header() {
+    let src = "cmd deploy\n    cmd prod\n--dry\n        rsync a\n    cmd rollback version\n        if verbose\n            echo hi\n    default\n        echo usage\n";
+    expect![[r#"
+        [
+            "error 24..141: expected an indented block, found the end of the block",
+            "lex error 46..50: this line's indentation must match an enclosing block",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics(src));
+}
+
+#[test]
+fn misaligned_header_gets_no_missing_block_error() {
+    check(
+        "if a\n    if b\n  echo 1\n  if c\n    echo 2\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Newline "\n"
+                    CutBlock ""
+                  Whitespace "  "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "1"
+                          WordEnd ""
+                    Newline "\n"
+                  Whitespace "  "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
+                    Newline "\n"
+                    CutBlock ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "2"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 14..16: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn block_under_a_line_with_an_unclosed_string() {
+    check(
+        "\"if a\n    echo 1\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                CommandStmt
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          DqString
+                            DoubleQuote "\""
+                            StrText "if a"
+                            Cut ""
+                          WordEnd ""
+                  Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "echo"
+                WordEnd ""
+                Whitespace " "
+                WordText "1"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+            lex error 0..1: this string must be closed with a matching quote on the same line
+        "#]],
+    );
+}
+
+#[test]
 fn indented_first_line() {
     check(
         "  echo a\necho b\n",
