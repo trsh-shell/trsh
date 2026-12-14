@@ -28,7 +28,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`. Short owned strings are `CompactString`.
 - Prefer typed errors to string errors: an error whose variants say what went wrong, keeping the source error rather than its message. Diagnostics carry a message for people; results callers branch on are enums.
 - Represent "absent" with `Option` or a variant, never a sentinel (`""`, a zero span, `-1`).
-- An error token, node or value is built only from an `ErrorGuaranteed`, which only emitting a diagnostic produces, so every error the user sees has a cause and nothing is reported twice.
+- An error token, node or value is built only from an `ErrorGuaranteed`, which only emitting a diagnostic produces, and a phase hands every diagnostic it emitted on in its result (dropping a collector with diagnostics in it panics). So every error in a phase's output has a diagnostic in that output, and code that finds an error already in place reports nothing more.
 - The never type `!` is stable: write `ControlFlow<!>` or `Result<T, !>`, not `Infallible`.
 - Don't access tuple fields as `.0`, `.1`: destructure. Name results with structs, not tuples of three or more.
 - Don't decide control flow by counting diagnostics; have the step return a variant.

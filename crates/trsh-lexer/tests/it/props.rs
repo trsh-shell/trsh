@@ -152,13 +152,13 @@ fn check_errors(src: &str, lexed: &Lexed) {
         assert_eq!(lexed.errors.get(*id), *error, "an error's id names it");
     }
     assert!(
-        lexed.reported.is_sorted_by_key(|reported| reported.token),
+        lexed.reported.is_sorted_by_key(|reported| reported.token()),
         "reported tokens must be in order"
     );
     let reported = lexed
         .reported
         .iter()
-        .map(|reported| reported.token as usize);
+        .map(|reported| reported.token() as usize);
     let expected = lexed
         .tokens
         .iter()

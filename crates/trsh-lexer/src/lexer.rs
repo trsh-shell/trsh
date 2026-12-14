@@ -68,10 +68,7 @@ impl Lexer<'_> {
 
     /// Links the next token queued to `error`.
     fn record_reported(&mut self, error: LexErrorId) {
-        self.reported.push(ReportedToken {
-            token: self.queued,
-            error,
-        });
+        self.reported.push(ReportedToken::new(self.queued, error));
     }
 
     fn queue_token(&mut self, token: Token) {

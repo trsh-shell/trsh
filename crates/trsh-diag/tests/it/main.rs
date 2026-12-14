@@ -10,6 +10,19 @@ fn ids_name_what_was_emitted() {
     *diagnostics.get_mut(second) = "changed";
     assert_eq!(*diagnostics.get(second), "changed");
     assert_eq!(first.guaranteed(), second.guaranteed());
+    diagnostics.finish();
+}
+
+#[test]
+#[should_panic = "diagnostics must be finished into the phase's result, not dropped"]
+fn dropping_emitted_diagnostics_panics() {
+    let mut diagnostics = Diagnostics::new();
+    diagnostics.emit("lost");
+}
+
+#[test]
+fn dropping_an_empty_collector_is_fine() {
+    drop(Diagnostics::<&str>::new());
 }
 
 #[test]

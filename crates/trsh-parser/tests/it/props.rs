@@ -159,7 +159,7 @@ fn check_parse(src: &str) -> Parsed {
         .map(|error| vec![error.range.clone()])
         .collect();
     for reported in &lexed.reported {
-        lex_errors[reported.error.index()].push(expected[reported.token as usize].clone());
+        lex_errors[reported.error().index()].push(expected[reported.token() as usize].clone());
     }
     let solid = lexed
         .tokens

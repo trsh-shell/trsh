@@ -117,9 +117,24 @@ impl Lexed {
 /// by token, holds the few that do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReportedToken {
+    token: u32,
+    error: LexErrorId,
+}
+
+impl ReportedToken {
+    /// Only the lexer links a token to an error.
+    pub(crate) fn new(token: u32, error: LexErrorId) -> ReportedToken {
+        ReportedToken { token, error }
+    }
+
     /// The token's index in [`Lexed::tokens`].
-    pub token: u32,
-    pub error: LexErrorId,
+    pub fn token(self) -> u32 {
+        self.token
+    }
+
+    pub fn error(self) -> LexErrorId {
+        self.error
+    }
 }
 
 /// What a [`Lexer`] found besides its tokens.
@@ -131,7 +146,8 @@ pub struct LexErrors {
     pub reported: Vec<ReportedToken>,
 }
 
-/// A lazy lexer: yields tokens, collecting errors as it goes.
+/// A lazy lexer: yields tokens, collecting errors as it goes. Its errors must be taken with
+/// [`finish`](Lexer::finish): dropping a lexer that found any panics.
 pub struct Lexer<'a> {
     cursor: Cursor<'a>,
     /// Tokens of the current logical line, not yet handed out.

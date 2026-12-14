@@ -1,9 +1,10 @@
 //! Diagnostics, and proof that one was emitted.
 //!
-//! An error token, node or value is built from an [`ErrorGuaranteed`], which only
-//! [`Diagnostics::emit`] produces, as rustc does with its `ErrorGuaranteed`. So every error
-//! the user sees has a cause, and code that finds an error already in place knows it was
-//! reported and reports nothing more.
+//! An error token, node or value is built from an [`ErrorGuaranteed`], as rustc does with its
+//! `ErrorGuaranteed`. Only [`Diagnostics::emit`] makes one, and a collector that has emitted
+//! anything must be [finished](Diagnostics::finish) into the phase's result: dropping it
+//! panics. So every error built in a phase has a diagnostic in that phase's result, and code
+//! that finds an error already in place knows it was reported and reports nothing more.
 //!
 //! The collector is generic over the diagnostic type, so each phase keeps its own: the
 //! lexer's errors and the parser's are separate types, and an id of one can't stand for the
@@ -73,7 +74,9 @@ impl<D> fmt::Debug for DiagId<D> {
     }
 }
 
-/// The diagnostics a phase is emitting, in the order it emits them.
+/// The diagnostics a phase is emitting, in the order it emits them. Once it has emitted
+/// anything, it must be [finished](Diagnostics::finish): dropping it panics, unless the thread
+/// is already panicking.
 #[derive(Debug)]
 pub struct Diagnostics<D> {
     emitted: Vec<D>,
@@ -114,10 +117,21 @@ impl<D> Diagnostics<D> {
     }
 
     /// The diagnostics emitted, for the phase's result. Every id handed out stays valid in it.
-    pub fn finish(self) -> Emitted<D> {
+    pub fn finish(mut self) -> Emitted<D> {
         Emitted {
-            emitted: self.emitted,
+            emitted: std::mem::take(&mut self.emitted),
             proof: self.proof,
+        }
+    }
+}
+
+impl<D> Drop for Diagnostics<D> {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            assert!(
+                self.emitted.is_empty(),
+                "diagnostics must be finished into the phase's result, not dropped"
+            );
         }
     }
 }

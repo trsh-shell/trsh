@@ -29,8 +29,8 @@ pub struct Node {
 }
 
 impl Node {
-    /// A node of `kind`, which must not be `Error` or `Missing`: see [`Node::error`] and
-    /// [`Node::missing`].
+    /// A node of `kind`, which must not be `Error` or `Missing`: only the parser makes those,
+    /// each from its error.
     pub fn new(kind: NodeKind) -> Node {
         assert!(
             !matches!(kind, NodeKind::Error | NodeKind::Missing),
@@ -39,16 +39,17 @@ impl Node {
         Node { kind, error: None }
     }
 
-    /// An `Error` node, standing for `error`.
-    pub fn error(error: ErrorCause) -> Node {
+    /// An `Error` node, standing for `error`. Only the parser makes one.
+    pub(crate) fn error(error: ErrorCause) -> Node {
         Node {
             kind: NodeKind::Error,
             error: Some(error),
         }
     }
 
-    /// An empty `Missing` node, in place of a required piece that `error` says is missing.
-    pub fn missing(error: ErrorCause) -> Node {
+    /// An empty `Missing` node, in place of a required piece that `error` says is missing. Only
+    /// the parser makes one.
+    pub(crate) fn missing(error: ErrorCause) -> Node {
         Node {
             kind: NodeKind::Missing,
             error: Some(error),
