@@ -32,6 +32,35 @@ pub struct SyntaxToken<'a> {
     token: Token<'a>,
 }
 
+/// The tokens at an offset, from [`SyntaxTree::token_at_offset`](crate::SyntaxTree::token_at_offset).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TokenAtOffset<'a> {
+    /// The source is empty, or the offset is past its end.
+    None,
+    /// The token holding the byte at the offset, or at the end of the source, the last token.
+    Single(SyntaxToken<'a>),
+    /// At the boundary between two tokens: the one ending there, and the one starting there.
+    Between(SyntaxToken<'a>, SyntaxToken<'a>),
+}
+
+impl<'a> TokenAtOffset<'a> {
+    /// The token ending at the offset at a boundary, else the only one.
+    pub fn left_biased(self) -> Option<SyntaxToken<'a>> {
+        match self {
+            TokenAtOffset::None => None,
+            TokenAtOffset::Single(token) | TokenAtOffset::Between(token, _) => Some(token),
+        }
+    }
+
+    /// The token starting at the offset at a boundary, else the only one.
+    pub fn right_biased(self) -> Option<SyntaxToken<'a>> {
+        match self {
+            TokenAtOffset::None => None,
+            TokenAtOffset::Single(token) | TokenAtOffset::Between(_, token) => Some(token),
+        }
+    }
+}
+
 /// A child of a node: a node or a token.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SyntaxElement<'a> {
@@ -92,6 +121,38 @@ impl<'a> SyntaxNode<'a> {
             .map(move |element| SyntaxElement::new(tree, element))
     }
 
+    /// The node, then its parent, and so on up to the root.
+    pub fn ancestors(self) -> impl Iterator<Item = SyntaxNode<'a>> + Clone + 'a {
+        std::iter::successors(Some(self), |node| node.parent())
+    }
+
+    /// The node and everything inside it, each before its children, in source order, trivia
+    /// included.
+    pub fn descendants(self) -> impl Iterator<Item = SyntaxElement<'a>> + Clone + 'a {
+        let tree = self.tree;
+        self.node
+            .walk()
+            .with_trivia()
+            .inside()
+            .map(move |element| SyntaxElement::new(tree, element))
+    }
+
+    /// The child of the same parent right after this node, trivia included.
+    pub fn next_sibling(self) -> Option<SyntaxElement<'a>> {
+        let tree = self.tree;
+        self.node
+            .next()
+            .map(|element| SyntaxElement::new(tree, element))
+    }
+
+    /// The child of the same parent right before this node, trivia included.
+    pub fn prev_sibling(self) -> Option<SyntaxElement<'a>> {
+        let tree = self.tree;
+        self.node
+            .prev()
+            .map(|element| SyntaxElement::new(tree, element))
+    }
+
     /// The first child token of `kind`.
     pub fn first_child_token(self, kind: TokenKind) -> Option<SyntaxToken<'a>> {
         self.children()
@@ -141,6 +202,27 @@ impl<'a> SyntaxToken<'a> {
         SyntaxNode::new(self.tree, parent)
     }
 
+    /// The token's parent, then its parent, and so on up to the root.
+    pub fn ancestors(self) -> impl Iterator<Item = SyntaxNode<'a>> + Clone + 'a {
+        self.parent().ancestors()
+    }
+
+    /// The child of the same parent right after this token, trivia included.
+    pub fn next_sibling(self) -> Option<SyntaxElement<'a>> {
+        let tree = self.tree;
+        self.token
+            .next()
+            .map(|element| SyntaxElement::new(tree, element))
+    }
+
+    /// The child of the same parent right before this token, trivia included.
+    pub fn prev_sibling(self) -> Option<SyntaxElement<'a>> {
+        let tree = self.tree;
+        self.token
+            .prev()
+            .map(|element| SyntaxElement::new(tree, element))
+    }
+
     fn value(self) -> (TokenKind, Option<LexErrorId>) {
         match self.token.value() {
             Value::Token { kind, error } => (kind, error),
@@ -185,6 +267,22 @@ impl<'a> SyntaxElement<'a> {
         match self {
             SyntaxElement::Node(node) => node.parent(),
             SyntaxElement::Token(token) => Some(token.parent()),
+        }
+    }
+
+    /// The child of the same parent right after this one, trivia included.
+    pub fn next_sibling(self) -> Option<SyntaxElement<'a>> {
+        match self {
+            SyntaxElement::Node(node) => node.next_sibling(),
+            SyntaxElement::Token(token) => token.next_sibling(),
+        }
+    }
+
+    /// The child of the same parent right before this one, trivia included.
+    pub fn prev_sibling(self) -> Option<SyntaxElement<'a>> {
+        match self {
+            SyntaxElement::Node(node) => node.prev_sibling(),
+            SyntaxElement::Token(token) => token.prev_sibling(),
         }
     }
 

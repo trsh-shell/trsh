@@ -3,24 +3,22 @@
 use expect_test::expect;
 use std::sync::Arc;
 
-use trsh_syntax::{Diagnostic, NodeKind, SyntaxElement, SyntaxNode, TokenKind};
+use trsh_syntax::{Diagnostic, NodeKind, SyntaxElement, SyntaxNode, TokenAtOffset, TokenKind};
 
 use crate::common::parse;
 
-/// The node of `kind` that comes first in the tree, depth first.
-fn find(node: SyntaxNode<'_>, kind: NodeKind) -> Option<SyntaxNode<'_>> {
-    if node.kind() == kind {
-        return Some(node);
-    }
-    node.children()
+/// The first node of `kind` in `node`, depth first.
+fn find(node: SyntaxNode<'_>, kind: NodeKind) -> SyntaxNode<'_> {
+    node.descendants()
         .filter_map(SyntaxElement::into_node)
-        .find_map(|child| find(child, kind))
+        .find(|node| node.kind() == kind)
+        .expect("the node is there")
 }
 
 #[test]
 fn children_with_and_without_trivia() {
     let tree = parse("let x = 1 # one\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt).unwrap();
+    let stmt = find(tree.root(), NodeKind::LetStmt);
     expect![[r##"
         [
             LetKw@0..3 "let",
@@ -52,7 +50,7 @@ fn children_with_and_without_trivia() {
 #[test]
 fn children_backwards() {
     let tree = parse("let x = 1\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt).unwrap();
+    let stmt = find(tree.root(), NodeKind::LetStmt);
     let forwards: Vec<_> = stmt.children().collect();
     let mut backwards: Vec<_> = stmt.children().rev().collect();
     backwards.reverse();
@@ -62,7 +60,7 @@ fn children_backwards() {
 #[test]
 fn first_child_token_of_a_kind() {
     let tree = parse("let x = a.b\n");
-    let field = find(tree.root(), NodeKind::FieldExpr).unwrap();
+    let field = find(tree.root(), NodeKind::FieldExpr);
     let name = field.first_child_token(TokenKind::Ident).unwrap();
     assert_eq!((name.text(), name.range()), ("b", 10..11));
     assert_eq!(name.parent(), field);
@@ -72,7 +70,7 @@ fn first_child_token_of_a_kind() {
 #[test]
 fn parents_up_to_the_root() {
     let tree = parse("echo hi\n");
-    let token = tree.token_at(5).unwrap();
+    let token = tree.token_at_offset(5).right_biased().unwrap();
     let mut kinds = vec![format!("{token:?}")];
     let mut node = Some(token.parent());
     while let Some(parent) = node {
@@ -96,31 +94,37 @@ fn parents_up_to_the_root() {
 #[test]
 fn the_token_at_an_offset() {
     let tree = parse("echo hi\n");
-    let found: Vec<_> = (0..=8).map(|offset| tree.token_at(offset)).collect();
+    let found: Vec<_> = (0..=9).map(|offset| tree.token_at_offset(offset)).collect();
     expect![[r#"
         [
-            Some(
+            Single(
                 WordText@0..4 "echo",
             ),
-            Some(
+            Single(
                 WordText@0..4 "echo",
             ),
-            Some(
+            Single(
                 WordText@0..4 "echo",
             ),
-            Some(
+            Single(
                 WordText@0..4 "echo",
             ),
-            Some(
+            Between(
+                WordText@0..4 "echo",
                 Whitespace@4..5 " ",
             ),
-            Some(
+            Between(
+                Whitespace@4..5 " ",
                 WordText@5..7 "hi",
             ),
-            Some(
+            Single(
                 WordText@5..7 "hi",
             ),
-            Some(
+            Between(
+                WordText@5..7 "hi",
+                Newline@7..8 "\n",
+            ),
+            Single(
                 Newline@7..8 "\n",
             ),
             None,
@@ -134,14 +138,18 @@ fn an_empty_source_has_an_empty_root() {
     let tree = parse("");
     assert_eq!(tree.root().range(), 0..0);
     assert_eq!(tree.root().children().count(), 0);
-    assert_eq!(tree.token_at(0), None);
+    assert_eq!(tree.token_at_offset(0), TokenAtOffset::None);
+    assert_eq!(
+        tree.covering_element(0..0),
+        Some(SyntaxElement::Node(tree.root()))
+    );
 }
 
 #[test]
 fn a_missing_node_leads_to_its_diagnostic() {
     let tree = parse("let x =  \n");
-    let stmt = find(tree.root(), NodeKind::LetStmt).unwrap();
-    let missing = find(stmt, NodeKind::Missing).unwrap();
+    let stmt = find(tree.root(), NodeKind::LetStmt);
+    let missing = find(stmt, NodeKind::Missing);
     assert_eq!(missing.range(), 7..7);
     let cause = missing.cause().unwrap();
     let Diagnostic::Parse { error, .. } = tree.diagnostic(cause) else {
@@ -154,7 +162,7 @@ fn a_missing_node_leads_to_its_diagnostic() {
 #[test]
 fn an_error_token_leads_to_its_diagnostic() {
     let tree = parse("echo a;\n");
-    let token = tree.token_at(6).unwrap();
+    let token = tree.token_at_offset(6).right_biased().unwrap();
     assert_eq!(token.kind(), TokenKind::Error);
     let cause = token.cause().unwrap();
     let Diagnostic::Lex { error, .. } = tree.diagnostic(cause) else {
@@ -196,4 +204,121 @@ fn handles_are_equal_only_within_one_tree() {
     let other = trsh_syntax::SyntaxTree::parse(text).unwrap();
     assert_eq!(one.root(), one.root());
     assert_ne!(one.root(), other.root());
+}
+
+#[test]
+fn siblings_and_ancestors() {
+    let tree = parse("let x = 1\n");
+    let name = find(tree.root(), NodeKind::Name);
+    let next: Vec<_> =
+        std::iter::successors(name.next_sibling(), |element| element.next_sibling()).collect();
+    let prev: Vec<_> =
+        std::iter::successors(name.prev_sibling(), |element| element.prev_sibling()).collect();
+    let ancestors: Vec<_> = name.ancestors().collect();
+    expect![[r#"
+        (
+            [
+                Whitespace@5..6 " ",
+                Eq@6..7 "=",
+                Whitespace@7..8 " ",
+                Literal@8..9,
+                Newline@9..10 "\n",
+            ],
+            [
+                Whitespace@3..4 " ",
+                LetKw@0..3 "let",
+            ],
+            [
+                Name@4..5,
+                LetStmt@0..10,
+                SourceFile@0..10,
+            ],
+        )
+    "#]]
+    .assert_debug_eq(&(next, prev, ancestors));
+}
+
+#[test]
+#[expect(
+    clippy::reversed_empty_ranges,
+    reason = "a reversed range is covered by nothing"
+)]
+fn the_element_covering_a_range() {
+    let tree = parse("let x = a + b\n");
+    let found: Vec<_> = [
+        0..0,
+        0..3,
+        4..5,
+        8..13,
+        9..10,
+        8..9,
+        2..5,
+        14..14,
+        15..15,
+        3..2,
+    ]
+    .into_iter()
+    .map(|range| (range.clone(), tree.covering_element(range)))
+    .collect();
+    expect![[r#"
+        [
+            (
+                0..0,
+                Some(
+                    LetKw@0..3 "let",
+                ),
+            ),
+            (
+                0..3,
+                Some(
+                    LetKw@0..3 "let",
+                ),
+            ),
+            (
+                4..5,
+                Some(
+                    Ident@4..5 "x",
+                ),
+            ),
+            (
+                8..13,
+                Some(
+                    BinaryExpr@8..13,
+                ),
+            ),
+            (
+                9..10,
+                Some(
+                    Whitespace@9..10 " ",
+                ),
+            ),
+            (
+                8..9,
+                Some(
+                    Ident@8..9 "a",
+                ),
+            ),
+            (
+                2..5,
+                Some(
+                    LetStmt@0..14,
+                ),
+            ),
+            (
+                14..14,
+                Some(
+                    SourceFile@0..14,
+                ),
+            ),
+            (
+                15..15,
+                None,
+            ),
+            (
+                3..2,
+                None,
+            ),
+        ]
+    "#]]
+    .assert_debug_eq(&found);
 }

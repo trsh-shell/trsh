@@ -22,6 +22,7 @@ mod diagnostic;
 mod syntax;
 
 use std::fmt;
+use std::ops::Range;
 use std::sync::Arc;
 
 use trsh_diag::Emitted;
@@ -29,7 +30,7 @@ use trsh_lexer::{LexErrorIdx, Lexed, Source};
 use trsh_parser::{Parse, ParseErrorIdx};
 
 pub use diagnostic::Diagnostic;
-pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
+pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
 pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};
 pub use trsh_parser::{ErrorCause, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
@@ -89,10 +90,40 @@ impl SyntaxTree {
         root
     }
 
-    /// The token that holds the byte at `offset`: the one that starts at or before it and ends
-    /// after it, trivia included. A zero-width token holds no byte, so it is never the one, and
-    /// no token is at the end of the source.
-    pub fn token_at(&self, offset: u32) -> Option<SyntaxToken<'_>> {
+    /// The tokens at `offset`: the one holding the byte there, and the one ending there if it
+    /// is another, trivia included. Zero-width tokens hold no byte and are never among them.
+    pub fn token_at_offset(&self, offset: u32) -> TokenAtOffset<'_> {
+        let right = self.token_holding(offset);
+        let left = offset
+            .checked_sub(1)
+            .and_then(|before| self.token_holding(before));
+        match (left, right) {
+            (Some(left), Some(right)) if left == right => TokenAtOffset::Single(right),
+            (Some(left), Some(right)) => TokenAtOffset::Between(left, right),
+            (Some(token), None) | (None, Some(token)) => TokenAtOffset::Single(token),
+            (None, None) => TokenAtOffset::None,
+        }
+    }
+
+    /// The smallest node or token whose range covers `range`, ignoring zero-width ones: one
+    /// that starts at or before its start and ends at or after its end, and for an empty range,
+    /// holds the byte there. At the end of the source the root covers an empty range. `None`
+    /// if `range` is reversed or runs past the source.
+    pub fn covering_element(&self, range: Range<u32>) -> Option<SyntaxElement<'_>> {
+        if range.start > range.end || range.end as usize > self.text.len() {
+            return None;
+        }
+        match self
+            .tree
+            .node_with_range(range.start as usize..range.end as usize)
+        {
+            Some(element) => Some(SyntaxElement::new(self, element)),
+            None => Some(SyntaxElement::Node(self.root())),
+        }
+    }
+
+    /// The token that holds the byte at `offset`.
+    fn token_holding(&self, offset: u32) -> Option<SyntaxToken<'_>> {
         let at = offset as usize;
         let element = self.tree.node_with_range(at..at)?;
         let token = element

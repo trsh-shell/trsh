@@ -1,34 +1,17 @@
 //! Properties of the tree built for any source.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use proptest::prelude::*;
-use trsh_syntax::{ErrorCause, NodeKind, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree};
+use trsh_syntax::{
+    ErrorCause, NodeKind, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenAtOffset,
+};
 use trsh_test_support::{
     doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
 };
 
 use crate::common;
-
-/// Every node and token, in source order, each before its children.
-fn preorder(root: SyntaxNode<'_>) -> Vec<SyntaxElement<'_>> {
-    let mut out = vec![SyntaxElement::Node(root)];
-    let mut stack = vec![root.children()];
-    while let Some(children) = stack.last_mut() {
-        match children.next() {
-            Some(element) => {
-                out.push(element);
-                if let SyntaxElement::Node(node) = element {
-                    stack.push(node.children());
-                }
-            }
-            None => {
-                stack.pop();
-            }
-        }
-    }
-    out
-}
 
 fn tokens<'a>(elements: &[SyntaxElement<'a>]) -> Vec<SyntaxToken<'a>> {
     elements
@@ -42,7 +25,7 @@ fn check_lossless(src: &str, tree: &SyntaxTree) {
     let root = tree.root();
     assert_eq!(root.range(), 0..src.len() as u32, "in {src:?}");
     assert_eq!(root.text(), src);
-    let text: String = tokens(&preorder(root))
+    let text: String = tokens(&root.descendants().collect::<Vec<_>>())
         .iter()
         .map(|token| token.text())
         .collect();
@@ -52,7 +35,7 @@ fn check_lossless(src: &str, tree: &SyntaxTree) {
 /// Every range is ordered and on char boundaries, each child is inside its parent and names it
 /// as its parent, and siblings are in order without overlapping.
 fn check_ranges(src: &str, tree: &SyntaxTree) {
-    for element in preorder(tree.root()) {
+    for element in tree.root().descendants() {
         let range = element.range();
         assert!(range.start <= range.end, "{element:?} in {src:?}");
         for at in [range.start, range.end] {
@@ -94,7 +77,7 @@ fn check_causes(src: &str, tree: &SyntaxTree) {
         diagnostics.len(),
         "each diagnostic is there once"
     );
-    for element in preorder(tree.root()) {
+    for element in tree.root().descendants() {
         let (cause, stands_for_error) = match element {
             SyntaxElement::Node(node) => (
                 node.cause(),
@@ -121,22 +104,99 @@ fn check_causes(src: &str, tree: &SyntaxTree) {
     }
 }
 
-/// At every offset, the token found is the one holding the byte there: the token that starts
-/// at or before it and ends after it, so zero-width tokens are never found, nor anything at the
-/// source's end.
-fn check_token_at(src: &str, tree: &SyntaxTree) {
-    let holding: Vec<SyntaxToken<'_>> = tokens(&preorder(tree.root()))
+/// At every offset, the tokens found are those that touch it, zero-width ones aside: the one
+/// holding the byte there, and the one ending there.
+fn check_token_at_offset(src: &str, tree: &SyntaxTree) {
+    let solid: Vec<SyntaxToken<'_>> = tokens(&tree.root().descendants().collect::<Vec<_>>())
         .into_iter()
         .filter(|token| !token.range().is_empty())
         .collect();
-    for offset in 0..=src.len() as u32 {
-        let after = holding.partition_point(|token| token.range().end <= offset);
-        let expected = holding
-            .get(after)
-            .filter(|token| token.range().contains(&offset))
-            .copied();
-        assert_eq!(tree.token_at(offset), expected, "at {offset} in {src:?}");
+    for offset in 0..=src.len() as u32 + 1 {
+        let first = solid.partition_point(|token| token.range().end < offset);
+        let touching: Vec<_> = solid[first..]
+            .iter()
+            .take_while(|token| token.range().start <= offset)
+            .copied()
+            .collect();
+        let expected = match touching[..] {
+            [] => TokenAtOffset::None,
+            [token] => TokenAtOffset::Single(token),
+            [left, right] => TokenAtOffset::Between(left, right),
+            _ => panic!("at most two tokens touch an offset: {touching:?}"),
+        };
+        assert_eq!(
+            tree.token_at_offset(offset),
+            expected,
+            "at {offset} in {src:?}"
+        );
     }
+}
+
+/// Each node's children are the elements of its descendants whose parent it is, in order, and
+/// its descendants are itself and its children's descendants. Siblings link to each other, and
+/// ancestors run from a node up to the root.
+#[expect(
+    clippy::mutable_key_type,
+    reason = "a handle hashes and compares by its tree and its id, which never change"
+)]
+fn check_navigation(src: &str, tree: &SyntaxTree) {
+    let root = tree.root();
+    let all: Vec<SyntaxElement<'_>> = root.descendants().collect();
+    let mut children: HashMap<SyntaxNode<'_>, Vec<SyntaxElement<'_>>> = HashMap::new();
+    for &element in &all[1..] {
+        let parent = element.parent().expect("only the root has no parent");
+        children.entry(parent).or_default().push(element);
+    }
+    assert_eq!(root.parent(), None);
+    for (at, &element) in all.iter().enumerate() {
+        let SyntaxElement::Node(node) = element else {
+            continue;
+        };
+        let expected = children.get(&node).map_or(&[][..], Vec::as_slice);
+        let found: Vec<_> = node.children().collect();
+        assert_eq!(found, expected, "the children of {node:?}, in {src:?}");
+        for (index, child) in found.iter().enumerate() {
+            let prev = index.checked_sub(1).map(|prev| found[prev]);
+            assert_eq!(child.prev_sibling(), prev, "{child:?} in {src:?}");
+            assert_eq!(child.next_sibling(), found.get(index + 1).copied());
+        }
+        let ancestors: Vec<_> = node.ancestors().collect();
+        assert_eq!(ancestors.first(), Some(&node));
+        assert_eq!(ancestors.last(), Some(&root), "{node:?} in {src:?}");
+        let descendants: Vec<_> = node.descendants().collect();
+        let inside = all[at..]
+            .iter()
+            .take_while(|element| {
+                element
+                    .parent()
+                    .is_some_and(|parent| parent.ancestors().any(|ancestor| ancestor == node))
+                    || **element == SyntaxElement::Node(node)
+            })
+            .count();
+        assert_eq!(descendants, all[at..at + inside], "{node:?} in {src:?}");
+    }
+}
+
+/// The covering element of a range is the last element in preorder, so the innermost, that
+/// covers it, zero-width ones aside; the root covers an empty range at the end.
+fn check_covering_element(src: &str, tree: &SyntaxTree, range: Range<u32>) {
+    let found = tree.covering_element(range.clone());
+    if range.start > range.end || range.end as usize > src.len() {
+        assert_eq!(found, None, "{range:?} in {src:?}");
+        return;
+    }
+    let innermost = tree.root().descendants().filter(|element| {
+        let covered = element.range();
+        !covered.is_empty()
+            && covered.start <= range.start
+            && range.end <= covered.end
+            && range.start < covered.end
+    });
+    let expected = innermost.last().unwrap_or_else(|| {
+        assert_eq!(range, src.len() as u32..src.len() as u32, "in {src:?}");
+        SyntaxElement::Node(tree.root())
+    });
+    assert_eq!(found, Some(expected), "{range:?} in {src:?}");
 }
 
 fn check_all(src: &str) {
@@ -144,7 +204,8 @@ fn check_all(src: &str) {
     check_lossless(src, &tree);
     check_ranges(src, &tree);
     check_causes(src, &tree);
-    check_token_at(src, &tree);
+    check_token_at_offset(src, &tree);
+    check_navigation(src, &tree);
 }
 
 proptest! {
@@ -163,6 +224,18 @@ proptest! {
     #[test]
     fn doc_examples_with_inserted_text(src in doc_example_with_inserted_text()) {
         check_all(&src);
+    }
+
+    #[test]
+    fn covering_elements(src in doc_example_with_inserted_text(), ranges in prop::collection::vec((any::<u32>(), 0..40u32), 8)) {
+        let tree = common::parse(&src);
+        let len = src.len() as u32 + 2;
+        for (start, width) in ranges {
+            let start = start % len;
+            check_covering_element(&src, &tree, start..start);
+            check_covering_element(&src, &tree, start..start + width);
+            check_covering_element(&src, &tree, start + width..start);
+        }
     }
 }
 
