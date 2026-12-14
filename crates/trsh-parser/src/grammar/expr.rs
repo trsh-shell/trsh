@@ -28,17 +28,11 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
     TokenKind::IfKw,
 ]));
 
-/// Tokens that end an expression's context: a missing expression before one of them is
-/// reported without skipping it.
-const EXPR_STOP: TokenSet = TokenSet::new(&[
-    TokenKind::Comma,
-    TokenKind::Colon,
-    TokenKind::Eq,
-    TokenKind::ThenKw,
-    TokenKind::ElseKw,
-    TokenKind::InKw,
-    TokenKind::ForKw,
-]);
+/// What an element of a comma-separated list goes on from.
+const COMMA: TokenSet = TokenSet::new(&[TokenKind::Comma]);
+
+/// What a comprehension clause's expression goes on from: the next clause.
+const COMPREHENSION_CLAUSE: TokenSet = TokenSet::new(&[TokenKind::ForKw, TokenKind::IfKw]);
 
 /// Binding power of the operand of `not`: everything above `and`.
 const NOT_OPERAND: u8 = 7;
@@ -142,9 +136,17 @@ const MULTIPLICATIVE: TokenSet = TokenSet::new(&[
     TokenKind::Percent,
 ]);
 
-/// A whole expression, or an error if none starts here.
+/// A whole expression that runs to the end of its line or bracket, or an error if none
+/// starts here.
 pub(super) fn expr(p: &mut Parser) -> Option<CompletedMarker> {
-    expr_bp(p, 0)
+    expr_before(p, TokenSet::EMPTY)
+}
+
+/// A whole expression, or an error if none starts here. `stop` holds the tokens the caller
+/// goes on from, such as the `,` after a list element: recovery inside the expression skips
+/// up to one of them, or to the end of the line or bracket, so one mistake is skipped once.
+pub(super) fn expr_before(p: &mut Parser, stop: TokenSet) -> Option<CompletedMarker> {
+    expr_bp(p, 0, stop)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,24 +196,24 @@ impl Outermost {
 /// right side is parsed with a higher `min_bp` than the operator's left power, so without
 /// brackets the recursion depth is bounded by the number of precedence levels. Brackets
 /// count toward the lexer's nesting budget, and `if` expressions toward their own.
-fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
+fn expr_bp(p: &mut Parser, min_bp: u8, stop: TokenSet) -> Option<CompletedMarker> {
     let prefixes = prefix_ops(p, min_bp);
     let outermost = prefixes
         .first()
         .map_or(Outermost::Atom, |prefix| Outermost::Prefix(prefix.op));
     let mut operand = if p.at_set(ATOM_START) {
-        Some(atom(p))
+        Some(atom(p, stop))
     } else {
-        p.recover(Expected::Expression, EXPR_STOP);
+        p.recover(Expected::Expression, stop);
         None
     };
     for prefix in prefixes.into_iter().rev() {
         if let Some(lhs) = operand {
-            operators(p, lhs, prefix.operand_bp, Outermost::Atom);
+            operators(p, lhs, prefix.operand_bp, Outermost::Atom, stop);
         }
         operand = Some(prefix.marker.complete(p, NodeKind::PrefixExpr));
     }
-    operand.map(|lhs| operators(p, lhs, min_bp, outermost))
+    operand.map(|lhs| operators(p, lhs, min_bp, outermost, stop))
 }
 
 /// `not` and `-`, innermost last. `not` binds looser than comparisons and arithmetic, so it
@@ -253,6 +255,7 @@ fn operators(
     mut lhs: CompletedMarker,
     min_bp: u8,
     mut outermost: Outermost,
+    stop: TokenSet,
 ) -> CompletedMarker {
     let mut progress = Progress::default();
     loop {
@@ -271,7 +274,7 @@ fn operators(
         if op.binding_power().left < min_bp {
             break;
         }
-        lhs = binary(p, lhs, op, outermost);
+        lhs = binary(p, lhs, op, outermost, stop);
         outermost = Outermost::Binary(op);
     }
     lhs
@@ -304,6 +307,7 @@ fn binary(
     lhs: CompletedMarker,
     op: BinaryOp,
     outermost: Outermost,
+    stop: TokenSet,
 ) -> CompletedMarker {
     if op.is_comparison() && outermost.is_comparison() {
         let range = p.current_range();
@@ -317,7 +321,7 @@ fn binary(
     for _ in 0..op.token_count() {
         p.bump();
     }
-    expr_bp(p, op.binding_power().right);
+    expr_bp(p, op.binding_power().right, stop);
     m.complete(p, op.node_kind())
 }
 
@@ -387,7 +391,7 @@ fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
         return ArgOrder::Named;
     }
     let start = p.position();
-    expr(p);
+    expr_before(p, COMMA);
     match order {
         ArgOrder::Positional => {}
         ArgOrder::Named => {
@@ -402,12 +406,12 @@ fn named_arg(p: &mut Parser) {
     let m = p.start();
     p.bump();
     p.bump();
-    expr(p);
+    expr_before(p, COMMA);
     m.complete(p, NodeKind::NamedArg);
 }
 
 /// An operand without operators. The caller checks [`ATOM_START`].
-fn atom(p: &mut Parser) -> CompletedMarker {
+fn atom(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     if p.at_set(LITERAL) {
         token_node(p, NodeKind::Literal)
     } else if p.at(TokenKind::Ident) {
@@ -419,11 +423,11 @@ fn atom(p: &mut Parser) -> CompletedMarker {
     } else if p.at(TokenKind::DollarParen) {
         command::command_subst(p)
     } else {
-        bracket_or_keyword(p)
+        bracket_or_keyword(p, stop)
     }
 }
 
-fn bracket_or_keyword(p: &mut Parser) -> CompletedMarker {
+fn bracket_or_keyword(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     if p.at(TokenKind::LParen) {
         paren(p)
     } else if p.at(TokenKind::LBracket) {
@@ -431,7 +435,7 @@ fn bracket_or_keyword(p: &mut Parser) -> CompletedMarker {
     } else if p.at(TokenKind::LBrace) {
         map(p)
     } else if p.at(TokenKind::IfKw) {
-        if_expr(p)
+        if_expr(p, stop)
     } else {
         reserved(p)
     }
@@ -493,14 +497,14 @@ fn list(p: &mut Parser) -> CompletedMarker {
 }
 
 fn list_body(p: &mut Parser) -> NodeKind {
-    expr(p);
+    expr_before(p, COMMA.union(TokenSet::new(&[TokenKind::ForKw])));
     if p.at(TokenKind::ForKw) {
         comprehension_clauses(p);
         return NodeKind::ListComp;
     }
     match separator(p, TokenKind::RBracket) {
         ListStep::Next => comma_list(p, TokenKind::RBracket, |p| {
-            expr(p);
+            expr_before(p, COMMA);
         }),
         ListStep::End => {}
     }
@@ -527,14 +531,14 @@ fn comp_for(p: &mut Parser) {
     p.bump();
     name(p, TokenSet::new(&[TokenKind::InKw]));
     p.expect(TokenKind::InKw, Expected::In);
-    expr(p);
+    expr_before(p, COMPREHENSION_CLAUSE);
     m.complete(p, NodeKind::CompFor);
 }
 
 fn comp_if(p: &mut Parser) {
     let m = p.start();
     p.bump();
-    expr(p);
+    expr_before(p, COMPREHENSION_CLAUSE);
     m.complete(p, NodeKind::CompIf);
 }
 
@@ -554,7 +558,7 @@ fn map_entry(p: &mut Parser) {
     let m = p.start();
     map_key(p);
     if p.eat(TokenKind::Colon) {
-        expr(p);
+        expr_before(p, COMMA);
     } else {
         p.recover(Expected::Colon, TokenSet::new(&[TokenKind::Comma]));
     }
@@ -576,22 +580,23 @@ fn map_key(p: &mut Parser) {
 }
 
 /// `if cond then a else b`. Each branch extends as far as it can: `else` is no operator, so
-/// the `then` branch ends at it, and a nested `if` takes the first `else`.
-fn if_expr(p: &mut Parser) -> CompletedMarker {
-    match p.in_if_expr(if_expr_parts) {
+/// the `then` branch ends at it, and a nested `if` takes the first `else`. `stop` holds what
+/// the caller goes on from.
+fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
+    match p.in_if_expr(|p| if_expr_parts(p, stop)) {
         IfNesting::Parsed(parsed) => parsed,
         IfNesting::TooDeep => if_too_deep(p),
     }
 }
 
-fn if_expr_parts(p: &mut Parser) -> CompletedMarker {
+fn if_expr_parts(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     let m = p.start();
     p.bump();
-    expr(p);
+    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
     p.expect(TokenKind::ThenKw, Expected::Then);
-    expr(p);
+    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
     if p.expect(TokenKind::ElseKw, Expected::Else) {
-        expr(p);
+        expr_before(p, stop);
     }
     m.complete(p, NodeKind::IfExpr)
 }

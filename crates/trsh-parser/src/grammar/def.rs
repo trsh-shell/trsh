@@ -156,7 +156,7 @@ fn param(p: &mut Parser) {
         TokenSet::new(&[TokenKind::Comma, TokenKind::RParen, TokenKind::Eq]),
     );
     if p.eat(TokenKind::Eq) {
-        expr::expr(p);
+        expr::expr_before(p, TokenSet::new(&[TokenKind::Comma]));
     }
     m.complete(p, NodeKind::Param);
 }

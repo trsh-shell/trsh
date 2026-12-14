@@ -3478,6 +3478,111 @@ fn bad_list_elements() {
 }
 
 #[test]
+fn one_mistake_in_a_list_element_is_skipped_once() {
+    check(
+        "let a = [1, @ = 2, 3]\nlet b = f(x,] y = 1)\nlet c = {k: if a then @ = 1 else 2, j: 3}\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Comma ","
+                  Whitespace " "
+                  Error
+                    Error "@"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Int "2"
+                  Comma ","
+                  Whitespace " "
+                  Literal
+                    Int "3"
+                  RBracket "]"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "b"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "x"
+                    Comma ","
+                    Error
+                      Error "]"
+                      Whitespace " "
+                      Ident "y"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Int "1"
+                    RParen ")"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "c"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                MapExpr
+                  LBrace "{"
+                  MapEntry
+                    Ident "k"
+                    Colon ":"
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      ThenKw "then"
+                      Whitespace " "
+                      Error
+                        Error "@"
+                        Whitespace " "
+                        Eq "="
+                        Whitespace " "
+                        Int "1"
+                      Whitespace " "
+                      ElseKw "else"
+                      Whitespace " "
+                      Literal
+                        Int "2"
+                  Comma ","
+                  Whitespace " "
+                  MapEntry
+                    Ident "j"
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "3"
+                  RBrace "}"
+                Newline "\n"
+            lex error 12..13: unexpected character `@`
+            lex error 34..35: this `]` doesn't close any open bracket
+            lex error 65..66: unexpected character `@`
+        "#]],
+    );
+}
+
+#[test]
 fn bad_param_keeps_its_close_paren() {
     check(
         "fn f(1, b)\n    return b\n",

@@ -91,33 +91,22 @@ fn check_parse(src: &str) -> Parsed {
     }
 }
 
-/// Every run of adjacent `Error` nodes overlaps a diagnostic, touching counting for
-/// zero-width ranges; so without diagnostics there are no `Error` nodes. A run, not each
-/// node: one mistake can make two recoveries skip back to back, as when an expression stops
-/// at a `=` that its list then skips.
+/// Every `Error` node overlaps a diagnostic, touching counting for zero-width ranges; so
+/// without diagnostics there are no `Error` nodes.
 fn check_error_nodes(src: &str, parsed: &Parsed) {
-    let mut ranges: Vec<Range<u32>> = parsed
+    for node in parsed
         .nodes
         .iter()
         .filter(|node| node.kind == NodeKind::Error)
-        .map(|node| node.range.clone())
-        .collect();
-    ranges.sort_by_key(|range| range.start);
-    let mut runs: Vec<Range<u32>> = Vec::new();
-    for range in ranges {
-        match runs.last_mut() {
-            Some(run) if range.start <= run.end => run.end = run.end.max(range.end),
-            Some(_) | None => runs.push(range),
-        }
-    }
-    for run in runs {
+    {
+        let range = &node.range;
         let overlaps = parsed
             .diagnostics
             .iter()
-            .any(|diagnostic| diagnostic.start <= run.end && run.start <= diagnostic.end);
+            .any(|diagnostic| diagnostic.start <= range.end && range.start <= diagnostic.end);
         assert!(
             overlaps,
-            "the Error nodes at {run:?} must overlap a diagnostic, in {src:?}"
+            "the Error node at {range:?} must overlap a diagnostic, in {src:?}"
         );
     }
 }
