@@ -91,3 +91,50 @@ pub fn doc_example_with_inserted_text() -> impl Strategy<Value = String> {
         insert_wrapped(examples[index % examples.len()].src, pos, &text)
     })
 }
+
+/// Text that nests deep: up to 3000 openers of brackets, strings, operators and blocks after a
+/// `let`, then [`syntax_heavy`] text.
+pub fn deep_nesting() -> impl Strategy<Value = String> {
+    let units = prop::sample::select(vec![
+        "(",
+        "[",
+        "{",
+        "$(",
+        "${",
+        "\"",
+        "-",
+        "not ",
+        "if a then ",
+        "echo (",
+        "\n    ",
+        "f(",
+        "a + ",
+        "a.",
+        "a[",
+        "if ",
+        "if a then 1 else ",
+        "{a: ",
+        "\"${",
+        "echo \"$(",
+    ]);
+    (prop::collection::vec(units, 0..3000), syntax_heavy())
+        .prop_map(|(units, tail)| format!("let x = {}{tail}", units.concat()))
+}
+
+/// Lines that each repeat one unit, which nests one level deeper each time.
+pub const CHAINS: [(&str, &str); 14] = [
+    ("let x = ", "-"),
+    ("let x = ", "not "),
+    ("let x = a", " + a"),
+    ("let x = a", " * a + a"),
+    ("let x = a", " || a"),
+    ("let x = a", ".b"),
+    ("let x = a", "[0]"),
+    ("let x = f", "(1)"),
+    ("set a", ".b"),
+    ("let x = ", "if a then 1 else "),
+    ("let x = ", "if a then "),
+    ("let x = ", "if "),
+    ("echo ", "\"$(echo "),
+    ("if a\n", "    "),
+];

@@ -12,7 +12,8 @@ use trsh_parser::{
     ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
 };
 use trsh_test_support::{
-    doc_example_with_inserted_text, doc_examples, insert_wrapped, proptest_config, syntax_heavy,
+    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, insert_wrapped,
+    proptest_config, syntax_heavy,
 };
 
 /// Lexes `src`.
@@ -391,32 +392,10 @@ proptest! {
     }
 
     #[test]
-    fn deep_nesting_from_source(units in prop::collection::vec(prop::sample::select(vec![
-        "(", "[", "{", "$(", "${", "\"", "-", "not ", "if a then ", "echo (", "\n    ", "f(",
-        "a + ", "a.", "a[", "if ", "if a then 1 else ", "{a: ", "\"${", "echo \"$(",
-    ]), 0..3000), tail in syntax_heavy()) {
-        let src = format!("let x = {}{tail}", units.concat());
+    fn deep_nesting_from_source(src in deep_nesting()) {
         check_all(&src);
     }
 }
-
-/// Lines that each repeat one unit, which nests one level deeper each time.
-const CHAINS: [(&str, &str); 14] = [
-    ("let x = ", "-"),
-    ("let x = ", "not "),
-    ("let x = a", " + a"),
-    ("let x = a", " * a + a"),
-    ("let x = a", " || a"),
-    ("let x = a", ".b"),
-    ("let x = a", "[0]"),
-    ("let x = f", "(1)"),
-    ("set a", ".b"),
-    ("let x = ", "if a then 1 else "),
-    ("let x = ", "if a then "),
-    ("let x = ", "if "),
-    ("echo ", "\"$(echo "),
-    ("if a\n", "    "),
-];
 
 /// Each chain 100,000 long, far past the budget.
 #[test]
