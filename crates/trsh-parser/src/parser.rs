@@ -572,9 +572,8 @@ impl Parser {
         }
         let marked = self.marked();
         let here = self.here();
-        let skipped = self.skip_until(stop, |p, range| match marked {
-            None => p.report_expected(range, expected, here),
-            Some(marked) => p.continue_marked(marked, MarkSpot::Move),
+        let skipped = self.skip_until(stop, |p, range| {
+            p.report_skipped(marked, range, expected, here)
         });
         Recovered::Skipped(skipped)
     }
@@ -646,14 +645,17 @@ impl Parser {
     }
 
     /// Skips the rest of the line in an `Error` node, reporting `expected` unless the lexer
-    /// reported what's there. At the end of the line, reports `expected` as missing. Returns
+    /// reported what's there. At the end of the line, reports `expected` as missing. Like
+    /// [`recover`](Parser::recover), reports nothing new if something was reported here: the
+    /// skipped tokens extend a parser error here, and are part of an invalid token's. Returns
     /// the error that explains it.
     pub(crate) fn skip_to_line_end(&mut self, expected: Expected) -> ErrorCause {
         if self.at_line_end() {
             return self.error_missing(expected);
         }
+        let marked = self.marked();
         let here = self.here();
-        self.skip_rest_of_line_in_error(|p, range| p.report_expected(range, expected, here))
+        self.skip_rest_of_line_in_error(|p, range| p.report_skipped(marked, range, expected, here))
             .cause
     }
 
@@ -766,6 +768,21 @@ impl Parser {
                 Run::Continues => self.bump(),
                 Run::Ends => break,
             }
+        }
+    }
+
+    /// Reports `expected` over `range`, skipped from `here`, unless `marked` was reported where
+    /// the skip started, which the skipped tokens then extend.
+    fn report_skipped(
+        &mut self,
+        marked: Option<ErrorCause>,
+        range: Range<u32>,
+        expected: Expected,
+        here: Here,
+    ) -> ErrorCause {
+        match marked {
+            None => self.report_expected(range, expected, here),
+            Some(marked) => self.continue_marked(marked, MarkSpot::Move),
         }
     }
 

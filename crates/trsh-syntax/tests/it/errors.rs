@@ -219,6 +219,232 @@ fn field_missing_name() {
 }
 
 #[test]
+fn field_name_is_a_number() {
+    check(
+        "let x = a.1",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  Int "1"
+                Newline ""
+            error 10..11: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_more() {
+    check(
+        "let x = a.1.2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  Float "1.2"
+                Newline ""
+            error 10..13: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "let x = a.b.1 + 2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Ident "b"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  Int "1"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  Int "2"
+                Newline ""
+            error 12..17: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_in_brackets() {
+    check(
+        "let x = f(a.1)",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Error -> parse error 0
+                      Int "1"
+                    RParen ")"
+                Newline ""
+            error 12..13: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "let x = [a.1]",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Missing -> parse error 0
+                  Error -> parse error 0
+                    Int "1"
+                  RBracket "]"
+                Newline ""
+            error 11..12: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_keyword_or_string() {
+    check(
+        "let x = a.if",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  IfKw "if"
+                Newline ""
+            error 10..12: expected a field name, found `if`
+        "#]],
+    );
+    check(
+        r#"let x = a."s""#,
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  DoubleQuote "\""
+                  StrText "s"
+                  DoubleQuote "\""
+                Newline ""
+            error 10..13: expected a field name, found a `"` string
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_paren() {
+    check(
+        "let x = a.(b)",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Missing -> parse error 0
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "b"
+                    RParen ")"
+                Newline ""
+            error 10..10: expected a field name, found `(`
+        "#]],
+    );
+}
+
+#[test]
 fn unclosed_call() {
     check(
         "let x = f(a, b\necho next\n",
