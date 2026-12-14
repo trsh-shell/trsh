@@ -87,8 +87,8 @@ macro_rules! ast {
         }
 
         impl<'a> Piece<'a> for $name<'a> {
-            fn cast(first: SyntaxElement<'a>) -> Option<Self> {
-                support::node_piece(first)
+            fn cast(element: SyntaxElement<'a>) -> Option<Self> {
+                support::node_piece(element)
             }
         }
 
@@ -172,7 +172,6 @@ macro_rules! ast {
                 name: stringify!($part),
                 arity: Arity::$arity,
                 accepts: ast!(@accepts $piece),
-                width: ast!(@width $piece),
                 begun_by: &[$(TokenKind::$begun_by),*],
             },]
             [$($accessors)*
@@ -193,10 +192,6 @@ macro_rules! ast {
         |kind: SyntaxKind| matches!(kind, SyntaxKind::Token($(TokenKind::$kind)|+))
     };
     (@accepts ($view:ident)) => { $view::accepts };
-
-    // How many pieces a piece is: one, but two for `not in`, a `Token<K>`.
-    (@width (token $($kind:ident)|+)) => { |_: SyntaxKind| 1 };
-    (@width ($view:ident)) => { $view::width };
 
     // A variant's element.
     (@element (token $($kind:ident)|+) $piece:ident) => { SyntaxElement::Token($piece) };
@@ -249,23 +244,14 @@ macro_rules! ast {
             fn accepts(kind: SyntaxKind) -> bool {
                 $((ast!(@accepts $piece))(kind))||*
             }
-
-            fn width(kind: SyntaxKind) -> usize {
-                $(
-                    if (ast!(@accepts $piece))(kind) {
-                        return (ast!(@width $piece))(kind);
-                    }
-                )*
-                panic!("{kind:?} starts no variant of {}", stringify!($name))
-            }
         }
 
         impl<'a> Piece<'a> for $name<'a> {
-            fn cast(first: SyntaxElement<'a>) -> Option<Self> {
-                let kind = first.kind();
+            fn cast(element: SyntaxElement<'a>) -> Option<Self> {
+                let kind = element.kind();
                 $(
                     if (ast!(@accepts $piece))(kind) {
-                        return <ast!(@type $piece) as Piece<'a>>::cast(first).map($name::$variant);
+                        return <ast!(@type $piece) as Piece<'a>>::cast(element).map($name::$variant);
                     }
                 )*
                 None

@@ -283,7 +283,7 @@ impl<'t> Printer<'t> {
 
     /// A token piece read as a kind.
     fn token_of<K: ast::Classify + Debug>(&mut self, token: ast::Token<'t, K>) {
-        token.tokens().for_each(|token| self.visit_token(token));
+        self.visit_token(token.syntax());
         self.line(&format!("{:?} {:?}", token.kind(), token.text()));
     }
 

@@ -992,36 +992,19 @@ fn binary_missing_operand() {
 }
 
 #[test]
-fn not_in() {
+fn not_of_in() {
     check(
-        "let x = a not in b\n",
+        "let x = not a in b\n",
         &expect![[r#"
         SourceFile
           LetStmt
             name: Name "x"
-            value: BinaryExpr
-              lhs: NameRef "a"
-              op: NotIn "not in"
-              rhs: NameRef "b"
-    "#]],
-    );
-}
-
-#[test]
-fn not_in_across_a_comment() {
-    check(
-        indoc! {"
-            let x = (a not # c
-                in b)
-        "},
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: ParenExpr expr: BinaryExpr
-              lhs: NameRef "a"
-              op: NotIn "not # c\n    in"
-              rhs: NameRef "b"
+            value: PrefixExpr
+              op: Not "not"
+              operand: BinaryExpr
+                lhs: NameRef "a"
+                op: In "in"
+                rhs: NameRef "b"
     "#]],
     );
 }
@@ -1224,18 +1207,20 @@ fn prefix_exprs() {
 }
 
 #[test]
-fn not_in_and_in() {
+fn not_of_in_and_or() {
     check(
-        "let x = a not in b or c in d\n",
+        "let x = not a in b or c in d\n",
         &expect![[r#"
         SourceFile
           LetStmt
             name: Name "x"
             value: BinaryExpr
-              lhs: BinaryExpr
-                lhs: NameRef "a"
-                op: NotIn "not in"
-                rhs: NameRef "b"
+              lhs: PrefixExpr
+                op: Not "not"
+                operand: BinaryExpr
+                  lhs: NameRef "a"
+                  op: In "in"
+                  rhs: NameRef "b"
               op: Or "or"
               rhs: BinaryExpr
                 lhs: NameRef "c"

@@ -223,11 +223,6 @@ impl<'a> SyntaxToken<'a> {
             .map(|element| SyntaxElement::new(tree, element))
     }
 
-    /// The source of the tree the token is in.
-    pub(crate) fn tree_text(self) -> &'a str {
-        self.tree.text()
-    }
-
     fn value(self) -> (TokenKind, Option<LexErrorId>) {
         match self.token.value() {
             Value::Token { kind, error } => (kind, error),

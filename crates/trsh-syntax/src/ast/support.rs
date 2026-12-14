@@ -27,23 +27,12 @@ pub(super) fn is_piece(element: SyntaxElement<'_>, parts: &[Part]) -> bool {
 }
 
 /// The piece after `element` among its parent's children.
-fn next_piece<'a>(element: SyntaxElement<'a>, parts: &[Part]) -> Option<SyntaxElement<'a>> {
-    std::iter::successors(element.next_sibling(), |sibling| sibling.next_sibling())
-        .find(|&sibling| is_piece(sibling, parts))
-}
-
-/// The piece after the one of `part` that starts with `first`, which is one piece, or two for
-/// `not in`.
-pub(super) fn past<'a>(
-    first: SyntaxElement<'a>,
-    part: &Part,
+pub(super) fn next_piece<'a>(
+    element: SyntaxElement<'a>,
     parts: &[Part],
 ) -> Option<SyntaxElement<'a>> {
-    let mut next = next_piece(first, parts);
-    for _ in 1..part.width(first.kind()) {
-        next = next_piece(next.expect("a piece's children are all there"), parts);
-    }
-    next
+    std::iter::successors(element.next_sibling(), |sibling| sibling.next_sibling())
+        .find(|&sibling| is_piece(sibling, parts))
 }
 
 /// Where part `index` of `node` starts: the first piece past the parts before it, each taking
@@ -58,7 +47,7 @@ fn start<'a>(
         .find(|&element| is_piece(element, parts));
     for part in &parts[..index] {
         while let Some(element) = at.filter(|&element| part.takes(element)) {
-            at = past(element, part, parts);
+            at = next_piece(element, parts);
             if part.arity().is_single() {
                 break;
             }
@@ -75,8 +64,8 @@ fn slot<'a, T: Piece<'a>>(
 ) -> Option<Required<'a, T>> {
     let part = &parts[index];
     debug_assert!(part.arity().is_single(), "{part:?} is a single part");
-    let first = start(node, parts, index).filter(|&first| part.takes(first))?;
-    Some(Required::cast(first).expect("a child its part takes is its piece"))
+    let element = start(node, parts, index).filter(|&element| part.takes(element))?;
+    Some(Required::cast(element).expect("a child its part takes is its piece"))
 }
 
 /// The piece of part `index`, which is always there.
@@ -146,21 +135,21 @@ pub(super) fn many<'a, T: Piece<'a>>(
 }
 
 impl<'a, T: Piece<'a>> Piece<'a> for Required<'a, T> {
-    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
-        match first {
+    fn cast(element: SyntaxElement<'a>) -> Option<Self> {
+        match element {
             SyntaxElement::Node(node) if node.kind() == NodeKind::Missing => {
                 Some(Required::Missing(MissingPiece::new(node)))
             }
             SyntaxElement::Node(_) | SyntaxElement::Token(_) => {
-                T::cast(first).map(Required::Present)
+                T::cast(element).map(Required::Present)
             }
         }
     }
 }
 
 impl<'a> Piece<'a> for SyntaxToken<'a> {
-    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
-        first.into_token()
+    fn cast(element: SyntaxElement<'a>) -> Option<Self> {
+        element.into_token()
     }
 }
 

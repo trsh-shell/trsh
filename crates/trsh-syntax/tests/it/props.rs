@@ -297,7 +297,7 @@ fn check_significant_children(src: &str, tree: &SyntaxTree) {
 /// A node's pieces, as [`ast::pieces`] finds them, are exactly its parts as the table states
 /// them, in order, each taking as many pieces as it can: an `Always` piece is there, a
 /// `Required` one is there or `Missing`, and an `OptionalRequired` one is there or `Missing`
-/// exactly when it is [begun](Part::begun_by). A piece is one of them, but `not in` is two.
+/// exactly when it is [begun](Part::begun_by).
 /// What an `Error` node holds is whatever was skipped.
 fn check_parts(src: &str, tree: &SyntaxTree) {
     for node in tree
@@ -342,12 +342,12 @@ fn read_parts(node: SyntaxNode<'_>) -> Option<Vec<Seen>> {
             }
             Arity::Always | Arity::Required | Arity::Optional | Arity::OptionalRequired => {
                 match rest.first() {
-                    Some(&piece) if part.takes(piece) => part.width(piece.kind()),
+                    Some(&piece) if part.takes(piece) => 1,
                     Some(_) | None => 0,
                 }
             }
         };
-        let taken_pieces = rest.get(..taken)?;
+        let taken_pieces = &rest[..taken];
         let state = if taken == 0 {
             Seen::Absent
         } else if taken_pieces.iter().any(|piece| is_missing(*piece)) {
@@ -680,7 +680,7 @@ else
 ",
     r"let x = -
 ",
-    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l not in m - n / o // p % q
+    r"let x = a + b * c or d and e == f != g < h <= i > j >= k in l - m / n // o % p
 ",
     r"let x = a +
 ",

@@ -53,8 +53,6 @@ enum BinaryOp {
     And,
     /// `== != < <= > >= in`
     Compare,
-    /// `not in`, two tokens.
-    NotIn,
     Additive,
     Multiplicative,
 }
@@ -70,7 +68,7 @@ impl BinaryOp {
             BinaryOp::Fallback => (1, 2),
             BinaryOp::Or => (3, 4),
             BinaryOp::And => (5, 6),
-            BinaryOp::Compare | BinaryOp::NotIn => (7, 8),
+            BinaryOp::Compare => (7, 8),
             BinaryOp::Additive => (9, 10),
             BinaryOp::Multiplicative => (11, 12),
         };
@@ -79,7 +77,7 @@ impl BinaryOp {
 
     fn is_comparison(self) -> bool {
         match self {
-            BinaryOp::Compare | BinaryOp::NotIn => true,
+            BinaryOp::Compare => true,
             BinaryOp::Fallback
             | BinaryOp::Or
             | BinaryOp::And
@@ -92,20 +90,8 @@ impl BinaryOp {
     /// fallback.
     fn is_boolean(self) -> bool {
         match self {
-            BinaryOp::Or | BinaryOp::And | BinaryOp::Compare | BinaryOp::NotIn => true,
+            BinaryOp::Or | BinaryOp::And | BinaryOp::Compare => true,
             BinaryOp::Fallback | BinaryOp::Additive | BinaryOp::Multiplicative => false,
-        }
-    }
-
-    fn token_count(self) -> usize {
-        match self {
-            BinaryOp::NotIn => 2,
-            BinaryOp::Fallback
-            | BinaryOp::Or
-            | BinaryOp::And
-            | BinaryOp::Compare
-            | BinaryOp::Additive
-            | BinaryOp::Multiplicative => 1,
         }
     }
 
@@ -115,7 +101,6 @@ impl BinaryOp {
             BinaryOp::Or
             | BinaryOp::And
             | BinaryOp::Compare
-            | BinaryOp::NotIn
             | BinaryOp::Additive
             | BinaryOp::Multiplicative => NodeKind::BinaryExpr,
         }
@@ -311,8 +296,6 @@ fn binary_op(p: &Parser) -> Option<BinaryOp> {
         Some(BinaryOp::And)
     } else if p.at_set(COMPARE) {
         Some(BinaryOp::Compare)
-    } else if p.at(TokenKind::NotKw) && p.nth_at(1, TokenKind::InKw) {
-        Some(BinaryOp::NotIn)
     } else if p.at_set(ADDITIVE) {
         Some(BinaryOp::Additive)
     } else if p.at_set(MULTIPLICATIVE) {
@@ -340,9 +323,7 @@ fn binary(
         p.error(range, ParseErrorKind::BooleanFallback);
     }
     let m = wrap_operand(p, lhs);
-    for _ in 0..op.token_count() {
-        p.bump();
-    }
+    p.bump();
     expr_bp(p, op.binding_power().right, stop);
     m.complete(p, op.node_kind())
 }
