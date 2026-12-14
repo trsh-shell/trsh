@@ -1,5 +1,7 @@
 //! Test data and helpers shared by the crates' integration tests. A dev-dependency only.
 
+use proptest::test_runner::Config as ProptestConfig;
+
 /// An example from the design doc, from `doc_examples/<name>.trsh`.
 #[derive(Clone, Copy, Debug)]
 pub struct DocExample {
@@ -59,4 +61,15 @@ pub fn insert_wrapped(src: &str, pos: usize, text: &str) -> String {
     let mut out = src.to_owned();
     out.insert_str(wrapped_boundary(src, pos), text);
     out
+}
+
+/// A proptest config running `PROPTEST_CASES` cases if that is set, else `default`.
+/// `ProptestConfig::with_cases` alone ignores the variable.
+pub fn proptest_config(default: u32) -> ProptestConfig {
+    let cases = std::env::var("PROPTEST_CASES").ok().map(|cases| {
+        cases
+            .parse()
+            .expect("PROPTEST_CASES must be a number of cases")
+    });
+    ProptestConfig::with_cases(cases.unwrap_or(default))
 }

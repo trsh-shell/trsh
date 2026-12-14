@@ -6,7 +6,7 @@ use std::ops::Range;
 use proptest::prelude::*;
 use trsh_lexer::TokenKind;
 use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
-use trsh_test_support::{doc_examples, insert_wrapped};
+use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
 
 use crate::common;
 
@@ -225,7 +225,7 @@ const MISTAKES: [char; 24] = [
 const DIAGNOSTICS_PER_MISTAKE: usize = 5;
 
 proptest! {
-    #![proptest_config(common::proptest_config(2048))]
+    #![proptest_config(proptest_config(2048))]
 
     #[test]
     fn arbitrary_strings(src in any::<String>()) {
@@ -280,7 +280,7 @@ fn chains_of_100_000() {
 }
 
 proptest! {
-    #![proptest_config(common::proptest_config(16))]
+    #![proptest_config(proptest_config(16))]
 
     /// Chains up to 100,000 long, half of them within a few times the budget, then any text.
     #[test]

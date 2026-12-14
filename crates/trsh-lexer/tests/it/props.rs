@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
-use trsh_test_support::{doc_examples, wrapped_boundary};
+use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
 
 /// The byte range of each token.
 fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
@@ -365,6 +365,8 @@ const MISTAKES: [char; 22] = [
 const ERRORS_PER_MISTAKE: usize = 4;
 
 proptest! {
+    #![proptest_config(proptest_config(256))]
+
     #[test]
     fn arbitrary_strings(src in any::<String>()) {
         check_invariants(&src);

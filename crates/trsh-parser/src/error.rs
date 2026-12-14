@@ -36,8 +36,8 @@ pub enum ParseErrorKind {
     ExprArgNotWhole,
     /// `not` as the operand of a tighter operator, as in `a + not b`.
     MisplacedNot,
-    /// Code nested past [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH) nodes, as in a chain of
-    /// 100,000 `+`s; the rest of the construct is skipped.
+    /// Code nested past [`MAX_TREE_DEPTH`] nodes, as in a chain of 100,000 `+`s; the rest of
+    /// the construct is skipped.
     TooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,

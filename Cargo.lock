@@ -427,6 +427,9 @@ dependencies = [
 [[package]]
 name = "trsh-test-support"
 version = "0.1.0"
+dependencies = [
+ "proptest",
+]
 
 [[package]]
 name = "unarray"

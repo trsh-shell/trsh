@@ -5,7 +5,6 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use expect_test::Expect;
-use proptest::test_runner::Config as ProptestConfig;
 use trsh_lexer::{Lexed, Source, Token, TokenKind};
 
 use trsh_parser::{NodeKind, Sink, parse, replay};
@@ -101,15 +100,4 @@ impl Sink for Printer<'_> {
     fn close(&mut self) {
         self.depth -= 1;
     }
-}
-
-/// A proptest config running `PROPTEST_CASES` cases if that is set, else `default`.
-/// `ProptestConfig::with_cases` alone ignores the variable.
-pub fn proptest_config(default: u32) -> ProptestConfig {
-    let cases = std::env::var("PROPTEST_CASES").ok().map(|cases| {
-        cases
-            .parse()
-            .expect("PROPTEST_CASES must be a number of cases")
-    });
-    ProptestConfig::with_cases(cases.unwrap_or(default))
 }
