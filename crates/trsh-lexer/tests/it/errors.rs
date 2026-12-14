@@ -1,4 +1,5 @@
 use crate::common;
+use indoc::{formatdoc, indoc};
 
 use common::check;
 use expect_test::expect;
@@ -6,7 +7,10 @@ use expect_test::expect;
 #[test]
 fn tab_in_indentation() {
     check(
-        "if a\n\techo 1\n",
+        indoc! {"
+            if a
+            \techo 1
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -806,7 +810,11 @@ fn errors_display_their_message() {
 #[test]
 fn a_run_of_stray_closers_is_one_error() {
     check(
-        "let x = a)))\necho a)))\nlet y = a)]\n",
+        indoc! {"
+            let x = a)))
+            echo a)))
+            let y = a)]
+        "},
         &expect![[r#"
         LetKw "let"
         Whitespace " "
@@ -1118,7 +1126,10 @@ fn one_error_per_over_deep_bracket_run() {
 #[test]
 fn one_error_per_cut() {
     check(
-        "let x = f([g({a: 1\necho\n",
+        indoc! {"
+            let x = f([g({a: 1
+            echo
+        "},
         &expect![[r#"
         LetKw "let"
         Whitespace " "
@@ -1220,7 +1231,11 @@ fn over_deep_run_spans_continuation_lines() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING};
     let open = "[".repeat(MAX_NESTING);
     let close = "]".repeat(MAX_NESTING);
-    let src = format!("let x = {open}(1,\n    2){close}\necho next\n");
+    let src = formatdoc! {"
+        let x = {open}(1,
+            2){close}
+        echo next
+    "};
     let lexed = common::lex(&src);
     let kinds: Vec<_> = common::errors(&lexed)
         .into_iter()

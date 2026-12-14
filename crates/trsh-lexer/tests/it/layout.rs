@@ -1,4 +1,5 @@
 use crate::common;
+use indoc::indoc;
 
 use common::check;
 use expect_test::expect;
@@ -752,7 +753,15 @@ fn line_continuation_in_brackets_isnt_offside() {
 #[test]
 fn a_misaligned_header_opens_its_block() {
     check(
-        "if a\n    echo 1\n  if b\n    echo 2\n  if c\n      echo 3\necho 4\n",
+        indoc! {"
+            if a
+                echo 1
+              if b
+                echo 2
+              if c
+                  echo 3
+            echo 4
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -810,7 +819,12 @@ fn a_misaligned_header_opens_its_block() {
 #[test]
 fn misaligned_line_that_closes_a_block_gets_no_cut_block() {
     check(
-        "if a\n    if b\n        echo 1\n  echo 2\n",
+        indoc! {"
+            if a
+                if b
+                    echo 1
+              echo 2
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -847,7 +861,13 @@ fn misaligned_line_that_closes_a_block_gets_no_cut_block() {
 #[test]
 fn a_misaligned_line_ends_at_its_blocks_column() {
     check(
-        "if a\n    x\n  y\nif b\n  z\n",
+        indoc! {"
+            if a
+                x
+              y
+            if b
+              z
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -878,7 +898,15 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
         "#]],
     );
     check(
-        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        indoc! {"
+            if a
+                x
+              y
+            echo
+            echo
+            for i in l
+              z
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -919,7 +947,14 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
         "#]],
     );
     check(
-        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        indoc! {"
+            if a
+                if b
+                    x
+                  y
+                if c
+                  z
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "
@@ -962,7 +997,12 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
 #[test]
 fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
     check(
-        "if a\n      x\n    y\n  z\n",
+        indoc! {"
+            if a
+                  x
+                y
+              z
+        "},
         &expect![[r#"
             IfKw "if"
             Whitespace " "

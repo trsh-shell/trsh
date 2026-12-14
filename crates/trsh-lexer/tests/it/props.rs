@@ -1,4 +1,5 @@
 use index_vec::{IndexSlice, IndexVec};
+use indoc::indoc;
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenIdx, TokenKind};
 use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
@@ -480,7 +481,10 @@ fn deep_nesting_doesnt_overflow_the_stack() {
 
 #[test]
 fn lazy_lexer_matches_lex() {
-    let src = "if a\n    echo \"x $y\n";
+    let src = indoc! {r#"
+        if a
+            echo "x $y
+    "#};
     let mut lexer = Lexer::new(source(src));
     let first = lexer.next();
     assert_eq!(first.map(|token| token.kind), Some(TokenKind::IfKw));

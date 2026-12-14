@@ -61,7 +61,8 @@ impl SyntaxTree {
                     let Range { start, end } = &error.range;
                     let mut line = format!("lex error {start}..{end}: {error}");
                     for Range { start, end } in &error.related {
-                        write!(line, "\n  related {start}..{end}").unwrap();
+                        writeln!(line).unwrap();
+                        write!(line, "  related {start}..{end}").unwrap();
                     }
                     line
                 }

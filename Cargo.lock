@@ -445,6 +445,7 @@ version = "0.1.0"
 dependencies = [
  "expect-test",
  "index_vec",
+ "indoc",
  "proptest",
  "trsh-diag",
  "trsh-test-support",
@@ -456,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "expect-test",
  "index_vec",
+ "indoc",
  "proptest",
  "trsh-diag",
  "trsh-lexer",

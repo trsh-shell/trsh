@@ -1,6 +1,7 @@
 //! `cmd`, `fn`, `args` and `default`.
 
 use expect_test::expect;
+use indoc::indoc;
 
 use crate::common;
 
@@ -9,7 +10,10 @@ use common::check;
 #[test]
 fn cmd_signature_parts() {
     check(
-        "cmd c pos ...rest --switch -s/--short --opt=default -o/--other='quoted x' --n=3\n    echo\n",
+        indoc! {"
+            cmd c pos ...rest --switch -s/--short --opt=default -o/--other='quoted x' --n=3
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -85,7 +89,10 @@ fn cmd_signature_parts() {
 #[test]
 fn cmd_without_signature() {
     check(
-        "cmd hello\n    echo hi\n",
+        indoc! {"
+            cmd hello
+                echo hi
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -214,7 +221,10 @@ fn nested_subcommands_and_default() {
 #[test]
 fn fn_params_and_defaults() {
     check(
-        "fn f(a, b = 1, c = [1, 2],)\n    return a\n",
+        indoc! {"
+            fn f(a, b = 1, c = [1, 2],)
+                return a
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -274,7 +284,10 @@ fn fn_params_and_defaults() {
 #[test]
 fn fn_no_params() {
     check(
-        "fn f()\n    return 1\n",
+        indoc! {"
+            fn f()
+                return 1
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -353,7 +366,10 @@ fn args_decl_empty() {
 #[test]
 fn option_with_an_empty_default() {
     check(
-        "cmd c --sep= --level=\"\" -v/--verbose=\n    echo\n",
+        indoc! {r#"
+            cmd c --sep= --level="" -v/--verbose=
+                echo
+        "#},
         &expect![[r#"
             SourceFile
               CmdDef

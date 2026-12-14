@@ -2,6 +2,7 @@
 //! printer in `ast_printer` shows them.
 
 use expect_test::{Expect, expect};
+use indoc::indoc;
 use trsh_test_support::DocExample;
 
 use trsh_syntax::ast::{self, AstNode};
@@ -885,7 +886,10 @@ unset a[]
 #[test]
 fn return_begun_but_broken() {
     check(
-        "fn f()\n    return )\n",
+        indoc! {"
+            fn f()
+                return )
+        "},
         &expect![[r#"
         SourceFile
           FnDef
@@ -900,7 +904,10 @@ fn return_begun_but_broken() {
 #[test]
 fn return_bare() {
     check(
-        "fn f()\n    return\n",
+        indoc! {"
+            fn f()
+                return
+        "},
         &expect![[r#"
         SourceFile
           FnDef
@@ -915,7 +922,10 @@ fn return_bare() {
 #[test]
 fn param_default_missing() {
     check(
-        "fn f(a, b = )\n    return a\n",
+        indoc! {"
+            fn f(a, b = )
+                return a
+        "},
         &expect![[r#"
         SourceFile
           FnDef
@@ -935,7 +945,10 @@ fn param_default_missing() {
 #[test]
 fn if_without_block() {
     check(
-        "if x\nlet y = 1\n",
+        indoc! {"
+            if x
+            let y = 1
+        "},
         &expect![[r#"
         SourceFile
           IfStmt
@@ -997,7 +1010,10 @@ fn not_in() {
 #[test]
 fn not_in_across_a_comment() {
     check(
-        "let x = (a not # c\n    in b)\n",
+        indoc! {"
+            let x = (a not # c
+                in b)
+        "},
         &expect![[r#"
         SourceFile
           LetStmt
@@ -1144,7 +1160,15 @@ fn env_assigns_and_a_misplaced_redirect() {
 #[test]
 fn if_elif_else() {
     check(
-        "if a\n    b\nelif not c\n    d\nelif\nelse\n    e\n",
+        indoc! {"
+            if a
+                b
+            elif not c
+                d
+            elif
+            else
+                e
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -1405,7 +1429,10 @@ fn interp_without_expr() {
 #[test]
 fn signature_flags() {
     check(
-        "cmd c -v -w/ ...2 --sep= -x/--x-long=1\n    echo\n",
+        indoc! {"
+            cmd c -v -w/ ...2 --sep= -x/--x-long=1
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -1438,7 +1465,10 @@ fn signature_flags() {
 #[test]
 fn cmd_without_name() {
     check(
-        "cmd\n    echo\n",
+        indoc! {"
+            cmd
+                echo
+        "},
         &expect![[r#"
         SourceFile
           CmdDef
@@ -1477,7 +1507,10 @@ fn invalid_word_part() {
 #[test]
 fn orphan_else_is_skipped() {
     check(
-        "else\n    echo\n",
+        indoc! {"
+            else
+                echo
+        "},
         &expect![[r"
             SourceFile
             diagnostics:
@@ -1488,7 +1521,10 @@ fn orphan_else_is_skipped() {
 
 #[test]
 fn missing_and_invalid_pieces_name_their_diagnostics() {
-    let tree = common::parse("let x =\necho a(b\n");
+    let tree = common::parse(indoc! {"
+        let x =
+        echo a(b
+    "});
     let mut statements = ast::SourceFile::cast(tree.root())
         .expect("the root is a SourceFile")
         .statements();
