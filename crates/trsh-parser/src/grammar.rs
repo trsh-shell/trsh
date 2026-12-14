@@ -83,9 +83,10 @@
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
 //! name, a map entry's key and value, an `if` expression's `else` branch, the name of a
-//! rest parameter, and the long flag of a flag parameter, as after `-v/` or for a lone `-v`. A `CutBlock` in a block's place is a missing block: a `Missing` node after it
-//! stands for the lexer's error. A missing piece at or right after a `Cut`, or a block missing
-//! after a line the lexer cut, stands for the cut's error.
+//! rest parameter, and the long flag of a flag parameter, as after `-v/` or for a lone `-v`.
+//! A `CutBlock` in a block's place is a missing block: a `Missing` node after it stands for
+//! the lexer's error. A missing piece at or right after a `Cut`, or a block missing after a
+//! line the lexer cut, stands for the cut's error.
 //!
 //! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
