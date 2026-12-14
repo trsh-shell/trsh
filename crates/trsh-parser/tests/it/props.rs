@@ -331,6 +331,11 @@ fn found_by_properties() {
         "let names = adults(users,] min_age = 21)\n",
         "let cfg = {hmatch and ost: \"localhost\"}\n",
         "A=${*",
+        "A=${} > out",
+        "A=${*} > out",
+        "A=\"${1 +}\" > out",
+        "A=$(> x) > out",
+        "A=${}<",
     ] {
         check_all(src);
     }

@@ -378,16 +378,13 @@ impl Parser {
         self.error(range, kind)
     }
 
-    /// Replaces `error`, once more is known about it, keeping its place in source order: the
-    /// new range starts at or before the old one, and after every error before it.
+    /// Replaces `error`, once more is known about it. The new range covers the old one's start;
+    /// [`Parser::finish`] puts the errors in source order.
     pub(crate) fn revise_error(&mut self, error: ErrorId, range: Range<u32>, kind: ParseErrorKind) {
         let ErrorId(index) = error;
         assert!(
-            range.start <= self.errors[index].range.start
-                && index
-                    .checked_sub(1)
-                    .is_none_or(|before| self.errors[before].range.start <= range.start),
-            "a revised error stays in source order"
+            range.start <= self.errors[index].range.start,
+            "a revised error still covers where it started"
         );
         self.errors[index] = ParseError { range, kind };
     }
