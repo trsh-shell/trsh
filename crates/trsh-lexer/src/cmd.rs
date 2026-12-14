@@ -178,16 +178,9 @@ impl Lexer<'_> {
                 self.lex_dollar(DollarPlace::Word);
             }
             b'(' => self.paren_in_word(),
-            b')' => self.stray_close_parens(),
+            b')' => self.stray_closers(Bracket::Paren),
             _ => self.lex_word_text(),
         }
-    }
-
-    /// A run of `)` in a command that close nothing is one error, however deep the frames a
-    /// misplaced line break cut were. The innermost frame's closer never gets here.
-    fn stray_close_parens(&mut self) {
-        let len = self.cursor.len_while(0, |byte| byte == b')');
-        self.bump_error(len, LexErrorKind::UnmatchedCloser(Bracket::Paren));
     }
 
     /// A `(` inside a word is an error, as in bash: only one that starts a word opens an

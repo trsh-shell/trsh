@@ -47,6 +47,12 @@
 //! raw: `SingleQuote`, its text as one `StrText` unless it is empty, then its closing
 //! `SingleQuote` or a `Cut`.
 //!
+//! # Stray closers
+//!
+//! A run of one closer (`)`, or in an expression also `]` or `}`) that closes no open frame is
+//! one `Error` token with one `UnmatchedCloser` error, in commands and expressions alike:
+//! `echo a)))` and `let x = a)))` each give one. In a command, `]` and `}` are word text.
+//!
 //! # Nesting
 //!
 //! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
@@ -79,9 +85,9 @@
 //!
 //! Only a `(` that starts a word (after an optional `...`) opens an `(expr)` argument. A `(`
 //! later in a word is an `Error` with a `ParenInWord` error, running through its matching `)`
-//! in the word, or to the word's end. A run of `)` in a command that close no frame is one
-//! `Error` with one `UnmatchedCloser` error. Neither ends the word: `report(1).pdf` and `a)b`
-//! are each one word with one error.
+//! in the word, or to the word's end. A `)` that closes no frame is an `Error` (see Stray
+//! closers below). Neither ends the word: `report(1).pdf` and `a)b` are each one word with one
+//! error.
 //!
 //! # Signatures
 //!

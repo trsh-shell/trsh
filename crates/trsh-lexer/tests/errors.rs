@@ -790,6 +790,45 @@ let y = (a]
 }
 
 #[test]
+fn a_run_of_stray_closers_is_one_error() {
+    check(
+        "let x = a)))\necho a)))\nlet y = a)]\n",
+        &expect![[r#"
+        LetKw "let"
+        Whitespace " "
+        Ident "x"
+        Whitespace " "
+        Eq "="
+        Whitespace " "
+        Ident "a"
+        Error ")))"
+        Newline "\n"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        WordText "a"
+        Error ")))"
+        WordEnd
+        Newline "\n"
+        LetKw "let"
+        Whitespace " "
+        Ident "y"
+        Whitespace " "
+        Eq "="
+        Whitespace " "
+        Ident "a"
+        Error ")"
+        Error "]"
+        Newline "\n"
+        error 9..12: this `)` doesn't close any open bracket
+        error 19..22: this `)` doesn't close any open bracket
+        error 32..33: this `)` doesn't close any open bracket
+        error 33..34: this `]` doesn't close any open bracket
+    "#]],
+    );
+}
+
+#[test]
 fn ampersand_and_semicolon_mid_word() {
     check(
         r"echo a&b c;d e&&f

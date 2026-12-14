@@ -100,6 +100,14 @@ impl Lexer<'_> {
         }
     }
 
+    /// A run of `bracket`'s closer that closes no frame is one error, however deep the frames
+    /// a misplaced line break cut were. The innermost frame's closer never gets here.
+    pub(crate) fn stray_closers(&mut self, bracket: Bracket) {
+        let closer = bracket.close_byte();
+        let len = self.cursor.len_while(0, |byte| byte == closer);
+        self.bump_error(len, LexErrorKind::UnmatchedCloser(bracket));
+    }
+
     pub(crate) fn unexpected_char(&mut self) {
         let found = self.cursor.char_at(0);
         self.bump_error(found.len_utf8() as u32, LexErrorKind::UnexpectedChar(found));

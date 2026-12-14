@@ -47,13 +47,13 @@ impl Lexer<'_> {
 
     /// A closer that isn't the innermost frame's: the loop handles that one. If it matches an
     /// enclosing frame with only expression brackets in between, as `]` does in `f([1)`, those
-    /// brackets are unclosed and it closes that frame. Otherwise it closes nothing.
+    /// brackets are cut and it closes that frame. Otherwise it closes nothing.
     fn unmatched_closer(&mut self, byte: u8) {
         match self.frame_closed_by(byte) {
             Some((target, closer)) => self.close_through(target, closer),
             None => {
                 let bracket = Bracket::plain_for_closer(byte).expect("the byte is a closer");
-                self.bump_error(1, LexErrorKind::UnmatchedCloser(bracket));
+                self.stray_closers(bracket);
             }
         }
     }

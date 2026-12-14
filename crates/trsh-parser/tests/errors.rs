@@ -3269,6 +3269,17 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
 }
 
 #[test]
+fn a_run_of_stray_closers_is_one_error() {
+    expect![[r#"
+        [
+            "lex error 9..12: this `)` doesn't close any open bracket",
+            "lex error 19..22: this `)` doesn't close any open bracket",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("let x = a)))\necho a)))\n"));
+}
+
+#[test]
 fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",
