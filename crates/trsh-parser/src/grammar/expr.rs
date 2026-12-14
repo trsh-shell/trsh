@@ -28,6 +28,9 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
     TokenKind::IfKw,
 ]));
 
+/// What an operand starts with, prefix operators included.
+const EXPR_START: TokenSet = ATOM_START.union(TokenSet::new(&[TokenKind::NotKw, TokenKind::Minus]));
+
 /// What an element of a comma-separated list goes on from.
 const COMMA: TokenSet = TokenSet::new(&[TokenKind::Comma]);
 
@@ -444,17 +447,19 @@ fn arg_list(p: &mut Parser) {
     m.complete(p, NodeKind::ArgList);
 }
 
+/// A named or positional argument. A positional one after a named one is reported only if
+/// an operand starts there: anything else is a missing expression.
 fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
     if p.at(TokenKind::Ident) && p.nth_at(1, TokenKind::Eq) {
         named_arg(p);
         return ArgOrder::Named;
     }
     let error = match order {
-        ArgOrder::Positional => None,
-        ArgOrder::Named => {
+        ArgOrder::Named if p.at_set(EXPR_START) => {
             let range = p.current_range();
             Some(p.error(range, ParseErrorKind::PositionalAfterNamed))
         }
+        ArgOrder::Positional | ArgOrder::Named => None,
     };
     expr_before(p, COMMA);
     if let Some(error) = error {

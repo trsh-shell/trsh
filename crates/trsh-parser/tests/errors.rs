@@ -4542,3 +4542,27 @@ fn reserved_keywords_are_statement_keywords() {
         assert_eq!(Reserved::from_token(kind), None);
     }
 }
+
+#[test]
+fn positional_after_named_only_where_an_operand_starts() {
+    expect![[r#"
+        [
+            "error 8..8: expected an expression, found `,`",
+            "error 11..12: positional arguments must come before named arguments",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("f(a = 1, , b)\n"));
+    expect![[r#"
+        [
+            "lex error 9..10: this `]` doesn't close any open bracket",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("f(a = 1, ])\n"));
+    expect![[r#"
+        [
+            "error 9..11: positional arguments must come before named arguments",
+            "error 13..18: positional arguments must come before named arguments",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("f(a = 1, -b, not c)\n"));
+}
