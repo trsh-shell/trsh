@@ -36,7 +36,7 @@ pub use ptr::SyntaxPtr;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
 pub use trsh_diag::ErrorGuaranteed;
 pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};
-pub use trsh_parser::{ErrorCause, NodeKind, ParseError, ParseErrorId, SyntaxKind};
+pub use trsh_parser::{ErrorCause, MAX_TREE_DEPTH, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
 /// A source and its concrete syntax tree, with every diagnostic the lexer and the parser
 /// emitted for it.

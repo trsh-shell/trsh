@@ -1,0 +1,171 @@
+//! Scopes, and looking names up in them.
+
+use std::collections::HashMap;
+use std::ops::Range;
+
+use ustr::Ustr;
+
+use super::Lowerer;
+use crate::Prelude;
+use crate::error::LowerErrorKind;
+use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, Settable, ValueRes};
+use crate::ids::{BindingId, DefId};
+
+/// The names a block, a definition's parameters, a loop or a comprehension declares.
+#[derive(Debug, Default)]
+pub(super) struct Scope {
+    values: HashMap<Ustr, ValueRes>,
+    commands: HashMap<Ustr, DefId>,
+}
+
+impl Scope {
+    /// The outermost scope: the prelude's definitions.
+    pub(super) fn prelude(prelude: &Prelude) -> Scope {
+        let mut scope = Scope::default();
+        for (namespace, name, def) in prelude.names() {
+            let first = scope.define(namespace, name, def);
+            assert_eq!(first, None, "the prelude defines `{name}` once");
+        }
+        scope
+    }
+
+    /// Declares the variable `binding`, shadowing anything of its name.
+    pub(super) fn declare(&mut self, name: Ustr, binding: BindingId) {
+        self.values.insert(name, ValueRes::Local(binding));
+    }
+
+    /// Defines `def` in `namespace`, unless this scope already defines a `cmd` or `fn` of
+    /// its name there; returns that one.
+    pub(super) fn define(&mut self, namespace: Namespace, name: Ustr, def: DefId) -> Option<DefId> {
+        match namespace {
+            Namespace::Value => match self.values.get(&name) {
+                Some(&ValueRes::Def(first)) => Some(first),
+                Some(ValueRes::Local(_)) | None => {
+                    self.values.insert(name, ValueRes::Def(def));
+                    None
+                }
+            },
+            Namespace::Command => match self.commands.get(&name) {
+                Some(&first) => Some(first),
+                None => {
+                    self.commands.insert(name, def);
+                    None
+                }
+            },
+        }
+    }
+}
+
+impl Lowerer<'_, '_> {
+    pub(super) fn top_scope(&mut self) -> &mut Scope {
+        self.scopes
+            .last_mut()
+            .expect("the prelude's scope is always there")
+    }
+
+    fn lookup_value(&self, name: Ustr) -> Option<ValueRes> {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.values.get(&name).copied())
+    }
+
+    /// What the command `name` is: a definition in scope, or a program on `PATH`.
+    pub(super) fn resolve_command(&self, name: Ustr) -> CommandRes {
+        self.scopes
+            .iter()
+            .rev()
+            .find_map(|scope| scope.commands.get(&name).copied())
+            .map_or(CommandRes::External(name), CommandRes::Def)
+    }
+
+    /// What `name`, read at `range`, is; an error if nothing in scope has it.
+    pub(super) fn resolve_value(
+        &mut self,
+        name: Ustr,
+        range: Range<u32>,
+    ) -> Result<ValueRes, trsh_diag::ErrorGuaranteed> {
+        match self.lookup_value(name) {
+            Some(ValueRes::Local(binding)) => {
+                self.note_capture(binding, Access::Read);
+                Ok(ValueRes::Local(binding))
+            }
+            Some(res @ ValueRes::Def(_)) => Ok(res),
+            None => Err(self.undefined(name, range)),
+        }
+    }
+
+    /// What `set` or `unset` of `name` at `range` changes: a variable, or a settable global
+    /// of the prelude.
+    pub(super) fn resolve_settable(
+        &mut self,
+        name: Ustr,
+        range: Range<u32>,
+        mutation: crate::error::Mutation,
+    ) -> Result<ValueRes, trsh_diag::ErrorGuaranteed> {
+        match self.lookup_value(name) {
+            None => Err(self.undefined(name, range)),
+            Some(ValueRes::Def(def)) if self.is_settable(def) => Ok(ValueRes::Def(def)),
+            Some(ValueRes::Def(_)) => {
+                Err(self.report(LowerErrorKind::NotAVariable(name, mutation), range, None))
+            }
+            Some(ValueRes::Local(binding)) if self.sets_outside_fn(binding) => {
+                let declared = self.source_map.bindings[binding].range();
+                let kind = LowerErrorKind::SetOutsideFn(name, mutation);
+                Err(self.report(kind, range, Some(declared)))
+            }
+            Some(ValueRes::Local(binding)) => {
+                self.note_capture(binding, Access::Set);
+                Ok(ValueRes::Local(binding))
+            }
+        }
+    }
+
+    fn undefined(&mut self, name: Ustr, range: Range<u32>) -> trsh_diag::ErrorGuaranteed {
+        self.report(LowerErrorKind::Undefined(name), range, None)
+    }
+
+    fn is_settable(&self, def: DefId) -> bool {
+        match def.file {
+            FileId::Prelude => match self.prelude.def(def.local).kind {
+                DefKind::Global(settable) => match settable {
+                    Settable::Yes => true,
+                    Settable::No => false,
+                },
+                DefKind::Cmd(_) | DefKind::Fn(_) => false,
+            },
+            // A script defines only `cmd`s and `fn`s.
+            FileId::Script => false,
+        }
+    }
+
+    /// Whether setting `binding` here would set it from inside a `fn` it is declared outside
+    /// of: whether a `fn` is among the definitions from here out to `binding`'s.
+    fn sets_outside_fn(&self, binding: BindingId) -> bool {
+        let declared_in = self.bindings[binding].def;
+        let mut at = self.def;
+        while at != declared_in {
+            let def = at.expect("a variable in scope is declared in an enclosing definition");
+            let slot = &self.defs[def.local];
+            match slot.namespace {
+                Namespace::Value => return true,
+                Namespace::Command => at = slot.parent,
+            }
+        }
+        false
+    }
+
+    /// Records that the definition being lowered reads or sets `binding`, if it is declared
+    /// outside it.
+    fn note_capture(&mut self, binding: BindingId, access: Access) {
+        let Some(def) = self.def else { return };
+        if self.bindings[binding].def == Some(def) {
+            return;
+        }
+        let capture = Capture { binding, access };
+        let slot = &mut self.defs[def.local];
+        if slot.captured.insert(capture) {
+            slot.captures.push(capture);
+        }
+    }
+}

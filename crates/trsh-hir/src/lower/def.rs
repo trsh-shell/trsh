@@ -1,0 +1,225 @@
+//! Lowering definitions: hoisting them, their signatures and parameters, and their bodies.
+
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::ops::Range;
+
+use trsh_diag::ErrorGuaranteed;
+use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
+use ustr::{Ustr, ustr};
+
+use super::stmt::name_text;
+use super::{DefSlot, Lowerer, script_def};
+use crate::error::LowerErrorKind;
+use crate::hir::{
+    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature, Stmt,
+};
+use crate::ids::{BindingId, LocalDefId};
+
+/// The names a signature or parameter list has bound so far, and where.
+type Bound = HashMap<Ustr, Range<u32>>;
+
+/// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
+/// `my-stage`.
+pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
+    ustr(&spelling.trim_start_matches('-').replace('-', "_"))
+}
+
+impl<'t> Lowerer<'t, '_> {
+    /// Defines the `cmd`s and `fn`s of a block's statements in its scope, the innermost.
+    pub(super) fn hoist(&mut self, stmts: Many<'t, ast::Stmt<'t>>) {
+        for stmt in stmts {
+            match stmt {
+                ast::Stmt::Cmd(def) => {
+                    let name = def
+                        .name()
+                        .map(|name| (ustr(name.name().text()), name.syntax()));
+                    self.hoist_def(def.syntax(), Namespace::Command, name);
+                }
+                ast::Stmt::Fn(def) => {
+                    let name = def.name().map(|name| (name_text(name), name.syntax()));
+                    self.hoist_def(def.syntax(), Namespace::Value, name);
+                }
+                ast::Stmt::Let(_)
+                | ast::Stmt::Set(_)
+                | ast::Stmt::Unset(_)
+                | ast::Stmt::Expr(_)
+                | ast::Stmt::Command(_)
+                | ast::Stmt::If(_)
+                | ast::Stmt::For(_)
+                | ast::Stmt::While(_)
+                | ast::Stmt::Return(_)
+                | ast::Stmt::Args(_)
+                | ast::Stmt::Default(_) => {}
+            }
+        }
+    }
+
+    fn hoist_def(
+        &mut self,
+        node: SyntaxNode<'t>,
+        namespace: Namespace,
+        name: Required<'t, (Ustr, SyntaxNode<'t>)>,
+    ) {
+        let (name, name_range) = match name {
+            Required::Present((name, node)) => (Ok(name), node.range()),
+            Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
+        };
+        let slot = DefSlot {
+            name,
+            name_range: name_range.clone(),
+            namespace,
+            parent: self.def,
+            lowered: None,
+            captures: Vec::new(),
+            captured: std::collections::HashSet::new(),
+        };
+        let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
+        let first = self.hoisted.insert(node, local);
+        assert_eq!(first, None, "a definition is hoisted once");
+        let Ok(name) = name else { return };
+        if let Some(first) = self.top_scope().define(namespace, name, script_def(local)) {
+            let related = self.defs[first.local].name_range.clone();
+            let kind = LowerErrorKind::DefinedTwice(name, namespace);
+            self.report(kind, name_range, Some(related));
+        }
+    }
+
+    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
+        self.lower_def(def.syntax(), |l| {
+            let signature = l.lower_signature(def.signature());
+            (DefKind::Cmd(signature), l.lower_block(def.block()))
+        })
+    }
+
+    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> Stmt {
+        self.lower_def(def.syntax(), |l| {
+            let params = def
+                .params()
+                .into_result()
+                .map(|params| l.lower_params(params))
+                .map_err(MissingPiece::guaranteed);
+            (DefKind::Fn(params), l.lower_block(def.block()))
+        })
+    }
+
+    /// Lowers the definition hoisted from `node`, whose kind and block `f` lowers, in a scope
+    /// of its own for its parameters.
+    fn lower_def(
+        &mut self,
+        node: SyntaxNode<'t>,
+        f: impl FnOnce(&mut Self) -> (DefKind, Result<Block, ErrorGuaranteed>),
+    ) -> Stmt {
+        let local = self.take_hoisted(node);
+        let def = script_def(local);
+        let (kind, body) = self.with_def(def, |l| {
+            l.with_body(BodyOwner::Def(def), |l| l.with_scope(f))
+        });
+        let slot = &mut self.defs[local];
+        assert!(slot.lowered.is_none(), "a definition is lowered once");
+        slot.lowered = Some((kind, body));
+        Stmt::Def(def)
+    }
+
+    fn take_hoisted(&mut self, node: SyntaxNode<'t>) -> LocalDefId {
+        self.hoisted
+            .remove(&node)
+            .expect("a definition is hoisted when its block is entered")
+    }
+
+    /// A signature, its names bound in the innermost scope.
+    pub(super) fn lower_signature(&mut self, signature: ast::Signature<'t>) -> Signature {
+        let mut bound = Bound::new();
+        let params = signature
+            .params()
+            .map(|param| self.lower_sig_param(param, &mut bound))
+            .collect();
+        Signature { params }
+    }
+
+    fn lower_sig_param(&mut self, param: ast::SigParam<'t>, bound: &mut Bound) -> SigParam {
+        match param {
+            ast::SigParam::Positional(param) => {
+                SigParam::Positional(self.bind_sig_name(param.name(), bound))
+            }
+            ast::SigParam::Rest(param) => SigParam::Rest(self.bind_flag(param.name(), bound)),
+            ast::SigParam::Switch(param) => SigParam::Switch {
+                short: param.short().map(|short| ustr(short.text())),
+                long: self.bind_flag(param.long(), bound),
+            },
+            ast::SigParam::Valued(param) => self.lower_option_param(param, bound),
+        }
+    }
+
+    fn lower_option_param(&mut self, param: ast::OptionParam<'t>, bound: &mut Bound) -> SigParam {
+        let default = param.default().map(|parts| self.lower_word(parts.parts()));
+        SigParam::Option {
+            short: param.short().map(|short| ustr(short.text())),
+            long: self.bind_flag(param.long(), bound),
+            default,
+        }
+    }
+
+    fn bind_flag(
+        &mut self,
+        token: Required<'t, SyntaxToken<'t>>,
+        bound: &mut Bound,
+    ) -> Result<SigName, ErrorGuaranteed> {
+        let token = token.into_result().map_err(MissingPiece::guaranteed)?;
+        Ok(self.bind_sig_name(token, bound))
+    }
+
+    fn bind_sig_name(&mut self, token: SyntaxToken<'t>, bound: &mut Bound) -> SigName {
+        let spelling = ustr(token.text());
+        let name = sig_binding_name(&spelling);
+        let binding = self.bind_param(name, BindingKind::SigParam, token, bound);
+        SigName { spelling, binding }
+    }
+
+    fn lower_params(&mut self, params: ast::ParamList<'t>) -> Box<[Param]> {
+        let mut bound = Bound::new();
+        params
+            .params()
+            .map(|param| self.lower_param(param, &mut bound))
+            .collect()
+    }
+
+    fn lower_param(&mut self, param: ast::Param<'t>, bound: &mut Bound) -> Param {
+        let default = param
+            .default()
+            .map(|default| self.lower_required_expr(default));
+        let binding = param
+            .name()
+            .into_result()
+            .map(|name| self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound))
+            .map_err(MissingPiece::guaranteed);
+        Param { binding, default }
+    }
+
+    /// Declares a parameter, reporting it if its signature or parameter list already has one
+    /// of its name.
+    fn bind_param<'a>(
+        &mut self,
+        name: Ustr,
+        kind: BindingKind,
+        from: impl Into<SyntaxElement<'a>>,
+        bound: &mut Bound,
+    ) -> BindingId {
+        let from = from.into();
+        match bound.entry(name) {
+            Entry::Occupied(first) => {
+                let related = first.get().clone();
+                self.report(
+                    LowerErrorKind::BoundTwice(name),
+                    from.range(),
+                    Some(related),
+                );
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(from.range());
+            }
+        }
+        self.declare(name, kind, from)
+    }
+}

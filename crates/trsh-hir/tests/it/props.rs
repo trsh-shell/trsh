@@ -1,0 +1,274 @@
+//! Properties of lowering any source.
+
+use std::collections::HashMap;
+
+use proptest::prelude::*;
+use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Prelude, Stmt};
+use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
+use trsh_test_support::{
+    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, proptest_config,
+    syntax_heavy,
+};
+
+use crate::common::{lower, parse};
+
+fn node(kind: NodeKind) -> SyntaxKind {
+    SyntaxKind::Node(kind)
+}
+
+fn token(kind: TokenKind) -> SyntaxKind {
+    SyntaxKind::Token(kind)
+}
+
+/// `ptr` resolves to an element of its kind and range, and its kind is one of `expected`.
+fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKind], what: &str) {
+    assert!(
+        expected.contains(&ptr.kind()),
+        "{what} points to {ptr:?}, not one of {expected:?}, in {src:?}"
+    );
+    let element = ptr
+        .resolve(tree)
+        .unwrap_or_else(|| panic!("{what}'s {ptr:?} resolves, in {src:?}"));
+    assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
+}
+
+fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
+    match stmt {
+        Stmt::Let { .. } => &[NodeKind::LetStmt],
+        Stmt::Set { .. } => &[NodeKind::SetStmt],
+        Stmt::Unset { .. } => &[NodeKind::UnsetStmt],
+        Stmt::Expr(_) => &[NodeKind::ExprStmt],
+        Stmt::Command(_) => &[NodeKind::CommandStmt],
+        Stmt::If { .. } => &[NodeKind::IfStmt],
+        Stmt::For { .. } => &[NodeKind::ForStmt],
+        Stmt::While { .. } => &[NodeKind::WhileStmt],
+        Stmt::Return(_) => &[NodeKind::ReturnStmt],
+        Stmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
+        Stmt::Args(_) => &[NodeKind::ArgsDecl],
+        Stmt::Default(_) => &[NodeKind::DefaultBlock],
+    }
+}
+
+/// What an expression of each kind is lowered from.
+fn expr_kinds(expr: &Expr) -> Vec<SyntaxKind> {
+    let uses = [
+        node(NodeKind::NameRef),
+        node(NodeKind::VarRef),
+        token(TokenKind::Var),
+    ];
+    match expr {
+        // A missing expression, or a name that is undefined.
+        Expr::Err(_) => [node(NodeKind::Missing)].into_iter().chain(uses).collect(),
+        Expr::Name(_) => uses.to_vec(),
+        Expr::Literal(_) => vec![node(NodeKind::Literal)],
+        Expr::String(_) => vec![
+            node(NodeKind::DqString),
+            node(NodeKind::SqString),
+            token(TokenKind::Ident),
+        ],
+        Expr::Subst(_) => vec![node(NodeKind::CommandSubst)],
+        Expr::List(_) => vec![node(NodeKind::ListExpr)],
+        Expr::ListComp { .. } => vec![node(NodeKind::ListComp)],
+        Expr::Map(_) => vec![node(NodeKind::MapExpr)],
+        Expr::If { .. } => vec![node(NodeKind::IfExpr)],
+        Expr::Prefix { .. } => vec![node(NodeKind::PrefixExpr)],
+        Expr::Binary { .. } => vec![node(NodeKind::BinaryExpr)],
+        Expr::Fallback { .. } => vec![node(NodeKind::FallbackExpr)],
+        Expr::Field { .. } => vec![node(NodeKind::FieldExpr)],
+        Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
+        Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
+    }
+}
+
+fn arg_kind(arg: &Arg) -> NodeKind {
+    match arg {
+        Arg::Word(_) => NodeKind::Word,
+        Arg::Expr(_) => NodeKind::ExprArg,
+        Arg::Spread(_) => NodeKind::Spread,
+    }
+}
+
+fn place_kinds(place: &Place) -> &'static [NodeKind] {
+    match place {
+        Place::Root(_) => &[NodeKind::NameRef, NodeKind::VarRef],
+        Place::Field { .. } => &[NodeKind::FieldPlace],
+        Place::Index { .. } => &[NodeKind::IndexPlace],
+    }
+}
+
+fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
+    kinds.iter().copied().map(node).collect()
+}
+
+/// Each entry of `body` points to an element of a kind it can be lowered from.
+fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
+    assert_eq!(body.stmts.len(), map.stmts.len());
+    assert_eq!(body.exprs.len(), map.exprs.len());
+    assert_eq!(body.commands.len(), map.commands.len());
+    assert_eq!(body.args.len(), map.args.len());
+    assert_eq!(body.places.len(), map.places.len());
+    for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
+        check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
+    }
+    for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {
+        check_ptr(src, tree, ptr, &expr_kinds(expr), "an expression");
+    }
+    for &ptr in &map.commands {
+        check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
+    }
+    for (arg, &ptr) in body.args.iter().zip(&map.args) {
+        check_ptr(src, tree, ptr, &[node(arg_kind(arg))], "an argument");
+    }
+    for (place, &ptr) in body.places.iter().zip(&map.places) {
+        check_ptr(src, tree, ptr, &nodes(place_kinds(place)), "a place");
+    }
+}
+
+/// Every id of the script has a source, an element of a kind it can be lowered from.
+fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
+    let (script, map) = (&lowered.script, &lowered.source_map);
+    assert_eq!(script.defs.len(), map.defs.len());
+    for &ptr in &map.defs {
+        let expected = [node(NodeKind::CmdDef), node(NodeKind::FnDef)];
+        check_ptr(src, tree, ptr, &expected, "a definition");
+    }
+    assert_eq!(script.bindings.len(), map.bindings.len());
+    for &ptr in &map.bindings {
+        let expected = [
+            node(NodeKind::Name),
+            token(TokenKind::SigName),
+            token(TokenKind::LongFlag),
+        ];
+        check_ptr(src, tree, ptr, &expected, "a binding");
+    }
+    assert_eq!(script.bodies.len(), map.bodies.len());
+    for (body, body_map) in script.bodies.iter().zip(&map.bodies) {
+        check_body(src, tree, body, body_map);
+    }
+}
+
+/// Each use of a name outside `Error` nodes, a bare name, a `$name` in an expression or a
+/// `$name` in a word or string, is lowered once, to an expression or a place.
+fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
+    let mut lowered_uses: HashMap<SyntaxPtr, usize> = HashMap::new();
+    for map in &lowered.source_map.bodies {
+        for &ptr in map.exprs.iter().chain(&map.places) {
+            *lowered_uses.entry(ptr).or_default() += 1;
+        }
+    }
+    let mut open = vec![tree.root()];
+    while let Some(parent) = open.pop() {
+        for child in parent.children() {
+            let is_use = match child {
+                SyntaxElement::Node(node) if node.kind() == NodeKind::Error => continue,
+                SyntaxElement::Node(node) => {
+                    open.push(node);
+                    matches!(node.kind(), NodeKind::NameRef | NodeKind::VarRef)
+                }
+                SyntaxElement::Token(token) => {
+                    token.kind() == TokenKind::Var
+                        && matches!(
+                            parent.kind(),
+                            NodeKind::Word | NodeKind::WordParts | NodeKind::DqString
+                        )
+                }
+            };
+            if is_use {
+                let ptr = SyntaxPtr::new(child);
+                assert_eq!(
+                    lowered_uses.get(&ptr),
+                    Some(&1),
+                    "{child:?} is lowered once, in {src:?}"
+                );
+            }
+        }
+    }
+}
+
+/// Every lowering error is on char boundaries in the source, and so is its related span.
+fn check_errors(src: &str, lowered: &Lowered) {
+    for error in lowered.errors.iter() {
+        for range in [Some(&error.range), error.related.as_ref()]
+            .into_iter()
+            .flatten()
+        {
+            assert!(range.start <= range.end && range.end as usize <= src.len());
+            assert!(src.is_char_boundary(range.start as usize));
+            assert!(
+                src.is_char_boundary(range.end as usize),
+                "{error:?} in {src:?}"
+            );
+        }
+    }
+}
+
+fn check_all(src: &str) {
+    let tree = parse(src);
+    let lowered = lower(&tree);
+    check_source_map(src, &tree, &lowered);
+    check_every_use_is_lowered(src, &tree, &lowered);
+    check_errors(src, &lowered);
+    lowered.debug_text(&Prelude::new());
+}
+
+proptest! {
+    #![proptest_config(proptest_config(2048))]
+
+    #[test]
+    fn arbitrary_strings(src in any::<String>()) {
+        check_all(&src);
+    }
+
+    #[test]
+    fn syntax_heavy_strings(src in syntax_heavy()) {
+        check_all(&src);
+    }
+
+    #[test]
+    fn doc_examples_with_inserted_text(src in doc_example_with_inserted_text()) {
+        check_all(&src);
+    }
+}
+
+proptest! {
+    #![proptest_config(proptest_config(256))]
+
+    #[test]
+    fn deep_nesting_from_source(src in deep_nesting()) {
+        check_all(&src);
+    }
+}
+
+#[test]
+fn every_doc_example() {
+    for example in doc_examples() {
+        check_all(example.src);
+    }
+}
+
+/// Each chain 100,000 long, far past the parser's budget.
+#[test]
+fn chains_of_100_000() {
+    for (head, unit) in CHAINS {
+        check_all(&format!("{head}{}", unit.repeat(100_000)));
+    }
+}
+
+/// The deepest tree of the chains, which [`chains_of_100_000`] lowers on a test's thread, is
+/// hundreds of nodes deep: `"$(echo ` nests three nodes a level.
+#[test]
+fn the_chains_build_deep_trees() {
+    let deepest = CHAINS
+        .iter()
+        .map(|(head, unit)| {
+            let tree = parse(&format!("{head}{}", unit.repeat(100_000)));
+            tree.root()
+                .descendants()
+                .filter_map(SyntaxElement::into_node)
+                .map(|node| node.ancestors().count())
+                .max()
+                .expect("there is a root")
+        })
+        .max();
+    assert!(deepest > Some(750), "{deepest:?}");
+}

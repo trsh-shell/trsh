@@ -16,7 +16,9 @@ syntree = "0.20.3"
 trsh-diag = { path = "crates/trsh-diag" }
 trsh-lexer = { path = "crates/trsh-lexer" }
 trsh-parser = { path = "crates/trsh-parser" }
+trsh-syntax = { path = "crates/trsh-syntax" }
 trsh-test-support = { path = "crates/trsh-test-support" }
+ustr = "1.1"
 
 [workspace.lints.rust]
 rust_2018_idioms = "deny"

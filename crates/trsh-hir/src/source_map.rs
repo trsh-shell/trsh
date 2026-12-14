@@ -1,0 +1,29 @@
+//! Where each part of a script's HIR came from.
+
+use index_vec::IndexVec;
+use trsh_syntax::SyntaxPtr;
+
+use crate::ids::{ArgId, BindingId, BodyId, CommandId, ExprId, LocalDefId, PlaceId, StmtId};
+
+/// For each id of a script's HIR, the node or token it was lowered from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SourceMap {
+    /// The `CmdDef` or `FnDef`.
+    pub defs: IndexVec<LocalDefId, SyntaxPtr>,
+    /// The `Name` bound, or the `SigName` or `LongFlag` token of a signature's parameter.
+    pub bindings: IndexVec<BindingId, SyntaxPtr>,
+    pub bodies: IndexVec<BodyId, BodySourceMap>,
+}
+
+/// For each id of a body, the node or token it was lowered from. A `Missing` node stands for
+/// what is missing, and a parenthesized expression is its inner one.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct BodySourceMap {
+    pub stmts: IndexVec<StmtId, SyntaxPtr>,
+    /// An expression's node, or for a `$name` in a word or string, its `Var` token, and for a
+    /// map's bare key, its `Ident`.
+    pub exprs: IndexVec<ExprId, SyntaxPtr>,
+    pub commands: IndexVec<CommandId, SyntaxPtr>,
+    pub args: IndexVec<ArgId, SyntaxPtr>,
+    pub places: IndexVec<PlaceId, SyntaxPtr>,
+}
