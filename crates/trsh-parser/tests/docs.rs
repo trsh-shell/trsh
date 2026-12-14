@@ -339,7 +339,7 @@ fn environment() {
                     Dot "."
                     Ident "EDITOR"
                   Whitespace " "
-                  ElseKw "else"
+                  PipePipe "||"
                   Whitespace " "
                   DqString
                     DoubleQuote "\""
@@ -1555,7 +1555,7 @@ fn shorthands() {
                           WordEnd ""
                     RParen ")"
                   Whitespace " "
-                  ElseKw "else"
+                  PipePipe "||"
                   Whitespace " "
                   DqString
                     DoubleQuote "\""

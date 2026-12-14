@@ -46,8 +46,24 @@ const STRING_PART: TokenSet = TokenSet::new(&[
     TokenKind::Error,
 ]);
 
+/// A statement's or a capture's command line: pipelines joined by `||`, in a `FallbackChain`
+/// if there is more than one.
+pub(super) fn command_line(p: &mut Parser) {
+    let first = pipeline(p);
+    if !p.at(TokenKind::PipePipe) {
+        return;
+    }
+    let m = first.precede(p);
+    let mut progress = Progress::default();
+    while p.eat(TokenKind::PipePipe) {
+        progress.advanced(p);
+        pipeline(p);
+    }
+    m.complete(p, NodeKind::FallbackChain);
+}
+
 /// Commands joined by `|`, always in a `Pipeline`.
-pub(super) fn pipeline(p: &mut Parser) {
+fn pipeline(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     command(p);
     let mut progress = Progress::default();
@@ -56,7 +72,7 @@ pub(super) fn pipeline(p: &mut Parser) {
         p.bump();
         command(p);
     }
-    m.complete(p, NodeKind::Pipeline);
+    m.complete(p, NodeKind::Pipeline)
 }
 
 /// Environment assignments, then the head, then arguments. Redirects belong after the head.
@@ -238,12 +254,12 @@ fn redirect_target(p: &mut Parser) {
     }
 }
 
-/// `$(pipeline)`
+/// `$(command line)`
 pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.in_bracket(TokenKind::RParen, |p| {
         p.bump();
-        pipeline(p);
+        command_line(p);
         p.close(TokenKind::RParen, Expected::CloseParen);
     });
     m.complete(p, NodeKind::CommandSubst)

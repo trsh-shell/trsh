@@ -2,7 +2,7 @@
 
 use crate::frames::Bracket;
 use crate::keyword::ExprKeyword;
-use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
+use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, TokenKind};
 
 impl Lexer<'_> {
     pub(crate) fn expr_token(&mut self, byte: u8) {
@@ -87,7 +87,7 @@ impl Lexer<'_> {
     }
 
     fn lex_operator(&mut self) {
-        const OPERATORS: [(&str, TokenKind); 17] = [
+        const OPERATORS: [(&str, TokenKind); 18] = [
             ("...", TokenKind::DotDotDot),
             (".", TokenKind::Dot),
             ("//", TokenKind::SlashSlash),
@@ -103,9 +103,14 @@ impl Lexer<'_> {
             ("+", TokenKind::Plus),
             ("*", TokenKind::Star),
             ("%", TokenKind::Percent),
+            ("||", TokenKind::PipePipe),
             (",", TokenKind::Comma),
             (":", TokenKind::Colon),
         ];
+        if self.cursor.at("&&") {
+            self.bump_error(2, LexErrorKind::AndAnd(LinePlace::Expr));
+            return;
+        }
         match OPERATORS.iter().find(|(text, _)| self.cursor.at(text)) {
             Some(&(text, kind)) => {
                 self.bump(kind, text.len() as u32);

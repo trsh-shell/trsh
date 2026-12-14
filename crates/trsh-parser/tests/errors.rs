@@ -662,6 +662,311 @@ fn var_in_interpolation() {
 }
 
 #[test]
+fn boolean_left_of_a_fallback() {
+    check(
+        "let a = x == y || z\nlet b = not x || y\nlet c = x and y || z\nlet d = x or y || z\nlet e = x in xs || y\nlet f = x not in xs || y\nlet g = (x == y) || z\nlet h = x || y or z\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    EqEq "=="
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "z"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "b"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "c"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    AndKw "and"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "z"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "d"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    OrKw "or"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "z"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "e"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "f"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    NotKw "not"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "g"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  ParenExpr
+                    LParen "("
+                    BinaryExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      EqEq "=="
+                      Whitespace " "
+                      NameRef
+                        Ident "y"
+                    RParen ")"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "z"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "h"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  NameRef
+                    Ident "x"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "y"
+                    Whitespace " "
+                    OrKw "or"
+                    Whitespace " "
+                    NameRef
+                      Ident "z"
+                Newline "\n"
+            error 15..17: `||` is a failure fallback: use `or` for booleans
+            error 34..36: `||` is a failure fallback: use `or` for booleans
+            error 55..57: `||` is a failure fallback: use `or` for booleans
+            error 75..77: `||` is a failure fallback: use `or` for booleans
+            error 96..98: `||` is a failure fallback: use `or` for booleans
+            error 121..123: `||` is a failure fallback: use `or` for booleans
+        "#]],
+    );
+}
+
+#[test]
+fn and_and_in_an_expression() {
+    check(
+        "if a && b\n    echo\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Whitespace " "
+                Error
+                  Error "&&"
+                  Whitespace " "
+                  Ident "b"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 5..7: `&&` isn't supported: use `and` for booleans
+        "#]],
+    );
+}
+
+#[test]
+fn fallback_missing_command() {
+    check(
+        "a ||\na || | b\n|| a\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Pipeline
+                    Command
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  Pipeline
+                    Command
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                Newline "\n"
+              Error
+                PipePipe "||"
+                Whitespace " "
+                WordText "a"
+                WordEnd ""
+                Newline "\n"
+            error 4..4: expected a command, found the end of the line
+            error 9..9: expected a command, found `|`
+            error 14..18: expected a statement, found `||`
+        "#]],
+    );
+}
+
+#[test]
+fn fallback_missing_operand() {
+    check(
+        "let x = a ||\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  PipePipe "||"
+                Newline "\n"
+            error 12..12: expected an expression, found the end of the line
+        "#]],
+    );
+}
+
+#[test]
 fn chained_comparison() {
     check(
         "let x = a < b < c\nlet y = a == b in c\n",
@@ -2132,7 +2437,7 @@ fn lexer_error_token() {
                       WordText "d"
                       WordEnd ""
                 Newline "\n"
-            lex error 7..9: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
+            lex error 7..9: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
             lex error 18..19: `;` isn't supported: put each statement on its own line
         "#]],
     );

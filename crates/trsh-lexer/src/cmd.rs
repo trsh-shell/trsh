@@ -2,7 +2,7 @@
 
 use crate::cursor::{is_blank, is_operator_start};
 use crate::frames::{Bracket, FrameState, Position, Word};
-use crate::{DollarPlace, LexErrorKind, Lexer, SpreadPlace, TokenKind};
+use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, SpreadPlace, TokenKind};
 
 impl Lexer<'_> {
     /// Whether a command word ends `offset` bytes ahead, in the innermost frame.
@@ -54,16 +54,23 @@ impl Lexer<'_> {
             b'\\' if self.cursor.line_cont_len().is_some() => {
                 self.lex_backslash();
             }
-            b'|' => {
-                self.bump(TokenKind::Pipe, 1);
-                self.set_position(Position::Head);
-            }
+            b'|' => self.lex_pipe(),
             b'>' | b'<' => self.lex_redirect(),
             b'&' => self.lex_ampersand(),
             b';' => self.bump_operator_error(1, LexErrorKind::Semicolon),
             b'0'..=b'9' => self.lex_digit_word(byte),
             _ => self.start_cmd_word(byte),
         }
+    }
+
+    /// `|` or `||`; a command starts after either.
+    fn lex_pipe(&mut self) {
+        if self.cursor.at("||") {
+            self.bump(TokenKind::PipePipe, 2);
+        } else {
+            self.bump(TokenKind::Pipe, 1);
+        }
+        self.set_position(Position::Head);
     }
 
     fn lex_redirect(&mut self) {
@@ -116,7 +123,7 @@ impl Lexer<'_> {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
-            self.bump_operator_error(2, LexErrorKind::AndAnd);
+            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Command));
         } else {
             self.bump_operator_error(1, LexErrorKind::Background);
         }

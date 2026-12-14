@@ -419,153 +419,157 @@ fn if_expr_nested_in_else() {
 }
 
 #[test]
-fn if_expr_takes_its_own_else() {
+fn if_expr_in_then_branch_takes_the_first_else() {
     check(
-        "let x = if a then b else c else d\n",
+        "let x = if a then if b then 1 else 2 else 3\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              ThenKw "then"
-              Whitespace " "
-              NameRef
-                Ident "b"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              FallbackExpr
-                NameRef
-                  Ident "c"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                ElseKw "else"
+                Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "d"
-            Newline "\n"
-    "#]],
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenKw "then"
+                  Whitespace " "
+                  IfExpr
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    ThenKw "then"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Whitespace " "
+                    ElseKw "else"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                  Whitespace " "
+                  ElseKw "else"
+                  Whitespace " "
+                  Literal
+                    Int "3"
+                Newline "\n"
+        "#]],
     );
 }
 
 #[test]
-fn if_expr_then_branch_fallback_in_parens() {
+fn if_expr_then_branch_holds_a_fallback() {
     check(
-        "let x = if a then (b else c) else d\n",
+        "let x = if a then b || c else d\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            IfExpr
-              IfKw "if"
-              Whitespace " "
-              NameRef
-                Ident "a"
-              Whitespace " "
-              ThenKw "then"
-              Whitespace " "
-              ParenExpr
-                LParen "("
-                FallbackExpr
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
                   NameRef
-                    Ident "b"
+                    Ident "a"
+                  Whitespace " "
+                  ThenKw "then"
+                  Whitespace " "
+                  FallbackExpr
+                    NameRef
+                      Ident "b"
+                    Whitespace " "
+                    PipePipe "||"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
                   Whitespace " "
                   ElseKw "else"
                   Whitespace " "
                   NameRef
-                    Ident "c"
-                RParen ")"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              NameRef
-                Ident "d"
-            Newline "\n"
-    "#]],
+                    Ident "d"
+                Newline "\n"
+        "#]],
     );
 }
 
 #[test]
 fn precedence_fallback_lowest() {
     check(
-        "let x = a or b else c and d\n",
+        "let x = a + b || c or d\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            FallbackExpr
-              BinaryExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                OrKw "or"
+                Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              BinaryExpr
-                NameRef
-                  Ident "c"
+                Eq "="
                 Whitespace " "
-                AndKw "and"
-                Whitespace " "
-                NameRef
-                  Ident "d"
-            Newline "\n"
-    "#]],
+                FallbackExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Plus "+"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  BinaryExpr
+                    NameRef
+                      Ident "c"
+                    Whitespace " "
+                    OrKw "or"
+                    Whitespace " "
+                    NameRef
+                      Ident "d"
+                Newline "\n"
+        "#]],
     );
 }
 
 #[test]
 fn precedence_fallback_left_assoc() {
     check(
-        "let x = a else b else c\n",
+        "let x = a || b || c\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "x"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            FallbackExpr
-              FallbackExpr
-                NameRef
-                  Ident "a"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                ElseKw "else"
+                Ident "x"
                 Whitespace " "
-                NameRef
-                  Ident "b"
-              Whitespace " "
-              ElseKw "else"
-              Whitespace " "
-              NameRef
-                Ident "c"
-            Newline "\n"
-    "#]],
+                Eq "="
+                Whitespace " "
+                FallbackExpr
+                  FallbackExpr
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    PipePipe "||"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  NameRef
+                    Ident "c"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -896,7 +900,7 @@ fn precedence_double_negation() {
 #[test]
 fn command_subst_fallback() {
     check(
-        "let x = $(git describe) else \"none\"\n",
+        "let x = $(git describe) || \"none\"\n",
         &expect![[r#"
             SourceFile
               LetStmt
@@ -921,7 +925,7 @@ fn command_subst_fallback() {
                           WordEnd ""
                     RParen ")"
                   Whitespace " "
-                  ElseKw "else"
+                  PipePipe "||"
                   Whitespace " "
                   DqString
                     DoubleQuote "\""

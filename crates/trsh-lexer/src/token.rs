@@ -47,10 +47,10 @@
 //! ends with a zero-width `WordEnd` placed right after its last part. A word is every
 //! non-trivia token since the previous `WordEnd`, operator or line start, so the parser never
 //! needs to look at trivia: trivia is truly ignorable. A command word ends at a blank, a line
-//! break, an operator (`|`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
+//! break, an operator (`|`, `||`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
 //! closer (`)` inside `$(`). A `\` and line break inside a word doesn't end it, as in bash:
 //! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
-//! Operators (`Pipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
+//! Operators (`Pipe`, `PipePipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
 //! rejects (`;`, `&`, `&&`, or `>&` without a file descriptor number) is a word of its own: an
 //! `Error` and its `WordEnd`. So in a command every `Error` token is part of a word.
 //!
@@ -195,6 +195,8 @@ pub enum TokenKind {
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
     Pipe,
+    /// `||`: a failure fallback, in commands and expressions.
+    PipePipe,
     /// `>`
     RedirectOut,
     /// `>>`
@@ -298,6 +300,7 @@ impl TokenKind {
             | TokenKind::WordText
             | TokenKind::EnvName
             | TokenKind::Pipe
+            | TokenKind::PipePipe
             | TokenKind::RedirectOut
             | TokenKind::RedirectAppend
             | TokenKind::RedirectIn
@@ -384,6 +387,7 @@ impl TokenKind {
             TokenKind::WordText => "a word",
             TokenKind::EnvName => "an environment assignment",
             TokenKind::Pipe => "`|`",
+            TokenKind::PipePipe => "`||`",
             TokenKind::RedirectOut
             | TokenKind::RedirectAppend
             | TokenKind::RedirectIn

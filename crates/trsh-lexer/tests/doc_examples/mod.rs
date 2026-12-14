@@ -23,7 +23,7 @@ echo $name ...$files
 "#;
 
 pub const ENVIRONMENT: &str = r#"echo ${env.HOME}
-let editor = env.EDITOR else "vi"
+let editor = env.EDITOR || "vi"
 set env.RUST_LOG = "debug"
 unset env.RUST_LOG
 RUST_LOG=debug cargo run        # for one command only
@@ -111,7 +111,7 @@ pub const SCRIPT_ARGS: &str = r"#!/usr/bin/env trsh
 args stage --dry
 ";
 
-pub const SHORTHANDS: &str = r#"let out = $(git describe) else "none"
+pub const SHORTHANDS: &str = r#"let out = $(git describe) || "none"
 fail "msg"
 raise $e
 exit 1

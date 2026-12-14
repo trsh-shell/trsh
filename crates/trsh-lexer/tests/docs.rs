@@ -232,7 +232,7 @@ fn environment() {
             Dot "."
             Ident "EDITOR"
             Whitespace " "
-            ElseKw "else"
+            PipePipe "||"
             Whitespace " "
             DoubleQuote "\""
             StrText "vi"
@@ -1069,7 +1069,7 @@ fn shorthands() {
             WordEnd
             RParen ")"
             Whitespace " "
-            ElseKw "else"
+            PipePipe "||"
             Whitespace " "
             DoubleQuote "\""
             StrText "none"

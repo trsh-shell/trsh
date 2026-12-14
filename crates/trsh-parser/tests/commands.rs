@@ -844,3 +844,85 @@ fn command_substitution_has_a_pipeline() {
         "#]],
     );
 }
+
+#[test]
+fn fallback_chain() {
+    check(
+        "a || b | c || d\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Command
+                      CommandHead
+                        Word
+                          WordText "c"
+                          WordEnd ""
+                  Whitespace " "
+                  PipePipe "||"
+                  Whitespace " "
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "d"
+                          WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn fallback_chain_in_a_capture() {
+    check(
+        "let x = $(a || b)\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CommandSubst
+                  DollarParen "$("
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                    Whitespace " "
+                    PipePipe "||"
+                    Whitespace " "
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                  RParen ")"
+                Newline "\n"
+        "#]],
+    );
+}

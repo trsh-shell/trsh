@@ -27,7 +27,7 @@ use cursor::Cursor;
 use frames::Frame;
 use layout::{BlockStack, Progress};
 
-pub use error::{DollarPlace, SpreadPlace};
+pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
 pub use nesting::MAX_NESTING;
 pub use token::{Token, TokenKind};
@@ -52,8 +52,8 @@ pub enum LexErrorKind {
     Background,
     /// `>&` not followed by a file descriptor number that ends the word: `>&file`, `2>&1x`.
     BadFdDup,
-    /// `&&`.
-    AndAnd,
+    /// `&&`, in a command or an expression.
+    AndAnd(LinePlace),
     Semicolon,
     /// `\` that isn't an escape in a string and doesn't end a line.
     StrayBackslash,

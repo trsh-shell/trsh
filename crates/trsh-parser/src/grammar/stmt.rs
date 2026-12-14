@@ -176,7 +176,7 @@ fn expr_stmt(p: &mut Parser) -> CompletedMarker {
 
 fn command_stmt(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
-    command::pipeline(p);
+    command::command_line(p);
     line_end(p);
     m.complete(p, NodeKind::CommandStmt)
 }

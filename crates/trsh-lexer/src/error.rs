@@ -10,6 +10,14 @@ pub enum DollarPlace {
     Expr,
 }
 
+/// Whether a mistake was in a command or an expression, so the message can say what to write
+/// there instead.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinePlace {
+    Command,
+    Expr,
+}
+
 /// Where a bare `...` appeared, so the message can show what must follow it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpreadPlace {
@@ -28,7 +36,7 @@ impl LexErrorKind {
             Self::LoneDollar(place) => lone_dollar(place),
             Self::Background => background(),
             Self::BadFdDup => bad_fd_dup(),
-            Self::AndAnd => and_and(),
+            Self::AndAnd(place) => and_and(place),
             Self::Semicolon => semicolon(),
             Self::StrayBackslash => stray_backslash(),
             Self::UnexpectedChar(found) => unexpected_char(found),
@@ -81,8 +89,11 @@ fn bad_fd_dup() -> String {
     "`>&` must be followed by a file descriptor number, as in `2>&1`; to send both stdout and stderr to a file, write `&>file`".to_owned()
 }
 
-fn and_and() -> String {
-    "`&&` isn't supported: a failing command already stops the script, so put the next command on its own line".to_owned()
+fn and_and(place: LinePlace) -> String {
+    match place {
+        LinePlace::Command => "`&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback".to_owned(),
+        LinePlace::Expr => "`&&` isn't supported: use `and` for booleans".to_owned(),
+    }
 }
 
 fn semicolon() -> String {

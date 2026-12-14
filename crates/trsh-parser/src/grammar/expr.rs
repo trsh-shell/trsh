@@ -46,14 +46,11 @@ const NOT_OPERAND: u8 = 7;
 const NEG_OPERAND: u8 = 13;
 /// Binding power of postfix `.`, `[]` and `()`.
 const POSTFIX: u8 = 15;
-/// Binding power of an `if` expression's `then` branch: above `else` fallback, so the `if`
-/// takes its own `else`.
-const THEN_BRANCH: u8 = 3;
 
 /// A binary operator, by precedence level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BinaryOp {
-    /// `x else y`
+    /// `x || y`: `y` if evaluating `x` fails.
     Fallback,
     Or,
     And,
@@ -91,6 +88,15 @@ impl BinaryOp {
             | BinaryOp::And
             | BinaryOp::Additive
             | BinaryOp::Multiplicative => false,
+        }
+    }
+
+    /// Whether the operator yields a bool, so that its result can't sensibly fail over to a
+    /// fallback.
+    fn is_boolean(self) -> bool {
+        match self {
+            BinaryOp::Or | BinaryOp::And | BinaryOp::Compare | BinaryOp::NotIn => true,
+            BinaryOp::Fallback | BinaryOp::Additive | BinaryOp::Multiplicative => false,
         }
     }
 
@@ -141,10 +147,45 @@ pub(super) fn expr(p: &mut Parser) -> Option<CompletedMarker> {
     expr_bp(p, 0)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PrefixOp {
+    Not,
+    Neg,
+}
+
 /// A prefix operator whose operand is still being parsed.
 struct Prefix {
+    op: PrefixOp,
     marker: Marker,
     operand_bp: u8,
+}
+
+/// The outermost operator of an operand so far: what `||` and chained comparisons check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outermost {
+    Prefix(PrefixOp),
+    Binary(BinaryOp),
+    /// An atom, possibly with postfix operators.
+    Atom,
+}
+
+impl Outermost {
+    fn is_comparison(self) -> bool {
+        match self {
+            Outermost::Binary(op) => op.is_comparison(),
+            Outermost::Prefix(_) | Outermost::Atom => false,
+        }
+    }
+
+    /// `not x`, a comparison, `in`, `and` or `or`: a bool, which `||` must not take as its left
+    /// operand.
+    fn is_boolean(self) -> bool {
+        match self {
+            Outermost::Prefix(PrefixOp::Not) => true,
+            Outermost::Binary(op) => op.is_boolean(),
+            Outermost::Prefix(PrefixOp::Neg) | Outermost::Atom => false,
+        }
+    }
 }
 
 /// Prefix operators, an operand, then operators binding at least as tightly as `min_bp`.
@@ -155,6 +196,9 @@ struct Prefix {
 /// count toward the lexer's nesting budget, and `if` expressions toward their own.
 fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
     let prefixes = prefix_ops(p, min_bp);
+    let outermost = prefixes
+        .first()
+        .map_or(Outermost::Atom, |prefix| Outermost::Prefix(prefix.op));
     let mut operand = if p.at_set(ATOM_START) {
         Some(atom(p))
     } else {
@@ -163,11 +207,11 @@ fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
     };
     for prefix in prefixes.into_iter().rev() {
         if let Some(lhs) = operand {
-            operators(p, lhs, prefix.operand_bp);
+            operators(p, lhs, prefix.operand_bp, Outermost::Atom);
         }
         operand = Some(prefix.marker.complete(p, NodeKind::PrefixExpr));
     }
-    operand.map(|lhs| operators(p, lhs, min_bp))
+    operand.map(|lhs| operators(p, lhs, min_bp, outermost))
 }
 
 /// `not` and `-`, innermost last. `not` binds looser than comparisons and arithmetic, so it
@@ -179,28 +223,37 @@ fn prefix_ops(p: &mut Parser, min_bp: u8) -> Vec<Prefix> {
     let mut progress = Progress::default();
     loop {
         progress.advanced(p);
-        let bp = if p.at(TokenKind::NotKw) {
+        let (op, bp) = if p.at(TokenKind::NotKw) {
             if context > NOT_OPERAND {
                 let range = p.current_range();
                 p.error(range, ParseErrorKind::MisplacedNot);
             }
-            NOT_OPERAND
+            (PrefixOp::Not, NOT_OPERAND)
         } else if p.at(TokenKind::Minus) {
-            NEG_OPERAND
+            (PrefixOp::Neg, NEG_OPERAND)
         } else {
             return prefixes;
         };
         let operand_bp = bp.max(context);
         let marker = p.start();
         p.bump();
-        prefixes.push(Prefix { marker, operand_bp });
+        prefixes.push(Prefix {
+            op,
+            marker,
+            operand_bp,
+        });
         context = operand_bp;
     }
 }
 
-/// Postfix and binary operators after `lhs`, binding at least as tightly as `min_bp`.
-fn operators(p: &mut Parser, mut lhs: CompletedMarker, min_bp: u8) -> CompletedMarker {
-    let mut prev: Option<BinaryOp> = None;
+/// Postfix and binary operators after `lhs`, whose outermost operator is `outermost`, binding
+/// at least as tightly as `min_bp`.
+fn operators(
+    p: &mut Parser,
+    mut lhs: CompletedMarker,
+    min_bp: u8,
+    mut outermost: Outermost,
+) -> CompletedMarker {
     let mut progress = Progress::default();
     loop {
         progress.advanced(p);
@@ -218,14 +271,14 @@ fn operators(p: &mut Parser, mut lhs: CompletedMarker, min_bp: u8) -> CompletedM
         if op.binding_power().left < min_bp {
             break;
         }
-        lhs = binary(p, lhs, op, prev);
-        prev = Some(op);
+        lhs = binary(p, lhs, op, outermost);
+        outermost = Outermost::Binary(op);
     }
     lhs
 }
 
 fn binary_op(p: &Parser) -> Option<BinaryOp> {
-    if p.at(TokenKind::ElseKw) {
+    if p.at(TokenKind::PipePipe) {
         Some(BinaryOp::Fallback)
     } else if p.at(TokenKind::OrKw) {
         Some(BinaryOp::Or)
@@ -244,16 +297,21 @@ fn binary_op(p: &Parser) -> Option<BinaryOp> {
     }
 }
 
-/// `lhs op rhs`. Comparisons don't associate: `a < b < c` is an error.
+/// `lhs op rhs`. Comparisons don't associate: `a < b < c` is an error. A bool can't be the
+/// left operand of `||`: `a == b || c` is an error.
 fn binary(
     p: &mut Parser,
     lhs: CompletedMarker,
     op: BinaryOp,
-    prev: Option<BinaryOp>,
+    outermost: Outermost,
 ) -> CompletedMarker {
-    if op.is_comparison() && prev.is_some_and(BinaryOp::is_comparison) {
+    if op.is_comparison() && outermost.is_comparison() {
         let range = p.current_range();
         p.error(range, ParseErrorKind::ChainedComparison);
+    }
+    if op == BinaryOp::Fallback && outermost.is_boolean() {
+        let range = p.current_range();
+        p.error(range, ParseErrorKind::BooleanFallback);
     }
     let m = lhs.precede(p);
     for _ in 0..op.token_count() {
@@ -517,7 +575,8 @@ fn map_key(p: &mut Parser) {
     }
 }
 
-/// `if cond then a else b`. The `else` branch extends as far as it can.
+/// `if cond then a else b`. Each branch extends as far as it can: `else` is no operator, so
+/// the `then` branch ends at it, and a nested `if` takes the first `else`.
 fn if_expr(p: &mut Parser) -> CompletedMarker {
     match p.in_if_expr(if_expr_parts) {
         IfNesting::Parsed(parsed) => parsed,
@@ -530,7 +589,7 @@ fn if_expr_parts(p: &mut Parser) -> CompletedMarker {
     p.bump();
     expr(p);
     p.expect(TokenKind::ThenKw, Expected::Then);
-    expr_bp(p, THEN_BRANCH);
+    expr(p);
     if p.expect(TokenKind::ElseKw, Expected::Else) {
         expr(p);
     }

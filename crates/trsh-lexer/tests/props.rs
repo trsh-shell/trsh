@@ -155,7 +155,7 @@ fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
             && matches!(
                 error.kind,
                 LexErrorKind::Semicolon
-                    | LexErrorKind::AndAnd
+                    | LexErrorKind::AndAnd(_)
                     | LexErrorKind::Background
                     | LexErrorKind::BadFdDup
             )

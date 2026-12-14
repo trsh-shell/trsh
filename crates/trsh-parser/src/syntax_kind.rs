@@ -64,6 +64,9 @@ pub enum NodeKind {
 
     // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
     // `ExprArg`, `Spread` or `EnvAssign`. A `Word` inside one of those holds only parts.
+    /// Pipelines joined by `||`: each runs if the one before it fails. One pipeline alone is
+    /// just its `Pipeline`.
+    FallbackChain,
     /// Commands joined by `|`, or one command.
     Pipeline,
     Command,
@@ -98,7 +101,7 @@ pub enum NodeKind {
     MapEntry,
     BinaryExpr,
     PrefixExpr,
-    /// `x else y`
+    /// `x || y`
     FallbackExpr,
     FieldExpr,
     IndexExpr,

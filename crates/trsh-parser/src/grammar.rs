@@ -12,7 +12,8 @@
 //! place        = name ('.' Ident | '[' expr ']')*
 //! return       = 'return' expr? Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
-//! command_stmt = pipeline Newline
+//! command_stmt = command_line Newline
+//! command_line = pipeline ('||' pipeline)*
 //! if           = 'if' expr Newline block elif* else?
 //! elif         = 'elif' expr Newline block
 //! else         = 'else' Newline block

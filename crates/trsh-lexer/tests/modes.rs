@@ -1396,3 +1396,52 @@ fn signature_default_is_a_command_word() {
         "#]],
     );
 }
+
+#[test]
+fn pipe_pipe_in_commands() {
+    check(
+        "a || b|c||d\n",
+        &expect![[r#"
+            WordText "a"
+            WordEnd
+            Whitespace " "
+            PipePipe "||"
+            Whitespace " "
+            WordText "b"
+            WordEnd
+            Pipe "|"
+            WordText "c"
+            WordEnd
+            PipePipe "||"
+            WordText "d"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn pipe_pipe_in_expressions() {
+    check(
+        "let x = a || b | c\n",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Ident "a"
+            Whitespace " "
+            PipePipe "||"
+            Whitespace " "
+            Ident "b"
+            Whitespace " "
+            Error "|"
+            Whitespace " "
+            Ident "c"
+            Newline "\n"
+            error 15..16: unexpected character `|`
+        "#]],
+    );
+}

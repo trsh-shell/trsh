@@ -18,6 +18,8 @@ pub enum ParseErrorKind {
     VarInExpression,
     /// `a < b < c`
     ChainedComparison,
+    /// A bool as the left operand of `||`, as in `a == b || c`.
+    BooleanFallback,
     /// `set`/`unset` of something other than a name, field or index.
     InvalidAssignTarget,
     /// `elif`/`else` with no statement to attach to.
@@ -148,6 +150,9 @@ impl fmt::Display for ParseErrorKind {
             }
             ParseErrorKind::ChainedComparison => {
                 f.write_str("comparisons must not be chained: combine them with `and`")
+            }
+            ParseErrorKind::BooleanFallback => {
+                f.write_str("`||` is a failure fallback: use `or` for booleans")
             }
             ParseErrorKind::InvalidAssignTarget => {
                 f.write_str("the target must be a name, a field or an index")

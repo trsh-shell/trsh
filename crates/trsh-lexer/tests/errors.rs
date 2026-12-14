@@ -545,7 +545,7 @@ fn and_and() {
             WordText "install"
             WordEnd
             Newline "\n"
-            error 5..7: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
+            error 5..7: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
         "#]],
     );
 }
@@ -819,7 +819,7 @@ fn ampersand_and_semicolon_mid_word() {
             Newline "\n"
             error 6..7: `&` isn't supported: trsh has no background jobs
             error 10..11: `;` isn't supported: put each statement on its own line
-            error 14..16: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
+            error 14..16: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
         "#]],
     );
 }
@@ -1221,6 +1221,24 @@ echo $(curl ${[env}) "${(a]}"
             error 31..32: this `[` must be closed with `]`
             error 41..42: this `(` must be closed with `)`
             error 43..44: this `]` doesn't close any open bracket
+        "#]],
+    );
+}
+
+#[test]
+fn and_and_in_an_expression() {
+    check(
+        "if a && b\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Whitespace " "
+            Error "&&"
+            Whitespace " "
+            Ident "b"
+            Newline "\n"
+            error 5..7: `&&` isn't supported: use `and` for booleans
         "#]],
     );
 }
