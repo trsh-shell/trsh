@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::{Position, block, block_after_header, command, def, expr, line_end, pattern};
-use crate::parser::{CompletedMarker, Parser};
+use crate::parser::{CompletedMarker, Nested, Parser};
 use crate::{Clause, Expected, NodeKind, ParseErrorKind};
 
 pub(crate) fn source_file(p: &mut Parser) {
@@ -14,6 +14,21 @@ pub(crate) fn source_file(p: &mut Parser) {
 
 /// One statement. Always consumes at least one token.
 pub(super) fn stmt(p: &mut Parser) {
+    match p.nested(stmt_by_keyword) {
+        Nested::Parsed(()) => {}
+        Nested::TooDeep => skip_statement(p),
+    }
+}
+
+/// Skips a statement's line and any block under it.
+fn skip_statement(p: &mut Parser) {
+    p.skip_whole_line();
+    if p.at(TokenKind::Indent) {
+        p.skip_block();
+    }
+}
+
+fn stmt_by_keyword(p: &mut Parser) {
     let Some(kind) = p.current() else {
         panic!("stmt called at the end of the file");
     };

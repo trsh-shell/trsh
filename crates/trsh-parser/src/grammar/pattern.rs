@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::{comma_list, command, expr};
-use crate::parser::{CompletedMarker, Parser};
+use crate::parser::{CompletedMarker, Nested, Parser};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
@@ -43,6 +43,20 @@ const PATTERN_STOP: TokenSet = TokenSet::new(&[
 ]);
 
 pub(super) fn pattern(p: &mut Parser) {
+    if !p.at_set(PATTERN_START) {
+        p.recover(Expected::Pattern, PATTERN_STOP);
+        return;
+    }
+    match p.nested(pattern_by_token) {
+        Nested::Parsed(()) => {}
+        Nested::TooDeep => {
+            p.skip_to_line_end();
+        }
+    }
+}
+
+/// A pattern. The caller checks `PATTERN_START`.
+fn pattern_by_token(p: &mut Parser) {
     if p.at_set(OUTCOME) {
         outcome_pattern(p);
     } else if p.at(TokenKind::Underscore) {
@@ -55,10 +69,8 @@ pub(super) fn pattern(p: &mut Parser) {
         literal_or_range(p);
     } else if p.at(TokenKind::LBracket) {
         list_pattern(p);
-    } else if p.at(TokenKind::LBrace) {
-        map_pattern(p);
     } else {
-        p.recover(Expected::Pattern, PATTERN_STOP);
+        map_pattern(p);
     }
 }
 

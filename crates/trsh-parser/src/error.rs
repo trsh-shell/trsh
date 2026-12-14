@@ -3,6 +3,8 @@ use std::ops::Range;
 
 use trsh_lexer::TokenKind;
 
+use crate::parser::MAX_DEPTH;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     /// Byte range in the source. Zero-width where something is missing.
@@ -34,6 +36,8 @@ pub enum ParseErrorKind {
     ExprArgNotWhole,
     /// `not` as the operand of a tighter operator, as in `a + not b`.
     MisplacedNot,
+    /// Nesting past the parser's depth limit.
+    TooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,
     /// `try` with neither `with` nor `finally`.
@@ -128,6 +132,10 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::MisplacedNot => f.write_str(
                 "`not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`",
+            ),
+            ParseErrorKind::TooDeeplyNested => write!(
+                f,
+                "this is nested too deeply: blocks and expressions must not nest more than {MAX_DEPTH} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::TryWithoutHandler => {

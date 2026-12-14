@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::{Position, comma_list, command, stmt};
-use crate::parser::{CompletedMarker, Parser};
+use crate::parser::{CompletedMarker, Nested, Parser};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
@@ -247,6 +247,17 @@ fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
         p.recover(Expected::Expression, EXPR_STOP);
         return None;
     }
+    match p.nested(|p| operators(p, min_bp)) {
+        Nested::Parsed(lhs) => Some(lhs),
+        Nested::TooDeep => {
+            p.skip_to_line_end();
+            None
+        }
+    }
+}
+
+/// An operand and the operators after it. The caller checks `EXPR_START`.
+fn operators(p: &mut Parser, min_bp: u8) -> CompletedMarker {
     let mut lhs = prefix(p, min_bp);
     let mut prev: Option<BinaryOp> = None;
     // An expression ending in a block (a value `match`) ends the line too.
@@ -265,7 +276,7 @@ fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
         lhs = binary(p, lhs, op, prev);
         prev = Some(op);
     }
-    Some(lhs)
+    lhs
 }
 
 /// `not x`, `-x`, or an atom.

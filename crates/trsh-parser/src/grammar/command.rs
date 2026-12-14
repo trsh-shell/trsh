@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::expr;
-use crate::parser::{CompletedMarker, Parser};
+use crate::parser::{CompletedMarker, Nested, Parser};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
@@ -192,13 +192,26 @@ fn redirect_target(p: &mut Parser) {
 pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
+    match p.nested(subst_body) {
+        Nested::Parsed(()) => {}
+        Nested::TooDeep => skip_rest_of_line(p),
+    }
+    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
+    m.complete(p, NodeKind::CommandSubst)
+}
+
+fn subst_body(p: &mut Parser) {
     if p.at_set(COMMAND_START) {
         pipeline(p);
     } else {
         p.error_missing(Expected::Command);
     }
-    p.expect_closer(TokenKind::RParen, Expected::CloseParen);
-    m.complete(p, NodeKind::CommandSubst)
+}
+
+fn skip_rest_of_line(p: &mut Parser) {
+    if !p.at_line_end() {
+        p.skip_to_line_end();
+    }
 }
 
 /// `${expr}`

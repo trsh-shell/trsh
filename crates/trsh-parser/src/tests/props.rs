@@ -150,11 +150,47 @@ fn check_covers(tokens: &[Token]) {
     assert_eq!(recorder.ranges, expected);
 }
 
+/// Tokens that open a nested construct, to drive the parser deep.
+const OPENERS: &[TokenKind] = &[
+    TokenKind::LParen,
+    TokenKind::LBracket,
+    TokenKind::LBrace,
+    TokenKind::DollarParen,
+    TokenKind::DollarBrace,
+    TokenKind::DoubleQuote,
+    TokenKind::Minus,
+    TokenKind::NotKw,
+    TokenKind::IfKw,
+    TokenKind::MatchKw,
+    TokenKind::TryKw,
+    TokenKind::OkKw,
+    TokenKind::Indent,
+];
+
+fn nested_strategy() -> impl Strategy<Value = Vec<Token>> {
+    let prefix = prop::collection::vec(token_strategy(), 0..4);
+    let openers = prop::collection::vec(prop::sample::select(OPENERS), 0..3000);
+    let tail = prop::collection::vec(token_strategy(), 0..8);
+    (prefix, openers, tail).prop_map(|(mut tokens, openers, tail)| {
+        tokens.extend(openers.into_iter().map(|kind| Token {
+            kind,
+            len: u32::from(kind != TokenKind::Indent),
+        }));
+        tokens.extend(tail);
+        tokens
+    })
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4096))]
 
     #[test]
     fn parse_covers_every_token_once(tokens in prop::collection::vec(token_strategy(), 0..96)) {
+        check_covers(&tokens);
+    }
+
+    #[test]
+    fn deep_nesting_doesnt_overflow(tokens in nested_strategy()) {
         check_covers(&tokens);
     }
 

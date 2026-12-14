@@ -4,6 +4,7 @@ use expect_test::expect;
 use trsh_lexer::{Token, TokenKind};
 
 use super::{check, print_tree};
+use crate::ParseErrorKind;
 
 // Missing pieces still produce the node.
 
@@ -2410,4 +2411,52 @@ fn misplaced_not() {
             error 46..49: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
         "#]],
     );
+}
+
+/// The parse errors of `src`.
+fn errors(src: &str) -> Vec<ParseErrorKind> {
+    let lexed = trsh_lexer::lex(src);
+    crate::parse(&lexed.tokens)
+        .errors
+        .into_iter()
+        .map(|error| error.kind)
+        .collect()
+}
+
+/// `depth` nested `if` blocks around an `echo`.
+fn nested_ifs(depth: usize) -> String {
+    let mut src = String::new();
+    for level in 0..depth {
+        src.push_str(&" ".repeat(level));
+        src.push_str("if a\n");
+    }
+    src.push_str(&" ".repeat(depth));
+    src.push_str("echo\n");
+    src
+}
+
+#[test]
+fn too_deeply_nested_expression() {
+    let src = format!("let x = {}a\necho next\n", "-".repeat(1000));
+    assert_eq!(errors(&src), [ParseErrorKind::TooDeeplyNested]);
+}
+
+#[test]
+fn too_deeply_nested_blocks() {
+    let src = nested_ifs(1000);
+    assert_eq!(errors(&src), [ParseErrorKind::TooDeeplyNested]);
+}
+
+#[test]
+fn nesting_within_the_limit() {
+    let parens = format!("let x = {}a{}\n", "(".repeat(128), ")".repeat(128));
+    assert_eq!(errors(&parens), []);
+    let blocks = nested_ifs(200);
+    assert_eq!(errors(&blocks), []);
+}
+
+#[test]
+fn too_deeply_nested_message() {
+    expect!["this is nested too deeply: blocks and expressions must not nest more than 256 deep"]
+        .assert_eq(&ParseErrorKind::TooDeeplyNested.to_string());
 }

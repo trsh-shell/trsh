@@ -33,8 +33,21 @@ enum RawEvent {
     Token,
 }
 
+/// How deeply statements, expressions, patterns and `$(…)` may nest, so
+/// that no input can overflow the stack.
+pub(crate) const MAX_DEPTH: u32 = 256;
+
 /// Lookahead without progress more often than this means a grammar bug.
-const STUCK_LIMIT: u32 = 1024;
+/// Each level unwound from the deepest nesting looks ahead a few times.
+const STUCK_LIMIT: u32 = 64 * MAX_DEPTH;
+
+/// The result of parsing inside [`Parser::nested`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Nested<T> {
+    Parsed(T),
+    /// Nothing was parsed; the error is reported.
+    TooDeep,
+}
 
 pub(crate) struct Parser {
     significant: Vec<Significant>,
@@ -45,6 +58,16 @@ pub(crate) struct Parser {
     errors: Vec<ParseError>,
     steps: Cell<u32>,
     gap: Gap,
+    depth: u32,
+    depth_error: DepthError,
+}
+
+/// Whether the current top-level statement has had a depth error, so that
+/// one deep construct gives one error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DepthError {
+    None,
+    Reported,
 }
 
 /// Whether an error has been reported since the last consumed token. Only
@@ -83,6 +106,8 @@ impl Parser {
             errors: Vec::new(),
             steps: Cell::new(0),
             gap: Gap::Clean,
+            depth: 0,
+            depth_error: DepthError::None,
         }
     }
 
@@ -180,6 +205,34 @@ impl Parser {
         false
     }
 
+    /// Runs `parse` one level deeper, unless that is past [`MAX_DEPTH`]:
+    /// then parses nothing, and reports the error unless the current
+    /// top-level statement already has one.
+    pub(crate) fn nested<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> Nested<T> {
+        if self.depth >= MAX_DEPTH {
+            self.report_too_deep();
+            return Nested::TooDeep;
+        }
+        self.depth += 1;
+        let parsed = parse(self);
+        self.depth -= 1;
+        if self.depth == 0 {
+            self.depth_error = DepthError::None;
+        }
+        Nested::Parsed(parsed)
+    }
+
+    fn report_too_deep(&mut self) {
+        match self.depth_error {
+            DepthError::None => {
+                let range = self.current_range();
+                self.error(range, ParseErrorKind::TooDeeplyNested);
+                self.depth_error = DepthError::Reported;
+            }
+            DepthError::Reported => {}
+        }
+    }
+
     pub(crate) fn start(&mut self) -> Marker {
         let index = self.events.len();
         self.events.push(RawEvent::Pending);
@@ -231,6 +284,13 @@ impl Parser {
     /// in an `Error` node. Always consumes a token.
     pub(crate) fn skip_line(&mut self, expected: Expected) {
         let found = self.found();
+        let range = self.skip_whole_line();
+        self.report_expected(range, expected, found);
+    }
+
+    /// Skips the current token, the rest of the line and its `Newline` in an
+    /// `Error` node, returning the range skipped before the `Newline`.
+    pub(crate) fn skip_whole_line(&mut self) -> Range<u32> {
         let start = self.pos;
         let m = self.start();
         self.bump();
@@ -240,7 +300,27 @@ impl Parser {
         let range = self.range_since(start);
         self.eat(TokenKind::Newline);
         m.complete(self, NodeKind::Error);
-        self.report_expected(range, expected, found);
+        range
+    }
+
+    /// Skips an indented block, from its `Indent` to the matching `Dedent`
+    /// or the end of the file, in an `Error` node. The caller checks it is at
+    /// an `Indent`. Doesn't recurse, so it works past [`MAX_DEPTH`].
+    pub(crate) fn skip_block(&mut self) {
+        let m = self.start();
+        let mut open: u32 = 0;
+        while !self.at_eof() {
+            if self.at(TokenKind::Indent) {
+                open += 1;
+            } else if self.at(TokenKind::Dedent) {
+                open -= 1;
+            }
+            self.bump();
+            if open == 0 {
+                break;
+            }
+        }
+        m.complete(self, NodeKind::Error);
     }
 
     /// Skips to the end of the line in an `Error` node, returning the range
