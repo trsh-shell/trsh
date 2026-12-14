@@ -10,7 +10,7 @@ use crate::{Expected, NodeKind, ParseErrorKind};
 /// The parts a word is made of, after an optional `...` and `(expr)`.
 pub(super) const WORD_PART: TokenSet = TokenSet::new(&[
     TokenKind::WordText,
-    TokenKind::SqString,
+    TokenKind::SingleQuote,
     TokenKind::Var,
     TokenKind::DoubleQuote,
     TokenKind::DollarParen,
@@ -204,6 +204,8 @@ fn word_parts(p: &mut Parser) {
 fn word_part(p: &mut Parser) {
     if p.at(TokenKind::DoubleQuote) {
         dq_string(p);
+    } else if p.at(TokenKind::SingleQuote) {
+        sq_string(p);
     } else if p.at(TokenKind::DollarParen) {
         command_subst(p);
     } else if p.at(TokenKind::DollarBrace) {
@@ -278,6 +280,18 @@ fn interp(p: &mut Parser) {
         p.close(TokenKind::RBrace, Expected::CloseBrace);
     });
     m.complete(p, NodeKind::Interp);
+}
+
+/// `'text'`. It ends at its closing `'`, or at the `Cut` where the lexer cut it.
+pub(super) fn sq_string(p: &mut Parser) -> CompletedMarker {
+    let m = p.start();
+    p.bump();
+    p.eat(TokenKind::StrText);
+    assert!(
+        p.eat(TokenKind::SingleQuote) || p.eat(TokenKind::Cut),
+        "the lexer closes or cuts every string"
+    );
+    m.complete(p, NodeKind::SqString)
 }
 
 /// `"text $var $(cmd) ${expr}"`. A string is never split: escapes and invalid tokens are

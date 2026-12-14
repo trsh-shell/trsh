@@ -12,7 +12,6 @@ const LITERAL: TokenSet = TokenSet::new(&[
     TokenKind::TrueKw,
     TokenKind::FalseKw,
     TokenKind::NullKw,
-    TokenKind::SqString,
 ]);
 
 /// What an operand without prefix operators starts with. A reserved keyword is reported
@@ -24,6 +23,7 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
     TokenKind::LBracket,
     TokenKind::LBrace,
     TokenKind::DoubleQuote,
+    TokenKind::SingleQuote,
     TokenKind::DollarParen,
     TokenKind::IfKw,
 ]));
@@ -420,6 +420,8 @@ fn atom(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
         var_ref(p)
     } else if p.at(TokenKind::DoubleQuote) {
         command::dq_string(p)
+    } else if p.at(TokenKind::SingleQuote) {
+        command::sq_string(p)
     } else if p.at(TokenKind::DollarParen) {
         command::command_subst(p)
     } else {
@@ -567,10 +569,12 @@ fn map_entry(p: &mut Parser) {
 
 /// A map key: a bare name (taken literally) or a string.
 fn map_key(p: &mut Parser) {
-    if p.at(TokenKind::Ident) || p.at(TokenKind::SqString) {
+    if p.at(TokenKind::Ident) {
         p.bump();
     } else if p.at(TokenKind::DoubleQuote) {
         command::dq_string(p);
+    } else if p.at(TokenKind::SingleQuote) {
+        command::sq_string(p);
     } else {
         p.recover(
             Expected::MapKey,

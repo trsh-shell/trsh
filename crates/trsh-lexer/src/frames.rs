@@ -77,6 +77,13 @@ impl Bracket {
     }
 }
 
+/// The quote that opens a string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Quote {
+    Double,
+    Single,
+}
+
 /// A bracket whose inside is an expression: every bracket but `$(`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ExprBracket {
@@ -169,7 +176,9 @@ pub(crate) enum FrameKind {
     /// `$(`: a command line.
     Subst(CmdState),
     /// A `"` string.
-    Quote,
+    DoubleQuote,
+    /// A `'` string.
+    SingleQuote,
     /// A bracket past the nesting budget, and everything up to its matching closer: `depth`
     /// brackets are open in the skipped text.
     TooDeep { depth: u32 },
@@ -199,7 +208,7 @@ impl FrameKind {
         match self {
             Self::Expr(bracket) => Some(bracket.bracket()),
             Self::Subst(_) => Some(Bracket::DollarParen),
-            Self::Quote | Self::TooDeep { .. } => None,
+            Self::DoubleQuote | Self::SingleQuote | Self::TooDeep { .. } => None,
         }
     }
 
@@ -207,9 +216,13 @@ impl FrameKind {
     pub(crate) fn closer(self) -> Option<Closer> {
         match self {
             Self::Expr(_) | Self::Subst(_) => self.bracket().map(Bracket::closer),
-            Self::Quote => Some(Closer {
+            Self::DoubleQuote => Some(Closer {
                 byte: b'"',
                 kind: TokenKind::DoubleQuote,
+            }),
+            Self::SingleQuote => Some(Closer {
+                byte: b'\'',
+                kind: TokenKind::SingleQuote,
             }),
             Self::TooDeep { .. } => None,
         }
@@ -266,7 +279,7 @@ impl FrameKind {
     pub(crate) fn word_state(&mut self) -> Option<WordState<'_>> {
         match self {
             Self::Subst(state) => Some(WordState::Cmd(&mut state.word)),
-            Self::Expr(_) | Self::Quote | Self::TooDeep { .. } => None,
+            Self::Expr(_) | Self::DoubleQuote | Self::SingleQuote | Self::TooDeep { .. } => None,
         }
     }
 

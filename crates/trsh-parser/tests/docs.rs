@@ -934,7 +934,10 @@ fn strings() {
                   Command
                     CommandHead
                       Word
-                        SqString "'no $interpolation here'"
+                        SqString
+                          SingleQuote "'"
+                          StrText "no $interpolation here"
+                          SingleQuote "'"
                         WordEnd ""
                 Newline "\n"
               CommandStmt

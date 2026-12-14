@@ -53,7 +53,10 @@ fn word_parts_join() {
                     Whitespace " "
                     Word
                       WordText "a"
-                      SqString "'b'"
+                      SqString
+                        SingleQuote "'"
+                        StrText "b"
+                        SingleQuote "'"
                       DqString
                         DoubleQuote "\""
                         StrText "c"
@@ -619,7 +622,9 @@ fn multiline_string() {
                     CommandHead
                       Word
                         WordText "d"
-                        SqString "'"
+                        SqString
+                          SingleQuote "'"
+                          Cut ""
                         WordEnd ""
                 Newline "\n"
               CommandStmt

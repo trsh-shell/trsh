@@ -24,7 +24,7 @@ fn check_invariants(src: &str) -> Lexed {
     check_layout_balanced(&lexed);
     check_errors(src, &lexed);
     check_words(&lexed);
-    check_frames(src, &lexed);
+    check_frames(&lexed);
     lexed
 }
 
@@ -127,7 +127,7 @@ fn continues_word(kind: TokenKind) -> bool {
     matches!(
         kind,
         TokenKind::WordText
-            | TokenKind::SqString
+            | TokenKind::SingleQuote
             | TokenKind::Var
             | TokenKind::DoubleQuote
             | TokenKind::DollarParen
@@ -197,15 +197,15 @@ fn check_words(lexed: &Lexed) {
     }
 }
 
-/// Every opener (a bracket, `$(`, `${` or an opening `"`) is matched by its closer or a `Cut`,
+/// Every opener (a bracket, `$(`, `${` or an opening quote) is matched by its closer or a `Cut`,
 /// innermost first, and every `Cut` matches an opener whose frame was reported unclosed.
-fn check_frames(src: &str, lexed: &Lexed) {
+fn check_frames(lexed: &Lexed) {
     let mut open: Vec<(TokenKind, u32)> = Vec::new();
     let mut cut_openers = Vec::new();
     for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
         let kind = token.kind;
-        let closes_string =
-            kind == TokenKind::DoubleQuote && open.last().is_some_and(|&(last, _)| last == kind);
+        let is_quote = matches!(kind, TokenKind::DoubleQuote | TokenKind::SingleQuote);
+        let closes_string = is_quote && open.last().is_some_and(|&(last, _)| last == kind);
         if closes_string {
             open.pop();
         } else if is_opener(kind) {
@@ -227,8 +227,7 @@ fn check_frames(src: &str, lexed: &Lexed) {
         .iter()
         .filter(|error| {
             matches!(error.kind, LexErrorKind::Unclosed(_))
-                || (error.kind == LexErrorKind::UnterminatedString
-                    && src.as_bytes()[error.range.start as usize] == b'"')
+                || error.kind == LexErrorKind::UnterminatedString
         })
         .map(|error| error.range.start)
         .collect();
@@ -249,6 +248,7 @@ fn is_opener(kind: TokenKind) -> bool {
             | TokenKind::DollarParen
             | TokenKind::DollarBrace
             | TokenKind::DoubleQuote
+            | TokenKind::SingleQuote
     )
 }
 

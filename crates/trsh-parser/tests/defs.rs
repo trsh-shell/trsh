@@ -51,7 +51,10 @@ fn cmd_signature_parts() {
                     LongFlag "--other"
                     Eq "="
                     Word
-                      SqString "'quoted x'"
+                      SqString
+                        SingleQuote "'"
+                        StrText "quoted x"
+                        SingleQuote "'"
                     WordEnd ""
                   Whitespace " "
                   OptionParam

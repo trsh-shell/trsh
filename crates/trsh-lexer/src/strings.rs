@@ -4,15 +4,10 @@ use crate::frames::Bracket;
 use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    /// `'...'`, raw and on one line.
-    pub(crate) fn lex_sq_string(&mut self) {
-        let body = self.cursor.len_until(1, |byte| byte == b'\'');
-        if self.cursor.peek_at(1 + body) == Some(b'\'') {
-            self.bump(TokenKind::SqString, body + 2);
-            return;
-        }
-        self.error(self.cursor.pos(), 1, LexErrorKind::UnterminatedString);
-        self.bump(TokenKind::SqString, body + 1);
+    /// The text inside a `'` string, which is raw. The frame handles the closing `'`.
+    pub(crate) fn sq_token(&mut self) {
+        let len = self.cursor.len_until(0, |byte| byte == b'\'');
+        self.bump(TokenKind::StrText, len);
     }
 
     /// One token inside a double-quoted string. The frame handles the closing `"`.

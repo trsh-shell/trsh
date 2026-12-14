@@ -386,7 +386,9 @@ echo next
             WordText "echo"
             WordEnd
             Whitespace " "
-            SqString "'abc"
+            SingleQuote "'"
+            StrText "abc"
+            Cut
             WordEnd
             Newline "\n"
             WordText "echo"
@@ -875,7 +877,9 @@ def",
             WordText "echo"
             WordEnd
             Whitespace " "
-            SqString "'abc"
+            SingleQuote "'"
+            StrText "abc"
+            Cut
             WordEnd
             Newline "\n"
             WordText "def"

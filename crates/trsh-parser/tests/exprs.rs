@@ -41,8 +41,10 @@ fn literals() {
                     NullKw "null"
                   Comma ","
                   Whitespace " "
-                  Literal
-                    SqString "'raw'"
+                  SqString
+                    SingleQuote "'"
+                    StrText "raw"
+                    SingleQuote "'"
                   Comma ","
                   Whitespace " "
                   DqString
@@ -93,45 +95,48 @@ fn map_keys() {
     check(
         "let m = {a: 1, 'b': 2, \"c\": 3,}\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Ident "m"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            MapExpr
-              LBrace "{"
-              MapEntry
-                Ident "a"
-                Colon ":"
+            SourceFile
+              LetStmt
+                LetKw "let"
                 Whitespace " "
-                Literal
-                  Int "1"
-              Comma ","
-              Whitespace " "
-              MapEntry
-                SqString "'b'"
-                Colon ":"
+                Ident "m"
                 Whitespace " "
-                Literal
-                  Int "2"
-              Comma ","
-              Whitespace " "
-              MapEntry
-                DqString
-                  DoubleQuote "\""
-                  StrText "c"
-                  DoubleQuote "\""
-                Colon ":"
+                Eq "="
                 Whitespace " "
-                Literal
-                  Int "3"
-              Comma ","
-              RBrace "}"
-            Newline "\n"
-    "#]],
+                MapExpr
+                  LBrace "{"
+                  MapEntry
+                    Ident "a"
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Comma ","
+                  Whitespace " "
+                  MapEntry
+                    SqString
+                      SingleQuote "'"
+                      StrText "b"
+                      SingleQuote "'"
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                  Comma ","
+                  Whitespace " "
+                  MapEntry
+                    DqString
+                      DoubleQuote "\""
+                      StrText "c"
+                      DoubleQuote "\""
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "3"
+                  Comma ","
+                  RBrace "}"
+                Newline "\n"
+        "#]],
     );
 }
 

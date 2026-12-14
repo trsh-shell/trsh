@@ -86,6 +86,8 @@ pub enum NodeKind {
     Interp,
     /// `"…"`
     DqString,
+    /// `'…'`
+    SqString,
 
     // Expressions
     Literal,

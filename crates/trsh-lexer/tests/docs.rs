@@ -644,7 +644,9 @@ fn strings() {
     check(
         doc_examples::STRINGS,
         &expect![[r##"
-            SqString "'no $interpolation here'"
+            SingleQuote "'"
+            StrText "no $interpolation here"
+            SingleQuote "'"
             WordEnd
             Newline "\n"
             DoubleQuote "\""

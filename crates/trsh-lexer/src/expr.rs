@@ -1,6 +1,6 @@
 //! Expression mode.
 
-use crate::frames::Bracket;
+use crate::frames::{Bracket, Quote};
 use crate::keyword::ExprKeyword;
 use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, TokenKind};
 
@@ -13,12 +13,8 @@ impl Lexer<'_> {
             b'#' => {
                 self.bump_comment();
             }
-            b'"' => {
-                self.open_quote();
-            }
-            b'\'' => {
-                self.lex_sq_string();
-            }
+            b'"' => self.open_string(Quote::Double),
+            b'\'' => self.open_string(Quote::Single),
             b'$' => {
                 self.lex_dollar(DollarPlace::Expr);
             }

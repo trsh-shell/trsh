@@ -33,12 +33,18 @@
 //! # Cuts
 //!
 //! A frame closes with its closer, or is cut: by the offside rule, by the end of input, by a
-//! line break ending a `"` string, or by the closer of an enclosing frame, as `]` closes `[`
+//! line break ending a string, or by the closer of an enclosing frame, as `]` closes `[`
 //! through the `(` in `[f(1]`. A cut frame gets an error at its opener (`Unclosed` or
 //! `UnterminatedString`) and a zero-width `Cut` token where its closer would be. So every
-//! `(`, `[`, `{`, `$(`, `${` and opening `"` is matched by its closer or a `Cut`, innermost
-//! first, and a closer only ever closes the innermost open frame. A `'` string is a single
-//! token and is never cut.
+//! `(`, `[`, `{`, `$(`, `${` and opening `"` or `'` is matched by its closer or a `Cut`,
+//! innermost first, and a closer only ever closes the innermost open frame.
+//!
+//! # Strings
+//!
+//! A `"` string is `DoubleQuote`, then `StrText`, `Escape`, `Var`, `DollarParen … RParen` and
+//! `DollarBrace … RBrace` parts, then its closing `DoubleQuote` or a `Cut`. A `'` string is
+//! raw: `SingleQuote`, its text as one `StrText` unless it is empty, then its closing
+//! `SingleQuote` or a `Cut`.
 //!
 //! # Nesting
 //!
@@ -64,9 +70,9 @@
 //! `Error` and its `WordEnd`. So in a command every `Error` token is part of a word.
 //!
 //! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
-//! (`(expr)`), then parts (`WordText`, `SqString`, `Var`, a `DoubleQuote … DoubleQuote` string,
-//! `DollarParen … RParen`, `DollarBrace … RBrace`, or an `Error`), each bracket or string
-//! closed by its closer or a `Cut`. An env assignment is one word:
+//! (`(expr)`), then parts (`WordText`, `Var`, a `"` or `'` string, `DollarParen … RParen`,
+//! `DollarBrace … RBrace`, or an `Error`), each bracket or string closed by its closer or a
+//! `Cut`. An env assignment is one word:
 //! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
 //! before its `WordEnd`.
 //!
@@ -195,14 +201,14 @@ pub enum TokenKind {
     // Strings
     /// `"` opening or closing a double-quoted string.
     DoubleQuote,
-    /// Literal text inside a double-quoted string.
+    /// `'` opening or closing a single-quoted string.
+    SingleQuote,
+    /// Literal text inside a string.
     StrText,
     /// `\n`, `\t`, `\\`, `\"` or `\$` inside a double-quoted string, or `\` and a line break,
     /// which joins the next line and stands for nothing. An invalid escape such as `\q` is
     /// also an `Escape`, with a `LexError` over it, so the string stays whole.
     Escape,
-    /// A whole `'...'` string, on one line.
-    SqString,
 
     // Command mode
     /// Plain text of a command word.
@@ -309,9 +315,9 @@ impl TokenKind {
             | TokenKind::DollarParen
             | TokenKind::DollarBrace
             | TokenKind::DoubleQuote
+            | TokenKind::SingleQuote
             | TokenKind::StrText
             | TokenKind::Escape
-            | TokenKind::SqString
             | TokenKind::WordText
             | TokenKind::EnvName
             | TokenKind::Pipe
@@ -398,7 +404,7 @@ impl TokenKind {
             TokenKind::DollarBrace => "`${`",
             TokenKind::DoubleQuote => "a `\"` string",
             TokenKind::StrText | TokenKind::Escape => "string text",
-            TokenKind::SqString => "a `'` string",
+            TokenKind::SingleQuote => "a `'` string",
             TokenKind::WordText => "a word",
             TokenKind::EnvName => "an environment assignment",
             TokenKind::Pipe => "`|`",

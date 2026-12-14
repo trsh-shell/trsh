@@ -3227,6 +3227,48 @@ fn reserved_keyword_in_an_expression() {
 }
 
 #[test]
+fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
+    check(
+        "let x = f('abc\necho next\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            CallExpr
+              NameRef
+                Ident "f"
+              ArgList
+                LParen "("
+                SqString
+                  SingleQuote "'"
+                  StrText "abc"
+                  Cut ""
+                Cut ""
+            Newline "\n"
+          CommandStmt
+            Pipeline
+              Command
+                CommandHead
+                  Word
+                    WordText "echo"
+                    WordEnd ""
+                Whitespace " "
+                Word
+                  WordText "next"
+                  WordEnd ""
+            Newline "\n"
+        lex error 9..10: this `(` must be closed with `)`
+        lex error 10..11: this string must be closed with a matching quote on the same line
+    "#]],
+    );
+}
+
+#[test]
 fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",

@@ -580,8 +580,8 @@ enum Run {
 fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> Run {
     if OPENERS.contains(kind) {
         open.push(kind);
-    } else if kind == TokenKind::DoubleQuote {
-        if open.last() == Some(&TokenKind::DoubleQuote) {
+    } else if matches!(kind, TokenKind::DoubleQuote | TokenKind::SingleQuote) {
+        if open.last() == Some(&kind) {
             open.pop();
         } else {
             open.push(kind);

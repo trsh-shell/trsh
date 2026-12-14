@@ -1,7 +1,7 @@
 //! Command mode: words, word parts, redirects and pipes.
 
 use crate::cursor::{is_blank, is_operator_start};
-use crate::frames::{Bracket, CmdState, Position, Word};
+use crate::frames::{Bracket, CmdState, Position, Quote, Word};
 use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, SpreadPlace, TokenKind};
 
 impl Lexer<'_> {
@@ -172,12 +172,8 @@ impl Lexer<'_> {
             b'\\' => {
                 self.lex_backslash();
             }
-            b'\'' => {
-                self.lex_sq_string();
-            }
-            b'"' => {
-                self.open_quote();
-            }
+            b'\'' => self.open_string(Quote::Single),
+            b'"' => self.open_string(Quote::Double),
             b'$' => {
                 self.lex_dollar(DollarPlace::Word);
             }

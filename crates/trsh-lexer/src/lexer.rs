@@ -5,7 +5,7 @@
 //! of the innermost frame, or of the line if none is open, and stores the state that mode
 //! keeps back in its frame.
 
-use crate::frames::{Bracket, Closer, Frame, FrameKind, Line, LineMode, WordState};
+use crate::frames::{Bracket, Closer, Frame, FrameKind, Line, LineMode, Quote, WordState};
 use crate::nesting::MAX_NESTING;
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
 
@@ -126,15 +126,16 @@ impl Lexer<'_> {
         });
     }
 
-    /// Emits a `"` and pushes the string's frame. Strings don't count toward the nesting
-    /// budget: only a bracket can nest inside one.
-    pub(crate) fn open_quote(&mut self) {
+    /// Emits a `"` or `'` and pushes the string's frame. Strings don't count toward the
+    /// nesting budget: only a bracket can nest inside one.
+    pub(crate) fn open_string(&mut self, quote: Quote) {
         let start = self.cursor.pos();
-        self.bump(TokenKind::DoubleQuote, 1);
-        self.frames.push(Frame {
-            kind: FrameKind::Quote,
-            start,
-        });
+        let (token, kind) = match quote {
+            Quote::Double => (TokenKind::DoubleQuote, FrameKind::DoubleQuote),
+            Quote::Single => (TokenKind::SingleQuote, FrameKind::SingleQuote),
+        };
+        self.bump(token, 1);
+        self.frames.push(Frame { kind, start });
     }
 
     /// Lexes the rest of a logical line in `mode`, through the `Newline` that ends it.
@@ -181,7 +182,8 @@ impl Lexer<'_> {
                 let state = self.cmd_token(state, byte);
                 self.frames[index].kind = FrameKind::Subst(state);
             }
-            FrameKind::Quote => self.dq_token(byte),
+            FrameKind::DoubleQuote => self.dq_token(byte),
+            FrameKind::SingleQuote => self.sq_token(),
             FrameKind::TooDeep { depth } => self.skip_too_deep(depth),
         }
     }
@@ -223,7 +225,7 @@ impl Lexer<'_> {
                 self.bump(TokenKind::Newline, len);
                 self.close_line();
             }
-            Some(FrameKind::Quote) => self.pop_unclosed(),
+            Some(FrameKind::DoubleQuote | FrameKind::SingleQuote) => self.pop_unclosed(),
             Some(kind @ (FrameKind::Expr(_) | FrameKind::Subst(_))) => {
                 self.break_in_frame(len, kind.closer().map(|closer| closer.byte));
             }
@@ -290,7 +292,10 @@ impl Lexer<'_> {
             }
             match frame.kind {
                 FrameKind::Expr(_) => {}
-                FrameKind::Subst(_) | FrameKind::Quote | FrameKind::TooDeep { .. } => return None,
+                FrameKind::Subst(_)
+                | FrameKind::DoubleQuote
+                | FrameKind::SingleQuote
+                | FrameKind::TooDeep { .. } => return None,
             }
         }
         None
@@ -339,7 +344,7 @@ impl Lexer<'_> {
         match frame.kind {
             FrameKind::Expr(bracket) => self.unclosed(frame.start, bracket.bracket()),
             FrameKind::Subst(_) => self.unclosed(frame.start, Bracket::DollarParen),
-            FrameKind::Quote => {
+            FrameKind::DoubleQuote | FrameKind::SingleQuote => {
                 self.error(frame.start, 1, LexErrorKind::UnterminatedString);
                 self.emit_zero_width(TokenKind::Cut);
             }

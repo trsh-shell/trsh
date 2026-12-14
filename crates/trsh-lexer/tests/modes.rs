@@ -102,7 +102,9 @@ fn cmd_word_parts() {
             WordEnd
             Whitespace " "
             WordText "a"
-            SqString "'b'"
+            SingleQuote "'"
+            StrText "b"
+            SingleQuote "'"
             DoubleQuote "\""
             StrText "c"
             DoubleQuote "\""
@@ -817,7 +819,9 @@ fn cmd_operators_inside_quotes_are_literal() {
             DoubleQuote "\""
             WordEnd
             Whitespace " "
-            SqString "'f|g<h'"
+            SingleQuote "'"
+            StrText "f|g<h"
+            SingleQuote "'"
             WordEnd
             Newline "\n"
         "#]],
@@ -1036,13 +1040,16 @@ fn sq_string_ends_at_the_line_break() {
             WordText "echo"
             WordEnd
             Whitespace " "
-            SqString "'one"
+            SingleQuote "'"
+            StrText "one"
+            Cut
             WordEnd
             Newline "\n"
             Indent
               Whitespace "  "
               WordText "two"
-              SqString "'"
+              SingleQuote "'"
+              Cut
               WordEnd
               Newline "\n"
             Dedent
@@ -1226,7 +1233,9 @@ if \
             Ident "x"
             Newline "\n"
             ElifKw "elif"
-            SqString "'a'"
+            SingleQuote "'"
+            StrText "a"
+            SingleQuote "'"
             Newline "\n"
             ReturnKw "return"
             Var "$x"
