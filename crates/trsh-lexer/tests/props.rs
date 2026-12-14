@@ -36,7 +36,7 @@ fn check_lossless(src: &str, lexed: &Lexed) {
     assert_eq!(text, src, "lexing must be lossless");
 }
 
-/// Only `Indent`, `Dedent`, `WordEnd` and `Cut` are zero-width, and `Newline` at the end of
+/// Only `Indent`, `Dedent`, `CutBlock`, `WordEnd` and `Cut` are zero-width, and `Newline` at the end of
 /// input.
 fn check_zero_width(src: &str, lexed: &Lexed) {
     for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
@@ -45,15 +45,27 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
         }
         let allowed = matches!(
             token.kind,
-            TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd | TokenKind::Cut
+            TokenKind::Indent
+                | TokenKind::Dedent
+                | TokenKind::CutBlock
+                | TokenKind::WordEnd
+                | TokenKind::Cut
         ) || (token.kind == TokenKind::Newline && range.end as usize == src.len());
         assert!(allowed, "{token:?} at {range:?} must not be zero-width");
     }
 }
 
+/// `Indent`s and `Dedent`s balance within the nesting budget, and a `CutBlock`, like an
+/// `Indent`, comes right after a `Newline`.
 fn check_layout_balanced(lexed: &Lexed) {
     let mut depth = 0i64;
-    for token in &lexed.tokens {
+    for (index, token) in lexed.tokens.iter().enumerate() {
+        if token.kind == TokenKind::CutBlock {
+            assert!(
+                index > 0 && lexed.tokens[index - 1].kind == TokenKind::Newline,
+                "CutBlock {index} must follow a Newline"
+            );
+        }
         if token.kind == TokenKind::Indent {
             depth += 1;
         } else if token.kind == TokenKind::Dedent {

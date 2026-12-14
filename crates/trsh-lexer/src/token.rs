@@ -35,9 +35,11 @@
 //!
 //! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
 //! [`MAX_NESTING`](crate::MAX_NESTING) in the emitted tokens, so a parser that recurses once
-//! per level needs no limit of its own. Past it, a block gets no `Indent`/`Dedent` (its lines
-//! sit at the deepest allowed level), and a bracket up to its matching closer is skipped as
-//! `Error` tokens. Each over-deep run gets one `TooDeeplyNested` error covering it.
+//! per level needs no limit of its own. Past it, a block gets a `CutBlock` in place of its
+//! `Indent` and no `Dedent` (its lines sit at the deepest allowed level), and a bracket up to
+//! its matching closer is skipped as `Error` tokens. Each over-deep run gets one
+//! `TooDeeplyNested` error covering it. The parser needs no budget of its own to know that a
+//! header's block is missing because of it: the `CutBlock` says so.
 //!
 //! # Words
 //!
@@ -100,6 +102,9 @@ pub enum TokenKind {
     Indent,
     /// Zero-width, one per closed block. See the module docs for placement.
     Dedent,
+    /// Zero-width, in place of the `Indent` of a block the lexer didn't open and reported. See
+    /// the module docs.
+    CutBlock,
     /// Zero-width, right after the last part of a command or signature word.
     WordEnd,
     /// Zero-width: where the lexer closed a frame without its closer, and reported it. See
@@ -229,6 +234,7 @@ impl TokenKind {
             TokenKind::Newline
             | TokenKind::Indent
             | TokenKind::Dedent
+            | TokenKind::CutBlock
             | TokenKind::WordEnd
             | TokenKind::Cut
             | TokenKind::LetKw
@@ -316,6 +322,7 @@ impl TokenKind {
             TokenKind::TriviaNewline | TokenKind::Newline => "the end of the line",
             TokenKind::Indent => "an indented block",
             TokenKind::Dedent => "the end of the block",
+            TokenKind::CutBlock => "a block that can't open",
             TokenKind::WordEnd => "the end of the word",
             TokenKind::Cut => "the end of an unclosed bracket or string",
             TokenKind::LetKw => "`let`",

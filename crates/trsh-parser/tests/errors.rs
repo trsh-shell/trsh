@@ -1,6 +1,7 @@
 //! Every parse error, and recovery from broken programs.
 
 use expect_test::expect;
+use trsh_lexer::MAX_NESTING;
 mod common;
 
 use common::{check, diagnostics};
@@ -2378,6 +2379,19 @@ fn deep_blocks_get_one_lexer_error() {
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&nested_ifs(1000)));
+}
+
+#[test]
+fn over_deep_block_under_a_command_gets_one_lexer_error() {
+    let mut src = nested_ifs(MAX_NESTING);
+    src.push_str(&" ".repeat(MAX_NESTING + 1));
+    src.push_str("echo deeper\n");
+    expect![[r#"
+        [
+            "lex error 8901..9030: blocks and brackets must not nest more than 128 deep",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics(&src));
 }
 
 #[test]

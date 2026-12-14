@@ -39,7 +39,9 @@
 //!
 //! **A block under an error.** An indented block that no header opens is an error, unless the
 //! line above it ended in an error: then the block is taken as part of that error and
-//! skipped, and the statement and the block are wrapped in one `Error` node.
+//! skipped, and the statement and the block are wrapped in one `Error` node. A `CutBlock`, a
+//! block the lexer didn't open and reported, is never reported here: after a header it is in
+//! the header's node, and after any other line in the enclosing block's.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
@@ -58,13 +60,13 @@ use crate::{Expected, NodeKind, ParseErrorKind};
 
 pub(crate) use stmt::source_file;
 
-/// Ends a header line, then parses the indented block after it. At the nesting budget the
-/// lexer gives the block no `Indent` and reports it, so it isn't reported missing here.
+/// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
+/// block the lexer didn't open and reported, so it isn't reported missing here.
 fn block_after_header(p: &mut Parser) {
     line_end(p);
     if p.at(TokenKind::Indent) {
         block(p);
-    } else if !p.at_nesting_budget() {
+    } else if !p.eat(TokenKind::CutBlock) {
         p.error_missing(Expected::Block);
     }
 }

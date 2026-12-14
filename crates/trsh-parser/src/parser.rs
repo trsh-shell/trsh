@@ -236,12 +236,6 @@ impl Parser {
         self.nested(Nest::Bracket(closer), parse)
     }
 
-    /// Whether blocks and brackets are open to the nesting budget, past which the lexer opens
-    /// no block, and reports it.
-    pub(crate) fn at_nesting_budget(&self) -> bool {
-        self.nesting.len() >= MAX_NESTING
-    }
-
     /// The lexer keeps blocks and brackets within [`MAX_NESTING`], and the grammar recurses a
     /// bounded number of times per level, so these need no limit of their own.
     fn nested<T>(&mut self, nest: Nest, parse: impl FnOnce(&mut Parser) -> T) -> T {

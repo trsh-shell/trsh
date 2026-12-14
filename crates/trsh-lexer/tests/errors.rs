@@ -1069,6 +1069,21 @@ fn over_deep_run_spans_continuation_lines() {
 }
 
 #[test]
+fn blocks_past_the_budget_get_a_cut_block() {
+    use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
+    let mut src = String::new();
+    for depth in 0..MAX_NESTING + 3 {
+        src.push_str(&" ".repeat(depth));
+        src.push_str("if a\n");
+    }
+    let lexed = trsh_lexer::lex(&src);
+    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
+    assert_eq!(count(&lexed, TokenKind::Indent), MAX_NESTING);
+    assert_eq!(count(&lexed, TokenKind::CutBlock), 2);
+}
+
+#[test]
 fn blocks_and_brackets_share_the_budget() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
     let mut src = String::new();

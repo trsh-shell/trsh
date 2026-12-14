@@ -160,16 +160,17 @@ impl Lexer<'_> {
         }
     }
 
-    /// Past the nesting budget a block gets no `Indent`, and the first such block of a run
-    /// gets an error.
+    /// Past the nesting budget a block gets a `CutBlock` in place of its `Indent`, and the
+    /// first such block of a run gets an error.
     fn open_block(&mut self, line: ContentLine) {
         match self.blocks.depth().cmp(&MAX_NESTING) {
             Ordering::Less => self.emit_zero_width(TokenKind::Indent),
             Ordering::Equal => {
                 let start = self.cursor.pos() + line.offset;
                 self.error(start, line.indent, LexErrorKind::TooDeeplyNested);
+                self.emit_zero_width(TokenKind::CutBlock);
             }
-            Ordering::Greater => {}
+            Ordering::Greater => self.emit_zero_width(TokenKind::CutBlock),
         }
         self.blocks.blocks.push(Block {
             indent: line.indent,
