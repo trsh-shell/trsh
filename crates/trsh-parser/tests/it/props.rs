@@ -1,6 +1,7 @@
 //! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
 //! so these generate source text, not token streams.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
 use proptest::prelude::*;
@@ -12,7 +13,7 @@ use crate::common;
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
 /// error about something missing there is placed, to the end of its last token. Also its
-/// parent's kind, and its first and last non-trivia tokens, if it has any.
+/// parent's kind, its first and last non-trivia tokens, if it has any, and its children.
 struct Recorded {
     kind: NodeKind,
     /// The error an `Error` node stands for.
@@ -21,11 +22,20 @@ struct Recorded {
     parent: Option<NodeKind>,
     first: Option<TokenKind>,
     last: Option<TokenKind>,
+    children: Vec<Child>,
+}
+
+/// A child of a node: a node, or a token that isn't trivia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Child {
+    Node(NodeKind),
+    Token(TokenKind),
 }
 
 /// A node still open in a replay.
 struct OpenNode {
     node: Node,
+    children: Vec<Child>,
     start: u32,
     /// How many non-trivia tokens came before it: its first is the next one.
     significant_before: usize,
@@ -48,8 +58,12 @@ struct Recorder {
 
 impl Sink for Recorder {
     fn open(&mut self, node: Node) {
+        if let Some(parent) = self.open.last_mut() {
+            parent.children.push(Child::Node(node.kind()));
+        }
         self.open.push(OpenNode {
             node,
+            children: Vec::new(),
             start: self.significant_end,
             significant_before: self.significant.len(),
         });
@@ -62,6 +76,8 @@ impl Sink for Recorder {
         if !kind.is_trivia() {
             self.significant_end = range.end;
             self.significant.push(kind);
+            let parent = self.open.last_mut().expect("the root is open");
+            parent.children.push(Child::Token(kind));
         }
         self.tokens.push(range);
     }
@@ -76,17 +92,20 @@ impl Sink for Recorder {
             parent: self.open.last().map(|parent| parent.node.kind()),
             first: inside.first().copied(),
             last: inside.last().copied(),
+            children: node.children,
         });
     }
 }
 
-/// Every diagnostic's range, from the lexer and the parser; the nodes; and for each error an
-/// `Error` node can stand for, the ranges it is at.
+/// Every diagnostic's range, from the lexer and the parser; the nodes; for each error an
+/// `Error` node can stand for, the ranges it is at; and the ranges of the tokens with text that
+/// aren't trivia or a line's end.
 struct Parsed {
     diagnostics: Vec<Range<u32>>,
     nodes: Vec<Recorded>,
     lex_errors: Vec<Vec<Range<u32>>>,
     parse_errors: Vec<Range<u32>>,
+    solid: Vec<Range<u32>>,
 }
 
 /// Lexes and parses `src`, checking the tree covers every token once, in order.
@@ -134,10 +153,20 @@ fn check_parse(src: &str) -> Parsed {
     for reported in &lexed.reported {
         lex_errors[reported.error.index()].push(expected[reported.token as usize].clone());
     }
+    let solid = lexed
+        .tokens
+        .iter()
+        .zip(&expected)
+        .filter(|(token, _)| {
+            !token.kind.is_trivia() && token.kind != TokenKind::Newline && token.len > 0
+        })
+        .map(|(_, range)| range.clone())
+        .collect();
     Parsed {
         diagnostics,
         nodes: recorder.nodes,
         lex_errors,
+        solid,
         parse_errors: parsed
             .errors
             .iter()
@@ -146,33 +175,88 @@ fn check_parse(src: &str) -> Parsed {
     }
 }
 
-/// Every `Error` node, and only an `Error` node, stands for an error, which overlaps or touches
-/// it: the error's range, or for a lexer error, a token that stands for it, as a `Cut` does
-/// for its `Unclosed` error. So without diagnostics there are no `Error` nodes.
+/// Every `Error` node, and only an `Error` node, stands for an error, and is where that error
+/// is: it touches the error's range, or for a lexer error a token that stands for it, as a
+/// `Cut` does for its `Unclosed` error, or another `Error` node that does, as the nodes of the
+/// tokens skipped after an invalid token do. Ranges touch with only trivia and line ends
+/// between, so that a block missing after a line stands for the error at the line's end. So
+/// without diagnostics there are no `Error` nodes.
 fn check_error_nodes(src: &str, parsed: &Parsed) {
+    let mut by_cause: HashMap<ErrorCause, Vec<Range<u32>>> = HashMap::new();
     for node in &parsed.nodes {
-        let range = &node.range;
-        let Some(cause) = node.cause else {
-            assert_ne!(node.kind, NodeKind::Error, "an Error node has an error");
-            continue;
-        };
-        assert_eq!(
-            node.kind,
-            NodeKind::Error,
-            "only an Error node has an error"
-        );
+        match node.cause {
+            None => assert_ne!(node.kind, NodeKind::Error, "an Error node has an error"),
+            Some(cause) => {
+                assert_eq!(
+                    node.kind,
+                    NodeKind::Error,
+                    "only an Error node has an error"
+                );
+                by_cause.entry(cause).or_default().push(node.range.clone());
+            }
+        }
+    }
+    for (cause, nodes) in by_cause {
         let places = match cause {
             ErrorCause::Lex(error) => &parsed.lex_errors[error.index()][..],
             ErrorCause::Parse(error) => std::slice::from_ref(&parsed.parse_errors[error.index()]),
         };
-        let touches = places
+        let mut ranges: Vec<(Range<u32>, Place)> = places
             .iter()
-            .any(|place| place.start <= range.end && range.start <= place.end);
-        assert!(
-            touches,
-            "the Error node at {range:?} must touch its error, {cause:?} at {places:?}, in {src:?}"
-        );
+            .map(|place| (place.clone(), Place::Error))
+            .chain(nodes.into_iter().map(|node| (node, Place::Node)))
+            .collect();
+        ranges.sort_by_key(|(range, _)| range.start);
+        let mut components: Vec<Component> = Vec::new();
+        for (range, place) in ranges {
+            match components.last_mut() {
+                Some(component) if touches(parsed, component.end, range.start) => {
+                    component.end = component.end.max(range.end);
+                    component.has_error |= place == Place::Error;
+                    component.nodes.push(range);
+                }
+                Some(_) | None => components.push(Component {
+                    end: range.end,
+                    has_error: place == Place::Error,
+                    nodes: vec![range],
+                }),
+            }
+        }
+        for component in components {
+            assert!(
+                component.has_error,
+                "the Error nodes at {:?} must touch their error, {cause:?} at {places:?}, in {src:?}",
+                component.nodes
+            );
+        }
     }
+}
+
+/// Ranges that touch, one after another.
+struct Component {
+    end: u32,
+    has_error: bool,
+    nodes: Vec<Range<u32>>,
+}
+
+/// What a range in [`check_error_nodes`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Error,
+    Node,
+}
+
+/// Whether what ends at `end` touches what starts at `start`, with only trivia and line ends
+/// between.
+fn touches(parsed: &Parsed, end: u32, start: u32) -> bool {
+    if start <= end {
+        return true;
+    }
+    let first_after = parsed.solid.partition_point(|token| token.end <= end);
+    parsed
+        .solid
+        .get(first_after)
+        .is_none_or(|token| token.start >= start)
 }
 
 /// Where nodes end, so that nothing has to look past a node for its end:
@@ -224,9 +308,142 @@ const WHOLE_WORDS: [NodeKind; 9] = [
     NodeKind::OptionParam,
 ];
 
+/// What can fill a required slot, besides an `Error` node.
+#[derive(Clone, Copy)]
+enum Slot {
+    Expr,
+    Nodes(&'static [NodeKind]),
+    Token(TokenKind),
+}
+
+impl Slot {
+    fn takes(self, child: Child) -> bool {
+        match (self, child) {
+            (_, Child::Node(NodeKind::Error)) => true,
+            (Slot::Expr, Child::Node(kind)) => EXPRESSIONS.contains(&kind),
+            (Slot::Nodes(kinds), Child::Node(kind)) => kinds.contains(&kind),
+            (Slot::Token(slot), Child::Token(kind)) => slot == kind,
+            (Slot::Expr | Slot::Nodes(_), Child::Token(_)) | (Slot::Token(_), Child::Node(_)) => {
+                false
+            }
+        }
+    }
+}
+
+const EXPRESSIONS: [NodeKind; 17] = [
+    NodeKind::Literal,
+    NodeKind::NameRef,
+    NodeKind::VarRef,
+    NodeKind::DqString,
+    NodeKind::SqString,
+    NodeKind::CommandSubst,
+    NodeKind::ParenExpr,
+    NodeKind::ListExpr,
+    NodeKind::ListComp,
+    NodeKind::MapExpr,
+    NodeKind::IfExpr,
+    NodeKind::PrefixExpr,
+    NodeKind::BinaryExpr,
+    NodeKind::FallbackExpr,
+    NodeKind::FieldExpr,
+    NodeKind::IndexExpr,
+    NodeKind::CallExpr,
+];
+
+/// The pieces a node of `kind` requires, in order.
+fn required(kind: NodeKind) -> &'static [Slot] {
+    use NodeKind as K;
+    use Slot::{Expr, Nodes};
+    const BLOCK: Slot = Nodes(&[K::Block]);
+    const NAME: Slot = Nodes(&[K::Name]);
+    match kind {
+        K::LetStmt | K::CompFor => &[NAME, Expr],
+        K::SetStmt => &[Nodes(&[K::Place]), Expr],
+        K::UnsetStmt => &[Nodes(&[K::Place])],
+        K::Place => &[Nodes(&[K::NameRef, K::VarRef, K::FieldExpr, K::IndexExpr])],
+        K::IfStmt | K::ElifClause | K::WhileStmt => &[Expr, BLOCK],
+        K::ElseClause | K::DefaultBlock => &[BLOCK],
+        K::ForStmt => &[NAME, Expr, BLOCK],
+        K::CmdDef => &[Nodes(&[K::CmdName]), Nodes(&[K::Signature]), BLOCK],
+        K::FnDef => &[NAME, Nodes(&[K::ParamList]), BLOCK],
+        K::ArgsDecl => &[Nodes(&[K::Signature])],
+        K::ExprStmt
+        | K::PrefixExpr
+        | K::ParenExpr
+        | K::Interp
+        | K::NamedArg
+        | K::CompIf
+        | K::ThenBranch
+        | K::ElseBranch => &[Expr],
+        K::CommandStmt | K::CommandSubst => &[Nodes(&[K::FallbackChain])],
+        K::FallbackChain => &[Nodes(&[K::Pipeline])],
+        K::Pipeline => &[Nodes(&[K::Command])],
+        K::Command => &[Nodes(&[K::CommandHead])],
+        K::CommandHead => &[Nodes(&[K::Word, K::ExprArg, K::Spread])],
+        K::ExprArg => &[Nodes(&[K::ParenExpr])],
+        K::Spread => &[Nodes(&[K::WordParts, K::ParenExpr])],
+        K::BinaryExpr | K::FallbackExpr | K::IndexExpr => &[Expr, Expr],
+        K::FieldExpr => &[Expr, Slot::Token(TokenKind::Ident)],
+        K::CallExpr => &[Expr, Nodes(&[K::ArgList])],
+        K::MapEntry => &[Nodes(&[K::MapKey]), Expr],
+        K::IfExpr => &[Expr, Nodes(&[K::ThenBranch]), Nodes(&[K::ElseBranch])],
+        K::ListComp => &[Expr, Nodes(&[K::CompFor])],
+        K::Param => &[NAME],
+        K::SourceFile
+        | K::Error
+        | K::Block
+        | K::ReturnStmt
+        | K::Name
+        | K::CmdName
+        | K::Signature
+        | K::PositionalParam
+        | K::RestParam
+        | K::SwitchParam
+        | K::OptionParam
+        | K::ParamList
+        | K::EnvAssign
+        | K::Word
+        | K::WordParts
+        | K::Redirect
+        | K::DqString
+        | K::SqString
+        | K::Literal
+        | K::NameRef
+        | K::VarRef
+        | K::ListExpr
+        | K::MapExpr
+        | K::MapKey
+        | K::ArgList => &[],
+    }
+}
+
+/// Every piece a node requires is there, or an `Error` node is in its place: its children
+/// take the required slots in order. A redirect needs a target unless it is `N>&M`.
+fn check_required_children(src: &str, parsed: &Parsed) {
+    for node in &parsed.nodes {
+        let mut slots: Vec<Slot> = required(node.kind).to_vec();
+        if node.kind == NodeKind::Redirect
+            && !node.children.contains(&Child::Token(TokenKind::FdDup))
+        {
+            slots.push(Slot::Nodes(&[NodeKind::Word, NodeKind::ExprArg]));
+        }
+        let mut children = node.children.iter();
+        for slot in slots {
+            assert!(
+                children.any(|&child| slot.takes(child)),
+                "the {:?} at {:?} is missing a required piece: its children are {:?}, in {src:?}",
+                node.kind,
+                node.range,
+                node.children
+            );
+        }
+    }
+}
+
 fn check_all(src: &str) -> Parsed {
     let parsed = check_parse(src);
     check_error_nodes(src, &parsed);
+    check_required_children(src, &parsed);
     check_node_ends(src, &parsed);
     parsed
 }

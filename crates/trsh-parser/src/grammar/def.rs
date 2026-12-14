@@ -16,7 +16,7 @@ pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
         sig_word_end(p);
         m.complete(p, NodeKind::CmdName);
     } else {
-        p.error_missing(Expected::Name);
+        p.missing_piece(Expected::Name);
     }
     signature(p);
     let outcome = block_after_header(p);
@@ -31,7 +31,7 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     if p.at(TokenKind::LParen) {
         param_list(p);
     } else {
-        p.error_missing(Expected::ParamList);
+        p.missing_piece(Expected::ParamList);
     }
     let outcome = block_after_header(p);
     Stmt::new(p, m, NodeKind::FnDef, outcome)
@@ -118,7 +118,7 @@ fn flag_names(p: &mut Parser) {
     let short = p.current_range();
     p.bump();
     if p.eat(TokenKind::Slash) {
-        p.expect(TokenKind::LongFlag, Expected::LongFlag);
+        p.expect_piece(TokenKind::LongFlag, Expected::LongFlag);
     } else {
         p.error(short, ParseErrorKind::ShortFlagWithoutLong);
     }

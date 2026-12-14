@@ -88,9 +88,11 @@ fn command(p: &mut Parser) {
     let env = p.consumed_since(start);
     let redirects = leading_redirects(p);
     let has_head = p.at_set(WORD_START);
-    report_misplaced(p, start, env, redirects, has_head);
-    if has_head {
-        head(p);
+    match report_misplaced(p, start, env, redirects, has_head) {
+        Head::Present => head(p),
+        Head::Missing(error) => {
+            p.missing(error);
+        }
     }
     args(p);
     m.complete(p, NodeKind::Command);
@@ -113,6 +115,13 @@ fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     Some(first)
 }
 
+/// Whether a command has its head.
+enum Head {
+    Present,
+    /// Missing, as this error explains.
+    Missing(ErrorCause),
+}
+
 /// The one error, if any, for what comes before a command's head: redirects before it, or
 /// no head at all. With no head, the error covers the whole command so far: its redirects
 /// and any assignments before them, or the assignments alone.
@@ -122,22 +131,18 @@ fn report_misplaced(
     env: Option<Range<u32>>,
     redirects: Option<Range<u32>>,
     has_head: bool,
-) {
-    match (redirects, env, has_head) {
+) -> Head {
+    let error = match (redirects, env, has_head) {
         (Some(first), _, true) => {
             p.error(first, ParseErrorKind::RedirectBeforeHead);
+            return Head::Present;
         }
-        (None, _, true) => {}
-        (Some(_), _, false) => {
-            p.error(p.range_since(start), ParseErrorKind::NoCommand);
-        }
-        (None, Some(range), false) => {
-            p.error(range, ParseErrorKind::EnvWithoutCommand);
-        }
-        (None, None, false) => {
-            p.error_missing(Expected::Command);
-        }
-    }
+        (None, _, true) => return Head::Present,
+        (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoCommand),
+        (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutCommand),
+        (None, None, false) => return Head::Missing(p.error_missing(Expected::Command)),
+    };
+    Head::Missing(ErrorCause::Parse(error))
 }
 
 /// The first argument that isn't a redirect: what the command runs.
@@ -267,7 +272,7 @@ fn redirect_target(p: &mut Parser) {
     if p.at_set(TARGET_START) {
         whole_word(p);
     } else {
-        p.error_missing(Expected::RedirectTarget);
+        p.missing_piece(Expected::RedirectTarget);
     }
 }
 

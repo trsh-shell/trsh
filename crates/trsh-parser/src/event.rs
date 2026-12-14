@@ -85,7 +85,9 @@ pub trait Sink {
 
 /// Replays `events` over all of `tokens`, putting trivia back: trivia before a
 /// node goes to its parent, trivia before a token goes just before it, and
-/// trailing trivia goes to the root.
+/// trailing trivia goes to the root. An empty node, such as the `Error` node in
+/// place of a missing piece, takes no trivia before it: it sits right after the
+/// token before it.
 pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     let mut replayer = Replayer {
         tokens,
@@ -106,7 +108,8 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
                     continue;
                 }
                 forward_chain(events, index, node, forward_parent, &mut moved, &mut chain);
-                replayer.open_chain(&chain);
+                let empty = chain.len() == 1 && events.get(index + 1) == Some(&Event::Close);
+                replayer.open_chain(&chain, empty);
             }
             Event::Close => replayer.close(),
             Event::Token => replayer.token(),
@@ -200,8 +203,8 @@ struct Replayer<'a, S> {
 }
 
 impl<S: Sink> Replayer<'_, S> {
-    fn open_chain(&mut self, chain: &[Node]) {
-        if self.depth > 0 {
+    fn open_chain(&mut self, chain: &[Node], empty: bool) {
+        if self.depth > 0 && !empty {
             self.trivia();
         }
         for &node in chain.iter().rev() {

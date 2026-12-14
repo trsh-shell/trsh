@@ -414,7 +414,8 @@ impl Parser {
     /// error.
     ///
     /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
-    /// the skipped tokens extend a parser error here, and are part of an invalid token's.
+    /// the skipped tokens extend a parser error here, and are part of an invalid token's. With
+    /// nothing to skip, an empty `Error` node stands for the construct.
     pub(crate) fn skip_too_deep(&mut self) {
         self.skip_too_deep_after(None);
     }
@@ -423,6 +424,10 @@ impl Parser {
     /// [`skip_too_deep`](Parser::skip_too_deep). If the budget ran out inside `node`, as in
     /// `(- - … a) + b`, the skipped tokens extend that error: the mistake is reported once.
     pub(crate) fn skip_too_deep_to_wrap(&mut self, node: CompletedMarker) {
+        debug_assert!(
+            !self.at_set(CLOSERS) && !self.at_cut(),
+            "an operator or postfix follows what is too deep to wrap"
+        );
         let earlier = match node.reach {
             Reach::Exhausted(error) => Some(error),
             Reach::Level(_) => None,
@@ -440,7 +445,8 @@ impl Parser {
         let marked = self.marked().or(earlier.map(ErrorCause::Parse));
         if self.at_set(CLOSERS) || self.at_cut() {
             let range = self.current_range();
-            self.report_too_deep(marked, range);
+            let cause = self.report_too_deep(marked, range);
+            self.missing(cause);
         } else {
             self.skip_in_error(Parser::bump_to_cut, |p, range| {
                 p.report_too_deep(marked, range)
@@ -555,17 +561,48 @@ impl Parser {
     ///
     /// [`at_cut`]: Parser::at_cut
     /// [`error_missing`]: Parser::error_missing
-    pub(crate) fn recover(&mut self, expected: Expected, stop: TokenSet) {
+    pub(crate) fn recover(&mut self, expected: Expected, stop: TokenSet) -> Recovered {
         if self.at_set(stop) || self.at_set(CLOSERS) || self.at_cut() {
-            self.error_missing(expected);
-            return;
+            return Recovered::Missing(self.error_missing(expected));
         }
         let marked = self.marked();
         let here = self.here();
-        self.skip_until(stop, |p, range| match marked {
+        let skipped = self.skip_until(stop, |p, range| match marked {
             None => p.report_expected(range, expected, here),
             Some(marked) => p.continue_marked(marked),
         });
+        Recovered::Skipped(skipped)
+    }
+
+    /// A required piece that isn't here, like [`recover`](Parser::recover): the tokens skipped
+    /// stand in for it, or if there are none, an empty `Error` node.
+    pub(crate) fn recover_piece(&mut self, expected: Expected, stop: TokenSet) -> CompletedMarker {
+        match self.recover(expected, stop) {
+            Recovered::Skipped(skipped) => skipped.marker,
+            Recovered::Missing(cause) => self.missing(cause),
+        }
+    }
+
+    /// Consumes `kind`, a required piece, or reports it missing and puts an empty `Error` node
+    /// in its place.
+    pub(crate) fn expect_piece(&mut self, kind: TokenKind, expected: Expected) {
+        if !self.eat(kind) {
+            self.missing_piece(expected);
+        }
+    }
+
+    /// Reports `expected`, a required piece, as missing here, like
+    /// [`error_missing`](Parser::error_missing), and puts an empty `Error` node in its place.
+    pub(crate) fn missing_piece(&mut self, expected: Expected) -> CompletedMarker {
+        let cause = self.error_missing(expected);
+        self.missing(cause)
+    }
+
+    /// An empty `Error` node, standing for a required piece that is missing as `cause`
+    /// explains: every required piece is there, or an `Error` node is in its place.
+    pub(crate) fn missing(&mut self, cause: ErrorCause) -> CompletedMarker {
+        let m = self.start();
+        m.complete_error(self, cause)
     }
 
     /// Consumes `closer`, the innermost bracket's, or the `Cut` where the lexer cut the
@@ -806,6 +843,15 @@ impl Parser {
 struct Here {
     found: Found,
     reported: Option<LexErrorId>,
+}
+
+/// What [`Parser::recover`] did.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Recovered {
+    /// Skipped tokens, in this `Error` node.
+    Skipped(Skipped),
+    /// Skipped nothing: what was expected is missing, as this error explains.
+    Missing(ErrorCause),
 }
 
 /// Tokens skipped in an `Error` node, and the error it stands for.

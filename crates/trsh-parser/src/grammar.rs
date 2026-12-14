@@ -40,7 +40,8 @@
 //! are a `ThenBranch` and an `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
 //! `set` target a `Place`, a `cmd` name a `CmdName`. A node made by wrapping an operand already
 //! parsed (`BinaryExpr`, `IndexExpr`, `FieldExpr`, `CallExpr`) always has that operand first,
-//! so its other expression child is the one after the operator or `[`.
+//! so its other expression child is the one after the operator or `[`. A missing piece has an
+//! `Error` node in its place (see below).
 //!
 //! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
 //! statement's header line ends with its `Newline`, and the statement ends with its last
@@ -60,6 +61,19 @@
 //! ([`Marker::complete_error`]): a parser error, or the lexer error of an invalid token or cut
 //! it is there because of. Where nothing new is reported because something was at the spot,
 //! the node stands for that.
+//!
+//! **Missing pieces.** Every piece the grammar requires is there, or an `Error` node is in its
+//! place: the tokens skipped where it should be, or an empty node standing for the error that
+//! says it is missing, as in `let x =`. The required pieces are the name and value of `let`,
+//! the place and value of `set`, the place of `unset`; the condition and block of `if`, `elif`
+//! and `while`, the block of `else` and `default`; the name, iterable and block of `for`; the
+//! name, parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
+//! redirect's target; every expression the grammar asks for, as an operand, an index, a
+//! condition, a value or a list element; a field name, a parameter's and a comprehension's
+//! name, a map entry's key and value, an `if` expression's `else` branch, and the long flag
+//! after `-v/`. A `CutBlock` in a block's place is in an `Error` node of its own. A missing
+//! piece at or right after a `Cut`, or a block missing after a line the lexer cut, stands for
+//! the cut's error.
 //!
 //! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
@@ -143,21 +157,34 @@ impl Stmt {
 }
 
 /// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
-/// block the lexer didn't open and reported, so it isn't reported missing here; nor is a block
-/// after a line the lexer cut, which may have taken the block into the cut bracket. A block
-/// missing after any other error on the line is reported.
+/// block the lexer didn't open and reported, so it isn't reported missing here, and is in an
+/// `Error` node in the block's place; nor is a block after a line the lexer cut, which may have
+/// taken the block into the cut bracket. A block missing after any other error on the line is
+/// reported. A missing block has an empty `Error` node in its place.
 fn block_after_header(p: &mut Parser) -> Outcome {
     let line = line_end(p);
     if p.at(TokenKind::Indent) {
         block(p);
         return Outcome::Clean;
     }
-    if p.eat(TokenKind::CutBlock) {
+    if p.at(TokenKind::CutBlock) {
+        let error = p.current_lex_error();
+        let m = p.start();
+        p.bump();
+        m.complete_error(p, error);
         return Outcome::Clean;
     }
     match line {
-        LineEnd::Clean | LineEnd::Error(_) => Outcome::MissingBlock(p.error_missing_block()),
-        LineEnd::Cut(cut) => Outcome::LineError(ErrorCause::Lex(cut)),
+        LineEnd::Clean | LineEnd::Error(_) => {
+            let error = p.error_missing_block();
+            p.missing(ErrorCause::Parse(error));
+            Outcome::MissingBlock(error)
+        }
+        LineEnd::Cut(cut) => {
+            let error = ErrorCause::Lex(cut);
+            p.missing(error);
+            Outcome::LineError(error)
+        }
     }
 }
 
@@ -253,7 +280,7 @@ fn separator(p: &mut Parser, close: TokenKind) -> ListStep {
 /// the name, with an error. If there is no name, skips up to a token in `stop`.
 fn name(p: &mut Parser, stop: TokenSet) {
     if !p.at(TokenKind::Ident) && !p.at(TokenKind::Var) {
-        p.recover(Expected::Name, stop);
+        p.recover_piece(Expected::Name, stop);
         return;
     }
     let m = p.start();

@@ -22,6 +22,7 @@ fn let_missing_value() {
                   Ident "x"
                 Whitespace " "
                 Eq "="
+                Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -46,17 +47,18 @@ fn let_missing_name() {
     check(
         "let = 1\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            LetKw "let"
-            Whitespace " "
-            Eq "="
-            Whitespace " "
-            Literal
-              Int "1"
-            Newline "\n"
-        error 3..3: expected a name, found `=`
-    "#]],
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Error
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+            error 3..3: expected a name, found `=`
+        "#]],
     );
 }
 
@@ -161,6 +163,7 @@ fn binary_missing_rhs() {
                     Ident "a"
                   Whitespace " "
                   Plus "+"
+                  Error
                 Newline "\n"
             error 11..11: expected an expression, found the end of the line
         "#]],
@@ -183,6 +186,7 @@ fn unary_missing_operand() {
                 Whitespace " "
                 PrefixExpr
                   NotKw "not"
+                  Error
                 Newline "\n"
             error 11..11: expected an expression, found the end of the line
         "#]],
@@ -207,6 +211,7 @@ fn field_missing_name() {
                   NameRef
                     Ident "a"
                   Dot "."
+                  Error
                 Newline "\n"
             error 10..10: expected a field name, found the end of the line
         "#]],
@@ -435,6 +440,7 @@ fn missing_expression_in_list() {
                   Literal
                     Int "1"
                   Comma ","
+                  Error
                   Whitespace " "
                   Comma ","
                   Whitespace " "
@@ -546,6 +552,7 @@ fn if_expr_missing_else() {
                     Whitespace " "
                     NameRef
                       Ident "b"
+                  Error
                 Newline "\n"
             error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
         "#]],
@@ -950,6 +957,7 @@ fn fallback_missing_command() {
                   PipePipe "||"
                   Pipeline
                     Command
+                      Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -964,6 +972,7 @@ fn fallback_missing_command() {
                   Whitespace " "
                   Pipeline
                     Command
+                      Error
                     Pipe "|"
                     Whitespace " "
                     Command
@@ -1004,6 +1013,7 @@ fn fallback_missing_operand() {
                     Ident "a"
                   Whitespace " "
                   PipePipe "||"
+                  Error
                 Newline "\n"
             error 12..12: expected an expression, found the end of the line
         "#]],
@@ -1429,6 +1439,7 @@ fn line_break_in_a_header() {
                   WordEnd ""
                 Signature
                 Newline "\n"
+                Error
               Error
                 CommandStmt
                   FallbackChain
@@ -1499,6 +1510,7 @@ fn line_break_in_a_subcommand_header() {
                       WordEnd ""
                     Signature
                     Newline "\n"
+                    Error
                   Dedent ""
               CommandStmt
                 FallbackChain
@@ -1617,6 +1629,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     NameRef
                       Ident "b"
                     Newline "\n"
+                    Error
                   Dedent ""
               LetStmt
                 LetKw "let"
@@ -1670,7 +1683,8 @@ fn misaligned_header_gets_no_missing_block_error() {
                     NameRef
                       Ident "b"
                     Newline "\n"
-                    CutBlock ""
+                    Error
+                      CutBlock ""
                   Dedent ""
               Whitespace "  "
               CommandStmt
@@ -2460,6 +2474,7 @@ fn short_flag_missing_long_after_slash() {
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
+                    Error
                     WordEnd ""
                 Newline "\n"
                 Block
@@ -2618,6 +2633,7 @@ fn env_without_command() {
                         WordParts
                           WordText "bar"
                         WordEnd ""
+                      Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -2636,6 +2652,7 @@ fn env_without_command() {
                         WordParts
                           WordText "2"
                         WordEnd ""
+                      Error
                     Whitespace " "
                     Pipe "|"
                     Whitespace " "
@@ -2669,6 +2686,7 @@ fn if_missing_block() {
                 NameRef
                   Ident "a"
                 Newline "\n"
+                Error
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -2695,6 +2713,7 @@ fn if_missing_condition() {
             SourceFile
               IfStmt
                 IfKw "if"
+                Error
                 Newline "\n"
                 Block
                   Indent ""
@@ -2755,6 +2774,7 @@ fn for_missing_name() {
             SourceFile
               ForStmt
                 ForKw "for"
+                Error
                 Whitespace " "
                 InKw "in"
                 Whitespace " "
@@ -2787,6 +2807,7 @@ fn cmd_missing_name() {
             SourceFile
               CmdDef
                 CmdKw "cmd"
+                Error
                 Signature
                 Newline "\n"
                 Block
@@ -2821,6 +2842,7 @@ fn cmd_missing_body() {
                   WordEnd ""
                 Signature
                 Newline "\n"
+                Error
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -2846,6 +2868,7 @@ fn fn_missing_params() {
                 Whitespace " "
                 Name
                   Ident "f"
+                Error
                 Newline "\n"
                 Block
                   Indent ""
@@ -2891,6 +2914,7 @@ fn fn_unclosed_params() {
                     Int "1"
                   Cut ""
                 Newline "\n"
+                Error
             error 14..22: expected `,`, found a name
             lex error 4..5: this `(` must be closed with `)`
         "#]],
@@ -2991,6 +3015,7 @@ fn pipe_missing_command() {
                     Whitespace " "
                     Pipe "|"
                     Command
+                      Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -3027,6 +3052,7 @@ fn redirect_missing_target() {
                       Whitespace " "
                       Redirect
                         RedirectOut ">"
+                        Error
                 Newline "\n"
             error 6..6: expected a redirect target, found the end of the line
         "#]],
@@ -3082,6 +3108,7 @@ fn empty_command_substitution() {
                           FallbackChain
                             Pipeline
                               Command
+                                Error
                           RParen ")"
                         WordEnd ""
                 Newline "\n"
@@ -3243,6 +3270,7 @@ fn cut_header_gets_no_missing_block_error() {
                       Ident "a"
                     Cut ""
                 Newline "\n"
+                Error
               CommandStmt
                 FallbackChain
                   Pipeline
@@ -3530,17 +3558,22 @@ echo ok
             SourceFile
               LetStmt
                 LetKw "let"
+                Error
                 Whitespace " "
                 Eq "="
+                Error
                 Newline "\n"
               IfStmt
                 IfKw "if"
+                Error
                 Newline "\n"
+                Error
               ForStmt
                 ForKw "for"
                 Whitespace " "
                 Name
                   Ident "x"
+                Error
                 Newline "\n"
                 Block
                   Indent ""
@@ -3549,7 +3582,9 @@ echo ok
                     SetKw "set"
                     Whitespace " "
                     Place
+                      Error
                     Eq "="
+                    Error
                     Newline "\n"
                   Whitespace "    "
                   Error
@@ -3558,6 +3593,7 @@ echo ok
                   Dedent ""
               CmdDef
                 CmdKw "cmd"
+                Error
                 Whitespace " "
                 Signature
                   SwitchParam
@@ -3569,11 +3605,13 @@ echo ok
                   Whitespace "    "
                   FnDef
                     FnKw "fn"
+                    Error
                     Whitespace " "
                     ParamList
                       LParen "("
                       Cut ""
                     Newline "\n"
+                    Error
                   Dedent ""
               CommandStmt
                 FallbackChain
@@ -4377,18 +4415,19 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
     check(
         "\tif x\n",
         &expect![[r#"
-        SourceFile
-          CutBlock ""
-          Whitespace "\t"
-          IfStmt
-            IfKw "if"
-            Whitespace " "
-            NameRef
-              Ident "x"
-            Newline "\n"
-        error 6..6: expected an indented block, found the end of the file
-        lex error 0..1: indentation must use spaces, not tabs
-    "#]],
+            SourceFile
+              CutBlock ""
+              Whitespace "\t"
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "x"
+                Newline "\n"
+                Error
+            error 6..6: expected an indented block, found the end of the file
+            lex error 0..1: indentation must use spaces, not tabs
+        "#]],
     );
     expect![[r#"
         [
@@ -4491,6 +4530,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                   Whitespace " "
                   ThenBranch
                     ThenKw "then"
+                    Error
                   Whitespace " "
                   ElseBranch
                     ElseKw "else"
@@ -4509,6 +4549,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                 MapExpr
                   LBrace "{"
                   MapEntry
+                    Error
                     Colon ":"
                     Whitespace " "
                     Literal
@@ -4521,6 +4562,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                         DoubleQuote "\""
                         StrText "a"
                         DoubleQuote "\""
+                    Error
                   RBrace "}"
                 Newline "\n"
             error 17..17: expected an expression, found `else`
@@ -4672,6 +4714,7 @@ fn place_must_start_with_a_name() {
                 SetKw "set"
                 Whitespace " "
                 Place
+                  Error
                 Eq "="
                 Whitespace " "
                 Literal
@@ -4680,6 +4723,7 @@ fn place_must_start_with_a_name() {
               UnsetStmt
                 UnsetKw "unset"
                 Place
+                  Error
                 Newline "\n"
               SetStmt
                 SetKw "set"
@@ -4743,6 +4787,7 @@ fn redirect_before_head() {
                         Word
                           WordText "out"
                           WordEnd ""
+                      Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -4761,6 +4806,7 @@ fn redirect_before_head() {
                         Word
                           WordText "out"
                           WordEnd ""
+                      Error
                 Newline "\n"
               CommandStmt
                 FallbackChain
@@ -4772,6 +4818,7 @@ fn redirect_before_head() {
                         WordParts
                           WordText "1"
                         WordEnd ""
+                      Error
                 Newline "\n"
             error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
             error 14..19: there is no command to run: redirects must follow one, as in `echo hi > out`
@@ -5052,6 +5099,7 @@ fn cut_command_substitution() {
                           FallbackChain
                             Pipeline
                               Command
+                                Error
                           Cut ""
                         WordEnd ""
                 Newline "\n"
@@ -5067,6 +5115,7 @@ fn cut_command_substitution() {
                       ExprArg
                         ParenExpr
                           LParen "("
+                          Error
                           Cut ""
                         WordEnd ""
                 Newline "\n"
@@ -5085,6 +5134,7 @@ fn cut_command_substitution() {
                       Int "1"
                     Whitespace " "
                     Plus "+"
+                    Error
                   Cut ""
                 Newline "\n"
             lex error 5..7: this `$(` must be closed with `)`
@@ -5190,6 +5240,7 @@ fn malformed_signature_words() {
                   SwitchParam
                     ShortFlag "-v"
                     Slash "/"
+                    Error
                     Error
                       ShortFlag "-x"
                     WordEnd ""
@@ -5361,33 +5412,34 @@ fn block_under_a_redirect_only_line() {
     check(
         "> f\n  x\n",
         &expect![[r#"
-        SourceFile
-          Error
-            CommandStmt
-              FallbackChain
-                Pipeline
-                  Command
-                    Redirect
-                      RedirectOut ">"
-                      Whitespace " "
-                      Word
-                        WordText "f"
-                        WordEnd ""
-              Newline "\n"
-            Block
-              Indent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "x"
-                          WordEnd ""
-                Newline "\n"
-              Dedent ""
-        error 0..3: there is no command to run: redirects must follow one, as in `echo hi > out`
-    "#]],
+            SourceFile
+              Error
+                CommandStmt
+                  FallbackChain
+                    Pipeline
+                      Command
+                        Redirect
+                          RedirectOut ">"
+                          Whitespace " "
+                          Word
+                            WordText "f"
+                            WordEnd ""
+                        Error
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 0..3: there is no command to run: redirects must follow one, as in `echo hi > out`
+        "#]],
     );
 }

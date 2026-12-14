@@ -215,7 +215,7 @@ fn operand(p: &mut Parser, min_bp: u8, stop: TokenSet) -> Option<Operand> {
             outermost: Outermost::Atom,
         })
     } else {
-        p.recover(Expected::Expression, stop);
+        p.recover_piece(Expected::Expression, stop);
         None
     }
 }
@@ -377,7 +377,7 @@ pub(super) fn place(p: &mut Parser, end: TokenSet) {
             PlaceSteps::Invalid => invalid_place(p, start, end),
         }
     } else if p.at_set(end) || p.at_line_end() {
-        p.error_missing(Expected::Name);
+        p.missing_piece(Expected::Name);
     } else {
         invalid_place(p, start, end);
     }
@@ -451,7 +451,7 @@ fn extend_marked(p: &mut Parser, marked: ErrorCause) -> ErrorCause {
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     let m = wrap_operand(p, lhs);
     p.bump();
-    p.expect(TokenKind::Ident, Expected::FieldName);
+    p.expect_piece(TokenKind::Ident, Expected::FieldName);
     m.complete(p, NodeKind::FieldExpr)
 }
 
@@ -683,7 +683,7 @@ fn map_entry(p: &mut Parser) {
     if p.eat(TokenKind::Colon) {
         expr_before(p, COMMA);
     } else {
-        p.recover(Expected::Colon, TokenSet::new(&[TokenKind::Comma]));
+        p.recover_piece(Expected::Colon, TokenSet::new(&[TokenKind::Comma]));
     }
     m.complete(p, NodeKind::MapEntry);
 }
@@ -691,7 +691,7 @@ fn map_entry(p: &mut Parser) {
 /// A map key, in a `MapKey`: a bare name (taken literally) or a string.
 fn map_key(p: &mut Parser) {
     if !p.at_set(MAP_KEY_START) {
-        p.recover(
+        p.recover_piece(
             Expected::MapKey,
             TokenSet::new(&[TokenKind::Colon, TokenKind::Comma]),
         );
@@ -733,7 +733,7 @@ fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
         expr_before(p, stop);
         otherwise.complete(p, NodeKind::ElseBranch);
     } else {
-        p.error_missing(Expected::Else);
+        p.missing_piece(Expected::Else);
     }
     m.complete(p, NodeKind::IfExpr)
 }
