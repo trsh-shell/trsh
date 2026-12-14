@@ -332,3 +332,53 @@ fn args_decl_empty() {
     "#]],
     );
 }
+
+#[test]
+fn option_with_an_empty_default() {
+    check(
+        "cmd c --sep= --level=\"\" -v/--verbose=\n    echo\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                SigName "c"
+                WordEnd ""
+                Whitespace " "
+                Signature
+                  OptionParam
+                    LongFlag "--sep"
+                    Eq "="
+                    WordEnd ""
+                  Whitespace " "
+                  OptionParam
+                    LongFlag "--level"
+                    Eq "="
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        DoubleQuote "\""
+                    WordEnd ""
+                  Whitespace " "
+                  OptionParam
+                    ShortFlag "-v"
+                    Slash "/"
+                    LongFlag "--verbose"
+                    Eq "="
+                    WordEnd ""
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}

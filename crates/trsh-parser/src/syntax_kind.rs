@@ -56,7 +56,7 @@ pub enum NodeKind {
     RestParam,
     /// `--dry`, `-v/--verbose`
     SwitchParam,
-    /// `--region=us-east-1`
+    /// `--region=us-east-1`, or `--sep=` with the empty string as its default.
     OptionParam,
     /// `(users, min_age = 18)`
     ParamList,

@@ -1425,41 +1425,6 @@ fn short_flag_missing_long_after_slash() {
 }
 
 #[test]
-fn option_missing_default() {
-    check(
-        "cmd c --level=\n    echo\n",
-        &expect![[r#"
-            SourceFile
-              CmdDef
-                CmdKw "cmd"
-                Whitespace " "
-                SigName "c"
-                WordEnd ""
-                Whitespace " "
-                Signature
-                  OptionParam
-                    LongFlag "--level"
-                    Eq "="
-                    WordEnd ""
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  CommandStmt
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-            error 14..14: expected a default value, found the end of the word
-        "#]],
-    );
-}
-
-#[test]
 fn rest_param_missing_name() {
     check(
         "cmd c ...\n    echo\n",
@@ -3576,7 +3541,6 @@ fn malformed_signature_words() {
                   Dedent ""
             error 12..15: expected the end of the word, found `/`
             error 19..21: expected a long flag like `--verbose`, found a flag
-            error 40..40: expected a default value, found the end of the word
             lex error 22..26: unexpected `1` in a signature: each word must be a name, `...name` or a flag
             lex error 30..31: unexpected `2` in a signature: each word must be a name, `...name` or a flag
         "#]],

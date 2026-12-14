@@ -121,12 +121,11 @@ fn flag_names(p: &mut Parser) {
     }
 }
 
-/// An option's default: a command word's parts.
+/// An option's default: a command word's parts. With none, as in `--sep=`, the default is
+/// the empty string.
 fn default_value(p: &mut Parser) {
     if p.at_set(WORD_PART) {
         command::parts(p);
-    } else {
-        p.error_missing(Expected::DefaultValue);
     }
 }
 
