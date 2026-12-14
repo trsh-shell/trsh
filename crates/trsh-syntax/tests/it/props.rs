@@ -14,7 +14,7 @@ use trsh_test_support::{
     doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
 };
 
-use crate::common;
+use crate::{ast_printer, common};
 
 fn tokens<'a>(elements: &[SyntaxElement<'a>]) -> Vec<SyntaxToken<'a>> {
     elements
@@ -293,6 +293,142 @@ fn check_significant_children(src: &str, tree: &SyntaxTree) {
     }
 }
 
+/// The tokens of a node of `kind` that no accessor gives: punctuation and keywords fixed by
+/// the kind, a block's layout, a word's end, the `Cut` of a bracket or string the lexer cut,
+/// and the malformed rest of a signature word, an `Error` token the lexer reported. Every
+/// other token is a piece.
+fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
+    use TokenKind as T;
+    match kind {
+        NodeKind::SourceFile => &[T::CutBlock],
+        NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
+        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
+        NodeKind::UnsetStmt => &[T::UnsetKw, T::Newline],
+        NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
+        NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
+        NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],
+        NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
+        NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
+        NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
+        NodeKind::ArgsDecl => &[T::ArgsKw, T::Newline],
+        NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
+        NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
+        NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],
+        NodeKind::SwitchParam => &[T::Slash, T::WordEnd, T::Error],
+        NodeKind::OptionParam => &[T::Slash, T::Eq, T::WordEnd, T::Error],
+        NodeKind::ParamList | NodeKind::ArgList => &[T::LParen, T::Comma, T::RParen, T::Cut],
+        NodeKind::Param | NodeKind::NamedArg => &[T::Eq],
+        NodeKind::FallbackChain | NodeKind::FallbackExpr => &[T::PipePipe],
+        NodeKind::Pipeline => &[T::Pipe],
+        NodeKind::EnvAssign => &[T::Eq, T::WordEnd],
+        NodeKind::Word | NodeKind::ExprArg => &[T::WordEnd],
+        NodeKind::Spread => &[T::DotDotDot, T::WordEnd],
+        NodeKind::CommandSubst => &[T::DollarParen, T::RParen, T::Cut],
+        NodeKind::Interp => &[T::DollarBrace, T::RBrace, T::Cut],
+        NodeKind::DqString => &[T::DoubleQuote, T::Cut],
+        NodeKind::SqString => &[T::SingleQuote, T::Cut],
+        NodeKind::ParenExpr => &[T::LParen, T::RParen, T::Cut],
+        NodeKind::ListExpr => &[T::LBracket, T::Comma, T::RBracket, T::Cut],
+        NodeKind::ListComp | NodeKind::IndexExpr => &[T::LBracket, T::RBracket, T::Cut],
+        NodeKind::CompFor => &[T::ForKw, T::InKw],
+        NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
+        NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
+        NodeKind::MapEntry => &[T::Colon],
+        NodeKind::FieldExpr => &[T::Dot],
+        NodeKind::ThenBranch => &[T::ThenKw],
+        NodeKind::ElseBranch => &[T::ElseKw],
+        NodeKind::Place
+        | NodeKind::Name
+        | NodeKind::Signature
+        | NodeKind::Command
+        | NodeKind::CommandHead
+        | NodeKind::WordParts
+        | NodeKind::Redirect
+        | NodeKind::Literal
+        | NodeKind::NameRef
+        | NodeKind::VarRef
+        | NodeKind::MapKey
+        | NodeKind::PrefixExpr
+        | NodeKind::BinaryExpr
+        | NodeKind::CallExpr => &[],
+        NodeKind::Error | NodeKind::Missing => {
+            unreachable!("an Error node isn't walked, and a Missing one is empty")
+        }
+    }
+}
+
+/// Walking the views from the root, through their accessors alone, visits once each node that
+/// isn't an `Error` node or inside one, and each of their tokens that isn't trivia or
+/// [`unexposed`]; it visits no other. Every `Missing` node is reached as a missing piece.
+fn check_coverage(src: &str, tree: &SyntaxTree) {
+    let visits = ast_printer::visit(tree);
+    let (mut nodes, mut tokens) = (0, 0);
+    let mut open = vec![tree.root()];
+    while let Some(node) = open.pop() {
+        nodes += 1;
+        assert_eq!(
+            visits.nodes.get(&node),
+            Some(&1),
+            "{node:?} is visited once, in {src:?}"
+        );
+        if node.kind() == NodeKind::Missing {
+            assert_eq!(
+                visits.missing.get(&node),
+                Some(&1),
+                "{node:?} is a missing piece, in {src:?}"
+            );
+        }
+        for child in node.children() {
+            match child {
+                SyntaxElement::Node(child) if child.kind() == NodeKind::Error => {}
+                SyntaxElement::Node(child) => open.push(child),
+                SyntaxElement::Token(token) if token.kind().is_trivia() => {}
+                SyntaxElement::Token(token) => {
+                    let expected = if unexposed(node.kind()).contains(&token.kind()) {
+                        None
+                    } else {
+                        tokens += 1;
+                        Some(&1)
+                    };
+                    assert_eq!(
+                        visits.tokens.get(&token),
+                        expected,
+                        "{token:?} in {node:?} is visited {expected:?} times, in {src:?}"
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(
+        visits.nodes.len(),
+        nodes,
+        "only the nodes outside Error nodes are visited"
+    );
+    assert_eq!(
+        visits.tokens.len(),
+        tokens,
+        "only their exposed tokens are visited"
+    );
+}
+
+/// Every node's view, inside `Error` nodes too, walks through all its accessors without
+/// panicking.
+fn check_every_view(tree: &SyntaxTree) {
+    for node in tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+    {
+        let printed = ast_printer::print_node(tree, node);
+        let has_view = !matches!(node.kind(), NodeKind::Error | NodeKind::Missing);
+        assert_eq!(printed.is_some(), has_view, "{node:?}");
+    }
+}
+
 fn check_all(src: &str) {
     let tree = common::parse(src);
     check_lossless(src, &tree);
@@ -302,6 +438,8 @@ fn check_all(src: &str) {
     check_navigation(src, &tree);
     check_shape(src, &tree);
     check_significant_children(src, &tree);
+    check_coverage(src, &tree);
+    check_every_view(&tree);
 }
 
 proptest! {
