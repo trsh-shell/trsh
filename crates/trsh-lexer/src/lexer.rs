@@ -231,6 +231,31 @@ impl Lexer<'_> {
         }
     }
 
+    /// The index of the frame that `closer` closes, looking out through expression brackets.
+    pub(crate) fn frame_closed_by(&self, closer: u8) -> Option<usize> {
+        for (index, frame) in self.frames.iter().enumerate().rev() {
+            let FrameKind::Bracket(bracket) = frame.kind else {
+                return None;
+            };
+            if bracket.close_byte() == closer {
+                return Some(index);
+            }
+            if frame.kind.mode() != Mode::Expr {
+                return None;
+            }
+        }
+        unreachable!("the root frame is the line")
+    }
+
+    /// Pops the frames inside `target` as unclosed, then closes `target` with the closer here.
+    pub(crate) fn close_through(&mut self, target: usize) {
+        while self.frames.len() > target + 1 {
+            self.pop_unclosed();
+        }
+        self.end_word_if_ended();
+        self.close_frame();
+    }
+
     /// Pops the line, which must be the only frame left: every frame inside it has closed.
     fn close_line(&mut self) {
         assert_eq!(

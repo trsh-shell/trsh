@@ -709,9 +709,9 @@ echo $(ls
             WordEnd
             WordEnd
             Newline "\n"
-            error 9..10: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
-            error 17..19: this `${` must be closed with `}`; the lines inside it must be indented more than the statement's first line
-            error 26..28: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 9..10: this `(` must be closed with `)`
+            error 17..19: this `${` must be closed with `}`
+            error 26..28: this `$(` must be closed with `)`
         "#]],
     );
 }
@@ -732,7 +732,7 @@ fn unclosed_bracket_at_eof() {
             Int "1"
             Comma ","
             Newline "\n"
-            error 8..9: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
+            error 8..9: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -770,7 +770,7 @@ let y = (a]
             error 9..10: this `)` doesn't close any open bracket
             error 11..12: this `]` doesn't close any open bracket
             error 13..14: this `}` doesn't close any open bracket
-            error 23..24: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 23..24: this `(` must be closed with `)`
             error 25..26: this `]` doesn't close any open bracket
         "#]],
     );
@@ -895,7 +895,7 @@ fn unclosed_capture_at_eof() {
             WordEnd
             WordEnd
             Newline "\n"
-            error 5..7: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 5..7: this `$(` must be closed with `)`
         "#]],
     );
 }
@@ -1130,6 +1130,60 @@ fn signature_junk_is_one_error_per_word() {
             Newline "\n"
             error 7..9: unexpected `|` in a signature: each word must be a name, `...name` or a flag
             error 10..14: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
+fn closer_of_an_enclosing_frame_closes_it() {
+    check(
+        r#"let x = f([1, 2)
+echo $(curl ${[env}) "${(a]}"
+"#,
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Ident "f"
+            LParen "("
+            LBracket "["
+            Int "1"
+            Comma ","
+            Whitespace " "
+            Int "2"
+            RParen ")"
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            DollarParen "$("
+            WordText "curl"
+            WordEnd
+            Whitespace " "
+            DollarBrace "${"
+            LBracket "["
+            Ident "env"
+            RBrace "}"
+            WordEnd
+            RParen ")"
+            WordEnd
+            Whitespace " "
+            DoubleQuote "\""
+            DollarBrace "${"
+            LParen "("
+            Ident "a"
+            Error "]"
+            RBrace "}"
+            DoubleQuote "\""
+            WordEnd
+            Newline "\n"
+            error 10..11: this `[` must be closed with `]`
+            error 31..32: this `[` must be closed with `]`
+            error 41..42: this `(` must be closed with `)`
+            error 43..44: this `]` doesn't close any open bracket
         "#]],
     );
 }

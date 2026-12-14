@@ -119,7 +119,7 @@ fn unexpected_in_signature(found: char) -> String {
 
 fn unclosed(bracket: Bracket) -> String {
     format!(
-        "this `{}` must be closed with `{}`; the lines inside it must be indented more than the statement's first line",
+        "this `{}` must be closed with `{}`",
         bracket.open_text(),
         bracket.close_text()
     )

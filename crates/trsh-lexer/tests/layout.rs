@@ -445,7 +445,7 @@ fn offside_line_closes_open_frames() {
               WordEnd
               Newline "\n"
             Dedent
-            error 18..19: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 18..19: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -521,8 +521,8 @@ fn only_the_innermost_closer_continues() {
             WordText ")"
             WordEnd
             Newline "\n"
-            error 9..10: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
-            error 10..11: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
+            error 9..10: this `(` must be closed with `)`
+            error 10..11: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -570,7 +570,7 @@ echo b
             WordText "b"
             WordEnd
             Newline "\n"
-            error 34..35: this `[` must be closed with `]`; the lines inside it must be indented more than the statement's first line
+            error 34..35: this `[` must be closed with `]`
         "##]],
     );
 }
@@ -602,8 +602,8 @@ echo b
             WordText "b"
             WordEnd
             Newline "\n"
-            error 5..7: this `$(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
-            error 10..11: this `(` must be closed with `)`; the lines inside it must be indented more than the statement's first line
+            error 5..7: this `$(` must be closed with `)`
+            error 10..11: this `(` must be closed with `)`
         "#]],
     );
 }
