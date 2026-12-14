@@ -4,17 +4,13 @@ use crate::frames::{FrameMode, Opener};
 use crate::{Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    /// `'...'`, raw. It must end on the line it starts on.
+    /// `'...'`, raw. It may span lines.
     pub(crate) fn lex_sq_string(&mut self) -> TokenKind {
-        let body = self.cursor.len_until(1, |byte| byte == b'\'');
+        let body = self.cursor.len_while(1, |byte| byte != b'\'');
         if self.cursor.peek_at(1 + body) == Some(b'\'') {
             return self.bump(TokenKind::SqString, body + 2);
         }
-        self.error(
-            self.cursor.pos(),
-            body + 1,
-            LexErrorKind::UnterminatedString,
-        );
+        self.error(self.cursor.pos(), 1, LexErrorKind::UnterminatedString);
         self.bump(TokenKind::SqString, body + 1)
     }
 
@@ -28,7 +24,7 @@ impl Lexer<'_> {
             _ => {
                 let len = self
                     .cursor
-                    .len_until(0, |byte| matches!(byte, b'"' | b'\\' | b'$'));
+                    .len_while(0, |byte| !matches!(byte, b'"' | b'\\' | b'$'));
                 self.bump(TokenKind::StrText, len);
             }
         }

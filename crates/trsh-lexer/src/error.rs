@@ -58,7 +58,7 @@ fn too_deeply_nested() -> String {
 }
 
 fn unterminated_string() -> String {
-    "a string must end on the line it starts on".to_owned()
+    "this string must be closed with a matching quote".to_owned()
 }
 
 fn invalid_escape(found: char) -> String {

@@ -22,6 +22,12 @@ enum Position {
     Arg,
 }
 
+/// Bytes that end a word wherever they appear and start an operator (or an error, for `&` and
+/// `;`). Digits only start an fd redirect at the start of a word, so `a2>b` is `a2` then `>b`.
+fn is_operator_start(byte: u8) -> bool {
+    matches!(byte, b'|' | b'>' | b'<' | b'&' | b';')
+}
+
 impl Lexer<'_> {
     pub(crate) fn run_cmd_line(&mut self) -> Boundary {
         let mut position = Position::Head;
@@ -153,6 +159,7 @@ impl Lexer<'_> {
         while let Some(byte) = self.cursor.peek() {
             match byte {
                 b' ' | b'\t' | b'\n' => return,
+                _ if is_operator_start(byte) => return,
                 b'\r' if self.cursor.newline_len().is_some() => return,
                 b')' if paren == Paren::Closes => return,
                 b'\\' if self.cursor.line_cont_len().is_some() => return,
@@ -179,6 +186,7 @@ impl Lexer<'_> {
         let len = self.cursor.len_until(0, |byte| {
             is_blank(byte)
                 || matches!(byte, b'\\' | b'\'' | b'"' | b'$')
+                || is_operator_start(byte)
                 || (byte == b')' && paren == Paren::Closes)
         });
         self.bump(TokenKind::WordText, len)

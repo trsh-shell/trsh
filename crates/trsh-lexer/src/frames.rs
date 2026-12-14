@@ -15,16 +15,6 @@ pub(crate) enum FrameMode {
     String,
 }
 
-impl FrameMode {
-    /// Inside brackets in expressions and patterns, line breaks and indentation are trivia.
-    fn joins_lines(self) -> bool {
-        match self {
-            Self::Expr | Self::Pattern => true,
-            Self::Cmd | Self::String => false,
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Opener {
     Delim(Delim),
@@ -70,16 +60,14 @@ impl ModeStack {
         self.frames.is_empty()
     }
 
-    /// A line break is trivia only when every open frame joins lines. In a `$(` or a string it
-    /// ends them, and the frames below decide again.
-    pub(crate) fn joins_lines(&self) -> bool {
-        !self.frames.is_empty() && self.frames.iter().all(|mode| mode.joins_lines())
+    pub(crate) fn innermost(&self) -> Option<FrameMode> {
+        self.frames.last().copied()
     }
 }
 
 impl Lexer<'_> {
     /// Emits `opener`'s token and lexes the frame it opens, in `mode`, until it closes or the
-    /// line ends.
+    /// input ends.
     pub(crate) fn open(&mut self, opener: Opener, mode: FrameMode) -> TokenKind {
         let start = self.cursor.pos();
         let kind = self.bump(opener.kind(), opener.len());
@@ -113,10 +101,7 @@ impl Lexer<'_> {
     fn report_unclosed(&mut self, opener: Opener, start: u32) {
         match opener {
             Opener::Delim(delim) => self.error(start, opener.len(), LexErrorKind::Unclosed(delim)),
-            Opener::Quote => {
-                let len = self.cursor.pos() - start;
-                self.error(start, len, LexErrorKind::UnterminatedString);
-            }
+            Opener::Quote => self.error(start, 1, LexErrorKind::UnterminatedString),
         }
     }
 }
