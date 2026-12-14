@@ -1,6 +1,7 @@
 //! Command lines: words, arguments, redirects and pipelines.
 
 use expect_test::expect;
+use indoc::indoc;
 
 use crate::common;
 
@@ -223,7 +224,10 @@ fn spread() {
 #[test]
 fn redirects() {
     check(
-        "cmd1 > out.txt >> log 2> err 2>> err2 2>&1 >&2 &> all < in\nsort <<< (names)\n",
+        indoc! {"
+            cmd1 > out.txt >> log 2> err 2>> err2 2>&1 >&2 &> all < in
+            sort <<< (names)
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -546,7 +550,11 @@ fn quoted_command_head() {
 #[test]
 fn multiline_command_substitution() {
     check(
-        "let x = $(git log\n    | grep fix)\necho $x\n",
+        indoc! {"
+            let x = $(git log
+                | grep fix)
+            echo $x
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -605,7 +613,12 @@ fn multiline_command_substitution() {
 #[test]
 fn multiline_string() {
     check(
-        "echo \"a\nb $x\" 'c\nd'\necho next\n",
+        indoc! {r#"
+            echo "a
+            b $x" 'c
+            d'
+            echo next
+        "#},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -676,7 +689,12 @@ fn multiline_string() {
 #[test]
 fn command_heads() {
     check(
-        "$cmd a\n\"quoted cmd\" a\n(f(x)) a\n...$argv\n",
+        indoc! {r#"
+            $cmd a
+            "quoted cmd" a
+            (f(x)) a
+            ...$argv
+        "#},
         &expect![[r#"
             SourceFile
               CommandStmt

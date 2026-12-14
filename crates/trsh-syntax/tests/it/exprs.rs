@@ -1,6 +1,7 @@
 //! Expression forms and the precedence table.
 
 use expect_test::expect;
+use indoc::indoc;
 
 use crate::common;
 
@@ -62,7 +63,10 @@ fn literals() {
 #[test]
 fn empty_list_and_map() {
     check(
-        "let a = []\nlet b = {}\n",
+        indoc! {"
+            let a = []
+            let b = {}
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -906,7 +910,10 @@ fn precedence_unary_minus() {
 #[test]
 fn precedence_double_negation() {
     check(
-        "let x = - -a\nlet y = not not b\n",
+        indoc! {"
+            let x = - -a
+            let y = not not b
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -990,7 +997,14 @@ fn command_subst_fallback() {
 #[test]
 fn multiline_brackets() {
     check(
-        "let m = {\n    a: 1,\n    b: [\n        2,\n    ],\n}\n",
+        indoc! {"
+            let m = {
+                a: 1,
+                b: [
+                    2,
+                ],
+            }
+        "},
         &expect![[r#"
             SourceFile
               LetStmt

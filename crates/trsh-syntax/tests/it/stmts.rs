@@ -1,6 +1,7 @@
 //! Each statement form, and nesting across modes.
 
 use expect_test::expect;
+use indoc::indoc;
 
 use crate::common;
 
@@ -30,7 +31,10 @@ fn let_stmt() {
 #[test]
 fn set_field_and_index() {
     check(
-        "set cfg.port = 9090\nset xs[0] = 1\n",
+        indoc! {"
+            set cfg.port = 9090
+            set xs[0] = 1
+        "},
         &expect![[r#"
             SourceFile
               SetStmt
@@ -259,7 +263,10 @@ else
 #[test]
 fn for_stmt() {
     check(
-        "for x in xs\n    echo $x\n",
+        indoc! {"
+            for x in xs
+                echo $x
+        "},
         &expect![[r#"
             SourceFile
               ForStmt
@@ -297,7 +304,10 @@ fn for_stmt() {
 #[test]
 fn while_stmt() {
     check(
-        "while n < 10\n    set n = n + 1\n",
+        indoc! {"
+            while n < 10
+                set n = n + 1
+        "},
         &expect![[r#"
             SourceFile
               WhileStmt
@@ -341,7 +351,12 @@ fn while_stmt() {
 #[test]
 fn return_with_and_without_value() {
     check(
-        "fn f()\n    return\nfn g()\n    return 1\n",
+        indoc! {"
+            fn f()
+                return
+            fn g()
+                return 1
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -621,7 +636,17 @@ fn line_continuation() {
 #[test]
 fn comments_and_blank_lines() {
     check(
-        "# head\n\nif a   # trailing\n    # inside\n\n    echo a\n\n# after\necho b\n",
+        indoc! {"
+            # head
+
+            if a   # trailing
+                # inside
+
+                echo a
+
+            # after
+            echo b
+        "},
         &expect![[r##"
             SourceFile
               Comment "# head"
@@ -712,7 +737,12 @@ fn empty_source() {
 #[test]
 fn keyword_followed_by_an_expression_start() {
     check(
-        "if(x > 1)\n    echo big\nreturn$x\nif-up eth0\n",
+        indoc! {"
+            if(x > 1)
+                echo big
+            return$x
+            if-up eth0
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -772,7 +802,14 @@ fn keyword_followed_by_an_expression_start() {
 #[test]
 fn nested_blocks_end_at_their_dedents() {
     check(
-        "for x in xs\n    if a\n        # above\n        echo a\n    echo b\necho c\n",
+        indoc! {"
+            for x in xs
+                if a
+                    # above
+                    echo a
+                echo b
+            echo c
+        "},
         &expect![[r##"
             SourceFile
               ForStmt
@@ -850,7 +887,10 @@ fn nested_blocks_end_at_their_dedents() {
 #[test]
 fn places() {
     check(
-        "set a.b[c + 1].d = 1\nunset xs[0]\n",
+        indoc! {"
+            set a.b[c + 1].d = 1
+            unset xs[0]
+        "},
         &expect![[r#"
             SourceFile
               SetStmt

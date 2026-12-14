@@ -2,7 +2,7 @@
 
 use crate::common;
 use expect_test::expect;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use trsh_lexer::MAX_NESTING;
 use trsh_parser::MAX_RECURSION;
 
@@ -13,7 +13,10 @@ use common::{check, check_outline, diagnostics};
 #[test]
 fn let_missing_value() {
     check(
-        "let x =\necho next\n",
+        indoc! {"
+            let x =
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -108,7 +111,10 @@ fn let_dollar_name() {
 #[test]
 fn trailing_junk_after_expression() {
     check(
-        "let x = 1 2 3\necho next\n",
+        indoc! {"
+            let x = 1 2 3
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -450,7 +456,10 @@ fn field_name_is_a_paren() {
 #[test]
 fn unclosed_call() {
     check(
-        "let x = f(a, b\necho next\n",
+        indoc! {"
+            let x = f(a, b
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -522,7 +531,10 @@ fn unclosed_index() {
 #[test]
 fn unclosed_list() {
     check(
-        "let x = [1, 2\necho next\n",
+        indoc! {"
+            let x = [1, 2
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -687,7 +699,10 @@ fn missing_expression_in_list() {
 #[test]
 fn unexpected_token_in_expression() {
     check(
-        "let x = ) + 1\necho next\n",
+        indoc! {"
+            let x = ) + 1
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -861,7 +876,11 @@ fn unclosed_paren_expr() {
 #[test]
 fn var_in_expression() {
     check(
-        "let x = $y + 1\nif $ok\n    echo\n",
+        indoc! {"
+            let x = $y + 1
+            if $ok
+                echo
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -937,7 +956,16 @@ fn var_in_interpolation() {
 #[test]
 fn boolean_left_of_a_fallback() {
     check(
-        "let a = x == y || z\nlet b = not x || y\nlet c = x and y || z\nlet d = x or y || z\nlet e = x in xs || y\nlet f = x not in xs || y\nlet g = (x == y) || z\nlet h = x || y or z\n",
+        indoc! {"
+            let a = x == y || z
+            let b = not x || y
+            let c = x and y || z
+            let d = x or y || z
+            let e = x in xs || y
+            let f = x not in xs || y
+            let g = (x == y) || z
+            let h = x || y or z
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -1139,7 +1167,10 @@ fn boolean_left_of_a_fallback() {
 #[test]
 fn and_and_in_an_expression() {
     check(
-        "if a && b\n    echo\n",
+        indoc! {"
+            if a && b
+                echo
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -1174,7 +1205,11 @@ fn and_and_in_an_expression() {
 #[test]
 fn fallback_missing_command() {
     check(
-        "a ||\na || | b\n|| a\n",
+        indoc! {"
+            a ||
+            a || | b
+            || a
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -1255,7 +1290,10 @@ fn fallback_missing_operand() {
 #[test]
 fn chained_comparison() {
     check(
-        "let x = a < b < c\nlet y = a == b in c\n",
+        indoc! {"
+            let x = a < b < c
+            let y = a == b in c
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -1313,7 +1351,11 @@ fn chained_comparison() {
 #[test]
 fn set_missing_eq() {
     check(
-        "set x 1\nset x.y 2\nunset x 1\n",
+        indoc! {"
+            set x 1
+            set x.y 2
+            unset x 1
+        "},
         &expect![[r#"
             SourceFile
               SetStmt
@@ -1819,7 +1861,11 @@ fn field_name_is_a_number_then_separate_mistakes() {
 #[test]
 fn invalid_assign_target() {
     check(
-        "set f(x) = 1\nset a + b = 2\nunset 3\n",
+        indoc! {"
+            set f(x) = 1
+            set a + b = 2
+            unset 3
+        "},
         &expect![[r#"
             SourceFile
               SetStmt
@@ -1872,7 +1918,11 @@ fn invalid_assign_target() {
 #[test]
 fn orphan_else() {
     check(
-        "echo a\nelse\n    echo b\n",
+        indoc! {"
+            echo a
+            else
+                echo b
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -1917,7 +1967,10 @@ fn orphan_else() {
 #[test]
 fn orphan_elif() {
     check(
-        "elif x\n    echo b\n",
+        indoc! {"
+            elif x
+                echo b
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -1952,7 +2005,14 @@ fn orphan_elif() {
 #[test]
 fn else_after_else() {
     check(
-        "if a\n    echo\nelse\n    echo\nelse\n    echo\n",
+        indoc! {"
+            if a
+                echo
+            else
+                echo
+            else
+                echo
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2015,7 +2075,12 @@ fn else_after_else() {
 #[test]
 fn else_if_instead_of_elif() {
     check(
-        "if a\n    echo\nelse if b\n    echo\n",
+        indoc! {"
+            if a
+                echo
+            else if b
+                echo
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2066,7 +2131,11 @@ fn else_if_instead_of_elif() {
 #[test]
 fn unexpected_indent() {
     check(
-        "echo a\n    echo b\necho c\n",
+        indoc! {"
+            echo a
+                echo b
+            echo c
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -2121,7 +2190,12 @@ fn unexpected_indent() {
 #[test]
 fn line_break_in_a_header() {
     check(
-        "cmd prod\n--dry\n    rsync a\necho next\n",
+        indoc! {"
+            cmd prod
+            --dry
+                rsync a
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -2181,7 +2255,17 @@ fn line_break_in_a_header() {
 #[test]
 fn line_break_in_a_subcommand_header() {
     check(
-        "cmd deploy\n    cmd prod\n--dry\n        rsync a\n    cmd rollback version\n        if verbose\n            echo hi\n    default\n        echo usage\n",
+        indoc! {"
+            cmd deploy
+                cmd prod
+            --dry
+                    rsync a
+                cmd rollback version
+                    if verbose
+                        echo hi
+                default
+                    echo usage
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -2304,7 +2388,12 @@ fn line_break_in_a_subcommand_header() {
 #[test]
 fn a_split_header_looks_for_its_block_only_in_its_own_block() {
     check(
-        "while a\n    if b\nlet y = 1\n    x\n",
+        indoc! {"
+            while a
+                if b
+            let y = 1
+                x
+        "},
         &expect![[r#"
             SourceFile
               WhileStmt
@@ -2358,7 +2447,13 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
 #[test]
 fn misaligned_header_gets_no_missing_block_error() {
     check(
-        "if a\n    if b\n  echo 1\n  if c\n    echo 2\n",
+        indoc! {"
+            if a
+                if b
+              echo 1
+              if c
+                echo 2
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2534,7 +2629,13 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
 #[test]
 fn a_misaligned_line_ends_at_its_blocks_column() {
     check(
-        "if a\n    x\n  y\nif b\n  z\n",
+        indoc! {"
+            if a
+                x
+              y
+            if b
+              z
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2594,7 +2695,15 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
 #[test]
 fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
     check(
-        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        indoc! {"
+            if a
+                x
+              y
+            echo
+            echo
+            for i in l
+              z
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2677,7 +2786,14 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
 #[test]
 fn a_nested_misaligned_line_ends_at_its_blocks_column() {
     check(
-        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        indoc! {"
+            if a
+                if b
+                    x
+                  y
+                if c
+                  z
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2748,7 +2864,18 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
 #[test]
 fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
     check(
-        "if a\n    x\n  y\n  if b\n      z\n  w\nif c\n  if d\n    v\n  u\n",
+        indoc! {"
+            if a
+                x
+              y
+              if b
+                  z
+              w
+            if c
+              if d
+                v
+              u
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2858,7 +2985,12 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
 #[test]
 fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
     check(
-        "if a\n      x\n    y\n  z\n",
+        indoc! {"
+            if a
+                  x
+                y
+              z
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2911,7 +3043,12 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
 #[test]
 fn a_line_under_a_misaligned_line_opens_its_block() {
     check(
-        "if a\n    x\n  y\n    w\n",
+        indoc! {"
+            if a
+                x
+              y
+                w
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -2967,7 +3104,13 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
 #[test]
 fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
     check(
-        "if a\n    x\n  if y\n      w\n    v\n",
+        indoc! {"
+            if a
+                x
+              if y
+                  w
+                v
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -3030,7 +3173,10 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
 #[test]
 fn block_under_a_line_with_an_unclosed_string() {
     check(
-        "\"if a\n    echo 1\n",
+        indoc! {r#"
+            "if a
+                echo 1
+        "#},
         &expect![[r#"
             SourceFile
               Error -> lex error 0
@@ -3071,7 +3217,10 @@ fn block_under_a_line_with_an_unclosed_string() {
 #[test]
 fn indented_first_line() {
     check(
-        "  echo a\necho b\n",
+        indoc! {"
+              echo a
+            echo b
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -3113,7 +3262,10 @@ fn indented_first_line() {
 #[test]
 fn short_flag_without_long() {
     check(
-        "cmd c -v --ok\n    echo\n",
+        indoc! {"
+            cmd c -v --ok
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3154,7 +3306,10 @@ fn short_flag_without_long() {
 #[test]
 fn short_flag_missing_long_after_slash() {
     check(
-        "cmd c -v/\n    echo\n",
+        indoc! {"
+            cmd c -v/
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3192,7 +3347,10 @@ fn short_flag_missing_long_after_slash() {
 #[test]
 fn rest_param_missing_name() {
     check(
-        "cmd c ...\n    echo\n",
+        indoc! {"
+            cmd c ...
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3316,7 +3474,10 @@ fn expr_arg_not_whole() {
 #[test]
 fn env_without_command() {
     check(
-        "FOO=bar\nA=1 B=2 | grep x\n",
+        indoc! {"
+            FOO=bar
+            A=1 B=2 | grep x
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -3373,7 +3534,10 @@ fn env_without_command() {
 #[test]
 fn if_missing_block() {
     check(
-        "if a\necho b\n",
+        indoc! {"
+            if a
+            echo b
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -3404,7 +3568,10 @@ fn if_missing_block() {
 #[test]
 fn if_missing_condition() {
     check(
-        "if\n    echo\n",
+        indoc! {"
+            if
+                echo
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -3432,7 +3599,10 @@ fn if_missing_condition() {
 #[test]
 fn for_missing_in() {
     check(
-        "for x xs\n    echo\n",
+        indoc! {"
+            for x xs
+                echo
+        "},
         &expect![[r#"
             SourceFile
               ForStmt
@@ -3465,7 +3635,10 @@ fn for_missing_in() {
 #[test]
 fn for_missing_name() {
     check(
-        "for in xs\n    echo\n",
+        indoc! {"
+            for in xs
+                echo
+        "},
         &expect![[r#"
             SourceFile
               ForStmt
@@ -3498,7 +3671,10 @@ fn for_missing_name() {
 #[test]
 fn cmd_missing_name() {
     check(
-        "cmd\n    echo\n",
+        indoc! {"
+            cmd
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3527,7 +3703,10 @@ fn cmd_missing_name() {
 #[test]
 fn cmd_missing_body() {
     check(
-        "cmd c\necho\n",
+        indoc! {"
+            cmd c
+            echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3556,7 +3735,10 @@ fn cmd_missing_body() {
 #[test]
 fn fn_missing_params() {
     check(
-        "fn f\n    return 1\n",
+        indoc! {"
+            fn f
+                return 1
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -3584,7 +3766,10 @@ fn fn_missing_params() {
 #[test]
 fn fn_unclosed_params() {
     check(
-        "fn f(a, b\n    return 1\n",
+        indoc! {"
+            fn f(a, b
+                return 1
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -3620,7 +3805,10 @@ fn fn_unclosed_params() {
 #[test]
 fn fn_bad_param() {
     check(
-        "fn f(1)\n    return 1\n",
+        indoc! {"
+            fn f(1)
+                return 1
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -3654,7 +3842,11 @@ fn fn_bad_param() {
 #[test]
 fn default_with_junk() {
     check(
-        "cmd c\n    default x\n        echo\n",
+        indoc! {"
+            cmd c
+                default x
+                    echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -3698,7 +3890,10 @@ fn default_with_junk() {
 #[test]
 fn pipe_missing_command() {
     check(
-        "a |\necho next\n",
+        indoc! {"
+            a |
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -3817,7 +4012,10 @@ fn empty_command_substitution() {
 #[test]
 fn unclosed_command_substitution() {
     check(
-        "echo $(ls\necho next\n",
+        indoc! {"
+            echo $(ls
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -3891,7 +4089,10 @@ fn unclosed_interpolation() {
 #[test]
 fn text_after_a_cut_string_is_not_string_text() {
     check(
-        "f(\"a\n  $x)\n",
+        indoc! {r#"
+            f("a
+              $x)
+        "#},
         &expect![[r#"
             SourceFile
               ExprStmt
@@ -3952,7 +4153,10 @@ fn cut_bracket_inside_a_skipped_run() {
 #[test]
 fn cut_header_gets_no_missing_block_error() {
     check(
-        "if f(a\necho next\n",
+        indoc! {"
+            if f(a
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               IfStmt
@@ -3989,7 +4193,10 @@ fn cut_header_gets_no_missing_block_error() {
 #[test]
 fn unterminated_string() {
     check(
-        "echo \"abc\necho next\n",
+        indoc! {r#"
+            echo "abc
+            echo next
+        "#},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -4029,7 +4236,10 @@ fn unterminated_string() {
 #[test]
 fn close_paren_in_a_command_is_an_error() {
     check(
-        "echo a ) b)c\necho next\n",
+        indoc! {"
+            echo a ) b)c
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -4077,7 +4287,10 @@ fn close_paren_in_a_command_is_an_error() {
 #[test]
 fn operator_character_starts_a_command_word() {
     check(
-        "+ 1\necho next\n",
+        indoc! {"
+            + 1
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -4189,7 +4402,10 @@ fn lexer_error_inside_a_word_stays_in_it() {
 #[test]
 fn lexer_error_token() {
     check(
-        "echo a && b\necho c; d\n",
+        indoc! {"
+            echo a && b
+            echo c; d
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -4342,7 +4558,14 @@ echo ok
 #[test]
 fn misplaced_not() {
     check(
-        "let a = x + not y\nlet b = x == not y\nlet c = -not y\nlet d = x and not y or not z\nlet e = x + (not y)\nlet f = x + -y\n",
+        indoc! {"
+            let a = x + not y
+            let b = x == not y
+            let c = -not y
+            let d = x and not y or not z
+            let e = x + (not y)
+            let f = x + -y
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -4524,7 +4747,10 @@ fn deep_brackets_get_one_lexer_error() {
         ("\"$(echo ", ")\""),
     ] {
         let src = format!(
-            "let x = {}a{}\necho next\n",
+            indoc! {"
+                let x = {}a{}
+                echo next
+            "},
             open.repeat(1000),
             close.repeat(1000)
         );
@@ -4557,7 +4783,10 @@ fn long_chains_past_the_budget_are_one_error() {
         ("let x = ", "if ", "a"),
     ];
     for (head, unit, tail) in units {
-        let src = format!("{head}{}{tail}\necho next\n", unit.repeat(100_000));
+        let src = formatdoc! {"
+            {head}{}{tail}
+            echo next
+        ", unit.repeat(100_000)};
         let found = diagnostics(&src);
         assert_eq!(found.len(), 1, "{unit:?}: {found:?}");
         assert!(
@@ -4571,7 +4800,10 @@ fn long_chains_past_the_budget_are_one_error() {
 /// the block alone is wrapped in an `Error`.
 #[test]
 fn stray_block_under_a_statement_too_tall_to_wrap() {
-    let src = format!("let x = a{}\n    echo 1\n", " + a".repeat(2000));
+    let src = formatdoc! {"
+        let x = a{}
+            echo 1
+    ", " + a".repeat(2000)};
     check_outline(
         &src,
         3,
@@ -4624,7 +4856,10 @@ fn mixed_chains_within_the_recursion_budget() {
 
 #[test]
 fn deep_if_expressions_get_one_error() {
-    let thens = format!("let x = {}1 else 2\necho next\n", "if a then ".repeat(1000));
+    let thens = formatdoc! {"
+        let x = {}1 else 2
+        echo next
+    ", "if a then ".repeat(1000)};
     expect![[r#"
         [
             "error 2551..10016: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
@@ -4673,7 +4908,10 @@ fn too_deep_in_a_bracket_then_an_operator_is_one_error() {
         format!("let x = f(({deep}) + b)"),
         format!("let x = ({chain}) + b"),
     ] {
-        let found = diagnostics(&format!("{src}\necho next\n"));
+        let found = diagnostics(&formatdoc! {"
+            {src}
+            echo next
+        "});
         assert_eq!(found.len(), 1, "{src}: {found:?}");
         assert!(found[0].contains("nests too deeply"), "{src}: {found:?}");
     }
@@ -4741,7 +4979,12 @@ fn a_long_else_if_chain_is_one_error() {
 #[test]
 fn match_statement_is_not_supported() {
     check(
-        "match $(grep -q TODO main.rs)\n    ok -> echo found\n    exit 1 -> echo none\necho next\n",
+        indoc! {"
+            match $(grep -q TODO main.rs)
+                ok -> echo found
+                exit 1 -> echo none
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -4815,7 +5058,15 @@ fn match_statement_is_not_supported() {
 #[test]
 fn try_with_finally_is_one_error() {
     check(
-        "try\n    git fetch\nwith\n    exit 1 -> fail \"x\"\nfinally\n    git stash pop\necho next\n",
+        indoc! {r#"
+            try
+                git fetch
+            with
+                exit 1 -> fail "x"
+            finally
+                git stash pop
+            echo next
+        "#},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -4888,7 +5139,11 @@ fn try_with_finally_is_one_error() {
 #[test]
 fn with_and_finally_alone_are_not_supported() {
     check(
-        "with\n    a\nfinally\n",
+        indoc! {"
+            with
+                a
+            finally
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -4910,7 +5165,14 @@ fn with_and_finally_alone_are_not_supported() {
 #[test]
 fn reserved_keyword_in_an_expression() {
     check(
-        "let branch = match $(git branch)\n    ok b -> b\nlet n = try num(input) with\n    error _ -> 0\nlet x = f(try y, 2)\nlet z = a with b\n",
+        indoc! {"
+            let branch = match $(git branch)
+                ok b -> b
+            let n = try num(input) with
+                error _ -> 0
+            let x = f(try y, 2)
+            let z = a with b
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -5058,7 +5320,10 @@ fn reserved_keyword_in_an_expression() {
 #[test]
 fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
     check(
-        "let x = f('abc\necho next\n",
+        indoc! {"
+            let x = f('abc
+            echo next
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -5107,7 +5372,10 @@ fn a_run_of_stray_closers_is_one_error() {
             "lex error 19..22: this `)` doesn't close any open bracket",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("let x = a)))\necho a)))\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        let x = a)))
+        echo a)))
+    "}));
 }
 
 #[test]
@@ -5134,13 +5402,21 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
             "lex error 5..6: indentation must use spaces, not tabs",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if a\n\techo 1\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if a
+        \techo 1
+    "}));
     expect![[r#"
         [
             "lex error 16..17: indentation must use spaces, not tabs",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if a\n    echo 1\n\techo 2\necho 3\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if a
+            echo 1
+        \techo 2
+        echo 3
+    "}));
 }
 
 #[test]
@@ -5151,14 +5427,20 @@ fn a_header_with_an_error_still_reports_its_missing_block() {
             "error 7..7: expected an indented block, found a word",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if a b\necho next\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if a b
+        echo next
+    "}));
     expect![[r#"
         [
             "error 7..7: expected an expression, found the end of the line",
             "error 8..8: expected an indented block, found a word",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if a ==\necho next\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if a ==
+        echo next
+    "}));
 }
 
 #[test]
@@ -5168,14 +5450,20 @@ fn a_header_cut_by_the_lexer_reports_no_missing_block() {
             "lex error 4..5: this `(` must be closed with `)`",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if f(a\necho next\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if f(a
+        echo next
+    "}));
     expect![[r#"
         [
             "lex error 4..5: this `(` must be closed with `)`",
             "error 17..21: expected `,`, found a name",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if f(a,\n    echo next\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if f(a,
+            echo next
+    "}));
 }
 
 #[test]
@@ -5186,7 +5474,10 @@ fn an_error_mark_does_not_leak_into_the_next_line() {
             "error 15..15: expected a name, found `=`",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("let x = 1 2\nlet = 3\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        let x = 1 2
+        let = 3
+    "}));
 }
 
 #[test]
@@ -5204,14 +5495,22 @@ fn errors_come_in_source_order() {
             "error 45..46: expected `)`, found a name",
         ]
     "#]].assert_debug_eq(&diagnostics(
-        "elif a b\nf(x = 1, y z)\necho (a)\"${b c}\"\n> (a b) echo\n",
+        indoc! {r#"
+            elif a b
+            f(x = 1, y z)
+            echo (a)"${b c}"
+            > (a b) echo
+        "#},
     ));
 }
 
 #[test]
 fn a_missing_piece_does_not_shift_the_others() {
     check(
-        "let x = if a then else b\nlet m = {: 1, \"a\"}\n",
+        indoc! {r#"
+            let x = if a then else b
+            let m = {: 1, "a"}
+        "#},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -5275,7 +5574,10 @@ fn a_missing_piece_does_not_shift_the_others() {
 #[test]
 fn finally_is_reserved_in_expressions() {
     check(
-        "let finally = 1\nlet x = a finally\n",
+        indoc! {"
+            let finally = 1
+            let x = a finally
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -5315,7 +5617,11 @@ fn finally_is_reserved_in_expressions() {
 #[test]
 fn block_under_an_error_line() {
     check(
-        "let x = 1 2\n    echo a\necho b\n",
+        indoc! {"
+            let x = 1 2
+                echo a
+            echo b
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0
@@ -5373,7 +5679,13 @@ fn block_under_an_error_line() {
 #[test]
 fn place_must_start_with_a_name() {
     check(
-        "set [1][0] = 2\nset f(x).y = 1\nset = 1\nunset\nset $x.y = 1\n",
+        indoc! {"
+            set [1][0] = 2
+            set f(x).y = 1
+            set = 1
+            unset
+            set $x.y = 1
+        "},
         &expect![[r#"
             SourceFile
               SetStmt
@@ -5453,7 +5765,12 @@ fn place_must_start_with_a_name() {
 #[test]
 fn redirect_before_head() {
     check(
-        "> out echo hi\n> out\nFOO=1 > out\nFOO=1\n",
+        indoc! {"
+            > out echo hi
+            > out
+            FOO=1 > out
+            FOO=1
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -5532,7 +5849,12 @@ fn redirect_before_head() {
 #[test]
 fn bad_list_elements() {
     check(
-        "f(a b)\nlet m = {a: 1 b: 2}\nlet l = [1 2, 3]\nf(a b(c, d), e)\n",
+        indoc! {"
+            f(a b)
+            let m = {a: 1 b: 2}
+            let l = [1 2, 3]
+            f(a b(c, d), e)
+        "},
         &expect![[r#"
             SourceFile
               ExprStmt
@@ -5628,7 +5950,11 @@ fn bad_list_elements() {
 #[test]
 fn one_mistake_in_a_list_element_is_skipped_once() {
     check(
-        "let a = [1, @ = 2, 3]\nlet b = f(x,] y = 1)\nlet c = {k: if a then @ = 1 else 2, j: 3}\n",
+        indoc! {"
+            let a = [1, @ = 2, 3]
+            let b = f(x,] y = 1)
+            let c = {k: if a then @ = 1 else 2, j: 3}
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -5743,7 +6069,10 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
 #[test]
 fn bad_param_keeps_its_close_paren() {
     check(
-        "fn f(1, b)\n    return b\n",
+        indoc! {"
+            fn f(1, b)
+                return b
+        "},
         &expect![[r#"
             SourceFile
               FnDef
@@ -5784,7 +6113,11 @@ fn bad_param_keeps_its_close_paren() {
 #[test]
 fn cut_command_substitution() {
     check(
-        "echo $(\necho (\nlet x = [1 +\n",
+        indoc! {"
+            echo $(
+            echo (
+            let x = [1 +
+        "},
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -5850,7 +6183,13 @@ fn cut_command_substitution() {
 #[test]
 fn var_where_a_name_belongs() {
     check(
-        "let $x = 1\nfor $i in xs\n    echo\nlet y = $z\nset $w = 2\n",
+        indoc! {"
+            let $x = 1
+            for $i in xs
+                echo
+            let y = $z
+            set $w = 2
+        "},
         &expect![[r#"
             SourceFile
               LetStmt
@@ -5922,7 +6261,10 @@ fn var_where_a_name_belongs() {
 #[test]
 fn malformed_signature_words() {
     check(
-        "cmd c --long/-s -v/-x 1bad ...2 --empty=\n    echo\n",
+        indoc! {"
+            cmd c --long/-s -v/-x 1bad ...2 --empty=
+                echo
+        "},
         &expect![[r#"
             SourceFile
               CmdDef
@@ -6042,7 +6384,10 @@ fn an_error_just_before_a_cut_is_not_repeated_after_it() {
             "error 6..19: expected `)`, found a name",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("if (a b\n    echo hi\n"));
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if (a b
+            echo hi
+    "}));
     expect![[r#"
         [
             "error 8..17: expected an expression, found `${`",
@@ -6114,7 +6459,10 @@ fn redirects_without_a_command() {
 #[test]
 fn block_under_a_redirect_only_line() {
     check(
-        "> f\n  x\n",
+        indoc! {"
+            > f
+              x
+        "},
         &expect![[r#"
             SourceFile
               Error -> parse error 0

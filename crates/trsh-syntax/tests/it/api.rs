@@ -1,6 +1,7 @@
 //! The tree's API, on small sources.
 
 use expect_test::expect;
+use indoc::indoc;
 use std::sync::Arc;
 
 use trsh_syntax::{Diagnostic, NodeKind, SyntaxElement, SyntaxNode, TokenAtOffset, TokenKind};
@@ -173,7 +174,11 @@ fn an_error_token_leads_to_its_diagnostic() {
 
 #[test]
 fn diagnostics_of_both_phases_in_source_order() {
-    let tree = parse("let = 1\nlet x = \"a\nlet = 2\n");
+    let tree = parse(indoc! {r#"
+        let = 1
+        let x = "a
+        let = 2
+    "#});
     expect![[r#"
         [
             "parse error 3..3",
