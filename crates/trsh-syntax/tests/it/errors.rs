@@ -1578,6 +1578,182 @@ fn set_field_name_is_a_number_then_a_block() {
 }
 
 #[test]
+fn block_under_a_line_ending_in_an_error_node() {
+    check(
+        indoc! {"
+            echo (1)x
+                echo hi
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                CommandStmt
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        ExprArg
+                          ParenExpr
+                            LParen "("
+                            Literal
+                              Int "1"
+                            RParen ")"
+                          Error -> parse error 0
+                            WordText "x"
+                          WordEnd ""
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "hi"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+        "#]],
+    );
+    check(
+        indoc! {"
+            let x match
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Name
+                    Ident "x"
+                  Whitespace " "
+                  Error -> parse error 0
+                    MatchKw "match"
+                  Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 5..11: expected `=`, found `match`
+        "#]],
+    );
+}
+
+#[test]
+fn wrong_field_name_in_a_cut_bracket_then_a_block() {
+    check(
+        indoc! {"
+            echo (a.0
+                echo hi
+        "},
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          FieldExpr
+                            NameRef
+                              Ident "a"
+                            Dot "."
+                            Error -> parse error 0
+                              Int "0"
+                            Missing -> parse error 0
+                          TriviaNewline "\n"
+                          Whitespace "    "
+                          Error -> parse error 1
+                            Ident "echo"
+                            Whitespace " "
+                            Ident "hi"
+                          Cut "" -> lex error 0
+                        WordEnd ""
+                Newline "\n"
+            lex error 5..6: this `(` must be closed with `)`
+            error 8..9: expected a field name, found a number
+            error 14..21: expected `)`, found a name
+        "#]],
+    );
+}
+
+#[test]
+fn junk_at_a_marked_spot_joins_its_error() {
+    check(
+        "fn while --f",
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "while"
+                Missing -> parse error 0
+                Whitespace " "
+                Error -> parse error 0
+                  Minus "-"
+                  Minus "-"
+                  Ident "f"
+                Newline ""
+                Missing -> parse error 1
+            error 8..12: expected a parameter list `(…)`, found `-`
+            error 12..12: expected an indented block, found the end of the file
+        "#]],
+    );
+    check(
+        "unset a. == x",
+        &expect![[r#"
+            SourceFile
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Missing -> parse error 0
+                Whitespace " "
+                Error -> parse error 0
+                  EqEq "=="
+                  Whitespace " "
+                  Ident "x"
+                Newline ""
+            error 8..13: expected a field name, found `==`
+        "#]],
+    );
+}
+
+#[test]
 fn field_name_is_a_number_then_separate_mistakes() {
     check(
         "let x = a.1 + b.2",
