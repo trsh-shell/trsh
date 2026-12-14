@@ -4,8 +4,11 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use proptest::prelude::*;
+use trsh_lexer::{Lexed, Source, TokenIdx};
+use trsh_parser::{Node, Sink, replay};
 use trsh_syntax::{
     ErrorCause, NodeKind, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenAtOffset,
+    TokenKind,
 };
 use trsh_test_support::{
     doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
@@ -199,6 +202,97 @@ fn check_covering_element(src: &str, tree: &SyntaxTree, range: Range<u32>) {
     assert_eq!(found, Some(expected), "{range:?} in {src:?}");
 }
 
+/// One step of a tree, in order: a node opening, a token, a node closing.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Step {
+    Open(NodeKind, Option<ErrorCause>),
+    Token(TokenKind, Range<u32>, Option<ErrorCause>),
+    Close,
+}
+
+/// Records what [`replay`] gives, each token with the error `Lexed::reported` names for it.
+struct Recorder<'a> {
+    lexed: &'a Lexed,
+    next: TokenIdx,
+    steps: Vec<Step>,
+}
+
+impl Sink for Recorder<'_> {
+    fn open(&mut self, node: Node) {
+        self.steps.push(Step::Open(node.kind(), node.cause()));
+    }
+
+    fn token(&mut self, kind: TokenKind, range: Range<u32>) {
+        let cause = self.lexed.reported_error(self.next).map(ErrorCause::Lex);
+        self.next += 1;
+        self.steps.push(Step::Token(kind, range, cause));
+    }
+
+    fn close(&mut self) {
+        self.steps.push(Step::Close);
+    }
+}
+
+/// The tree's steps, from its descendants and their parents.
+fn tree_steps(tree: &SyntaxTree) -> Vec<Step> {
+    let mut steps = Vec::new();
+    let mut open: Vec<SyntaxNode<'_>> = Vec::new();
+    for element in tree.root().descendants() {
+        while open.last().copied() != element.parent() {
+            open.pop().expect("an element's parent is open");
+            steps.push(Step::Close);
+        }
+        match element {
+            SyntaxElement::Node(node) => {
+                steps.push(Step::Open(node.kind(), node.cause()));
+                open.push(node);
+            }
+            SyntaxElement::Token(token) => {
+                steps.push(Step::Token(token.kind(), token.range(), token.cause()));
+            }
+        }
+    }
+    steps.extend(open.iter().map(|_| Step::Close));
+    steps
+}
+
+/// The tree is what replaying the parser's events over the lexer's tokens gives: the same
+/// nodes with the same causes, and the same tokens with the same ranges, each standing for the
+/// error the lexer reported for it.
+fn check_shape(src: &str, tree: &SyntaxTree) {
+    let lexed = trsh_lexer::lex(Source::new(src).expect("the source fits"));
+    let parsed = trsh_parser::parse(&lexed);
+    let mut recorder = Recorder {
+        lexed: &lexed,
+        next: TokenIdx::from_raw(0),
+        steps: Vec::new(),
+    };
+    replay(&parsed.events, &lexed.tokens, &mut recorder);
+    assert_eq!(tree_steps(tree), recorder.steps, "in {src:?}");
+}
+
+/// A node's significant children are its children but trivia, forwards and backwards.
+fn check_significant_children(src: &str, tree: &SyntaxTree) {
+    for node in tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+    {
+        let significant: Vec<_> = node
+            .children()
+            .filter(|child| match child {
+                SyntaxElement::Node(_) => true,
+                SyntaxElement::Token(token) => !token.kind().is_trivia(),
+            })
+            .collect();
+        let found: Vec<_> = node.significant_children().collect();
+        assert_eq!(found, significant, "{node:?} in {src:?}");
+        let mut backwards: Vec<_> = node.significant_children().rev().collect();
+        backwards.reverse();
+        assert_eq!(backwards, significant, "{node:?} backwards, in {src:?}");
+    }
+}
+
 fn check_all(src: &str) {
     let tree = common::parse(src);
     check_lossless(src, &tree);
@@ -206,6 +300,8 @@ fn check_all(src: &str) {
     check_causes(src, &tree);
     check_token_at_offset(src, &tree);
     check_navigation(src, &tree);
+    check_shape(src, &tree);
+    check_significant_children(src, &tree);
 }
 
 proptest! {
