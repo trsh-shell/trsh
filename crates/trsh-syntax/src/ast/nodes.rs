@@ -6,7 +6,7 @@ use trsh_parser::{NodeKind, SyntaxKind};
 use super::macros::ast;
 use super::support;
 use super::tokens::{BinaryOp, LiteralToken, PrefixOp, RedirectOp};
-use super::{Arity, AstNode, Many, Part, Piece, Required};
+use super::{Arity, AstNode, InvalidToken, Many, Part, Piece, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 ast! {
@@ -297,7 +297,7 @@ ast! {
         /// `${…}`, an expression's value.
         Interp(Interp),
         /// An invalid token the lexer reported, as the `(1)` of `report(1).pdf`.
-        Invalid([Error]),
+        Invalid(InvalidToken),
     }
 
     /// `(expr)` as a whole argument: the expression's value, as one argument.
@@ -359,7 +359,7 @@ ast! {
         /// `${…}`, an expression's value.
         Interp(Interp),
         /// An invalid token the lexer reported.
-        Invalid([Error]),
+        Invalid(InvalidToken),
     }
 
     /// `'…'`: a raw string.

@@ -272,6 +272,16 @@ impl<'t> Printer<'t> {
         self.token(token);
     }
 
+    /// An invalid token, with the diagnostic it stands for.
+    fn invalid(&mut self, invalid: ast::InvalidToken<'t>) {
+        self.visit_token(invalid.syntax());
+        let diagnostic = describe(self.tree.diagnostic(invalid.cause()));
+        self.line(&format!(
+            "Invalid {:?} <- {diagnostic}",
+            invalid.syntax().text()
+        ));
+    }
+
     // Files, blocks and statements.
 
     fn source_file(&mut self, file: ast::SourceFile<'t>) {
@@ -492,7 +502,7 @@ impl<'t> Printer<'t> {
             ast::WordPart::SqString(string) => self.sq_string(string),
             ast::WordPart::Subst(subst) => self.command_subst(subst),
             ast::WordPart::Interp(interp) => self.interp(interp),
-            ast::WordPart::Invalid(token) => self.variant_token("Invalid", token),
+            ast::WordPart::Invalid(invalid) => self.invalid(invalid),
         }
     }
 
@@ -541,7 +551,7 @@ impl<'t> Printer<'t> {
                 ast::StringPart::Var(var) => p.variant_token("Var", var),
                 ast::StringPart::Subst(subst) => p.command_subst(subst),
                 ast::StringPart::Interp(interp) => p.interp(interp),
-                ast::StringPart::Invalid(token) => p.variant_token("Invalid", token),
+                ast::StringPart::Invalid(invalid) => p.invalid(invalid),
             });
         });
     }

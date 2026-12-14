@@ -50,7 +50,7 @@ use std::marker::PhantomData;
 use trsh_diag::ErrorGuaranteed;
 use trsh_parser::{ErrorCause, NodeKind, SyntaxKind};
 
-use crate::{SyntaxElement, SyntaxNode, TokenKind};
+use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 pub use nodes::*;
 pub use tokens::{
@@ -99,6 +99,14 @@ impl<'a, T> Required<'a, T> {
         }
     }
 
+    /// The piece, or what is missing in its place.
+    pub fn into_result(self) -> Result<T, MissingPiece<'a>> {
+        match self {
+            Required::Present(piece) => Ok(piece),
+            Required::Missing(missing) => Err(missing),
+        }
+    }
+
     pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Required<'a, U> {
         match self {
             Required::Present(piece) => Required::Present(f(piece)),
@@ -141,6 +149,44 @@ impl<'a> MissingPiece<'a> {
     /// Proof that the diagnostic was emitted, for a later phase to build its error value from.
     pub fn guaranteed(self) -> ErrorGuaranteed {
         self.cause().guaranteed()
+    }
+}
+
+/// An invalid token as a piece, such as the `(1)` of the word `report(1).pdf`: an `Error`
+/// token, standing for the lexer's diagnostic that covers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InvalidToken<'a> {
+    token: SyntaxToken<'a>,
+}
+
+impl<'a> InvalidToken<'a> {
+    /// The `Error` token.
+    pub fn syntax(self) -> SyntaxToken<'a> {
+        self.token
+    }
+
+    /// The lexer's diagnostic it stands for, which
+    /// [`SyntaxTree::diagnostic`](crate::SyntaxTree::diagnostic) gets.
+    pub fn cause(self) -> ErrorCause {
+        self.token
+            .cause()
+            .expect("an Error token stands for a diagnostic")
+    }
+
+    /// Proof that the diagnostic was emitted, for a later phase to build its error value from.
+    pub fn guaranteed(self) -> ErrorGuaranteed {
+        self.cause().guaranteed()
+    }
+}
+
+impl<'a> Piece<'a> for InvalidToken<'a> {
+    fn accepts(kind: SyntaxKind) -> bool {
+        kind == SyntaxKind::Token(TokenKind::Error)
+    }
+
+    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
+        let token = first.into_token()?;
+        (token.kind() == TokenKind::Error).then_some(InvalidToken { token })
     }
 }
 

@@ -236,6 +236,18 @@ impl<'a> SyntaxToken<'a> {
     }
 }
 
+impl<'a> From<SyntaxNode<'a>> for SyntaxElement<'a> {
+    fn from(node: SyntaxNode<'a>) -> Self {
+        SyntaxElement::Node(node)
+    }
+}
+
+impl<'a> From<SyntaxToken<'a>> for SyntaxElement<'a> {
+    fn from(token: SyntaxToken<'a>) -> Self {
+        SyntaxElement::Token(token)
+    }
+}
+
 impl<'a> SyntaxElement<'a> {
     pub(crate) fn new(tree: &'a SyntaxTree, element: Element<'a>) -> SyntaxElement<'a> {
         match element {

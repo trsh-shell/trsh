@@ -191,7 +191,7 @@ macro_rules! ast {
 
     // A variant's element.
     (@element [$($kind:ident)|+] $piece:ident) => { SyntaxElement::Token($piece) };
-    (@element $view:ident $piece:ident) => { SyntaxElement::Node($piece.syntax()) };
+    (@element $view:ident $piece:ident) => { SyntaxElement::from($piece.syntax()) };
 
     // An enum whose variants are all nodes, which is a node view.
     (@enum $(#[$attr:meta])* $name:ident {

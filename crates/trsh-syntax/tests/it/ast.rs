@@ -4,6 +4,8 @@
 use expect_test::{Expect, expect};
 use trsh_test_support::DocExample;
 
+use trsh_syntax::ast::{self, AstNode};
+
 use crate::{ast_printer, common};
 
 fn check(src: &str, expect: &Expect) {
@@ -1301,18 +1303,18 @@ fn invalid_word_part() {
     check(
         "echo report(1).pdf\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Text "report"
-                    Invalid "(1)"
-                    Text ".pdf"
-    "#]],
+            SourceFile
+              CommandStmt chain: FallbackChain
+                Pipeline
+                  Command
+                    head: CommandHead arg: Word
+                      Text "echo"
+                    args:
+                      Word
+                        Text "report"
+                        Invalid "(1)" <- lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+                        Text ".pdf"
+        "#]],
     );
 }
 
@@ -1324,4 +1326,52 @@ fn orphan_else_is_skipped() {
         SourceFile
     "]],
     );
+}
+
+#[test]
+fn missing_and_invalid_pieces_name_their_diagnostics() {
+    let tree = common::parse("let x =\necho a(b\n");
+    let mut statements = ast::SourceFile::cast(tree.root())
+        .expect("the root is a SourceFile")
+        .statements();
+    let Some(ast::Stmt::Let(stmt)) = statements.next() else {
+        panic!("the first statement is a `let`");
+    };
+    let missing = stmt
+        .value()
+        .into_result()
+        .expect_err("the value is missing");
+    assert_eq!(tree.diagnostic(missing.cause()).range(), 7..7);
+    assert_eq!(missing.guaranteed(), missing.cause().guaranteed());
+    assert_eq!(
+        stmt.name().into_result().map(|name| name.name().text()),
+        Ok("x")
+    );
+
+    let Some(ast::Stmt::Command(stmt)) = statements.next() else {
+        panic!("the second statement is a command");
+    };
+    let chain = stmt.chain().present().expect("the command line is there");
+    let command = chain
+        .pipelines()
+        .next()
+        .and_then(|pipeline| pipeline.commands().next());
+    let Some(ast::CommandArg::Word(word)) = command.and_then(|command| command.args().next())
+    else {
+        panic!("the command has a word argument");
+    };
+    let invalid = word
+        .parts()
+        .find_map(|part| match part {
+            ast::WordPart::Invalid(invalid) => Some(invalid),
+            ast::WordPart::Text(_)
+            | ast::WordPart::Var(_)
+            | ast::WordPart::DqString(_)
+            | ast::WordPart::SqString(_)
+            | ast::WordPart::Subst(_)
+            | ast::WordPart::Interp(_) => None,
+        })
+        .expect("the word has an invalid part");
+    assert_eq!(invalid.syntax().text(), "(b");
+    assert_eq!(tree.diagnostic(invalid.cause()).id(), invalid.cause());
 }
