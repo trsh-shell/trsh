@@ -1,0 +1,253 @@
+//! The macro that turns the table in `nodes.rs` into views.
+//!
+//! The table is a list of items, each a `struct` (a view of one node kind, named after it) or
+//! an `enum` (a view that is one of several). A struct lists its parts in order, each with the
+//! type its accessor returns:
+//!
+//! ```text
+//! struct LetStmt {
+//!     /// The variable it declares.
+//!     name: Required<Name>,
+//!     /// Its value.
+//!     value: Required<Expr>,
+//! }
+//! ```
+//!
+//! A part's type is `P`, `Required<P>`, `Option<P>`, `Option<Required<P>>`, `Many<P>` or
+//! `Many<Required<P>>`, and `Option<Required<P>>` may say which tokens begin it, as in
+//! `default: Option<Required<Expr>> after [Eq]`. A piece `P` is a view, or `[Ident | Var]`
+//! for a [`SyntaxToken`](crate::SyntaxToken) of one of those kinds. An enum lists its
+//! variants, each holding a piece.
+//!
+//! For each struct the macro makes the view, its [`AstNode`](super::AstNode) impl, an
+//! accessor per part and its `PARTS`; for each enum, the enum and its
+//! [`AstNode`](super::AstNode) impl if all its variants are nodes, else a `syntax` method
+//! giving an element. At the end it makes [`parts`](super::parts), over every node kind.
+
+macro_rules! ast {
+    // Items, one at a time, collecting the structs' names for `parts`.
+    (@items [$($structs:ident)*]) => {
+        /// The parts of a node of `kind`, in order, as its view's `PARTS`; `None` for an
+        /// `Error` or `Missing` node, which has no view.
+        pub fn parts(kind: NodeKind) -> Option<&'static [Part]> {
+            match kind {
+                $(NodeKind::$structs => Some($structs::PARTS),)*
+                NodeKind::Error | NodeKind::Missing => None,
+            }
+        }
+    };
+    (@items [$($structs:ident)*]
+        $(#[$attr:meta])* struct $name:ident { $($parts:tt)* }
+        $($rest:tt)*
+    ) => {
+        ast!(@struct $(#[$attr])* $name { $($parts)* });
+        ast!(@items [$($structs)* $name] $($rest)*);
+    };
+    (@items [$($structs:ident)*]
+        $(#[$attr:meta])* enum $name:ident { $($variants:tt)* }
+        $($rest:tt)*
+    ) => {
+        ast!(@enum $(#[$attr])* $name { $($variants)* });
+        ast!(@items [$($structs)*] $($rest)*);
+    };
+
+    (@struct $(#[$attr:meta])* $name:ident { $($parts:tt)* }) => {
+        $(#[$attr])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub struct $name<'a> {
+            syntax: SyntaxNode<'a>,
+        }
+
+        impl<'a> AstNode<'a> for $name<'a> {
+            fn cast(node: SyntaxNode<'a>) -> Option<Self> {
+                (node.kind() == NodeKind::$name).then_some($name { syntax: node })
+            }
+
+            fn syntax(self) -> SyntaxNode<'a> {
+                self.syntax
+            }
+        }
+
+        impl<'a> Piece<'a> for $name<'a> {
+            fn accepts(kind: SyntaxKind) -> bool {
+                kind == SyntaxKind::Node(NodeKind::$name)
+            }
+
+            fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
+                support::node_piece(first, last)
+            }
+        }
+
+        ast!(@parts $name [0] [] [] $($parts)*);
+    };
+
+    // A struct's parts, one at a time, collecting the `Part`s and the accessors.
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]) => {
+        impl $name<'_> {
+            /// Its parts, in order.
+            pub const PARTS: &'static [Part] = &[$($table)*];
+        }
+
+        impl<'a> $name<'a> {
+            $($accessors)*
+        }
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : Option<Required<$piece:tt>> $(after [$($after:ident)|+])?,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part OptionalRequired optional_required
+            (Option<Required<'a, ast!(@type $piece)>>) $piece [$($($after)+)?]
+            $($rest)*);
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : Many<Required<$piece:tt>>,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part ManyRequired many
+            (Many<'a, Required<'a, ast!(@type $piece)>>) $piece []
+            $($rest)*);
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : Required<$piece:tt>,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part Required required
+            (Required<'a, ast!(@type $piece)>) $piece []
+            $($rest)*);
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : Option<$piece:tt>,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part Optional optional
+            (Option<ast!(@type $piece)>) $piece []
+            $($rest)*);
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : Many<$piece:tt>,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part Many many
+            (Many<'a, ast!(@type $piece)>) $piece []
+            $($rest)*);
+    };
+    (@parts $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident : $piece:tt,
+        $($rest:tt)*
+    ) => {
+        ast!(@part $name [$($index)*] [$($table)*] [$($accessors)*]
+            $(#[$attr])* $part Always always
+            (ast!(@type $piece)) $piece []
+            $($rest)*);
+    };
+
+    // One part: its `Part`, and its accessor, which calls `support::$find`.
+    (@part $name:ident [$($index:tt)*] [$($table:tt)*] [$($accessors:tt)*]
+        $(#[$attr:meta])* $part:ident $arity:ident $find:ident ($($ty:tt)*) $piece:tt
+        [$($after:ident)*]
+        $($rest:tt)*
+    ) => {
+        ast!(@parts $name [$($index)* + 1]
+            [$($table)* Part {
+                name: stringify!($part),
+                arity: Arity::$arity,
+                accepts: ast!(@accepts $piece),
+                after: &[$(TokenKind::$after),*],
+            },]
+            [$($accessors)*
+                $(#[$attr])*
+                pub fn $part(self) -> $($ty)* {
+                    support::$find(self.syntax, Self::PARTS, $($index)*)
+                }
+            ]
+            $($rest)*);
+    };
+
+    // A piece's type.
+    (@type [$($kind:ident)|+]) => { SyntaxToken<'a> };
+    (@type $view:ident) => { $view<'a> };
+
+    // Which kinds of child a piece is.
+    (@accepts [$($kind:ident)|+]) => {
+        |kind: SyntaxKind| matches!(kind, SyntaxKind::Token($(TokenKind::$kind)|+))
+    };
+    (@accepts $view:ident) => { $view::accepts };
+
+    // A variant's element.
+    (@element [$($kind:ident)|+] $piece:ident) => { SyntaxElement::Token($piece) };
+    (@element $view:ident $piece:ident) => { SyntaxElement::Node($piece.syntax()) };
+
+    // An enum whose variants are all nodes, which is a node view.
+    (@enum $(#[$attr:meta])* $name:ident {
+        $($(#[$variant_attr:meta])* $variant:ident($view:ident),)*
+    }) => {
+        ast!(@enum_common $(#[$attr])* $name { $($(#[$variant_attr])* $variant($view),)* });
+
+        impl<'a> AstNode<'a> for $name<'a> {
+            fn cast(node: SyntaxNode<'a>) -> Option<Self> {
+                let element = SyntaxElement::Node(node);
+                Self::from_children(element, element)
+            }
+
+            fn syntax(self) -> SyntaxNode<'a> {
+                match self {
+                    $($name::$variant(view) => view.syntax(),)*
+                }
+            }
+        }
+    };
+    // An enum with a token variant, whose syntax is an element.
+    (@enum $(#[$attr:meta])* $name:ident {
+        $($(#[$variant_attr:meta])* $variant:ident($piece:tt),)*
+    }) => {
+        ast!(@enum_common $(#[$attr])* $name { $($(#[$variant_attr])* $variant($piece),)* });
+
+        impl<'a> $name<'a> {
+            pub fn syntax(self) -> SyntaxElement<'a> {
+                match self {
+                    $($name::$variant(piece) => ast!(@element $piece piece),)*
+                }
+            }
+        }
+    };
+    (@enum_common $(#[$attr:meta])* $name:ident {
+        $($(#[$variant_attr:meta])* $variant:ident($piece:tt),)*
+    }) => {
+        $(#[$attr])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name<'a> {
+            $($(#[$variant_attr])* $variant(ast!(@type $piece)),)*
+        }
+
+        impl<'a> Piece<'a> for $name<'a> {
+            fn accepts(kind: SyntaxKind) -> bool {
+                $((ast!(@accepts $piece))(kind))||*
+            }
+
+            fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
+                let kind = first.kind();
+                $(
+                    if (ast!(@accepts $piece))(kind) {
+                        return <ast!(@type $piece)>::from_children(first, last).map($name::$variant);
+                    }
+                )*
+                None
+            }
+        }
+    };
+
+    (@ $($unmatched:tt)*) => {
+        compile_error!(concat!("ast!: can't read ", stringify!($($unmatched)*)));
+    };
+    ($($items:tt)*) => {
+        ast!(@items [] $($items)*);
+    };
+}
+
+pub(super) use ast;
