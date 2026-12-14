@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use proptest::prelude::*;
 use trsh_lexer::TokenKind;
-use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
+use trsh_parser::{MAX_RECURSION, MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
 use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
 
 use crate::common;
@@ -286,11 +286,53 @@ proptest! {
     #[test]
     fn long_chains(
         chain in prop::sample::select(CHAINS.to_vec()),
-        count in prop_oneof![0..4 * MAX_TREE_DEPTH, 0..100_000usize],
+        count in prop_oneof![0..4 * MAX_RECURSION, 0..100_000usize],
         tail in syntax_heavy(),
     ) {
         let (head, unit) = chain;
         check_all(&format!("{head}{}{tail}", unit.repeat(count)));
+    }
+}
+
+/// Chains that run past the budget, with what ends one.
+const DEEP_CHAINS: [(&str, &str); 6] = [
+    ("-", "a"),
+    ("not ", "a"),
+    ("if a then 1 else ", "3"),
+    ("if ", "a"),
+    ("a + ", "a"),
+    ("a.", "b"),
+];
+
+/// Brackets around an operand, opener and closer.
+const BRACKETS: [(&str, &str); 6] = [
+    ("(", ")"),
+    ("[", "]"),
+    ("f(", ")"),
+    ("f(b = ", ")"),
+    ("{a: ", "}"),
+    ("\"${", "}\""),
+];
+
+/// What can follow an operand: an operator or a postfix.
+const FOLLOWERS: [&str; 6] = [" + b", " || b", " == b", ".b", "[0]", "(1)"];
+
+proptest! {
+    #![proptest_config(proptest_config(64))]
+
+    /// A chain past the budget in a bracket, then an operator or a postfix after the bracket:
+    /// the operand is too deep to wrap because of the same mistake, so there is one error.
+    #[test]
+    fn too_deep_in_a_bracket_then_an_operator(
+        chain in prop::sample::select(DEEP_CHAINS.to_vec()),
+        bracket in prop::sample::select(BRACKETS.to_vec()),
+        follower in prop::sample::select(FOLLOWERS.to_vec()),
+        count in MAX_RECURSION..4 * MAX_RECURSION,
+    ) {
+        let ((unit, end), (open, close)) = (chain, bracket);
+        let src = format!("let x = {open}{}{end}{close}{follower}\n", unit.repeat(count));
+        let parsed = check_all(&src);
+        prop_assert_eq!(parsed.diagnostics.len(), 1);
     }
 }
 
@@ -342,6 +384,7 @@ fn found_by_properties() {
         " \\\n",
         "\\\n  \n  :",
         "\\\n\n  ;",
+        "<...\"==b${x=1+",
     ] {
         check_all(src);
     }

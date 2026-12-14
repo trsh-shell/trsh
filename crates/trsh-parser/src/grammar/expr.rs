@@ -141,28 +141,21 @@ const MULTIPLICATIVE: TokenSet = TokenSet::new(&[
 
 /// A whole expression that runs to the end of its line or bracket, or an error if none
 /// starts here.
-pub(super) fn expr(p: &mut Parser) -> Option<CompletedMarker> {
-    expr_before(p, TokenSet::EMPTY)
+pub(super) fn expr(p: &mut Parser) {
+    expr_before(p, TokenSet::EMPTY);
 }
 
 /// A whole expression, or an error if none starts here. `stop` holds the tokens the caller
 /// goes on from, such as the `,` after a list element: recovery inside the expression skips
 /// up to one of them, or to the end of the line or bracket, so one mistake is skipped once.
-pub(super) fn expr_before(p: &mut Parser, stop: TokenSet) -> Option<CompletedMarker> {
-    expr_bp(p, 0, stop)
+pub(super) fn expr_before(p: &mut Parser, stop: TokenSet) {
+    expr_bp(p, 0, stop);
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PrefixOp {
     Not,
     Neg,
-}
-
-/// A prefix operator whose operand is still being parsed.
-struct Prefix {
-    op: PrefixOp,
-    marker: Marker,
-    operand_bp: u8,
 }
 
 /// The outermost operator of an operand so far: what `||` and chained comparisons check.
@@ -193,75 +186,74 @@ impl Outermost {
     }
 }
 
-/// Prefix operators, an operand, then operators binding at least as tightly as `min_bp`.
-///
-/// Depth: every node counts toward [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH). An expression
-/// with no room to nest, a prefix operator past the room, or an operator whose node would be
-/// too deep skips the rest of the expression with one error. Each level of recursion opens a
-/// node, so the budget bounds the recursion too.
-fn expr_bp(p: &mut Parser, min_bp: u8, stop: TokenSet) -> Option<CompletedMarker> {
-    if !p.room_to_nest() {
-        return p.skip_too_deep();
-    }
-    let prefixes = prefix_ops(p, min_bp);
-    let outermost = prefixes
-        .first()
-        .map_or(Outermost::Atom, |prefix| Outermost::Prefix(prefix.op));
-    let mut operand = if !p.room_to_nest() {
-        p.skip_too_deep();
-        None
+/// An operand, then operators binding at least as tightly as `min_bp`. A recursion level:
+/// past the budget, the rest of the expression is skipped with one error.
+fn expr_bp(p: &mut Parser, min_bp: u8, stop: TokenSet) {
+    p.recurse(|p| {
+        if let Some(Operand { marker, outermost }) = operand(p, min_bp, stop) {
+            operators(p, marker, min_bp, outermost, stop);
+        }
+    });
+}
+
+/// An operand without the operators after it, and its outermost operator.
+struct Operand {
+    marker: CompletedMarker,
+    outermost: Outermost,
+}
+
+/// A prefix operator and its operand, or an atom, or an error if neither starts here.
+fn operand(p: &mut Parser, min_bp: u8, stop: TokenSet) -> Option<Operand> {
+    if let Some(op) = prefix_op(p) {
+        Some(Operand {
+            marker: prefix(p, op, min_bp, stop),
+            outermost: Outermost::Prefix(op),
+        })
     } else if p.at_set(ATOM_START) {
-        Some(atom(p, stop))
+        Some(Operand {
+            marker: atom(p, stop),
+            outermost: Outermost::Atom,
+        })
     } else {
         p.recover(Expected::Expression, stop);
         None
-    };
-    for prefix in prefixes.into_iter().rev() {
-        if let Some(lhs) = operand {
-            operators(p, lhs, prefix.operand_bp, Outermost::Atom, stop);
-        }
-        operand = Some(prefix.marker.complete(p, NodeKind::PrefixExpr));
     }
-    operand.map(|lhs| operators(p, lhs, min_bp, outermost, stop))
 }
 
-/// `not` and `-`, innermost last. `not` binds looser than comparisons and arithmetic, so it
-/// can only start an operand of `and`, `or` or `||`, as in Python: `a + not b` is an error,
-/// and parses as `a + (not b)`. Unary `-` can start any operand. Each is a node, so they stop
-/// where there is no room to nest.
-fn prefix_ops(p: &mut Parser, min_bp: u8) -> Vec<Prefix> {
-    let mut prefixes = Vec::new();
-    let mut context = min_bp;
-    let mut progress = Progress::default();
-    while p.room_to_nest() {
-        progress.advanced(p);
-        let (op, bp) = if p.at(TokenKind::NotKw) {
+fn prefix_op(p: &Parser) -> Option<PrefixOp> {
+    if p.at(TokenKind::NotKw) {
+        Some(PrefixOp::Not)
+    } else if p.at(TokenKind::Minus) {
+        Some(PrefixOp::Neg)
+    } else {
+        None
+    }
+}
+
+/// `not x` or `-x`, in an operand binding at least as tightly as `context`. `not` binds looser
+/// than comparisons and arithmetic, so it can only start an operand of `and`, `or` or `||`,
+/// as in Python: `a + not b` is an error, and parses as `a + (not b)`. Unary `-` can start any
+/// operand. Its operand binds at least as tightly as `context` too.
+fn prefix(p: &mut Parser, op: PrefixOp, context: u8, stop: TokenSet) -> CompletedMarker {
+    let bp = match op {
+        PrefixOp::Not => {
             if context > NOT_OPERAND {
                 let range = p.current_range();
                 p.error(range, ParseErrorKind::MisplacedNot);
             }
-            (PrefixOp::Not, NOT_OPERAND)
-        } else if p.at(TokenKind::Minus) {
-            (PrefixOp::Neg, NEG_OPERAND)
-        } else {
-            return prefixes;
-        };
-        let operand_bp = bp.max(context);
-        let marker = p.start();
-        p.bump();
-        prefixes.push(Prefix {
-            op,
-            marker,
-            operand_bp,
-        });
-        context = operand_bp;
-    }
-    prefixes
+            NOT_OPERAND
+        }
+        PrefixOp::Neg => NEG_OPERAND,
+    };
+    let m = p.start();
+    p.bump();
+    expr_bp(p, bp.max(context), stop);
+    m.complete(p, NodeKind::PrefixExpr)
 }
 
 /// Postfix and binary operators after `lhs`, whose outermost operator is `outermost`, binding
-/// at least as tightly as `min_bp`. Each wraps `lhs` in a node: past the room to wrap, the
-/// rest of the expression is skipped with one error.
+/// at least as tightly as `min_bp`. Each wraps `lhs` in a node a level past it: past the
+/// recursion budget, the rest of the expression is skipped with one error.
 fn operators(
     p: &mut Parser,
     mut lhs: CompletedMarker,
@@ -273,8 +265,8 @@ fn operators(
     loop {
         progress.advanced(p);
         if POSTFIX >= min_bp && p.at_set(POSTFIX_START) {
-            if !p.room_to_wrap(lhs) {
-                p.skip_too_deep();
+            if !lhs.room_to_wrap() {
+                p.skip_too_deep_to_wrap(lhs);
                 break;
             }
             lhs = postfix(p, lhs);
@@ -288,8 +280,8 @@ fn operators(
         if op.binding_power().left < min_bp {
             break;
         }
-        if !p.room_to_wrap(lhs) {
-            p.skip_too_deep();
+        if !lhs.room_to_wrap() {
+            p.skip_too_deep_to_wrap(lhs);
             break;
         }
         lhs = binary(p, lhs, op, outermost, stop);
@@ -398,12 +390,13 @@ enum PlaceSteps {
     Valid,
     /// At a `(`, after a step or a `.`: a call, which can't be assigned.
     Invalid,
-    /// Too deep for the tree budget: the rest of the line was skipped, and reported.
+    /// Past the recursion budget: the rest of the line was skipped, and reported.
     TooDeep,
 }
 
 /// A name, then `.name` and `[expr]` steps, up to anything else. A `(` after a step or a `.`
-/// makes the place invalid. Steps past the room to wrap are skipped with the rest of the line.
+/// makes the place invalid. Steps past the recursion budget are skipped with the rest of the
+/// line.
 fn place_steps(p: &mut Parser) -> PlaceSteps {
     let mut target = if p.at(TokenKind::Var) {
         var_ref(p)
@@ -415,8 +408,8 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
         progress.advanced(p);
         let step =
             (p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen)) || p.at(TokenKind::LBracket);
-        if step && !p.room_to_wrap(target) {
-            p.skip_too_deep();
+        if step && !target.room_to_wrap() {
+            p.skip_too_deep_to_wrap(target);
             return PlaceSteps::TooDeep;
         }
         target = if p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen) {
@@ -719,40 +712,23 @@ const MAP_KEY_START: TokenSet = TokenSet::new(&[
 /// `if cond then a else b`: `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of
 /// each branch in its node. Each branch extends as far as it can: `else` is no operator, so
 /// the `then` branch ends at it, and a nested `if` takes the first `else`. `stop` holds what
-/// the caller goes on from.
-///
-/// An `else if` chain is parsed in a loop; each `if` in it is still an `IfExpr` in the
-/// `ElseBranch` before it, so past the room to nest the rest of the chain is skipped.
+/// the caller goes on from. An `else if` is an `IfExpr` in the `ElseBranch`, one recursion
+/// level deeper, like any other expression there.
 fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
-    let mut open: Vec<(Marker, NodeKind)> = Vec::new();
-    let mut progress = Progress::default();
-    loop {
-        progress.advanced(p);
-        open.push((p.start(), NodeKind::IfExpr));
+    let m = p.start();
+    p.bump();
+    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
+    let then = p.start();
+    p.expect(TokenKind::ThenKw, Expected::Then);
+    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
+    then.complete(p, NodeKind::ThenBranch);
+    if p.at(TokenKind::ElseKw) {
+        let otherwise = p.start();
         p.bump();
-        expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
-        let then = p.start();
-        p.expect(TokenKind::ThenKw, Expected::Then);
-        expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
-        then.complete(p, NodeKind::ThenBranch);
-        if !p.at(TokenKind::ElseKw) {
-            p.error_missing(Expected::Else);
-            break;
-        }
-        open.push((p.start(), NodeKind::ElseBranch));
-        p.bump();
-        if !p.at(TokenKind::IfKw) {
-            expr_before(p, stop);
-            break;
-        }
-        if !p.room_to_nest() {
-            p.skip_too_deep();
-            break;
-        }
+        expr_before(p, stop);
+        otherwise.complete(p, NodeKind::ElseBranch);
+    } else {
+        p.error_missing(Expected::Else);
     }
-    let mut completed = None;
-    while let Some((m, kind)) = open.pop() {
-        completed = Some(m.complete(p, kind));
-    }
-    completed.expect("an if expression starts at `if`")
+    m.complete(p, NodeKind::IfExpr)
 }

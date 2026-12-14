@@ -3,6 +3,7 @@
 use crate::common;
 use expect_test::expect;
 use trsh_lexer::MAX_NESTING;
+use trsh_parser::MAX_RECURSION;
 
 use common::{check, check_outline, diagnostics};
 
@@ -3801,10 +3802,10 @@ fn deep_brackets_get_one_lexer_error() {
     }
 }
 
-/// A chain of 100,000 operators, each wrapping the one before it, nests past the tree budget:
+/// A chain of 100,000 operators nests past the recursion budget:
 /// the rest of the line is skipped with one error, and the next line is parsed.
 #[test]
-fn long_chains_past_the_tree_budget_are_one_error() {
+fn long_chains_past_the_budget_are_one_error() {
     let units = [
         ("let x = ", "-", "a"),
         ("let x = ", "not ", "a"),
@@ -3825,13 +3826,13 @@ fn long_chains_past_the_tree_budget_are_one_error() {
         let found = diagnostics(&src);
         assert_eq!(found.len(), 1, "{unit:?}: {found:?}");
         assert!(
-            found[0].contains("must not nest more than 1024 deep"),
+            found[0].contains(&format!("must not nest more than {MAX_RECURSION} deep")),
             "{unit:?}: {found:?}"
         );
     }
 }
 
-/// A statement too tall to wrap in one more node, ending in an error, with a block under it:
+/// A statement too deep to wrap in one more node, ending in an error, with a block under it:
 /// the block alone is wrapped in an `Error`.
 #[test]
 fn stray_block_under_a_statement_too_tall_to_wrap() {
@@ -3854,14 +3855,35 @@ fn stray_block_under_a_statement_too_tall_to_wrap() {
                 Newline "\n"
               Error
                 Block
-            error 4094..8009: this nests too deeply: blocks, brackets and operators together must not nest more than 1024 deep
+            error 1026..8009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep
         "#]],
     );
 }
 
+/// A `let` is at the top level and its expression one level deeper, so a chain of
+/// `MAX_RECURSION - 2` operators after it, each one level deeper, uses up the budget. One more
+/// is one error.
 #[test]
-fn chains_within_the_tree_budget() {
-    let src = format!("let x = {}a{}\n", "-".repeat(400), " + a".repeat(400));
+fn chains_up_to_the_recursion_budget() {
+    for (head, unit, tail) in [
+        ("let x = ", "-", "a"),
+        ("let x = a", " + a", ""),
+        ("let x = a", ".b", ""),
+        ("let x = ", "if a then 1 else ", "3"),
+    ] {
+        let within = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 2));
+        assert_eq!(diagnostics(&within), Vec::<String>::new(), "{unit:?}");
+        let past = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 1));
+        let found = diagnostics(&past);
+        assert_eq!(found.len(), 1, "{unit:?}: {found:?}");
+    }
+}
+
+/// Prefix operators and the operators after them share the budget.
+#[test]
+fn mixed_chains_within_the_recursion_budget() {
+    let half = MAX_RECURSION / 2 - 1;
+    let src = format!("let x = {}a{}\n", "-".repeat(half), " + a".repeat(half));
     assert_eq!(diagnostics(&src), Vec::<String>::new());
 }
 
@@ -3870,7 +3892,7 @@ fn deep_if_expressions_get_one_error() {
     let thens = format!("let x = {}1 else 2\necho next\n", "if a then ".repeat(1000));
     expect![[r#"
         [
-            "error 5081..10016: this nests too deeply: blocks, brackets and operators together must not nest more than 1024 deep",
+            "error 2551..10016: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&thens));
@@ -3881,7 +3903,7 @@ fn deep_if_expressions_get_one_error() {
     );
     expect![[r#"
         [
-            "error 3053..34009: this nests too deeply: blocks, brackets and operators together must not nest more than 1024 deep",
+            "error 773..34009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&conditions));
@@ -3889,7 +3911,7 @@ fn deep_if_expressions_get_one_error() {
 
 #[test]
 fn if_expressions_within_the_budget() {
-    let depth = 300;
+    let depth = MAX_RECURSION - 2;
     let thens = format!(
         "let x = {}1{}\n",
         "if a then ".repeat(depth),
@@ -3898,12 +3920,36 @@ fn if_expressions_within_the_budget() {
     assert_eq!(diagnostics(&thens), Vec::<String>::new());
 }
 
+/// The budget runs out inside a bracket, and the bracket's node is then too deep to wrap: the
+/// rest of the line extends the one error.
+#[test]
+fn too_deep_in_a_bracket_then_an_operator_is_one_error() {
+    let deep = format!("{}a", "-".repeat(300));
+    let chain = format!("a{}", " + a".repeat(300));
+    for src in [
+        format!("let x = ({deep}) + b"),
+        format!("let x = [{deep}] + b"),
+        format!("let x = f({deep}) + b"),
+        format!("let x = \"${{{deep}}}\" + b"),
+        format!("let x = ({deep}).b"),
+        format!("let x = ({deep})[0]"),
+        format!("let x = if ({deep}) + b then 1 else 2"),
+        format!("set a[({deep})].b = 1"),
+        format!("let x = f(({deep}) + b)"),
+        format!("let x = ({chain}) + b"),
+    ] {
+        let found = diagnostics(&format!("{src}\necho next\n"));
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert!(found[0].contains("nests too deeply"), "{src}: {found:?}");
+    }
+}
+
 #[test]
 fn a_long_else_if_chain_is_one_error() {
     let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(10_000));
     expect![[r#"
         [
-            "error 8630..170009: this nests too deeply: blocks, brackets and operators together must not nest more than 1024 deep",
+            "error 4329..170009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]].assert_debug_eq(&diagnostics(&chain));
     check(
