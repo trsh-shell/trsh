@@ -49,3 +49,6 @@ print_stdout = "warn"
 todo = "warn"
 unimplemented = "warn"
 wildcard_enum_match_arm = "warn"
+
+[profile.dev.package."*"]
+opt-level = 2
