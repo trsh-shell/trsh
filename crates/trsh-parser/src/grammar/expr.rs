@@ -402,7 +402,7 @@ fn reserved(p: &mut Parser) -> CompletedMarker {
     let range = p.current_range();
     let m = p.start();
     p.bump();
-    p.bump_until(TokenSet::new(&[]));
+    p.bump_to_cut();
     let error = m.complete(p, NodeKind::Error);
     p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     error
@@ -542,7 +542,7 @@ fn if_too_deep(p: &mut Parser) -> CompletedMarker {
     let range = p.current_range();
     let m = p.start();
     p.bump();
-    p.bump_until(TokenSet::new(&[]));
+    p.bump_to_cut();
     let error = m.complete(p, NodeKind::Error);
     p.error(range, ParseErrorKind::IfTooDeeplyNested);
     error

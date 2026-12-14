@@ -121,7 +121,7 @@ fn set_stmt(p: &mut Parser) -> CompletedMarker {
 fn unset_stmt(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
-    place(p, TokenSet::new(&[]));
+    place(p, TokenSet::EMPTY);
     line_end(p);
     m.complete(p, NodeKind::UnsetStmt)
 }

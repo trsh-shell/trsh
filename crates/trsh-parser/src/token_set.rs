@@ -7,6 +7,8 @@ pub(crate) struct TokenSet {
 }
 
 impl TokenSet {
+    pub(crate) const EMPTY: TokenSet = TokenSet { bits: 0 };
+
     pub(crate) const fn new(kinds: &[TokenKind]) -> TokenSet {
         let mut bits = 0;
         let mut i = 0;

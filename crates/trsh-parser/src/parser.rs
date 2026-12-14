@@ -3,7 +3,7 @@ use std::ops::Range;
 use trsh_lexer::{MAX_NESTING, Token, TokenKind};
 
 use crate::token_set::TokenSet;
-use crate::{Event, Expected, Found, NodeKind, Parse, ParseError, ParseErrorKind};
+use crate::{Event, Expected, Found, NodeKind, Parse, ParseError, ParseErrorKind, event};
 
 #[derive(Debug, Clone, Copy)]
 struct Significant {
@@ -116,8 +116,8 @@ impl Parser {
         );
         assert!(self.nesting.is_empty(), "every block and bracket is left");
         assert_eq!(self.if_exprs, 0, "every if expression is left");
-        check_events(&self.events, self.significant.len());
-        let events = self.events.into_iter().map(finish_event).collect();
+        let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
+        event::check_tree(&events, self.significant.len());
         Parse {
             events,
             errors: self.errors,
@@ -422,6 +422,14 @@ impl Parser {
         self.range_since(start)
     }
 
+    /// Consumes the rest of a construct: tokens up to [`at_cut`], stepping over whole brackets
+    /// and strings.
+    ///
+    /// [`at_cut`]: Parser::at_cut
+    pub(crate) fn bump_to_cut(&mut self) {
+        self.bump_until(TokenSet::EMPTY);
+    }
+
     /// Consumes tokens until one in `stop` or [`at_cut`], stepping over whole brackets and
     /// strings. A closer that closes nothing skipped closes an enclosing bracket, so it stops
     /// the run too.
@@ -436,10 +444,10 @@ impl Parser {
                 break;
             }
             let kind = self.current().expect("not at the end of the input");
-            if !skip_balanced(&mut open, kind) {
-                break;
+            match skip_balanced(&mut open, kind) {
+                Run::Continues => self.bump(),
+                Run::Ends => break,
             }
-            self.bump();
         }
     }
 
@@ -506,9 +514,16 @@ impl Parser {
     }
 }
 
-/// Tracks the brackets and strings open in a skipped run. Returns whether `kind` belongs to
-/// the run: a closer that closes nothing in it closes an enclosing bracket, ending the run.
-fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> bool {
+/// Whether a skipped run goes on through a token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Run {
+    Continues,
+    /// At a closer that closes nothing in the run, so it closes an enclosing bracket.
+    Ends,
+}
+
+/// Tracks the brackets and strings open in a skipped run.
+fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> Run {
     if OPENERS.contains(kind) {
         open.push(kind);
     } else if kind == TokenKind::DoubleQuote {
@@ -519,11 +534,11 @@ fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> bool {
         }
     } else if CLOSERS.contains(kind) {
         let Some(index) = open.iter().rposition(|&opener| closes(kind, opener)) else {
-            return false;
+            return Run::Ends;
         };
         open.truncate(index);
     }
-    true
+    Run::Continues
 }
 
 /// Whether `closer` closes `opener`. A closer closes through any brackets and strings opened
@@ -551,61 +566,6 @@ impl Progress {
         );
         self.last = Some(p.pos);
     }
-}
-
-/// Checks that the events form one balanced tree over every token, each forward parent being
-/// an `Open` further on that wraps exactly one node.
-fn check_events(events: &[RawEvent], tokens: usize) {
-    let mut moved = vec![false; events.len()];
-    let mut depth: usize = 0;
-    let mut roots = 0;
-    let mut consumed = 0;
-    for (index, event) in events.iter().enumerate() {
-        match *event {
-            RawEvent::Pending => panic!("a marker was never completed"),
-            RawEvent::Open { .. } if moved[index] => {}
-            RawEvent::Open { forward_parent, .. } => {
-                if depth == 0 {
-                    roots += 1;
-                }
-                depth += 1 + mark_forward_parents(events, index, forward_parent, &mut moved);
-            }
-            RawEvent::Close => {
-                depth = depth.checked_sub(1).expect("a Close closes an Open");
-            }
-            RawEvent::Token => {
-                assert!(depth > 0, "every token is inside the root");
-                consumed += 1;
-            }
-        }
-    }
-    assert_eq!(depth, 0, "every node is closed");
-    assert_eq!(roots, 1, "the events form one tree");
-    assert_eq!(consumed, tokens, "every token is consumed exactly once");
-}
-
-/// Marks the chain of forward parents from `index` as opened, returning its length.
-fn mark_forward_parents(
-    events: &[RawEvent],
-    index: usize,
-    forward_parent: Option<u32>,
-    moved: &mut [bool],
-) -> usize {
-    let mut parent = forward_parent;
-    let mut at = index;
-    let mut count = 0;
-    while let Some(distance) = parent {
-        assert!(distance > 0, "a forward parent comes later");
-        at += distance as usize;
-        let RawEvent::Open { forward_parent, .. } = events[at] else {
-            panic!("a forward parent must be an Open event");
-        };
-        assert!(!moved[at], "a node wraps one forward child");
-        moved[at] = true;
-        parent = forward_parent;
-        count += 1;
-    }
-    count
 }
 
 fn finish_event(event: RawEvent) -> Event {

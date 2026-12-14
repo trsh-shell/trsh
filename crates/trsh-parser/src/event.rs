@@ -63,6 +63,39 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     );
 }
 
+/// Checks that `events` form one balanced tree consuming `tokens` non-trivia tokens, each
+/// forward parent being an `Open` further on that wraps one node.
+pub(crate) fn check_tree(events: &[Event], tokens: usize) {
+    let mut moved = vec![false; events.len()];
+    let mut chain = Vec::new();
+    let mut depth: usize = 0;
+    let mut roots = 0;
+    let mut consumed = 0;
+    for (index, event) in events.iter().enumerate() {
+        match *event {
+            Event::Open { .. } if moved[index] => {}
+            Event::Open {
+                kind,
+                forward_parent,
+            } => {
+                forward_chain(events, index, kind, forward_parent, &mut moved, &mut chain);
+                if depth == 0 {
+                    roots += 1;
+                }
+                depth += chain.len();
+            }
+            Event::Close => depth = depth.checked_sub(1).expect("a Close closes an Open"),
+            Event::Token => {
+                assert!(depth > 0, "every token is inside the root");
+                consumed += 1;
+            }
+        }
+    }
+    assert_eq!(depth, 0, "every node is closed");
+    assert_eq!(roots, 1, "the events form one tree");
+    assert_eq!(consumed, tokens, "every token is consumed exactly once");
+}
+
 /// Collects `kind` and its forward parents, innermost first, and marks the
 /// parents as moved so they aren't opened again in place.
 fn forward_chain(
@@ -78,7 +111,9 @@ fn forward_chain(
     let mut parent = forward_parent;
     let mut at = index;
     while let Some(distance) = parent {
+        assert!(distance > 0, "a forward parent comes later");
         at += distance as usize;
+        assert!(!moved[at], "a node wraps one forward child");
         moved[at] = true;
         match events[at] {
             Event::Open {
