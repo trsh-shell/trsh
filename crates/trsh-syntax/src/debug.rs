@@ -13,34 +13,34 @@ impl SyntaxTree {
     /// a node's kind, and a token's kind and text. An `Error` or `Missing` node names the
     /// diagnostic it stands for by its place among the lines of its phase in
     /// [`debug_diagnostics`](SyntaxTree::debug_diagnostics): `Missing -> parse error 1` for the
-    /// second `error` line, `Error -> lex error 0` for the first `lex error` line.
-    pub fn debug_tree(&self) -> String {
-        self.debug_outline(usize::MAX)
-    }
-
-    /// Like [`debug_tree`](SyntaxTree::debug_tree), but only the nodes and tokens less than
-    /// `max_depth` deep, for trees too deep to read.
-    pub fn debug_outline(&self, max_depth: usize) -> String {
+    /// second `error` line, `Error -> lex error 0` for the first `lex error` line. With a
+    /// `max_depth`, only the nodes and tokens less deep than it, for trees too deep to read.
+    pub fn debug_tree(&self, max_depth: Option<usize>) -> String {
+        let fits = |depth: usize| max_depth.is_none_or(|max| depth < max);
         let places = printed_places(&self.diagnostics());
         let mut out = String::new();
-        for (depth, element) in self.tree.walk().with_trivia().with_depths() {
-            let depth = usize::try_from(depth).expect("a walk over the whole tree stays in it");
-            if depth >= max_depth {
+        if !fits(0) {
+            return out;
+        }
+        let root = self.root();
+        write_line(&mut out, 0, SyntaxElement::Node(root), &places);
+        let mut open = Vec::new();
+        if fits(1) {
+            open.push(root.children());
+        }
+        while let Some(children) = open.last_mut() {
+            let next = children.next();
+            let depth = open.len();
+            let Some(element) = next else {
+                open.pop();
                 continue;
+            };
+            write_line(&mut out, depth, element, &places);
+            if let SyntaxElement::Node(node) = element
+                && fits(depth + 1)
+            {
+                open.push(node.children());
             }
-            out.push_str(&"  ".repeat(depth));
-            match SyntaxElement::new(self, element) {
-                SyntaxElement::Node(node) => {
-                    write!(out, "{:?}", node.kind()).unwrap();
-                    if let Some(cause) = node.cause() {
-                        write!(out, " -> {}", places[&cause]).unwrap();
-                    }
-                }
-                SyntaxElement::Token(token) => {
-                    write!(out, "{:?} {:?}", token.kind(), token.text()).unwrap();
-                }
-            }
-            out.push('\n');
         }
         out
     }
@@ -73,6 +73,28 @@ impl SyntaxTree {
             });
         parse.chain(lex).collect()
     }
+}
+
+/// Writes `element`'s line, `depth` deep.
+fn write_line(
+    out: &mut String,
+    depth: usize,
+    element: SyntaxElement<'_>,
+    places: &HashMap<ErrorCause, String>,
+) {
+    out.push_str(&"  ".repeat(depth));
+    match element {
+        SyntaxElement::Node(node) => {
+            write!(out, "{:?}", node.kind()).unwrap();
+            if let Some(cause) = node.cause() {
+                write!(out, " -> {}", places[&cause]).unwrap();
+            }
+        }
+        SyntaxElement::Token(token) => {
+            write!(out, "{:?} {:?}", token.kind(), token.text()).unwrap();
+        }
+    }
+    out.push('\n');
 }
 
 /// How the tree names each diagnostic: `parse error N` or `lex error N`, N being its place

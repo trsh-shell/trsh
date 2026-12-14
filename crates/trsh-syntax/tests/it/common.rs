@@ -14,14 +14,14 @@ pub fn parse(src: &str) -> SyntaxTree {
 /// Parses `src`, and compares the tree, then every diagnostic, with `expect`.
 pub fn check(src: &str, expect: &Expect) {
     let tree = parse(src);
-    expect.assert_eq(&with_diagnostics(&tree, tree.debug_tree()));
+    expect.assert_eq(&with_diagnostics(&tree, tree.debug_tree(None)));
 }
 
 /// Like [`check`], but prints only the nodes and tokens less than `depth` deep, for trees
 /// too deep to read.
 pub fn check_outline(src: &str, depth: usize, expect: &Expect) {
     let tree = parse(src);
-    expect.assert_eq(&with_diagnostics(&tree, tree.debug_outline(depth)));
+    expect.assert_eq(&with_diagnostics(&tree, tree.debug_tree(Some(depth))));
 }
 
 /// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's, each in
