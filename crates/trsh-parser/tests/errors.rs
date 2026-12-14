@@ -1909,6 +1909,80 @@ fn operator_character_starts_a_command_word() {
 }
 
 #[test]
+fn rejected_operators_are_words() {
+    check(
+        "echo a;b > ; c&\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                    Word
+                      Error ";"
+                      WordEnd ""
+                    Word
+                      WordText "b"
+                      WordEnd ""
+                    Whitespace " "
+                    Redirect
+                      RedirectOut ">"
+                      Whitespace " "
+                      Word
+                        Error ";"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "c"
+                      WordEnd ""
+                    Word
+                      Error "&"
+                      WordEnd ""
+                Newline "\n"
+            lex error 6..7: `;` isn't supported: put each statement on its own line
+            lex error 11..12: `;` isn't supported: put each statement on its own line
+            lex error 14..15: `&` isn't supported: trsh has no background jobs
+        "#]],
+    );
+}
+
+#[test]
+fn lexer_error_inside_a_word_stays_in_it() {
+    check(
+        "echo a\\x b\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      Error "\\"
+                      WordText "x"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "b"
+                      WordEnd ""
+                Newline "\n"
+            lex error 6..7: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
+        "#]],
+    );
+}
+
+#[test]
 fn lexer_error_token() {
     check(
         "echo a && b\necho c; d\n",
@@ -1926,7 +2000,9 @@ fn lexer_error_token() {
                       WordText "a"
                       WordEnd ""
                     Whitespace " "
-                    Error "&&"
+                    Word
+                      Error "&&"
+                      WordEnd ""
                     Whitespace " "
                     Word
                       WordText "b"
@@ -1943,7 +2019,9 @@ fn lexer_error_token() {
                     Word
                       WordText "c"
                       WordEnd ""
-                    Error ";"
+                    Word
+                      Error ";"
+                      WordEnd ""
                     Whitespace " "
                     Word
                       WordText "d"

@@ -744,6 +744,7 @@ fn cmd_fd_redirect_only_at_word_start() {
             WordEnd
             Whitespace " "
             Error "2>&1x"
+            WordEnd
             Whitespace " "
             WordText "a2"
             WordEnd

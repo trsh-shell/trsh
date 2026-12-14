@@ -147,12 +147,26 @@ fn frame_cut_before(lexed: &Lexed, offset: u32) -> bool {
     })
 }
 
+/// Whether a rejected operator, which is a word of its own, ends at `offset`: the next word
+/// may follow it directly, as `b` follows `;` in `a;b`.
+fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
+    lexed.errors.iter().any(|error| {
+        error.range.end == offset
+            && matches!(
+                error.kind,
+                LexErrorKind::Semicolon
+                    | LexErrorKind::AndAnd
+                    | LexErrorKind::Background
+                    | LexErrorKind::BadFdDup
+            )
+    })
+}
+
 /// A `WordEnd` comes right after a word's last part and never after layout. Only when a
 /// frame in the word was cut may it follow trivia, or the `WordEnd` of a word inside the
-/// frame. A part never follows
-/// it directly. A token that only appears in words is followed, past any line
-/// continuations, by another part or a `WordEnd`: never by trivia or layout, so no word is
-/// left without its `WordEnd`.
+/// frame. A part never follows it directly, except after a rejected operator. A token that
+/// only appears in words is followed, past any line continuations, by another part or a
+/// `WordEnd`: never by trivia or layout, so no word is left without its `WordEnd`.
 fn check_words(lexed: &Lexed) {
     let tokens = &lexed.tokens;
     for ((index, token), range) in tokens.iter().enumerate().zip(ranges(tokens)) {
@@ -168,7 +182,7 @@ fn check_words(lexed: &Lexed) {
             );
             let after = tokens.get(index + 1).map(|token| token.kind);
             assert!(
-                !after.is_some_and(continues_word),
+                !after.is_some_and(continues_word) || rejected_operator_ends_at(lexed, range.start),
                 "WordEnd {index} must not be followed directly by {after:?}"
             );
         }

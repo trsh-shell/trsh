@@ -60,9 +60,7 @@ impl Lexer<'_> {
             }
             b'>' | b'<' => self.lex_redirect(),
             b'&' => self.lex_ampersand(),
-            b';' => {
-                self.bump_error(1, LexErrorKind::Semicolon);
-            }
+            b';' => self.bump_operator_error(1, LexErrorKind::Semicolon),
             b'0'..=b'9' => self.lex_digit_word(byte),
             _ => self.start_cmd_word(byte),
         }
@@ -92,8 +90,16 @@ impl Lexer<'_> {
             self.bump(TokenKind::FdDup, target + digits);
         } else {
             let len = self.rest_of_word_len(target);
-            self.bump_error(len, LexErrorKind::BadFdDup);
+            self.bump_operator_error(len, LexErrorKind::BadFdDup);
         }
+    }
+
+    /// An operator the lexer rejects stands as a word of its own, an `Error` and its `WordEnd`,
+    /// so every `Error` in a command is part of a word.
+    fn bump_operator_error(&mut self, len: u32, kind: LexErrorKind) {
+        debug_assert!(!self.frame().in_word(), "an operator is outside words");
+        self.bump_error(len, kind);
+        self.emit_zero_width(TokenKind::WordEnd);
     }
 
     /// The length from here to the end of the word, which is at least `min`, or to a line
@@ -110,9 +116,9 @@ impl Lexer<'_> {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
-            self.bump_error(2, LexErrorKind::AndAnd);
+            self.bump_operator_error(2, LexErrorKind::AndAnd);
         } else {
-            self.bump_error(1, LexErrorKind::Background);
+            self.bump_operator_error(1, LexErrorKind::Background);
         }
         self.set_position(Position::Arg);
     }

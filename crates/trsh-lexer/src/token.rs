@@ -38,7 +38,9 @@
 //! break, an operator (`|`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
 //! closer (`)` inside `$(`). A `\` and line break inside a word doesn't end it, as in bash:
 //! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
-//! Operators (`Pipe`, redirects) are not words and have no `WordEnd`.
+//! Operators (`Pipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
+//! rejects (`;`, `&`, `&&`, or `>&` without a file descriptor number) is a word of its own: an
+//! `Error` and its `WordEnd`. So in a command every `Error` token is part of a word.
 //!
 //! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
 //! (`(expr)`), then parts (`WordText`, `SqString`, `Var`, a `DoubleQuote … DoubleQuote` string,

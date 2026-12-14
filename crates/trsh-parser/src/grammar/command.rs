@@ -76,37 +76,32 @@ fn command(p: &mut Parser) {
             p.error(range, ParseErrorKind::RedirectBeforeHead);
         }
     } else {
-        no_head(p, env, redirect, start);
+        no_head(p, env, redirect);
     }
     args(p);
     m.complete(p, NodeKind::Command);
 }
 
-/// Redirects (and invalid tokens) before the head, returning the first redirect's range.
+/// Redirects before the head, returning the first one's range.
 fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     let mut first = None;
     let mut progress = Progress::default();
-    loop {
+    while p.at_set(REDIRECT) {
         progress.advanced(p);
-        if p.at_set(REDIRECT) {
-            let start = p.position();
-            redirect(p);
-            first = first.or(Some(p.range_since(start)));
-        } else if at_lone_error(p) {
-            p.bump();
-        } else {
-            return first;
-        }
+        let start = p.position();
+        redirect(p);
+        first = first.or(Some(p.range_since(start)));
     }
+    first
 }
 
-/// A command without a head. Only an invalid token, which the lexer reported, needs no error.
-fn no_head(p: &mut Parser, env: Option<Range<u32>>, redirect: Option<Range<u32>>, start: usize) {
+/// A command without a head.
+fn no_head(p: &mut Parser, env: Option<Range<u32>>, redirect: Option<Range<u32>>) {
     if let Some(range) = env {
         p.error(range, ParseErrorKind::EnvWithoutCommand);
     } else if let Some(range) = redirect {
         p.error(range, ParseErrorKind::RedirectBeforeHead);
-    } else if p.consumed_since(start).is_none() {
+    } else {
         p.error_missing(Expected::Command);
     }
 }
@@ -124,18 +119,10 @@ fn args(p: &mut Parser) {
         progress.advanced(p);
         if p.at_set(REDIRECT) {
             redirect(p);
-        } else if at_lone_error(p) {
-            p.bump();
         } else {
             whole_word(p);
         }
     }
-}
-
-/// An invalid token that isn't part of a word, such as `;` or `&&`: the lexer ends a word
-/// that an invalid token is part of right after it, but gives an operator none.
-fn at_lone_error(p: &Parser) -> bool {
-    p.at(TokenKind::Error) && !p.nth_at(1, TokenKind::WordEnd)
 }
 
 /// `NAME=value`, the value possibly empty.
@@ -245,7 +232,7 @@ fn redirect(p: &mut Parser) {
 }
 
 fn redirect_target(p: &mut Parser) {
-    if p.at_set(TARGET_START) && !at_lone_error(p) {
+    if p.at_set(TARGET_START) {
         whole_word(p);
     } else {
         p.error_missing(Expected::RedirectTarget);

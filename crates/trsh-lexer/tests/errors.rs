@@ -518,6 +518,7 @@ fn background() {
             WordEnd
             Whitespace " "
             Error "&"
+            WordEnd
             Newline "\n"
             error 8..9: `&` isn't supported: trsh has no background jobs
         "#]],
@@ -534,6 +535,7 @@ fn and_and() {
             WordEnd
             Whitespace " "
             Error "&&"
+            WordEnd
             Whitespace " "
             WordText "make"
             WordEnd
@@ -559,6 +561,7 @@ fn semicolon() {
             WordEnd
             Whitespace " "
             Error ";"
+            WordEnd
             Whitespace " "
             WordText "echo"
             WordEnd
@@ -788,18 +791,21 @@ fn ampersand_and_semicolon_mid_word() {
             WordText "a"
             WordEnd
             Error "&"
+            WordEnd
             WordText "b"
             WordEnd
             Whitespace " "
             WordText "c"
             WordEnd
             Error ";"
+            WordEnd
             WordText "d"
             WordEnd
             Whitespace " "
             WordText "e"
             WordEnd
             Error "&&"
+            WordEnd
             WordText "f"
             WordEnd
             Newline "\n"
@@ -1085,10 +1091,13 @@ fn bad_fd_dup() {
             WordEnd
             Whitespace " "
             Error ">&file"
+            WordEnd
             Whitespace " "
             Error "2>&1x"
+            WordEnd
             Whitespace " "
             Error "2>&"
+            WordEnd
             Whitespace " "
             FdDup ">&2"
             Whitespace " "
