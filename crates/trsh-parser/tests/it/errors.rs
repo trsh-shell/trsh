@@ -1,8 +1,8 @@
 //! Every parse error, and recovery from broken programs.
 
+use crate::common;
 use expect_test::expect;
 use trsh_lexer::MAX_NESTING;
-mod common;
 
 use common::{check, diagnostics};
 

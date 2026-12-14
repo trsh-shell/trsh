@@ -2,7 +2,7 @@
 
 use expect_test::expect;
 
-mod common;
+use crate::common;
 
 use common::check;
 

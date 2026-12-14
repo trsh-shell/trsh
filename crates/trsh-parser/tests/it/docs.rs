@@ -2,9 +2,8 @@
 
 use expect_test::expect;
 
-mod common;
-#[path = "../../trsh-lexer/tests/it/doc_examples.rs"]
-mod doc_examples;
+use crate::common;
+use crate::doc_examples;
 
 use common::{check, diagnostics};
 
