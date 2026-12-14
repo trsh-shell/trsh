@@ -390,14 +390,16 @@ fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
         named_arg(p);
         return ArgOrder::Named;
     }
-    let start = p.position();
-    expr_before(p, COMMA);
-    match order {
-        ArgOrder::Positional => {}
+    let error = match order {
+        ArgOrder::Positional => None,
         ArgOrder::Named => {
-            let range = p.range_since(start);
-            p.error(range, ParseErrorKind::PositionalAfterNamed);
+            let range = p.current_range();
+            Some(p.error(range, ParseErrorKind::PositionalAfterNamed))
         }
+    };
+    expr_before(p, COMMA);
+    if let Some(error) = error {
+        p.extend_error(error);
     }
     order
 }

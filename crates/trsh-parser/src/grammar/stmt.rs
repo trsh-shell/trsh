@@ -163,8 +163,7 @@ fn place(p: &mut Parser, end: TokenSet) {
     }
     let named = p.consumed_since(start).is_some();
     if (!named || p.at(TokenKind::LParen)) && !p.at_set(end) && !p.at_line_end() {
-        p.skip_until(end);
-        let range = p.range_since(start);
+        let range = p.skip_until(end);
         p.error(range, ParseErrorKind::InvalidAssignTarget);
     } else if !named {
         p.error_missing(Expected::Name);
@@ -269,6 +268,7 @@ fn return_stmt(p: &mut Parser) -> Stmt {
 /// `finally` lines after it and their blocks, in one `Error` node with one error.
 fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
     let range = p.current_range();
+    p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     let m = p.start();
     let mut progress = Progress::default();
     loop {
@@ -283,7 +283,6 @@ fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
         }
     }
     let marker = m.complete(p, NodeKind::Error);
-    p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     Stmt {
         marker,
         outcome: Outcome::Clean,
@@ -293,6 +292,7 @@ fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
 /// A clause with nothing to attach to: parsed as itself, inside an `Error`.
 fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
     let range = p.current_range();
+    p.error(range, ParseErrorKind::OrphanClause { clause });
     let m = p.start();
     let outcome = match clause {
         Clause::Elif => elif_clause(p),
@@ -300,7 +300,6 @@ fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
     }
     .outcome;
     let marker = m.complete(p, NodeKind::Error);
-    p.error(range, ParseErrorKind::OrphanClause { clause });
     Stmt { marker, outcome }
 }
 

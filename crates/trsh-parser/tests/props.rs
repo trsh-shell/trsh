@@ -79,6 +79,11 @@ fn check_parse(src: &str) -> Parsed {
         recorder.tokens, expected,
         "the tree covers every token once"
     );
+    assert!(
+        parsed.errors.is_sorted_by_key(|error| error.range.start),
+        "parser errors are in source order: {:?}, in {src:?}",
+        parsed.errors
+    );
     let diagnostics = lexed
         .errors
         .iter()

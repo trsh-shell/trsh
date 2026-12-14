@@ -1107,7 +1107,7 @@ fn invalid_assign_target() {
                   Error
                     Int "3"
                 Newline "\n"
-            error 4..8: the target must be a name, a field or an index
+            error 5..8: the target must be a name, a field or an index
             error 18..26: expected `=`, found `+`
             error 33..34: the target must be a name, a field or an index
         "#]],
@@ -3543,6 +3543,25 @@ fn an_error_mark_does_not_leak_into_the_next_line() {
 }
 
 #[test]
+fn errors_come_in_source_order() {
+    expect![[r#"
+        [
+            "error 0..4: `elif` must follow an `if` or `elif` block",
+            "error 7..8: expected the end of the line, found a name",
+            "error 9..9: expected an indented block, found a name",
+            "error 18..19: positional arguments must come before named arguments",
+            "error 20..21: expected `,`, found a name",
+            "error 31..39: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
+            "error 36..37: expected `}`, found a name",
+            "error 40..47: a command must start with its name: put redirects after it, as in `echo hi > out`",
+            "error 45..46: expected `)`, found a name",
+        ]
+    "#]].assert_debug_eq(&diagnostics(
+        "elif a b\nf(x = 1, y z)\necho (a)\"${b c}\"\n> (a b) echo\n",
+    ));
+}
+
+#[test]
 fn finally_is_reserved_in_expressions() {
     check(
         "let finally = 1\nlet x = a finally\n",
@@ -3702,7 +3721,7 @@ fn place_must_start_with_a_name() {
                   Int "1"
                 Newline "\n"
             error 4..10: the target must be a name, a field or an index
-            error 19..25: the target must be a name, a field or an index
+            error 20..25: the target must be a name, a field or an index
             error 33..33: expected a name, found `=`
             error 43..43: expected a name, found the end of the line
             error 48..50: use a bare name here: write `name`, not `$name`
@@ -3776,7 +3795,7 @@ fn redirect_before_head() {
                 Newline "\n"
             error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
             error 14..19: a command must start with its name: put redirects after it, as in `echo hi > out`
-            error 20..25: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+            error 26..31: a command must start with its name: put redirects after it, as in `echo hi > out`
             error 32..37: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
         "#]],
     );

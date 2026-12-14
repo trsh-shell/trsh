@@ -85,40 +85,54 @@ fn command(p: &mut Parser) {
         env_assign(p);
     }
     let env = p.consumed_since(start);
-    let redirect = leading_redirects(p);
+    let redirects = leading_redirects(p);
     if p.at_set(WORD_START) {
         head(p);
-        if let Some(range) = redirect {
-            p.error(range, ParseErrorKind::RedirectBeforeHead);
-        }
     } else {
-        no_head(p, env, redirect);
+        match redirects {
+            LeadingRedirects::Reported => {}
+            LeadingRedirects::None => no_head(p, env),
+        }
     }
     args(p);
     m.complete(p, NodeKind::Command);
 }
 
-/// Redirects before the head, returning the first one's range.
-fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
-    let mut first = None;
+/// Whether redirects came before a command's head.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeadingRedirects {
+    None,
+    /// They did, and were reported.
+    Reported,
+}
+
+/// Redirects before the head, where they don't belong whether a head follows or not: one
+/// error, at the first one.
+fn leading_redirects(p: &mut Parser) -> LeadingRedirects {
+    if !p.at_set(REDIRECT) {
+        return LeadingRedirects::None;
+    }
+    let range = p.current_range();
+    let error = p.error(range, ParseErrorKind::RedirectBeforeHead);
+    redirect(p);
+    p.extend_error(error);
     let mut progress = Progress::default();
     while p.at_set(REDIRECT) {
         progress.advanced(p);
-        let start = p.position();
         redirect(p);
-        first = first.or(Some(p.range_since(start)));
     }
-    first
+    LeadingRedirects::Reported
 }
 
-/// A command without a head.
-fn no_head(p: &mut Parser, env: Option<Range<u32>>, redirect: Option<Range<u32>>) {
-    if let Some(range) = env {
-        p.error(range, ParseErrorKind::EnvWithoutCommand);
-    } else if let Some(range) = redirect {
-        p.error(range, ParseErrorKind::RedirectBeforeHead);
-    } else {
-        p.error_missing(Expected::Command);
+/// A command with neither a head nor redirects.
+fn no_head(p: &mut Parser, env: Option<Range<u32>>) {
+    match env {
+        Some(range) => {
+            p.error(range, ParseErrorKind::EnvWithoutCommand);
+        }
+        None => {
+            p.error_missing(Expected::Command);
+        }
     }
 }
 
@@ -220,14 +234,17 @@ fn word_part(p: &mut Parser) {
 /// token, which the lexer reported.
 fn word_end(p: &mut Parser) {
     if p.at_set(WORD_PART) {
-        let reported = p.at(TokenKind::Error);
-        let start = p.position();
+        let error = if p.at(TokenKind::Error) {
+            None
+        } else {
+            let range = p.current_range();
+            Some(p.error(range, ParseErrorKind::ExprArgNotWhole))
+        };
         let m = p.start();
         word_parts(p);
         m.complete(p, NodeKind::Error);
-        if !reported {
-            let range = p.range_since(start);
-            p.error(range, ParseErrorKind::ExprArgNotWhole);
+        if let Some(error) = error {
+            p.extend_error(error);
         }
     }
     assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
