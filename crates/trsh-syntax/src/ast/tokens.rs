@@ -7,18 +7,22 @@ use trsh_parser::SyntaxKind;
 use super::Piece;
 use crate::{SyntaxElement, SyntaxToken, TokenKind};
 
-/// A kind of token piece, such as an operator: which token kinds are one, and which.
-pub trait Classify: Copy {
-    /// What a token of `kind` is, if it is one of these.
+/// A kind of token piece, such as an operator: the tokens each one is.
+pub trait Classify: Copy + 'static {
+    /// The kind of piece a token of `kind` starts, if it starts one of these.
     fn classify(kind: TokenKind) -> Option<Self>;
+
+    /// The kinds of its tokens, in order: one, but `not` and `in` for `not in`.
+    fn tokens(self) -> &'static [TokenKind];
 }
 
-/// A token piece read as one of `K`: an operator or a literal. It is one token, but for
-/// `not in`, which is two.
+/// A token piece read as one of `K`: an operator or a literal. It is one token, but `not in`
+/// is two, which may have trivia between them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Token<'a, K> {
     kind: K,
     first: SyntaxToken<'a>,
+    /// The same as `first`, but for `not in`, where it is the `in`.
     last: SyntaxToken<'a>,
 }
 
@@ -28,30 +32,23 @@ impl<'a, K: Classify> Token<'a, K> {
         self.kind
     }
 
-    /// Its range in the source, from its first token to its last.
+    /// Its range in the source: its token's, or for `not in`, from the start of the `not` to
+    /// the end of the `in`, with any trivia between them.
     pub fn range(self) -> Range<u32> {
         self.first.range().start..self.last.range().end
     }
 
-    /// The source text of [`range`](Token::range).
+    /// Its token's text, or for `not in`, the source text of its [`range`](Token::range):
+    /// `"not in"`, or whatever trivia is between them, as `"not # c\n    in"`.
     pub fn text(self) -> &'a str {
         let Range { start, end } = self.range();
         &self.first.tree_text()[start as usize..end as usize]
     }
 
-    /// Its tokens, in order, without the trivia between them.
+    /// Its tokens, in order: one, or the `not` and the `in` of `not in`.
     pub fn tokens(self) -> impl Iterator<Item = SyntaxToken<'a>> + 'a {
-        let last = self.last;
-        std::iter::successors(Some(self.first), move |&token| {
-            if token == last {
-                return None;
-            }
-            let next =
-                std::iter::successors(token.next_sibling(), |sibling| sibling.next_sibling())
-                    .filter_map(SyntaxElement::into_token)
-                    .find(|next| !next.kind().is_trivia());
-            Some(next.expect("a token piece's tokens are siblings, up to its last"))
-        })
+        let second = (self.first != self.last).then_some(self.last);
+        std::iter::once(self.first).chain(second)
     }
 }
 
@@ -63,26 +60,49 @@ impl<'a, K: Classify> Piece<'a> for Token<'a, K> {
         }
     }
 
-    fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
-        let (first, last) = (first.into_token()?, last.into_token()?);
+    fn width(kind: SyntaxKind) -> usize {
+        match kind {
+            SyntaxKind::Token(kind) => K::classify(kind).map_or(1, |piece| piece.tokens().len()),
+            SyntaxKind::Node(_) => 1,
+        }
+    }
+
+    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
+        let first = first.into_token()?;
         let kind = K::classify(first.kind())?;
-        let token = Token { kind, first, last };
-        debug_assert!(
-            token
-                .tokens()
-                .all(|token| K::classify(token.kind()).is_some()),
-            "a token piece's tokens are all of its kinds"
-        );
-        Some(token)
+        let last = match kind.tokens() {
+            [only] => {
+                assert_eq!(first.kind(), *only, "a one-token piece is its token");
+                first
+            }
+            [_, second] => {
+                let next =
+                    std::iter::successors(first.next_sibling(), |sibling| sibling.next_sibling())
+                        .find(|sibling| match sibling {
+                            SyntaxElement::Token(token) => !token.kind().is_trivia(),
+                            SyntaxElement::Node(_) => true,
+                        });
+                let last = next.and_then(SyntaxElement::into_token);
+                let last = last.expect("the `not` of a `not in` is followed by its `in`");
+                assert_eq!(
+                    last.kind(),
+                    *second,
+                    "the `not` of a `not in` is followed by its `in`"
+                );
+                last
+            }
+            tokens => panic!("a token piece is one or two tokens, not {tokens:?}"),
+        };
+        Some(Token { kind, first, last })
     }
 }
 
-/// An enum of token pieces: each variant and the token kind it is.
+/// An enum of token pieces: each variant and the kinds of its tokens.
 macro_rules! token_kinds {
     ($(
         $(#[$attr:meta])*
         enum $name:ident {
-            $($(#[$variant_attr:meta])* $variant:ident = $kind:ident,)*
+            $($(#[$variant_attr:meta])* $variant:ident = $($kind:ident)+,)*
         }
     )*) => {$(
         $(#[$attr])*
@@ -93,11 +113,14 @@ macro_rules! token_kinds {
 
         impl Classify for $name {
             fn classify(kind: TokenKind) -> Option<Self> {
-                const KINDS: &[(TokenKind, $name)] = &[$((TokenKind::$kind, $name::$variant),)*];
-                KINDS
-                    .iter()
-                    .find(|&&(of, _)| of == kind)
-                    .map(|&(_, piece)| piece)
+                const ALL: &[$name] = &[$($name::$variant),*];
+                ALL.iter().copied().find(|piece| piece.tokens().first() == Some(&kind))
+            }
+
+            fn tokens(self) -> &'static [TokenKind] {
+                match self {
+                    $($name::$variant => &[$(TokenKind::$kind),+],)*
+                }
             }
         }
     )*};
@@ -117,8 +140,8 @@ token_kinds! {
         Gt = Gt,
         GtEq = GtEq,
         In = InKw,
-        /// `not in`: the `not`, then the `in`.
-        NotIn = NotKw,
+        /// `not in`: two tokens, `not` then `in`.
+        NotIn = NotKw InKw,
         Add = Plus,
         Sub = Minus,
         Mul = Star,

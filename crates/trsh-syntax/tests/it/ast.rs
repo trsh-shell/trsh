@@ -962,6 +962,22 @@ fn not_in() {
 }
 
 #[test]
+fn not_in_across_a_comment() {
+    check(
+        "let x = (a not # c\n    in b)\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            name: Name "x"
+            value: ParenExpr expr: BinaryExpr
+              lhs: NameRef "a"
+              op: NotIn "not # c\n    in"
+              rhs: NameRef "b"
+    "#]],
+    );
+}
+
+#[test]
 fn field_missing_name() {
     check(
         "let x = a.\n",

@@ -72,9 +72,15 @@ pub trait Piece<'a>: Copy {
     /// Whether a child of `kind` can be this piece. A `Missing` node never is.
     fn accepts(kind: SyntaxKind) -> bool;
 
-    /// The piece made of the children from `first` to `last`, if they are one. Only a
-    /// [`Token<K>`] is ever more than one child.
-    fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self>;
+    /// How many of a node's pieces this piece is, if it starts with a child of `kind`: one,
+    /// but for the two tokens of `not in`, a [`Token<K>`].
+    fn width(kind: SyntaxKind) -> usize {
+        debug_assert!(Self::accepts(kind), "{kind:?} starts this piece");
+        1
+    }
+
+    /// The piece that starts with `first`, a child it [`accepts`](Piece::accepts).
+    fn cast(first: SyntaxElement<'a>) -> Option<Self>;
 }
 
 /// A piece the grammar requires: there, or a `Missing` node in its place.
@@ -152,9 +158,8 @@ impl<'a, T: Piece<'a>> Iterator for Many<'a, T> {
 
     fn next(&mut self) -> Option<T> {
         let element = self.next.filter(|&element| self.part.takes(element))?;
-        self.next = support::next_piece(element, self.parts);
-        let piece = T::from_children(element, element);
-        Some(piece.expect("a child its part takes is its piece"))
+        self.next = support::past(element, self.part, self.parts);
+        Some(T::cast(element).expect("a child its part takes is its piece"))
     }
 }
 
@@ -174,6 +179,7 @@ pub struct Part {
     name: &'static str,
     arity: Arity,
     accepts: fn(SyntaxKind) -> bool,
+    width: fn(SyntaxKind) -> usize,
     after: &'static [TokenKind],
 }
 
@@ -231,6 +237,16 @@ impl Part {
     /// Whether a child of `kind` is this part's piece. A `Missing` node never is.
     pub fn accepts(&self, kind: SyntaxKind) -> bool {
         (self.accepts)(kind)
+    }
+
+    /// How many pieces this part's piece is, if it starts with a child of `kind`: one, but for
+    /// `not in`. A `Missing` node is one.
+    pub fn width(&self, kind: SyntaxKind) -> usize {
+        if kind == SyntaxKind::Node(NodeKind::Missing) {
+            1
+        } else {
+            (self.width)(kind)
+        }
     }
 
     /// Whether `element` is this part's piece, or a `Missing` node in its place.

@@ -4,7 +4,7 @@ use std::marker::PhantomData;
 
 use trsh_parser::{NodeKind, SyntaxKind};
 
-use super::{Many, MissingPiece, Part, Piece, Required};
+use super::{AstNode, Many, MissingPiece, Part, Piece, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 /// Whether `element`, a child of a node with `parts`, is one of its pieces: a node but an
@@ -19,35 +19,23 @@ pub(super) fn is_piece(element: SyntaxElement<'_>, parts: &[Part]) -> bool {
 }
 
 /// The piece after `element` among its parent's children.
-pub(super) fn next_piece<'a>(
-    element: SyntaxElement<'a>,
-    parts: &[Part],
-) -> Option<SyntaxElement<'a>> {
+fn next_piece<'a>(element: SyntaxElement<'a>, parts: &[Part]) -> Option<SyntaxElement<'a>> {
     std::iter::successors(element.next_sibling(), |sibling| sibling.next_sibling())
         .find(|&sibling| is_piece(sibling, parts))
 }
 
-/// The first and last of the pieces a single part takes: one piece, or for a token piece, the
-/// run of tokens it takes, as `not in`.
-#[derive(Clone, Copy)]
-struct Span<'a> {
+/// The piece after the one of `part` that starts with `first`, which is one piece, or two for
+/// `not in`.
+pub(super) fn past<'a>(
     first: SyntaxElement<'a>,
-    last: SyntaxElement<'a>,
-}
-
-/// What the single part `part` takes, starting at the piece `at`.
-fn single<'a>(part: &Part, at: Option<SyntaxElement<'a>>, parts: &[Part]) -> Option<Span<'a>> {
-    debug_assert!(part.arity().is_single(), "{part:?} is a single part");
-    let first = at.filter(|&first| part.takes(first))?;
-    let mut last = first;
-    if let SyntaxElement::Token(_) = first {
-        while let Some(next) = next_piece(last, parts)
-            .filter(|next| matches!(next, SyntaxElement::Token(_)) && part.accepts(next.kind()))
-        {
-            last = next;
-        }
+    part: &Part,
+    parts: &[Part],
+) -> Option<SyntaxElement<'a>> {
+    let mut next = next_piece(first, parts);
+    for _ in 1..part.width(first.kind()) {
+        next = next_piece(next.expect("a piece's children are all there"), parts);
     }
-    Some(Span { first, last })
+    next
 }
 
 /// Where part `index` of `node` starts: the first piece past the parts before it, each taking
@@ -61,13 +49,10 @@ fn start<'a>(
         .significant_children()
         .find(|&element| is_piece(element, parts));
     for part in &parts[..index] {
-        if part.arity().is_single() {
-            if let Some(span) = single(part, at, parts) {
-                at = next_piece(span.last, parts);
-            }
-        } else {
-            while let Some(element) = at.filter(|&element| part.takes(element)) {
-                at = next_piece(element, parts);
+        while let Some(element) = at.filter(|&element| part.takes(element)) {
+            at = past(element, part, parts);
+            if part.arity().is_single() {
+                break;
             }
         }
     }
@@ -81,8 +66,9 @@ fn slot<'a, T: Piece<'a>>(
     index: usize,
 ) -> Option<Required<'a, T>> {
     let part = &parts[index];
-    let Span { first, last } = single(part, start(node, parts, index), parts)?;
-    Some(Required::from_children(first, last).expect("a child its part takes is its piece"))
+    debug_assert!(part.arity().is_single(), "{part:?} is a single part");
+    let first = start(node, parts, index).filter(|&first| part.takes(first))?;
+    Some(Required::cast(first).expect("a child its part takes is its piece"))
 }
 
 /// The piece of part `index`, which is always there.
@@ -156,14 +142,17 @@ impl<'a, T: Piece<'a>> Piece<'a> for Required<'a, T> {
         T::accepts(kind)
     }
 
-    fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
+    fn width(kind: SyntaxKind) -> usize {
+        T::width(kind)
+    }
+
+    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         match first {
             SyntaxElement::Node(node) if node.kind() == NodeKind::Missing => {
-                assert_eq!(first, last, "a Missing node is a piece of its own");
                 Some(Required::Missing(MissingPiece::new(node)))
             }
             SyntaxElement::Node(_) | SyntaxElement::Token(_) => {
-                T::from_children(first, last).map(Required::Present)
+                T::cast(first).map(Required::Present)
             }
         }
     }
@@ -174,17 +163,12 @@ impl<'a> Piece<'a> for SyntaxToken<'a> {
         matches!(kind, SyntaxKind::Token(_))
     }
 
-    fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
-        assert_eq!(first, last, "a token piece is one token");
+    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
         first.into_token()
     }
 }
 
-/// The view `T` of a node piece, `first`, which is its own last child.
-pub(super) fn node_piece<'a, T: super::AstNode<'a>>(
-    first: SyntaxElement<'a>,
-    last: SyntaxElement<'a>,
-) -> Option<T> {
-    assert_eq!(first, last, "a node piece is one node");
-    first.into_node().and_then(T::cast)
+/// The view `T` of `element`, a node.
+pub(super) fn node_piece<'a, T: AstNode<'a>>(element: SyntaxElement<'a>) -> Option<T> {
+    element.into_node().and_then(T::cast)
 }

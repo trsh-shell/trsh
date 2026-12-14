@@ -73,8 +73,8 @@ macro_rules! ast {
                 kind == SyntaxKind::Node(NodeKind::$name)
             }
 
-            fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
-                support::node_piece(first, last)
+            fn cast(first: SyntaxElement<'a>) -> Option<Self> {
+                support::node_piece(first)
             }
         }
 
@@ -158,6 +158,7 @@ macro_rules! ast {
                 name: stringify!($part),
                 arity: Arity::$arity,
                 accepts: ast!(@accepts $piece),
+                width: ast!(@width $piece),
                 after: &[$(TokenKind::$after),*],
             },]
             [$($accessors)*
@@ -179,6 +180,10 @@ macro_rules! ast {
     };
     (@accepts $view:ident) => { $view::accepts };
 
+    // How many pieces a piece is: one, but two for `not in`, a `Token<K>`.
+    (@width [$($kind:ident)|+]) => { |_: SyntaxKind| 1 };
+    (@width $view:ident) => { $view::width };
+
     // A variant's element.
     (@element [$($kind:ident)|+] $piece:ident) => { SyntaxElement::Token($piece) };
     (@element $view:ident $piece:ident) => { SyntaxElement::Node($piece.syntax()) };
@@ -191,8 +196,7 @@ macro_rules! ast {
 
         impl<'a> AstNode<'a> for $name<'a> {
             fn cast(node: SyntaxNode<'a>) -> Option<Self> {
-                let element = SyntaxElement::Node(node);
-                Self::from_children(element, element)
+                <Self as Piece<'a>>::cast(SyntaxElement::Node(node))
             }
 
             fn syntax(self) -> SyntaxNode<'a> {
@@ -230,11 +234,20 @@ macro_rules! ast {
                 $((ast!(@accepts $piece))(kind))||*
             }
 
-            fn from_children(first: SyntaxElement<'a>, last: SyntaxElement<'a>) -> Option<Self> {
+            fn width(kind: SyntaxKind) -> usize {
+                $(
+                    if (ast!(@accepts $piece))(kind) {
+                        return (ast!(@width $piece))(kind);
+                    }
+                )*
+                panic!("{kind:?} starts no variant of {}", stringify!($name))
+            }
+
+            fn cast(first: SyntaxElement<'a>) -> Option<Self> {
                 let kind = first.kind();
                 $(
                     if (ast!(@accepts $piece))(kind) {
-                        return <ast!(@type $piece)>::from_children(first, last).map($name::$variant);
+                        return <ast!(@type $piece) as Piece<'a>>::cast(first).map($name::$variant);
                     }
                 )*
                 None

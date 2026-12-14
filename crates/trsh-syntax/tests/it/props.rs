@@ -297,8 +297,7 @@ fn check_significant_children(src: &str, tree: &SyntaxTree) {
 /// A node's pieces, as [`ast::pieces`] finds them, are exactly its parts as the table states
 /// them, in order, each taking as many pieces as it can: an `Always` piece is there, a
 /// `Required` one is there or `Missing`, and an `OptionalRequired` one is there or `Missing`
-/// if the node has a token that begins it. A token part takes a run of its tokens, as
-/// `not in`. What an `Error` node holds is whatever was skipped.
+/// if the node has a token that begins it. A piece is one of them, but `not in` is two. What an `Error` node holds is whatever was skipped.
 fn check_parts(src: &str, tree: &SyntaxTree) {
     for node in tree
         .root()
@@ -327,7 +326,7 @@ fn matches_parts(node: SyntaxNode<'_>, pieces: &[SyntaxElement<'_>], parts: &[Pa
             .any(|token| part.after().contains(&token.kind()));
         let taken = match part.arity() {
             Arity::Always | Arity::Required | Arity::Optional | Arity::OptionalRequired if one => {
-                run(part, rest)
+                part.width(rest[0].kind())
             }
             Arity::Always | Arity::Required => return false,
             Arity::OptionalRequired if begun => return false,
@@ -339,19 +338,6 @@ fn matches_parts(node: SyntaxNode<'_>, pieces: &[SyntaxElement<'_>], parts: &[Pa
         rest = &rest[taken..];
     }
     rest.is_empty()
-}
-
-/// How many of `pieces` a single part that takes the first takes: one, or a run of tokens.
-fn run(part: &Part, pieces: &[SyntaxElement<'_>]) -> usize {
-    match pieces[0] {
-        SyntaxElement::Node(_) => 1,
-        SyntaxElement::Token(_) => pieces
-            .iter()
-            .take_while(|piece| {
-                matches!(piece, SyntaxElement::Token(_)) && part.accepts(piece.kind())
-            })
-            .count(),
-    }
 }
 
 /// The tokens of a node of `kind` that no accessor gives: punctuation and keywords fixed by
