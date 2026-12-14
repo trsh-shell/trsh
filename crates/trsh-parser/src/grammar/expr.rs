@@ -247,7 +247,7 @@ fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
         p.recover(Expected::Expression, EXPR_STOP);
         return None;
     }
-    let mut lhs = prefix(p);
+    let mut lhs = prefix(p, min_bp);
     let mut prev: Option<BinaryOp> = None;
     // An expression ending in a block (a value `match`) ends the line too.
     while !p.prev_was(TokenKind::Dedent) {
@@ -269,8 +269,15 @@ fn expr_bp(p: &mut Parser, min_bp: u8) -> Option<CompletedMarker> {
 }
 
 /// `not x`, `-x`, or an atom.
-fn prefix(p: &mut Parser) -> CompletedMarker {
+/// `not` binds looser than comparisons and arithmetic, so it can only start
+/// an operand of `and`, `or` or `else`, as in Python: `a + not b` is an
+/// error. Unary `-` can start any operand.
+fn prefix(p: &mut Parser, min_bp: u8) -> CompletedMarker {
     if p.at(TokenKind::NotKw) {
+        if min_bp > NOT_OPERAND {
+            let range = p.current_range();
+            p.error(range, ParseErrorKind::MisplacedNot);
+        }
         prefix_op(p, NOT_OPERAND)
     } else if p.at(TokenKind::Minus) {
         prefix_op(p, NEG_OPERAND)

@@ -2277,3 +2277,137 @@ echo ok
         "#]],
     );
 }
+
+#[test]
+fn misplaced_not() {
+    check(
+        "let a = x + not y\nlet b = x == not y\nlet c = -not y\nlet d = x and not y or not z\nlet e = x + (not y)\nlet f = x + -y\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "a"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "x"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "b"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "x"
+                  Whitespace " "
+                  EqEq "=="
+                  Whitespace " "
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "c"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                PrefixExpr
+                  Minus "-"
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "d"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    AndKw "and"
+                    Whitespace " "
+                    PrefixExpr
+                      NotKw "not"
+                      Whitespace " "
+                      NameRef
+                        Ident "y"
+                  Whitespace " "
+                  OrKw "or"
+                  Whitespace " "
+                  PrefixExpr
+                    NotKw "not"
+                    Whitespace " "
+                    NameRef
+                      Ident "z"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "e"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "x"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  ParenExpr
+                    LParen "("
+                    PrefixExpr
+                      NotKw "not"
+                      Whitespace " "
+                      NameRef
+                        Ident "y"
+                    RParen ")"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "f"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  NameRef
+                    Ident "x"
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  PrefixExpr
+                    Minus "-"
+                    NameRef
+                      Ident "y"
+                Newline "\n"
+            error 12..15: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            error 31..34: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            error 46..49: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+        "#]],
+    );
+}

@@ -32,6 +32,8 @@ pub enum ParseErrorKind {
     PositionalAfterNamed,
     /// `(expr)` touching another part of a word, as in `a(b)` or `(x).txt`.
     ExprArgNotWhole,
+    /// `not` as the operand of a tighter operator, as in `a + not b`.
+    MisplacedNot,
     /// `else if` instead of `elif`.
     ElseIf,
     /// `try` with neither `with` nor `finally`.
@@ -123,6 +125,9 @@ impl fmt::Display for ParseErrorKind {
             }
             ParseErrorKind::ExprArgNotWhole => f.write_str(
                 "an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
+            ),
+            ParseErrorKind::MisplacedNot => f.write_str(
+                "`not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`",
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::TryWithoutHandler => {
