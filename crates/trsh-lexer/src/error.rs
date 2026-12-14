@@ -1,4 +1,5 @@
 use crate::LexErrorKind;
+use crate::frames::Bracket;
 
 /// Where a `$` appeared, so the message can say how to write a literal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -6,23 +7,6 @@ pub enum DollarPlace {
     String,
     Word,
     Expr,
-}
-
-/// An opening delimiter that starts a nested mode.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Delim {
-    DollarParen,
-    DollarBrace,
-    Paren,
-    Square,
-    Curly,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ClosingBracket {
-    Paren,
-    Square,
-    Curly,
 }
 
 impl LexErrorKind {
@@ -39,7 +23,7 @@ impl LexErrorKind {
             Self::Semicolon => semicolon(),
             Self::StrayBackslash => stray_backslash(),
             Self::UnexpectedChar(found) => unexpected_char(found),
-            Self::Unclosed(delim) => unclosed(delim),
+            Self::Unclosed(bracket) => unclosed(bracket),
             Self::UnmatchedCloser(bracket) => unmatched_closer(bracket),
         }
     }
@@ -98,24 +82,19 @@ fn unexpected_char(found: char) -> String {
     format!("unexpected character `{}`", found.escape_debug())
 }
 
-fn unclosed(delim: Delim) -> String {
-    let (open, close) = match delim {
-        Delim::DollarParen => ("$(", ")"),
-        Delim::DollarBrace => ("${", "}"),
-        Delim::Paren => ("(", ")"),
-        Delim::Square => ("[", "]"),
-        Delim::Curly => ("{", "}"),
-    };
-    format!("this `{open}` must be closed with `{close}`")
+fn unclosed(bracket: Bracket) -> String {
+    format!(
+        "this `{}` must be closed with `{}`",
+        bracket.open_text(),
+        bracket.close_text()
+    )
 }
 
-fn unmatched_closer(bracket: ClosingBracket) -> String {
-    let close = match bracket {
-        ClosingBracket::Paren => ')',
-        ClosingBracket::Square => ']',
-        ClosingBracket::Curly => '}',
-    };
-    format!("this `{close}` doesn't close any open bracket")
+fn unmatched_closer(bracket: Bracket) -> String {
+    format!(
+        "this `{}` doesn't close any open bracket",
+        bracket.close_text()
+    )
 }
 
 pub(crate) const MAX_NESTING: usize = 128;

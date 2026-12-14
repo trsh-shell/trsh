@@ -26,10 +26,6 @@ impl<'s> Cursor<'s> {
         self.pos as u32
     }
 
-    pub(crate) fn is_eof(&self) -> bool {
-        self.pos >= self.src.len()
-    }
-
     pub(crate) fn advance(&mut self, len: u32) {
         self.pos += len as usize;
     }
@@ -71,12 +67,16 @@ impl<'s> Cursor<'s> {
         self.newline_len_at(0)
     }
 
-    /// The length of `\` followed by a line break.
-    pub(crate) fn line_cont_len(&self) -> Option<u32> {
-        match self.peek() {
-            Some(b'\\') => self.newline_len_at(1).map(|len| len + 1),
+    /// The length of `\` followed by a line break, starting `offset` bytes ahead.
+    pub(crate) fn line_cont_len_at(&self, offset: u32) -> Option<u32> {
+        match self.peek_at(offset) {
+            Some(b'\\') => self.newline_len_at(offset + 1).map(|len| len + 1),
             _ => None,
         }
+    }
+
+    pub(crate) fn line_cont_len(&self) -> Option<u32> {
+        self.line_cont_len_at(0)
     }
 
     /// The number of bytes from `offset` on that satisfy `pred`.

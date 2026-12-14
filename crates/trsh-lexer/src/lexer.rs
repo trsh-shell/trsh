@@ -1,70 +1,12 @@
-//! Emitting tokens and errors, and the loops that run a mode until its line or frame ends.
+//! Emitting tokens and errors, and the one loop that lexes a logical line.
+//!
+//! A logical line is a stack of frames. The root frame is the line itself, closed by a line
+//! break; brackets, `$(`, `${` and strings push frames, closed by their closing byte. Each
+//! iteration of the loop asks the innermost frame what the next token is.
 
-use std::ops::ControlFlow;
-
-use crate::cursor::is_blank;
-use crate::frames::FrameMode;
+use crate::error::MAX_NESTING;
+use crate::frames::{Bracket, Frame, FrameKind, LineMode, Mode, Word};
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
-
-/// Why a run stopped at a line break or the end of input.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Boundary {
-    /// A line break that ends the logical line, with its length.
-    Newline(u32),
-    Eof,
-}
-
-/// How a run over the rest of a line ended.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum LineStop<B> {
-    /// The step asked to stop.
-    Break(B),
-    End(Boundary),
-}
-
-/// How a nested frame ended.
-pub(crate) enum FrameEnd {
-    Closed,
-    /// It reached the end of input still open.
-    Open,
-}
-
-/// The character that closes a frame.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Closer {
-    Paren,
-    Square,
-    Curly,
-    Quote,
-}
-
-impl Closer {
-    fn byte(self) -> u8 {
-        match self {
-            Self::Paren => b')',
-            Self::Square => b']',
-            Self::Curly => b'}',
-            Self::Quote => b'"',
-        }
-    }
-
-    fn kind(self) -> TokenKind {
-        match self {
-            Self::Paren => TokenKind::RParen,
-            Self::Square => TokenKind::RBracket,
-            Self::Curly => TokenKind::RBrace,
-            Self::Quote => TokenKind::DoubleQuote,
-        }
-    }
-}
-
-/// The end of a run that never breaks.
-pub(crate) fn line_end(stop: LineStop<!>) -> Boundary {
-    match stop {
-        LineStop::Break(never) => match never {},
-        LineStop::End(boundary) => boundary,
-    }
-}
 
 impl Lexer<'_> {
     pub(crate) fn bump(&mut self, kind: TokenKind, len: u32) -> TokenKind {
@@ -102,8 +44,12 @@ impl Lexer<'_> {
         self.bump(TokenKind::Comment, len)
     }
 
-    pub(crate) fn stray_backslash(&mut self) -> TokenKind {
-        self.bump_error(1, LexErrorKind::StrayBackslash)
+    /// `\` and a line break is a line continuation; any other `\` outside a string is an error.
+    pub(crate) fn lex_backslash(&mut self) -> TokenKind {
+        match self.cursor.line_cont_len() {
+            Some(len) => self.bump(TokenKind::LineContinuation, len),
+            None => self.bump_error(1, LexErrorKind::StrayBackslash),
+        }
     }
 
     pub(crate) fn unexpected_char(&mut self) -> TokenKind {
@@ -111,76 +57,132 @@ impl Lexer<'_> {
         self.bump_error(found.len_utf8() as u32, LexErrorKind::UnexpectedChar(found))
     }
 
-    /// Runs `step` over the rest of the logical line, until it breaks or the line ends.
-    pub(crate) fn run_line<B>(
-        &mut self,
-        mut step: impl FnMut(&mut Self, u8) -> ControlFlow<B>,
-    ) -> LineStop<B> {
-        loop {
-            let byte = match self.next_byte() {
-                Ok(byte) => byte,
-                Err(boundary) => return LineStop::End(boundary),
-            };
-            let before = self.cursor.pos();
-            if let ControlFlow::Break(stop) = step(self, byte) {
-                return LineStop::Break(stop);
-            }
-            assert!(
-                self.cursor.pos() > before,
-                "a lexer step must make progress"
-            );
+    pub(crate) fn frame(&self) -> &Frame {
+        self.frames.last().expect("a line is being lexed")
+    }
+
+    pub(crate) fn frame_mut(&mut self) -> &mut Frame {
+        self.frames.last_mut().expect("a line is being lexed")
+    }
+
+    /// Emits the opener of `bracket` and pushes its frame.
+    pub(crate) fn open_bracket(&mut self, bracket: Bracket) -> TokenKind {
+        let start = self.cursor.pos();
+        let kind = self.bump(bracket.open_kind(), bracket.open_len());
+        if self.frames.len() > MAX_NESTING {
+            self.error(start, bracket.open_len(), LexErrorKind::TooDeeplyNested);
+            return kind;
+        }
+        self.frames
+            .push(Frame::new(FrameKind::Bracket(bracket), start));
+        kind
+    }
+
+    /// Emits a `"` and pushes the string's frame.
+    pub(crate) fn open_quote(&mut self) -> TokenKind {
+        let start = self.cursor.pos();
+        let kind = self.bump(TokenKind::DoubleQuote, 1);
+        if self.frames.len() > MAX_NESTING {
+            self.error(start, 1, LexErrorKind::TooDeeplyNested);
+            return kind;
+        }
+        self.frames.push(Frame::new(FrameKind::Quote, start));
+        kind
+    }
+
+    /// Lexes the rest of a logical line in `mode`, through the `Newline` that ends it.
+    pub(crate) fn run_line(&mut self, mode: LineMode) {
+        assert!(self.frames.is_empty(), "lines don't nest");
+        let start = self.cursor.pos();
+        self.frames.push(Frame::new(FrameKind::Line(mode), start));
+        while !self.frames.is_empty() {
+            self.step();
         }
     }
 
-    /// Runs `step` inside a nested frame until `closer` closes it or input ends.
-    pub(crate) fn run_frame(
-        &mut self,
-        closer: Closer,
-        mut step: impl FnMut(&mut Self, u8),
-    ) -> FrameEnd {
-        loop {
-            let Ok(byte) = self.next_byte() else {
-                return FrameEnd::Open;
-            };
-            if byte == closer.byte() {
-                self.bump(closer.kind(), 1);
-                return FrameEnd::Closed;
-            }
-            let before = self.cursor.pos();
-            step(self, byte);
-            assert!(
-                self.cursor.pos() > before,
-                "a lexer step must make progress"
-            );
+    /// Lexes one token, or closes one frame.
+    fn step(&mut self) {
+        self.end_word_if_ended();
+        let Some(byte) = self.cursor.peek() else {
+            return self.end_of_input();
+        };
+        if let Some(len) = self.cursor.newline_len() {
+            return self.line_break(len);
         }
-    }
-
-    /// Lexes line continuations, and line breaks inside brackets and `$(`, as trivia. Then
-    /// returns the next byte, or the boundary that ends the run. A line break ends the logical
-    /// line outside every frame, and ends a string, which is single-line. Inside a string a
-    /// line continuation is an escape, which the string lexes.
-    fn next_byte(&mut self) -> Result<u8, Boundary> {
-        loop {
-            if self.modes.innermost() != Some(FrameMode::String)
-                && let Some(len) = self.cursor.line_cont_len()
-            {
-                self.bump(TokenKind::LineContinuation, len);
-                continue;
-            }
-            if let Some(len) = self.cursor.newline_len() {
-                match self.modes.innermost() {
-                    None | Some(FrameMode::String) => return Err(Boundary::Newline(len)),
-                    Some(FrameMode::Cmd | FrameMode::Expr) => {
-                        self.bump(TokenKind::TriviaNewline, len);
-                        continue;
-                    }
+        let frame = *self.frame();
+        let before = self.cursor.pos();
+        if Some(byte) == frame.kind.closer() {
+            self.close_frame();
+        } else {
+            match frame.kind.mode() {
+                Mode::Cmd => self.cmd_token(byte),
+                Mode::Expr => {
+                    self.expr_token(byte);
                 }
+                Mode::Signature => self.signature_token(byte),
+                Mode::String => self.dq_token(byte),
             }
-            return self.cursor.peek().ok_or(Boundary::Eof);
+        }
+        assert!(
+            self.cursor.pos() > before,
+            "a lexer step must make progress"
+        );
+    }
+
+    /// Leaves the innermost frame's command word if the word ends here.
+    fn end_word_if_ended(&mut self) {
+        let open = self
+            .frame()
+            .word()
+            .is_some_and(|word| word != Word::Outside);
+        if open && self.word_ends_at(0) {
+            self.frame_mut().set_word(Word::Outside);
         }
     }
 
-    pub(crate) fn at_blank(&self) -> bool {
-        self.cursor.peek().is_some_and(is_blank)
+    /// A line break ends the line, ends a string unclosed, and is trivia inside brackets.
+    fn line_break(&mut self, len: u32) {
+        match self.frame().kind {
+            FrameKind::Line(_) => {
+                self.bump(TokenKind::Newline, len);
+                self.frames.pop();
+            }
+            FrameKind::Quote => self.pop_unclosed(),
+            FrameKind::Bracket(_) => {
+                self.bump(TokenKind::TriviaNewline, len);
+            }
+        }
+    }
+
+    /// The end of input closes every frame; only the line closes without an error.
+    fn end_of_input(&mut self) {
+        match self.frame().kind {
+            FrameKind::Line(_) => {
+                self.emit_zero_width(TokenKind::Newline);
+                self.frames.pop();
+            }
+            FrameKind::Quote | FrameKind::Bracket(_) => self.pop_unclosed(),
+        }
+    }
+
+    fn close_frame(&mut self) {
+        let frame = self.frames.pop().expect("a line is being lexed");
+        self.bump(frame.kind.close_kind(), 1);
+    }
+
+    /// Pops the innermost frame, which is still open, with an error at its opener.
+    fn pop_unclosed(&mut self) {
+        let frame = self.frames.pop().expect("a line is being lexed");
+        match frame.kind {
+            FrameKind::Line(_) => unreachable!("a line always closes"),
+            FrameKind::Bracket(bracket) => {
+                self.error(
+                    frame.start,
+                    bracket.open_len(),
+                    LexErrorKind::Unclosed(bracket),
+                );
+            }
+            FrameKind::Quote => self.error(frame.start, 1, LexErrorKind::UnterminatedString),
+        }
     }
 }

@@ -1,98 +1,196 @@
-//! The mode stack: the frames opened inside a logical line by brackets, `$(`, `${` and strings.
+//! Frames: the logical line, and what brackets, `$(`, `${` and strings open inside it.
 
-use crate::cmd::Paren;
-use crate::error::MAX_NESTING;
-use crate::lexer::{Closer, FrameEnd};
-use crate::{Delim, LexErrorKind, Lexer, TokenKind};
+use crate::TokenKind;
 
-/// The mode of a nested frame.
+/// A bracket that opens a frame. Its texts are spelled here and nowhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum FrameMode {
+pub enum Bracket {
+    /// `(` in an expression, or an `(expr)` command argument.
+    Paren,
+    Square,
+    Curly,
+    /// `$(`, a command substitution.
+    DollarParen,
+    /// `${`, an interpolated expression.
+    DollarBrace,
+}
+
+impl Bracket {
+    pub fn open_text(self) -> &'static str {
+        match self {
+            Self::Paren => "(",
+            Self::Square => "[",
+            Self::Curly => "{",
+            Self::DollarParen => "$(",
+            Self::DollarBrace => "${",
+        }
+    }
+
+    pub fn close_text(self) -> &'static str {
+        match self {
+            Self::Paren | Self::DollarParen => ")",
+            Self::Square => "]",
+            Self::Curly | Self::DollarBrace => "}",
+        }
+    }
+
+    pub(crate) fn open_kind(self) -> TokenKind {
+        match self {
+            Self::Paren => TokenKind::LParen,
+            Self::Square => TokenKind::LBracket,
+            Self::Curly => TokenKind::LBrace,
+            Self::DollarParen => TokenKind::DollarParen,
+            Self::DollarBrace => TokenKind::DollarBrace,
+        }
+    }
+
+    pub(crate) fn close_kind(self) -> TokenKind {
+        match self {
+            Self::Paren | Self::DollarParen => TokenKind::RParen,
+            Self::Square => TokenKind::RBracket,
+            Self::Curly | Self::DollarBrace => TokenKind::RBrace,
+        }
+    }
+
+    pub(crate) fn open_len(self) -> u32 {
+        self.open_text().len() as u32
+    }
+
+    pub(crate) fn close_byte(self) -> u8 {
+        self.close_text().as_bytes()[0]
+    }
+
+    /// The plain bracket a closing byte belongs to: `)` is `Paren`, though it also closes `$(`.
+    pub(crate) fn plain_for_closer(byte: u8) -> Option<Self> {
+        [Self::Paren, Self::Square, Self::Curly]
+            .into_iter()
+            .find(|bracket| bracket.close_byte() == byte)
+    }
+
+    fn mode(self) -> Mode {
+        match self {
+            Self::DollarParen => Mode::Cmd,
+            Self::Paren | Self::Square | Self::Curly | Self::DollarBrace => Mode::Expr,
+        }
+    }
+}
+
+/// How a logical line is lexed, chosen by the line rule.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LineMode {
     Cmd,
     Expr,
+    Signature,
+}
+
+/// How the tokens of a frame are lexed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Cmd,
+    Expr,
+    Signature,
     String,
 }
 
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum Opener {
-    Delim(Delim),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FrameKind {
+    /// The logical line: the root frame, closed by a line break or the end of input.
+    Line(LineMode),
+    Bracket(Bracket),
+    /// A `"` string.
     Quote,
 }
 
-impl Opener {
-    fn kind(self) -> TokenKind {
+impl FrameKind {
+    pub(crate) fn mode(self) -> Mode {
         match self {
-            Self::Delim(Delim::DollarParen) => TokenKind::DollarParen,
-            Self::Delim(Delim::DollarBrace) => TokenKind::DollarBrace,
-            Self::Delim(Delim::Paren) => TokenKind::LParen,
-            Self::Delim(Delim::Square) => TokenKind::LBracket,
-            Self::Delim(Delim::Curly) => TokenKind::LBrace,
+            Self::Line(LineMode::Cmd) => Mode::Cmd,
+            Self::Line(LineMode::Expr) => Mode::Expr,
+            Self::Line(LineMode::Signature) => Mode::Signature,
+            Self::Bracket(bracket) => bracket.mode(),
+            Self::Quote => Mode::String,
+        }
+    }
+
+    /// The byte that closes the frame. The line has none: a line break ends it.
+    pub(crate) fn closer(self) -> Option<u8> {
+        match self {
+            Self::Line(_) => None,
+            Self::Bracket(bracket) => Some(bracket.close_byte()),
+            Self::Quote => Some(b'"'),
+        }
+    }
+
+    pub(crate) fn close_kind(self) -> TokenKind {
+        match self {
+            Self::Line(_) => unreachable!("a line is closed by its line break"),
+            Self::Bracket(bracket) => bracket.close_kind(),
             Self::Quote => TokenKind::DoubleQuote,
         }
     }
-
-    fn len(self) -> u32 {
-        match self {
-            Self::Delim(Delim::DollarParen | Delim::DollarBrace) => 2,
-            Self::Delim(Delim::Paren | Delim::Square | Delim::Curly) | Self::Quote => 1,
-        }
-    }
-
-    fn closer(self) -> Closer {
-        match self {
-            Self::Delim(Delim::DollarParen | Delim::Paren) => Closer::Paren,
-            Self::Delim(Delim::DollarBrace | Delim::Curly) => Closer::Curly,
-            Self::Delim(Delim::Square) => Closer::Square,
-            Self::Quote => Closer::Quote,
-        }
-    }
 }
 
-#[derive(Default)]
-pub(crate) struct ModeStack {
-    frames: Vec<FrameMode>,
+/// Whether the next command word is at the head of a command, where `NAME=` is an env
+/// assignment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Position {
+    Head,
+    Arg,
 }
 
-impl ModeStack {
-    pub(crate) fn innermost(&self) -> Option<FrameMode> {
-        self.frames.last().copied()
-    }
+/// Where the lexer is relative to a command word.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Word {
+    Outside,
+    /// After a leading `...`, where an `(expr)` may follow.
+    Spread,
+    /// Among the word's parts.
+    Parts,
 }
 
-impl Lexer<'_> {
-    /// Emits `opener`'s token and lexes the frame it opens, in `mode`, until it closes or the
-    /// input ends.
-    pub(crate) fn open(&mut self, opener: Opener, mode: FrameMode) -> TokenKind {
-        let start = self.cursor.pos();
-        let kind = self.bump(opener.kind(), opener.len());
-        if self.modes.frames.len() >= MAX_NESTING {
-            self.error(start, opener.len(), LexErrorKind::TooDeeplyNested);
-            return kind;
-        }
-        self.modes.frames.push(mode);
-        let end = self.run_mode_frame(mode, opener.closer());
-        self.modes.frames.pop();
-        match end {
-            FrameEnd::Closed => {}
-            FrameEnd::Open => self.report_unclosed(opener, start),
-        }
-        kind
+/// What a frame remembers between its tokens.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum FrameState {
+    Cmd { position: Position, word: Word },
+    Signature { word: Word },
+    Plain,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Frame {
+    pub(crate) kind: FrameKind,
+    /// The offset of the opener, or of the line's first token.
+    pub(crate) start: u32,
+    pub(crate) state: FrameState,
+}
+
+impl Frame {
+    pub(crate) fn new(kind: FrameKind, start: u32) -> Self {
+        let state = match kind.mode() {
+            Mode::Cmd => FrameState::Cmd {
+                position: Position::Head,
+                word: Word::Outside,
+            },
+            Mode::Signature => FrameState::Signature {
+                word: Word::Outside,
+            },
+            Mode::Expr | Mode::String => FrameState::Plain,
+        };
+        Self { kind, start, state }
     }
 
-    fn run_mode_frame(&mut self, mode: FrameMode, closer: Closer) -> FrameEnd {
-        match mode {
-            FrameMode::Cmd => self.run_cmd(closer, Paren::Closes),
-            FrameMode::Expr => self.run_frame(closer, |lx, byte| {
-                lx.expr_token(byte);
-            }),
-            FrameMode::String => self.run_frame(closer, Self::dq_token),
+    /// The frame's command word, if its mode has words.
+    pub(crate) fn word(self) -> Option<Word> {
+        match self.state {
+            FrameState::Cmd { word, .. } | FrameState::Signature { word } => Some(word),
+            FrameState::Plain => None,
         }
     }
 
-    fn report_unclosed(&mut self, opener: Opener, start: u32) {
-        match opener {
-            Opener::Delim(delim) => self.error(start, opener.len(), LexErrorKind::Unclosed(delim)),
-            Opener::Quote => self.error(start, 1, LexErrorKind::UnterminatedString),
+    pub(crate) fn set_word(&mut self, new: Word) {
+        match &mut self.state {
+            FrameState::Cmd { word, .. } | FrameState::Signature { word } => *word = new,
+            FrameState::Plain => unreachable!("only command and signature frames have words"),
         }
     }
 }

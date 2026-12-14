@@ -1,7 +1,7 @@
 //! Single- and double-quoted strings, and the `$` forms shared by words, strings and expressions.
 
-use crate::frames::{FrameMode, Opener};
-use crate::{Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
+use crate::frames::Bracket;
+use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
     /// `'...'`, raw and on one line.
@@ -57,8 +57,8 @@ impl Lexer<'_> {
     /// `$name`, `$(` or `${`.
     pub(crate) fn lex_dollar(&mut self, place: DollarPlace) -> TokenKind {
         match self.cursor.peek_at(1) {
-            Some(b'(') => self.open(Opener::Delim(Delim::DollarParen), FrameMode::Cmd),
-            Some(b'{') => self.open(Opener::Delim(Delim::DollarBrace), FrameMode::Expr),
+            Some(b'(') => self.open_bracket(Bracket::DollarParen),
+            Some(b'{') => self.open_bracket(Bracket::DollarBrace),
             _ => match self.cursor.ident_len_at(1) {
                 0 => self.bump_error(1, LexErrorKind::LoneDollar(place)),
                 name => self.bump(TokenKind::Var, 1 + name),

@@ -1,31 +1,31 @@
 //! Expression mode.
 
-use crate::frames::{FrameMode, Opener};
+use crate::frames::Bracket;
 use crate::keyword::ExprKeyword;
-use crate::{ClosingBracket, Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
+use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
     pub(crate) fn expr_token(&mut self, byte: u8) -> TokenKind {
         match byte {
             b' ' | b'\t' => self.bump_whitespace(),
             b'#' => self.bump_comment(),
-            b'"' => self.open(Opener::Quote, FrameMode::String),
+            b'"' => self.open_quote(),
             b'\'' => self.lex_sq_string(),
             b'$' => self.lex_dollar(DollarPlace::Expr),
-            b'(' => self.open(Opener::Delim(Delim::Paren), FrameMode::Expr),
-            b'[' => self.open(Opener::Delim(Delim::Square), FrameMode::Expr),
-            b'{' => self.open(Opener::Delim(Delim::Curly), FrameMode::Expr),
-            b')' => self.unmatched_closer(ClosingBracket::Paren),
-            b']' => self.unmatched_closer(ClosingBracket::Square),
-            b'}' => self.unmatched_closer(ClosingBracket::Curly),
+            b'(' => self.open_bracket(Bracket::Paren),
+            b'[' => self.open_bracket(Bracket::Square),
+            b'{' => self.open_bracket(Bracket::Curly),
+            b')' | b']' | b'}' => self.unmatched_closer(byte),
             b'0'..=b'9' => self.lex_number(),
             b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.lex_name(),
-            b'\\' => self.stray_backslash(),
+            b'\\' => self.lex_backslash(),
             _ => self.lex_operator(),
         }
     }
 
-    fn unmatched_closer(&mut self, bracket: ClosingBracket) -> TokenKind {
+    /// A closer that isn't the innermost frame's: the loop handles that one.
+    fn unmatched_closer(&mut self, byte: u8) -> TokenKind {
+        let bracket = Bracket::plain_for_closer(byte).expect("the byte is a closer");
         self.bump_error(1, LexErrorKind::UnmatchedCloser(bracket))
     }
 

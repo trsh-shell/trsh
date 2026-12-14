@@ -1,21 +1,18 @@
 //! Signature mode: the rest of a `cmd` or `args` line.
 
-use std::convert::Infallible;
-use std::ops::ControlFlow;
-
-use crate::cmd::Paren;
-use crate::lexer::{Boundary, line_end};
+use crate::frames::Word;
 use crate::{LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    pub(crate) fn run_signature_line(&mut self) -> Boundary {
-        line_end(self.run_line(|lx, byte| {
-            lx.signature_token(byte);
-            ControlFlow::<Infallible>::Continue(())
-        }))
+    pub(crate) fn signature_token(&mut self, byte: u8) {
+        match self.frame().word().expect("a signature frame has words") {
+            Word::Outside => self.signature_word(byte),
+            Word::Spread => self.after_spread(byte),
+            Word::Parts => self.word_part(byte),
+        }
     }
 
-    fn signature_token(&mut self, byte: u8) {
+    fn signature_word(&mut self, byte: u8) {
         match byte {
             b' ' | b'\t' => {
                 self.bump_whitespace();
@@ -36,7 +33,7 @@ impl Lexer<'_> {
                 self.bump(TokenKind::Ident, len);
             }
             b'\\' => {
-                self.stray_backslash();
+                self.lex_backslash();
             }
             _ => {
                 self.unexpected_char();
@@ -72,9 +69,10 @@ impl Lexer<'_> {
     /// `=` and a default value, which is one command word.
     fn lex_default(&mut self) {
         self.bump(TokenKind::Eq, 1);
-        let ends = self.at_blank() || self.cursor.is_eof() || self.cursor.newline_len().is_some();
-        if !ends {
-            self.lex_word(Paren::Literal);
+        if let Some(byte) = self.cursor.peek()
+            && !self.word_ends_at(0)
+        {
+            self.start_word(byte);
         }
     }
 }

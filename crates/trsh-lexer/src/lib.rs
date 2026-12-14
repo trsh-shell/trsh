@@ -23,10 +23,11 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use cursor::Cursor;
-use frames::ModeStack;
+use frames::Frame;
 use layout::{BlockStack, Progress};
 
-pub use error::{ClosingBracket, Delim, DollarPlace};
+pub use error::DollarPlace;
+pub use frames::Bracket;
 pub use token::{Token, TokenKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,8 +54,9 @@ pub enum LexErrorKind {
     /// `\` that isn't an escape in a string and doesn't end a line.
     StrayBackslash,
     UnexpectedChar(char),
-    Unclosed(Delim),
-    UnmatchedCloser(ClosingBracket),
+    Unclosed(Bracket),
+    /// A closer that closes no open bracket; `)` is reported as `Bracket::Paren`.
+    UnmatchedCloser(Bracket),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,8 +71,8 @@ pub struct Lexer<'a> {
     /// Tokens of the current logical line, not yet handed out.
     queue: VecDeque<Token>,
     errors: Vec<LexError>,
-    /// Modes nested inside the current line: brackets, `$(`, `${` and strings.
-    modes: ModeStack,
+    /// The frames of the logical line being lexed, the line itself first. Empty between lines.
+    frames: Vec<Frame>,
     blocks: BlockStack,
     progress: Progress,
 }
@@ -81,7 +83,7 @@ impl<'a> Lexer<'a> {
             cursor: Cursor::new(src),
             queue: VecDeque::new(),
             errors: Vec::new(),
-            modes: ModeStack::default(),
+            frames: Vec::new(),
             blocks: BlockStack::default(),
             progress: Progress::default(),
         }
