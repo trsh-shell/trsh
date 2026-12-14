@@ -217,7 +217,7 @@ fn expr_bp(p: &mut Parser, min_bp: u8, stop: TokenSet) -> Option<CompletedMarker
 }
 
 /// `not` and `-`, innermost last. `not` binds looser than comparisons and arithmetic, so it
-/// can only start an operand of `and`, `or` or `else`, as in Python: `a + not b` is an error,
+/// can only start an operand of `and`, `or` or `||`, as in Python: `a + not b` is an error,
 /// and parses as `a + (not b)`. Unary `-` can start any operand.
 fn prefix_ops(p: &mut Parser, min_bp: u8) -> Vec<Prefix> {
     let mut prefixes = Vec::new();

@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! source_file  = stmt*
-//! block        = Indent stmt* Dedent
+//! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
 //! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
 //!              | expr_stmt | command_stmt
 //! let          = 'let' name '=' expr Newline
