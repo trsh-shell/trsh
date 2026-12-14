@@ -9,7 +9,8 @@ use crate::{LexErrorKind, Lexer, TokenKind};
 #[derive(Clone, Copy, Debug)]
 struct Block {
     indent: u32,
-    /// The column of the last misaligned line in the block, which was reported.
+    /// The column of the last misaligned line in the block, right of its indent, which was
+    /// reported. A line there lines up with it, as if at the block's own column.
     misaligned: Option<u32>,
 }
 
@@ -25,15 +26,12 @@ impl Block {
 /// The open blocks. The root block, at column 0, is never closed.
 pub(crate) struct BlockStack {
     blocks: Vec<Block>,
-    /// The column of the previous line, if it was misaligned.
-    after_misaligned: Option<u32>,
 }
 
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
             blocks: vec![Block::new(0)],
-            after_misaligned: None,
         }
     }
 }
@@ -59,9 +57,9 @@ impl BlockStack {
         self.depth().min(MAX_NESTING)
     }
 
-    fn parent_indent(&self) -> Option<u32> {
+    fn parent(&self) -> Option<Block> {
         let parent = self.blocks.len().checked_sub(2)?;
-        Some(self.blocks[parent].indent)
+        Some(self.blocks[parent])
     }
 }
 
@@ -75,12 +73,14 @@ pub(crate) enum Progress {
 
 /// Where a content line goes relative to the innermost block.
 enum Placement {
+    /// At the block's column, or lined up with its last misaligned line.
     Here,
     /// Closes the innermost block first.
     Outer,
     /// Opens a block.
     Inner,
-    /// Between the innermost block and its parent: an error, and the line stays in the block.
+    /// Between the innermost block and its parent: closes the block, and the line goes in the
+    /// parent, misaligned.
     Misaligned,
 }
 
@@ -154,52 +154,47 @@ impl Lexer<'_> {
     }
 
     fn place_line(&mut self, line: ContentLine) {
-        let after_misaligned = self.blocks.after_misaligned.take();
         if self.cursor.slice(line.offset, line.indent).contains('\t') {
             return self.place_tab_line(line);
         }
         let mut closed_a_block = false;
         loop {
             match self.placement(line.indent) {
-                Placement::Here => return self.cut_misaligned_block(after_misaligned, line),
+                Placement::Here => return,
                 Placement::Outer => {
                     self.close_block();
                     closed_a_block = true;
                 }
                 Placement::Inner => return self.open_block(line),
-                Placement::Misaligned => {
-                    return self.misaligned(line, after_misaligned, closed_a_block);
-                }
+                Placement::Misaligned => return self.misaligned(line, closed_a_block),
             }
         }
     }
 
-    /// A misaligned line stays in the inner block. One mistake can push several lines out of
-    /// line, so it is reported unless it lines up with a misaligned line already reported: at
-    /// the column of the block's last one, or indented more than the line just before, if that
-    /// was misaligned.
+    /// A misaligned line closes the innermost block and goes in its parent, at its own column,
+    /// so a block under it opens as usual: one mistake doesn't take the blocks after it into
+    /// the wrong block. One mistake can push several lines out of line, so it is reported
+    /// unless it lines up with the parent's last misaligned line.
     ///
-    /// If it closes no block, the line before it is in the same block, and unless that line
-    /// is a misaligned one at the same column, this one may be its block, pushed left: it
-    /// gets a `CutBlock`, so that a header there isn't reported without a block as well.
-    fn misaligned(
-        &mut self,
-        line: ContentLine,
-        after_misaligned: Option<u32>,
-        closed_a_block: bool,
-    ) {
-        if !closed_a_block && after_misaligned != Some(line.indent) {
+    /// If it closes no other block, the line before it is in the block it closes, and may be a
+    /// header whose block was pushed left: it gets a `CutBlock` first, so that a header there
+    /// isn't reported without a block as well.
+    fn misaligned(&mut self, line: ContentLine, closed_a_block: bool) {
+        if !closed_a_block {
             self.emit_zero_width(TokenKind::CutBlock);
         }
-        let in_misaligned_block = after_misaligned.is_some_and(|column| line.indent > column);
+        self.close_block();
         let block = self.blocks.top_mut();
-        let lined_up = in_misaligned_block || block.misaligned == Some(line.indent);
+        assert!(
+            block.indent < line.indent,
+            "a misaligned line is right of the block it goes in"
+        );
+        let lined_up = block.misaligned == Some(line.indent);
         block.misaligned = Some(line.indent);
         if !lined_up {
             let start = self.cursor.pos() + line.offset;
             self.error(start, line.indent, LexErrorKind::MisalignedDedent);
         }
-        self.blocks.after_misaligned = Some(line.indent);
     }
 
     /// A line with a tab in its indentation can't be placed, since a tab has no width: it is
@@ -212,22 +207,20 @@ impl Lexer<'_> {
         }
     }
 
-    /// A line indented more than the misaligned line before it, that stays in the same block,
-    /// is that line's block, which the lexer can't open: it gets a `CutBlock`, so a header
-    /// on the misaligned line isn't reported without one.
-    fn cut_misaligned_block(&mut self, after_misaligned: Option<u32>, line: ContentLine) {
-        if after_misaligned.is_some_and(|column| line.indent > column) {
-            self.emit_zero_width(TokenKind::CutBlock);
-        }
-    }
-
+    /// A line lined up with a block's last misaligned line is placed as if at the block's
+    /// column.
     fn placement(&self, indent: u32) -> Placement {
-        let top = self.blocks.top().indent;
-        match indent.cmp(&top) {
+        let top = self.blocks.top();
+        if top.misaligned == Some(indent) {
+            return Placement::Here;
+        }
+        match indent.cmp(&top.indent) {
             Ordering::Equal => Placement::Here,
             Ordering::Greater => Placement::Inner,
-            Ordering::Less => match self.blocks.parent_indent() {
-                Some(parent) if indent > parent => Placement::Misaligned,
+            Ordering::Less => match self.blocks.parent() {
+                Some(parent) if indent > parent.indent && parent.misaligned != Some(indent) => {
+                    Placement::Misaligned
+                }
                 Some(_) => Placement::Outer,
                 None => Placement::Here,
             },

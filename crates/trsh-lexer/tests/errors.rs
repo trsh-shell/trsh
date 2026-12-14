@@ -48,21 +48,21 @@ echo 4
               WordEnd
               Newline "\n"
               CutBlock
-              Whitespace "  "
-              WordText "echo"
-              WordEnd
-              Whitespace " "
-              WordText "2"
-              WordEnd
-              Newline "\n"
-              Whitespace "  "
-              WordText "echo"
-              WordEnd
-              Whitespace " "
-              WordText "3"
-              WordEnd
-              Newline "\n"
             Dedent
+            Whitespace "  "
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "2"
+            WordEnd
+            Newline "\n"
+            Whitespace "  "
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "3"
+            WordEnd
+            Newline "\n"
             WordText "echo"
             WordEnd
             Whitespace " "

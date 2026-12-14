@@ -666,7 +666,7 @@ fn line_continuation_in_brackets_isnt_offside() {
 }
 
 #[test]
-fn misaligned_header_gets_a_cut_block() {
+fn a_misaligned_header_opens_its_block() {
     check(
         "if a\n    echo 1\n  if b\n    echo 2\n  if c\n      echo 3\necho 4\n",
         &expect![[r#"
@@ -683,12 +683,13 @@ fn misaligned_header_gets_a_cut_block() {
               WordEnd
               Newline "\n"
               CutBlock
-              Whitespace "  "
-              IfKw "if"
-              Whitespace " "
-              Ident "b"
-              Newline "\n"
-              CutBlock
+            Dedent
+            Whitespace "  "
+            IfKw "if"
+            Whitespace " "
+            Ident "b"
+            Newline "\n"
+            Indent
               Whitespace "    "
               WordText "echo"
               WordEnd
@@ -696,21 +697,20 @@ fn misaligned_header_gets_a_cut_block() {
               WordText "2"
               WordEnd
               Newline "\n"
-              CutBlock
-              Whitespace "  "
-              IfKw "if"
+            Dedent
+            Whitespace "  "
+            IfKw "if"
+            Whitespace " "
+            Ident "c"
+            Newline "\n"
+            Indent
+              Whitespace "      "
+              WordText "echo"
+              WordEnd
               Whitespace " "
-              Ident "c"
+              WordText "3"
+              WordEnd
               Newline "\n"
-              Indent
-                Whitespace "      "
-                WordText "echo"
-                WordEnd
-                Whitespace " "
-                WordText "3"
-                WordEnd
-                Newline "\n"
-              Dedent
             Dedent
             WordText "echo"
             WordEnd
@@ -747,14 +747,14 @@ fn misaligned_line_that_closes_a_block_gets_no_cut_block() {
                 WordEnd
                 Newline "\n"
               Dedent
-              Whitespace "  "
-              WordText "echo"
-              WordEnd
-              Whitespace " "
-              WordText "2"
-              WordEnd
-              Newline "\n"
             Dedent
+            Whitespace "  "
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "2"
+            WordEnd
+            Newline "\n"
             error 29..31: this line's indentation must match an enclosing block
         "#]],
     );

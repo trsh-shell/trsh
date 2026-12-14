@@ -1526,20 +1526,22 @@ fn line_break_in_a_subcommand_header() {
                             WordEnd ""
                     Newline "\n"
                   CutBlock ""
-                  Whitespace "    "
-                  CmdDef
-                    CmdKw "cmd"
-                    Whitespace " "
-                    CmdName
-                      SigName "rollback"
-                      WordEnd ""
-                    Whitespace " "
-                    Signature
-                      PositionalParam
-                        SigName "version"
-                        WordEnd ""
-                    Newline "\n"
-                    CutBlock ""
+                  Dedent ""
+              Whitespace "    "
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "rollback"
+                  WordEnd ""
+                Whitespace " "
+                Signature
+                  PositionalParam
+                    SigName "version"
+                    WordEnd ""
+                Newline "\n"
+                Block
+                  Indent ""
                   Whitespace "        "
                   IfStmt
                     IfKw "if"
@@ -1564,11 +1566,13 @@ fn line_break_in_a_subcommand_header() {
                                 WordEnd ""
                         Newline "\n"
                       Dedent ""
-                  Whitespace "    "
-                  DefaultBlock
-                    DefaultKw "default"
-                    Newline "\n"
-                    CutBlock ""
+                  Dedent ""
+              Whitespace "    "
+              DefaultBlock
+                DefaultKw "default"
+                Newline "\n"
+                Block
+                  Indent ""
                   Whitespace "        "
                   CommandStmt
                     FallbackChain
@@ -1666,28 +1670,30 @@ fn misaligned_header_gets_no_missing_block_error() {
                       Ident "b"
                     Newline "\n"
                     CutBlock ""
-                  Whitespace "  "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "1"
-                            WordEnd ""
-                    Newline "\n"
-                  Whitespace "  "
-                  IfStmt
-                    IfKw "if"
-                    Whitespace " "
-                    NameRef
-                      Ident "c"
-                    Newline "\n"
-                    CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "1"
+                        WordEnd ""
+                Newline "\n"
+              Whitespace "  "
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "c"
+                Newline "\n"
+                Block
+                  Indent ""
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
