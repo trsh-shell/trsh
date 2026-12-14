@@ -4,9 +4,11 @@
 use std::ops::Range;
 
 use proptest::prelude::*;
-use trsh_lexer::{Source, TokenKind};
+use trsh_lexer::TokenKind;
 use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
-use trsh_test_support::doc_examples;
+use trsh_test_support::{doc_examples, insert_wrapped};
+
+use crate::common;
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
 /// error about something missing there is placed, to the end of its last token. Also its
@@ -84,7 +86,7 @@ struct Parsed {
 
 /// Lexes and parses `src`, checking the tree covers every token once, in order.
 fn check_parse(src: &str) -> Parsed {
-    let lexed = trsh_lexer::lex(Source::new(src).expect("the source fits"));
+    let lexed = common::lex(src);
     let parsed = parse(&lexed.tokens);
     let mut recorder = Recorder::default();
     replay(&parsed.events, &lexed.tokens, &mut recorder);
@@ -215,17 +217,6 @@ const MISTAKES: [char; 24] = [
     '>', '#', '.', '=', ',', ':',
 ];
 
-/// `text` inserted at the char boundary at or before `pos`, wrapped into `src`.
-fn insert(src: &str, pos: usize, text: &str) -> String {
-    let mut pos = pos % (src.len() + 1);
-    while !src.is_char_boundary(pos) {
-        pos -= 1;
-    }
-    let mut out = src.to_owned();
-    out.insert_str(pos, text);
-    out
-}
-
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
 /// doc example. A cut gives one error however many frames it cuts, so the worst are mistakes
 /// that turn other text into code: a line break inside a comment, after which its text is a
@@ -250,7 +241,7 @@ proptest! {
     #[test]
     fn doc_examples_with_inserted_text(index in any::<usize>(), pos in any::<usize>(), text in syntax_heavy()) {
         let examples = doc_examples();
-        check_all(&insert(examples[index % examples.len()].src, pos, &text));
+        check_all(&insert_wrapped(examples[index % examples.len()].src, pos, &text));
     }
 
     #[test]
@@ -300,7 +291,7 @@ fn one_mistake_gives_few_diagnostics() {
     for example in doc_examples().iter().map(|example| example.src) {
         for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
             for typo in MISTAKES {
-                let src = insert(example, pos, &typo.to_string());
+                let src = insert_wrapped(example, pos, &typo.to_string());
                 let count = check_all(&src).diagnostics.len();
                 if count > DIAGNOSTICS_PER_MISTAKE {
                     worst.push((count, src));

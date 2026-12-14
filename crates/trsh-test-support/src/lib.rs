@@ -43,3 +43,20 @@ doc_examples! {
     SCRIPT_ARGS = "script_args",
     SHORTHANDS = "shorthands",
 }
+
+/// The char boundary at or before `pos` wrapped into `text`, so any `usize` a strategy
+/// generates picks a place in `text`.
+pub fn wrapped_boundary(text: &str, pos: usize) -> usize {
+    let mut pos = pos % (text.len() + 1);
+    while !text.is_char_boundary(pos) {
+        pos -= 1;
+    }
+    pos
+}
+
+/// `src` with `text` inserted at the [`wrapped_boundary`] of `pos`.
+pub fn insert_wrapped(src: &str, pos: usize, text: &str) -> String {
+    let mut out = src.to_owned();
+    out.insert_str(wrapped_boundary(src, pos), text);
+    out
+}

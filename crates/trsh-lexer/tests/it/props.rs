@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
-use trsh_test_support::doc_examples;
+use trsh_test_support::{doc_examples, wrapped_boundary};
 
 /// The byte range of each token.
 fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
@@ -285,26 +285,17 @@ enum Edit {
     Delete(usize, usize),
 }
 
-/// The char boundary at or before `pos`, wrapped into `text`.
-fn boundary(text: &str, pos: usize) -> usize {
-    let mut pos = pos % (text.len() + 1);
-    while !text.is_char_boundary(pos) {
-        pos -= 1;
-    }
-    pos
-}
-
 fn apply(src: &str, edits: &[Edit]) -> String {
     let mut out = src.to_owned();
     for edit in edits {
         match edit {
             Edit::Insert(pos, text) => {
-                let pos = boundary(&out, *pos);
+                let pos = wrapped_boundary(&out, *pos);
                 out.insert_str(pos, text);
             }
             Edit::Delete(pos, len) => {
-                let start = boundary(&out, *pos);
-                let end = boundary(&out, start + len).max(start);
+                let start = wrapped_boundary(&out, *pos);
+                let end = wrapped_boundary(&out, start + len).max(start);
                 out.replace_range(start..end, "");
             }
         }
