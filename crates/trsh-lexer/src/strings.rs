@@ -5,13 +5,14 @@ use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
     /// `'...'`, raw and on one line.
-    pub(crate) fn lex_sq_string(&mut self) -> TokenKind {
+    pub(crate) fn lex_sq_string(&mut self) {
         let body = self.cursor.len_until(1, |byte| byte == b'\'');
         if self.cursor.peek_at(1 + body) == Some(b'\'') {
-            return self.bump(TokenKind::SqString, body + 2);
+            self.bump(TokenKind::SqString, body + 2);
+            return;
         }
         self.error(self.cursor.pos(), 1, LexErrorKind::UnterminatedString);
-        self.bump(TokenKind::SqString, body + 1)
+        self.bump(TokenKind::SqString, body + 1);
     }
 
     /// One token inside a double-quoted string. The frame handles the closing `"`.
@@ -55,13 +56,17 @@ impl Lexer<'_> {
     }
 
     /// `$name`, `$(` or `${`.
-    pub(crate) fn lex_dollar(&mut self, place: DollarPlace) -> TokenKind {
+    pub(crate) fn lex_dollar(&mut self, place: DollarPlace) {
         match self.cursor.peek_at(1) {
             Some(b'(') => self.open_bracket(Bracket::DollarParen),
             Some(b'{') => self.open_bracket(Bracket::DollarBrace),
             _ => match self.cursor.ident_len_at(1) {
-                0 => self.bump_error(1, LexErrorKind::LoneDollar(place)),
-                name => self.bump(TokenKind::Var, 1 + name),
+                0 => {
+                    self.bump_error(1, LexErrorKind::LoneDollar(place));
+                }
+                name => {
+                    self.bump(TokenKind::Var, 1 + name);
+                }
             },
         }
     }

@@ -5,32 +5,58 @@ use crate::keyword::ExprKeyword;
 use crate::{DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    pub(crate) fn expr_token(&mut self, byte: u8) -> TokenKind {
+    pub(crate) fn expr_token(&mut self, byte: u8) {
         match byte {
-            b' ' | b'\t' => self.bump_whitespace(),
-            b'#' => self.bump_comment(),
-            b'"' => self.open_quote(),
-            b'\'' => self.lex_sq_string(),
-            b'$' => self.lex_dollar(DollarPlace::Expr),
-            b'(' => self.open_bracket(Bracket::Paren),
-            b'[' => self.open_bracket(Bracket::Square),
-            b'{' => self.open_bracket(Bracket::Curly),
-            b')' | b']' | b'}' => self.unmatched_closer(byte),
-            b'0'..=b'9' => self.lex_number(),
-            b'a'..=b'z' | b'A'..=b'Z' | b'_' => self.lex_name(),
-            b'\\' => self.lex_backslash(),
-            _ => self.lex_operator(),
+            b' ' | b'\t' => {
+                self.bump_whitespace();
+            }
+            b'#' => {
+                self.bump_comment();
+            }
+            b'"' => {
+                self.open_quote();
+            }
+            b'\'' => {
+                self.lex_sq_string();
+            }
+            b'$' => {
+                self.lex_dollar(DollarPlace::Expr);
+            }
+            b'(' => {
+                self.open_bracket(Bracket::Paren);
+            }
+            b'[' => {
+                self.open_bracket(Bracket::Square);
+            }
+            b'{' => {
+                self.open_bracket(Bracket::Curly);
+            }
+            b')' | b']' | b'}' => {
+                self.unmatched_closer(byte);
+            }
+            b'0'..=b'9' => {
+                self.lex_number();
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'_' => {
+                self.lex_name();
+            }
+            b'\\' => {
+                self.lex_backslash();
+            }
+            _ => {
+                self.lex_operator();
+            }
         }
     }
 
     /// A closer that isn't the innermost frame's: the loop handles that one.
-    fn unmatched_closer(&mut self, byte: u8) -> TokenKind {
+    fn unmatched_closer(&mut self, byte: u8) {
         let bracket = Bracket::plain_for_closer(byte).expect("the byte is a closer");
-        self.bump_error(1, LexErrorKind::UnmatchedCloser(bracket))
+        self.bump_error(1, LexErrorKind::UnmatchedCloser(bracket));
     }
 
     /// `12` or `1.5`. A `.` only continues a number when a digit follows.
-    fn lex_number(&mut self) -> TokenKind {
+    fn lex_number(&mut self) {
         let digits = self.cursor.len_while(0, |byte| byte.is_ascii_digit());
         let fraction = match (self.cursor.peek_at(digits), self.cursor.peek_at(digits + 1)) {
             (Some(b'.'), Some(next)) if next.is_ascii_digit() => {
@@ -43,18 +69,17 @@ impl Lexer<'_> {
         match fraction {
             0 => self.bump(TokenKind::Int, digits),
             _ => self.bump(TokenKind::Float, digits + fraction),
-        }
+        };
     }
 
-    fn lex_name(&mut self) -> TokenKind {
+    fn lex_name(&mut self) {
         let len = self.cursor.ident_len();
-        match ExprKeyword::from_text(self.cursor.text(len)) {
-            Some(keyword) => self.bump(keyword.kind(), len),
-            None => self.bump(TokenKind::Ident, len),
-        }
+        let kind = ExprKeyword::from_text(self.cursor.text(len))
+            .map_or(TokenKind::Ident, ExprKeyword::kind);
+        self.bump(kind, len);
     }
 
-    fn lex_operator(&mut self) -> TokenKind {
+    fn lex_operator(&mut self) {
         const OPERATORS: [(&str, TokenKind); 17] = [
             ("...", TokenKind::DotDotDot),
             (".", TokenKind::Dot),
@@ -75,7 +100,9 @@ impl Lexer<'_> {
             (":", TokenKind::Colon),
         ];
         match OPERATORS.iter().find(|(text, _)| self.cursor.at(text)) {
-            Some(&(text, kind)) => self.bump(kind, text.len() as u32),
+            Some(&(text, kind)) => {
+                self.bump(kind, text.len() as u32);
+            }
             None => self.unexpected_char(),
         }
     }

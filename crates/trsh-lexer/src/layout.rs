@@ -1,6 +1,9 @@
 //! Layout: blank and comment-only lines, indentation, and the block stack.
 
+use std::cmp::Ordering;
+
 use crate::cursor::{ContentLine, is_blank};
+use crate::nesting::MAX_NESTING;
 use crate::{LexErrorKind, Lexer, TokenKind};
 
 #[derive(Clone, Copy, Debug)]
@@ -24,6 +27,16 @@ impl Default for BlockStack {
 impl BlockStack {
     fn top(&self) -> Block {
         *self.blocks.last().expect("the root block is never closed")
+    }
+
+    /// Open blocks, not counting the root.
+    fn depth(&self) -> usize {
+        self.blocks.len() - 1
+    }
+
+    /// Open blocks that got an `Indent`: those within the nesting budget.
+    pub(crate) fn emitted_depth(&self) -> usize {
+        self.depth().min(MAX_NESTING)
     }
 
     fn parent_indent(&self) -> Option<u32> {
@@ -116,7 +129,7 @@ impl Lexer<'_> {
             match self.placement(line.indent) {
                 Placement::Here => return,
                 Placement::Outer => self.close_block(),
-                Placement::Inner => return self.open_block(line.indent),
+                Placement::Inner => return self.open_block(line),
                 Placement::Misaligned => {
                     let start = self.cursor.pos() + line.offset;
                     return self.error(start, line.indent, LexErrorKind::MisalignedDedent);
@@ -128,9 +141,9 @@ impl Lexer<'_> {
     fn placement(&self, indent: u32) -> Placement {
         let top = self.blocks.top().indent;
         match indent.cmp(&top) {
-            std::cmp::Ordering::Equal => Placement::Here,
-            std::cmp::Ordering::Greater => Placement::Inner,
-            std::cmp::Ordering::Less => match self.blocks.parent_indent() {
+            Ordering::Equal => Placement::Here,
+            Ordering::Greater => Placement::Inner,
+            Ordering::Less => match self.blocks.parent_indent() {
                 Some(parent) if indent > parent => Placement::Misaligned,
                 Some(_) => Placement::Outer,
                 None => Placement::Here,
@@ -138,18 +151,35 @@ impl Lexer<'_> {
         }
     }
 
-    fn open_block(&mut self, indent: u32) {
-        self.emit_zero_width(TokenKind::Indent);
-        self.blocks.blocks.push(Block { indent });
+    /// Past the nesting budget a block gets no `Indent`, and the first such block of a run
+    /// gets an error.
+    fn open_block(&mut self, line: ContentLine) {
+        match self.blocks.depth().cmp(&MAX_NESTING) {
+            Ordering::Less => self.emit_zero_width(TokenKind::Indent),
+            Ordering::Equal => {
+                let start = self.cursor.pos() + line.offset;
+                self.error(start, line.indent, LexErrorKind::TooDeeplyNested);
+            }
+            Ordering::Greater => {}
+        }
+        self.blocks.blocks.push(Block {
+            indent: line.indent,
+        });
     }
 
     fn close_block(&mut self) {
+        if self.blocks.depth() <= MAX_NESTING {
+            self.emit_zero_width(TokenKind::Dedent);
+        }
         self.blocks.blocks.pop();
-        self.emit_zero_width(TokenKind::Dedent);
+        assert!(
+            !self.blocks.blocks.is_empty(),
+            "the root block is never closed"
+        );
     }
 
     fn close_all_blocks(&mut self) {
-        while self.blocks.blocks.len() > 1 {
+        while self.blocks.depth() > 0 {
             self.close_block();
         }
     }

@@ -90,6 +90,8 @@ pub(crate) enum Mode {
     Expr,
     Signature,
     String,
+    /// Past the nesting budget: skipped as `Error` tokens to the matching closer.
+    Skip,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +105,8 @@ pub(crate) enum FrameKind {
     Bracket(Bracket),
     /// A `"` string.
     Quote,
+    /// A bracket past the nesting budget, and everything up to its matching closer.
+    TooDeep,
 }
 
 impl FrameKind {
@@ -122,13 +126,15 @@ impl FrameKind {
             } => Mode::Signature,
             Self::Bracket(bracket) => bracket.mode(),
             Self::Quote => Mode::String,
+            Self::TooDeep => Mode::Skip,
         }
     }
 
-    /// The byte that closes the frame. The line has none: a line break ends it.
+    /// The byte that closes the frame. The line has none: a line break ends it. A skipped
+    /// frame finds its own end.
     pub(crate) fn closer(self) -> Option<u8> {
         match self {
-            Self::Line { .. } => None,
+            Self::Line { .. } | Self::TooDeep => None,
             Self::Bracket(bracket) => Some(bracket.close_byte()),
             Self::Quote => Some(b'"'),
         }
@@ -136,7 +142,7 @@ impl FrameKind {
 
     pub(crate) fn close_kind(self) -> TokenKind {
         match self {
-            Self::Line { .. } => unreachable!("a line is closed by its line break"),
+            Self::Line { .. } | Self::TooDeep => unreachable!("closed by the loop only"),
             Self::Bracket(bracket) => bracket.close_kind(),
             Self::Quote => TokenKind::DoubleQuote,
         }
@@ -180,8 +186,17 @@ pub(crate) enum SigWord {
 /// What a frame remembers between its tokens.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum FrameState {
-    Cmd { position: Position, word: Word },
-    Signature { word: SigWord },
+    Cmd {
+        position: Position,
+        word: Word,
+    },
+    Signature {
+        word: SigWord,
+    },
+    /// How many brackets the skipped text has opened and not closed.
+    Skip {
+        depth: u32,
+    },
     Plain,
 }
 
@@ -203,6 +218,7 @@ impl Frame {
             Mode::Signature => FrameState::Signature {
                 word: SigWord::Outside,
             },
+            Mode::Skip => FrameState::Skip { depth: 0 },
             Mode::Expr | Mode::String => FrameState::Plain,
         };
         Self { kind, start, state }
@@ -213,7 +229,7 @@ impl Frame {
         match self.state {
             FrameState::Cmd { word, .. } => word != Word::Outside,
             FrameState::Signature { word } => word != SigWord::Outside,
-            FrameState::Plain => false,
+            FrameState::Skip { .. } | FrameState::Plain => false,
         }
     }
 
@@ -221,7 +237,9 @@ impl Frame {
         match &mut self.state {
             FrameState::Cmd { word, .. } => *word = Word::Outside,
             FrameState::Signature { word } => *word = SigWord::Outside,
-            FrameState::Plain => unreachable!("only command and signature frames have words"),
+            FrameState::Skip { .. } | FrameState::Plain => {
+                unreachable!("only command and signature frames have words")
+            }
         }
     }
 }

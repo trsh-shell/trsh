@@ -1,5 +1,6 @@
 use crate::LexErrorKind;
 use crate::frames::Bracket;
+use crate::nesting::MAX_NESTING;
 
 /// Where a `$` appeared, so the message can say how to write a literal one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,7 +49,7 @@ fn misaligned_dedent() -> String {
 }
 
 fn too_deeply_nested() -> String {
-    format!("brackets, strings and `$(` must not nest more than {MAX_NESTING} deep")
+    format!("blocks and brackets must not nest more than {MAX_NESTING} deep")
 }
 
 fn unterminated_string() -> String {
@@ -125,5 +126,3 @@ fn unmatched_closer(bracket: Bracket) -> String {
         bracket.close_text()
     )
 }
-
-pub(crate) const MAX_NESTING: usize = 128;

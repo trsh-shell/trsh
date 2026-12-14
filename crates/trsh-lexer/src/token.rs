@@ -21,6 +21,14 @@
 //! single-line: a line break ends a `"` or `'` string with an `UnterminatedString` error, and
 //! inside `"…"`, `\` and a line break is an `Escape` that joins the lines.
 //!
+//! # Nesting
+//!
+//! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
+//! [`MAX_NESTING`](crate::MAX_NESTING) in the emitted tokens, so a parser that recurses once
+//! per level needs no limit of its own. Past it, a block gets no `Indent`/`Dedent` (its lines
+//! sit at the deepest allowed level), and a bracket up to its matching closer is skipped as
+//! `Error` tokens. Each over-deep run gets one `TooDeeplyNested` error covering it.
+//!
 //! # Words
 //!
 //! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word

@@ -15,6 +15,7 @@ mod keyword;
 mod layout;
 mod lexer;
 mod line;
+mod nesting;
 mod signature;
 mod strings;
 mod token;
@@ -28,6 +29,7 @@ use layout::{BlockStack, Progress};
 
 pub use error::{DollarPlace, SpreadPlace};
 pub use frames::Bracket;
+pub use nesting::MAX_NESTING;
 pub use token::{Token, TokenKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

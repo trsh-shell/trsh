@@ -18,7 +18,9 @@ impl Lexer<'_> {
     fn sig_word(&mut self) -> &mut SigWord {
         match &mut self.frame_mut().state {
             FrameState::Signature { word } => word,
-            FrameState::Cmd { .. } | FrameState::Plain => unreachable!("a signature frame"),
+            FrameState::Cmd { .. } | FrameState::Skip { .. } | FrameState::Plain => {
+                unreachable!("a signature frame")
+            }
         }
     }
 

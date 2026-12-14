@@ -13,7 +13,9 @@ impl Lexer<'_> {
     fn cmd_state(&mut self) -> (&mut Position, &mut Word) {
         match &mut self.frame_mut().state {
             FrameState::Cmd { position, word } => (position, word),
-            FrameState::Signature { .. } | FrameState::Plain => unreachable!("a command frame"),
+            FrameState::Signature { .. } | FrameState::Skip { .. } | FrameState::Plain => {
+                unreachable!("a command frame")
+            }
         }
     }
 

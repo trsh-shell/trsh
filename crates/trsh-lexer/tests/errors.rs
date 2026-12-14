@@ -215,8 +215,7 @@ fn too_deeply_nested() {
             LParen "("
             LParen "("
             LParen "("
-            LParen "("
-            LParen "("
+            Error "(())"
             RParen ")"
             RParen ")"
             RParen ")"
@@ -345,13 +344,8 @@ fn too_deeply_nested() {
             RParen ")"
             RParen ")"
             RParen ")"
-            Error ")"
-            Error ")"
             Newline "\n"
-            error 136..137: brackets, strings and `$(` must not nest more than 128 deep
-            error 137..138: brackets, strings and `$(` must not nest more than 128 deep
-            error 266..267: this `)` doesn't close any open bracket
-            error 267..268: this `)` doesn't close any open bracket
+            error 136..140: blocks and brackets must not nest more than 128 deep
         "#]],
     );
 }
@@ -1024,4 +1018,59 @@ echo ... $x ...
             error 26..29: `...` must be directly followed by what it spreads, as in `...$files`
         "#]],
     );
+}
+
+fn count(lexed: &trsh_lexer::Lexed, kind: trsh_lexer::TokenKind) -> usize {
+    lexed
+        .tokens
+        .iter()
+        .filter(|token| token.kind == kind)
+        .count()
+}
+
+#[test]
+fn one_error_per_over_deep_bracket_run() {
+    use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
+    let src = format!("let x = {}{}\n", "(".repeat(200), ")".repeat(200));
+    let lexed = trsh_lexer::lex(&src);
+    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
+    assert_eq!(count(&lexed, TokenKind::LParen), MAX_NESTING);
+    assert_eq!(count(&lexed, TokenKind::RParen), MAX_NESTING);
+}
+
+#[test]
+fn over_deep_run_spans_continuation_lines() {
+    use trsh_lexer::{LexErrorKind, MAX_NESTING};
+    let open = "[".repeat(MAX_NESTING);
+    let close = "]".repeat(MAX_NESTING);
+    let src = format!("let x = {open}(1,\n    2){close}\necho next\n");
+    let lexed = trsh_lexer::lex(&src);
+    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
+    let start = 8 + MAX_NESTING as u32;
+    assert_eq!(lexed.errors[0].range, start..start + 10);
+}
+
+#[test]
+fn blocks_and_brackets_share_the_budget() {
+    use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
+    let mut src = String::new();
+    for depth in 0..MAX_NESTING + 3 {
+        src.push_str(&" ".repeat(depth));
+        src.push_str("if a\n");
+    }
+    src.push_str(&" ".repeat(MAX_NESTING - 1));
+    src.push_str("let x = (1)\n");
+    src.push_str(&" ".repeat(MAX_NESTING));
+    src.push_str("let x = (1)\n");
+    let lexed = trsh_lexer::lex(&src);
+    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    assert_eq!(
+        kinds,
+        [LexErrorKind::TooDeeplyNested, LexErrorKind::TooDeeplyNested]
+    );
+    assert_eq!(count(&lexed, TokenKind::Indent), MAX_NESTING + 1);
+    assert_eq!(count(&lexed, TokenKind::Dedent), MAX_NESTING + 1);
+    assert_eq!(count(&lexed, TokenKind::LParen), 1);
 }

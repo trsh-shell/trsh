@@ -4,8 +4,8 @@
 //! break; brackets, `$(`, `${` and strings push frames, closed by their closing byte. Each
 //! iteration of the loop asks the innermost frame what the next token is.
 
-use crate::error::MAX_NESTING;
 use crate::frames::{Bracket, Frame, FrameKind, LineMode, Mode};
+use crate::nesting::MAX_NESTING;
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
 
 /// Whether the line after a line break inside a frame continues the statement.
@@ -66,9 +66,9 @@ impl Lexer<'_> {
         }
     }
 
-    pub(crate) fn unexpected_char(&mut self) -> TokenKind {
+    pub(crate) fn unexpected_char(&mut self) {
         let found = self.cursor.char_at(0);
-        self.bump_error(found.len_utf8() as u32, LexErrorKind::UnexpectedChar(found))
+        self.bump_error(found.len_utf8() as u32, LexErrorKind::UnexpectedChar(found));
     }
 
     pub(crate) fn frame(&self) -> &Frame {
@@ -79,29 +79,24 @@ impl Lexer<'_> {
         self.frames.last_mut().expect("a line is being lexed")
     }
 
-    /// Emits the opener of `bracket` and pushes its frame.
-    pub(crate) fn open_bracket(&mut self, bracket: Bracket) -> TokenKind {
-        let start = self.cursor.pos();
-        let kind = self.bump(bracket.open_kind(), bracket.open_len());
-        if self.frames.len() > MAX_NESTING {
-            self.error(start, bracket.open_len(), LexErrorKind::TooDeeplyNested);
-            return kind;
+    /// Emits the opener of `bracket` and pushes its frame, or skips the bracket if it is past
+    /// the nesting budget.
+    pub(crate) fn open_bracket(&mut self, bracket: Bracket) {
+        if self.nesting_depth() >= MAX_NESTING {
+            return self.open_too_deep();
         }
+        let start = self.cursor.pos();
+        self.bump(bracket.open_kind(), bracket.open_len());
         self.frames
             .push(Frame::new(FrameKind::Bracket(bracket), start));
-        kind
     }
 
-    /// Emits a `"` and pushes the string's frame.
-    pub(crate) fn open_quote(&mut self) -> TokenKind {
+    /// Emits a `"` and pushes the string's frame. Strings don't count toward the nesting
+    /// budget: only a bracket can nest inside one.
+    pub(crate) fn open_quote(&mut self) {
         let start = self.cursor.pos();
-        let kind = self.bump(TokenKind::DoubleQuote, 1);
-        if self.frames.len() > MAX_NESTING {
-            self.error(start, 1, LexErrorKind::TooDeeplyNested);
-            return kind;
-        }
+        self.bump(TokenKind::DoubleQuote, 1);
         self.frames.push(Frame::new(FrameKind::Quote, start));
-        kind
     }
 
     /// Lexes the rest of a logical line in `mode`, through the `Newline` that ends it.
@@ -136,6 +131,7 @@ impl Lexer<'_> {
                 }
                 Mode::Signature => self.signature_token(byte),
                 Mode::String => self.dq_token(byte),
+                Mode::Skip => self.skip_too_deep(),
             }
         }
         assert!(
@@ -166,13 +162,18 @@ impl Lexer<'_> {
                 self.frames.pop();
             }
             FrameKind::Quote => self.pop_unclosed(),
-            FrameKind::Bracket(bracket) => match self.next_line_after(len, bracket.close_byte()) {
-                NextLine::Continues => {
-                    self.bump(TokenKind::TriviaNewline, len);
-                    self.lex_trivia_lines();
-                }
-                NextLine::Offside => self.close_open_frames(),
-            },
+            FrameKind::Bracket(bracket) => self.break_in_frame(len, Some(bracket.close_byte())),
+            FrameKind::TooDeep => self.break_in_frame(len, None),
+        }
+    }
+
+    fn break_in_frame(&mut self, len: u32, closer: Option<u8>) {
+        match self.next_line_after(len, closer) {
+            NextLine::Continues => {
+                self.bump(TokenKind::TriviaNewline, len);
+                self.lex_trivia_lines();
+            }
+            NextLine::Offside => self.close_open_frames(),
         }
     }
 
@@ -180,14 +181,16 @@ impl Lexer<'_> {
     /// more than the line the statement starts on, or if it starts with `closer`, the
     /// innermost frame's closer, as a `]` or `)` on its own line does. Blank and comment-only
     /// lines don't count. The end of input doesn't continue anything.
-    fn next_line_after(&self, newline: u32, closer: u8) -> NextLine {
+    fn next_line_after(&self, newline: u32, closer: Option<u8>) -> NextLine {
         let FrameKind::Line { indent, .. } = self.frames[0].kind else {
             unreachable!("the root frame is the line");
         };
         match self.cursor.next_content_line(newline) {
             Some(line)
                 if line.indent > indent
-                    || self.cursor.peek_at(line.offset + line.indent) == Some(closer) =>
+                    || closer.is_some_and(|closer| {
+                        self.cursor.peek_at(line.offset + line.indent) == Some(closer)
+                    }) =>
             {
                 NextLine::Continues
             }
@@ -212,7 +215,7 @@ impl Lexer<'_> {
                 self.emit_zero_width(TokenKind::Newline);
                 self.frames.pop();
             }
-            FrameKind::Quote | FrameKind::Bracket(_) => self.pop_unclosed(),
+            FrameKind::Quote | FrameKind::Bracket(_) | FrameKind::TooDeep => self.pop_unclosed(),
         }
     }
 
@@ -236,6 +239,7 @@ impl Lexer<'_> {
                 );
             }
             FrameKind::Quote => self.error(frame.start, 1, LexErrorKind::UnterminatedString),
+            FrameKind::TooDeep => self.report_too_deep(frame.start),
         }
     }
 }
