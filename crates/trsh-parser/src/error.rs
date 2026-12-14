@@ -1,9 +1,13 @@
 use std::fmt;
 use std::ops::Range;
 
+use trsh_diag::DiagId;
 use trsh_lexer::{StmtKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
+
+/// A parser error, by its index in [`Parse::errors`](crate::Parse::errors).
+pub type ParseErrorId = DiagId<ParseError>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {

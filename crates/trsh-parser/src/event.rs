@@ -1,9 +1,9 @@
 use std::ops::Range;
 
-use trsh_lexer::{Token, TokenKind};
+use trsh_lexer::{ErrorGuaranteed, LexErrorId, Token, TokenKind};
 
-use crate::NodeKind;
 use crate::parser::MAX_TREE_DEPTH;
+use crate::{NodeKind, ParseErrorId};
 
 /// One step of building the tree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,7 +12,7 @@ pub enum Event {
     /// `Open` that many events further on, which must be opened first (this is
     /// how an already-parsed node gets wrapped, as in `a + b`).
     Open {
-        kind: NodeKind,
+        node: Node,
         forward_parent: Option<u32>,
     },
     Close,
@@ -20,9 +20,64 @@ pub enum Event {
     Token,
 }
 
+/// A node of the tree: its kind, and if it is an `Error` node, the error it stands for. Only
+/// an error's id makes an `Error` node, so every one has a diagnostic that explains it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Node {
+    kind: NodeKind,
+    error: Option<ErrorCause>,
+}
+
+impl Node {
+    /// A node of `kind`, which must not be `Error`: see [`Node::error`].
+    pub fn new(kind: NodeKind) -> Node {
+        assert_ne!(
+            kind,
+            NodeKind::Error,
+            "an Error node is made from its error"
+        );
+        Node { kind, error: None }
+    }
+
+    /// An `Error` node, standing for `error`.
+    pub fn error(error: ErrorCause) -> Node {
+        Node {
+            kind: NodeKind::Error,
+            error: Some(error),
+        }
+    }
+
+    pub fn kind(self) -> NodeKind {
+        self.kind
+    }
+
+    /// The error an `Error` node stands for; `None` for any other node.
+    pub fn cause(self) -> Option<ErrorCause> {
+        self.error
+    }
+}
+
+/// The diagnostic an `Error` node stands for: the parser's, or the lexer's for an invalid
+/// token or a cut the node is there because of. Each is an index into the errors of the
+/// [`Parse`](crate::Parse) or the [`Lexed`](trsh_lexer::Lexed).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ErrorCause {
+    Lex(LexErrorId),
+    Parse(ParseErrorId),
+}
+
+impl ErrorCause {
+    pub fn guaranteed(self) -> ErrorGuaranteed {
+        match self {
+            ErrorCause::Lex(error) => error.guaranteed(),
+            ErrorCause::Parse(error) => error.guaranteed(),
+        }
+    }
+}
+
 /// Receives a tree as [`replay`] walks the events.
 pub trait Sink {
-    fn open(&mut self, kind: NodeKind);
+    fn open(&mut self, node: Node);
     /// Called for every token, trivia included, in source order.
     fn token(&mut self, kind: TokenKind, range: Range<u32>);
     fn close(&mut self);
@@ -44,13 +99,13 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     for (index, event) in events.iter().enumerate() {
         match *event {
             Event::Open {
-                kind,
+                node,
                 forward_parent,
             } => {
                 if moved[index] {
                     continue;
                 }
-                forward_chain(events, index, kind, forward_parent, &mut moved, &mut chain);
+                forward_chain(events, index, node, forward_parent, &mut moved, &mut chain);
                 replayer.open_chain(&chain);
             }
             Event::Close => replayer.close(),
@@ -78,10 +133,10 @@ pub(crate) fn check_tree(events: &[Event], tokens: usize) {
         match *event {
             Event::Open { .. } if moved[index] => {}
             Event::Open {
-                kind,
+                node,
                 forward_parent,
             } => {
-                forward_chain(events, index, kind, forward_parent, &mut moved, &mut chain);
+                forward_chain(events, index, node, forward_parent, &mut moved, &mut chain);
                 if depth == 0 {
                     roots += 1;
                 }
@@ -104,18 +159,18 @@ pub(crate) fn check_tree(events: &[Event], tokens: usize) {
     );
 }
 
-/// Collects `kind` and its forward parents, innermost first, and marks the
+/// Collects `node` and its forward parents, innermost first, and marks the
 /// parents as moved so they aren't opened again in place.
 fn forward_chain(
     events: &[Event],
     index: usize,
-    kind: NodeKind,
+    node: Node,
     forward_parent: Option<u32>,
     moved: &mut [bool],
-    chain: &mut Vec<NodeKind>,
+    chain: &mut Vec<Node>,
 ) {
     chain.clear();
-    chain.push(kind);
+    chain.push(node);
     let mut parent = forward_parent;
     let mut at = index;
     while let Some(distance) = parent {
@@ -125,10 +180,10 @@ fn forward_chain(
         moved[at] = true;
         match events[at] {
             Event::Open {
-                kind,
+                node,
                 forward_parent,
             } => {
-                chain.push(kind);
+                chain.push(node);
                 parent = forward_parent;
             }
             Event::Close | Event::Token => panic!("a forward parent must be an Open event"),
@@ -145,12 +200,12 @@ struct Replayer<'a, S> {
 }
 
 impl<S: Sink> Replayer<'_, S> {
-    fn open_chain(&mut self, chain: &[NodeKind]) {
+    fn open_chain(&mut self, chain: &[Node]) {
         if self.depth > 0 {
             self.trivia();
         }
-        for &kind in chain.iter().rev() {
-            self.sink.open(kind);
+        for &node in chain.iter().rev() {
+            self.sink.open(node);
             self.depth += 1;
         }
     }

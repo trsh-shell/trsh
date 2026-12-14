@@ -56,6 +56,11 @@
 //! consumed token) is reported, and tokens skipped there extend that error. A spot is passed
 //! by consuming a token past it, so nothing carries over to the next line.
 //!
+//! **Error nodes.** An `Error` node is completed only from the error that explains it
+//! ([`Marker::complete_error`]): a parser error, or the lexer error of an invalid token or cut
+//! it is there because of. Where nothing new is reported because something was at the spot,
+//! the node stands for that.
+//!
 //! **Cuts.** A bracket or string ends at its closer, or at the lexer's `Cut`, which sits in
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
 //! is reported, since the lexer reported the cut; tokens skipped after it still are.
@@ -101,11 +106,11 @@ mod def;
 mod expr;
 mod stmt;
 
-use trsh_lexer::TokenKind;
+use trsh_lexer::{LexErrorId, TokenKind};
 
-use crate::parser::{CompletedMarker, ErrorId, Marker, Parser, Progress};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind, ParseErrorKind};
+use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
 pub(crate) use stmt::source_file;
 
@@ -113,13 +118,13 @@ pub(crate) use stmt::source_file;
 #[derive(Debug, Clone, Copy)]
 enum Outcome {
     Clean,
-    /// Its line ended in an error: a block under it is part of that error.
-    LineError,
+    /// Its line ended in this error: a block under it is part of it.
+    LineError(ErrorCause),
     /// It is a header whose block is missing, reported as this error. A header split from its
     /// block by a line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and
     /// `--dry`, has its block under the next line: a block under the next statement is part of
     /// this error.
-    MissingBlock(ErrorId),
+    MissingBlock(ParseErrorId),
 }
 
 /// A parsed statement: its node, and how it ended.
@@ -151,8 +156,8 @@ fn block_after_header(p: &mut Parser) -> Outcome {
         return Outcome::Clean;
     }
     match line {
-        LineEnd::Clean | LineEnd::Error => Outcome::MissingBlock(p.error_missing_block()),
-        LineEnd::Cut => Outcome::LineError,
+        LineEnd::Clean | LineEnd::Error(_) => Outcome::MissingBlock(p.error_missing_block()),
+        LineEnd::Cut(cut) => Outcome::LineError(ErrorCause::Lex(cut)),
     }
 }
 
@@ -174,23 +179,25 @@ fn block(p: &mut Parser) -> CompletedMarker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LineEnd {
     Clean,
-    /// In an error, reported at its end or skipped up to it.
-    Error,
-    /// Where the lexer cut a bracket or string, which may have taken the lines after it.
-    Cut,
+    /// In this error, reported at its end or skipped up to it.
+    Error(ErrorCause),
+    /// Where the lexer cut a bracket or string, as this error, which may have taken the lines
+    /// after it.
+    Cut(LexErrorId),
 }
 
 /// Ends a simple statement or a header line: consumes its `Newline`, after skipping and
 /// reporting anything left on the line.
 fn line_end(p: &mut Parser) -> LineEnd {
-    let skipped = !p.at_line_end();
-    if skipped {
-        p.skip_to_line_end(Expected::LineEnd);
-    }
-    let end = if p.after_cut() {
-        LineEnd::Cut
-    } else if skipped || p.marked().is_some() {
-        LineEnd::Error
+    let skipped = if p.at_line_end() {
+        None
+    } else {
+        Some(p.skip_to_line_end(Expected::LineEnd))
+    };
+    let end = if let Some(cut) = p.cut_before() {
+        LineEnd::Cut(cut)
+    } else if let Some(error) = skipped.or_else(|| p.marked()) {
+        LineEnd::Error(error)
     } else {
         LineEnd::Clean
     };
@@ -202,7 +209,8 @@ fn line_end(p: &mut Parser) -> LineEnd {
 fn simple_stmt_end(p: &mut Parser, m: Marker, kind: NodeKind) -> Stmt {
     let outcome = match line_end(p) {
         LineEnd::Clean => Outcome::Clean,
-        LineEnd::Error | LineEnd::Cut => Outcome::LineError,
+        LineEnd::Error(error) => Outcome::LineError(error),
+        LineEnd::Cut(cut) => Outcome::LineError(ErrorCause::Lex(cut)),
     };
     Stmt::new(p, m, kind, outcome)
 }

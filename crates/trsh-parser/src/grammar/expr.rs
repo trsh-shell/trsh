@@ -2,9 +2,9 @@ use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, Marked, Marker, Parser, Progress};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind, ParseErrorKind, Reserved};
+use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
 
 const LITERAL: TokenSet = TokenSet::new(&[
     TokenKind::Int,
@@ -429,15 +429,23 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 /// this spot already, which the skipped tokens then extend.
 fn invalid_place(p: &mut Parser, start: usize, end: TokenSet) {
     let marked = p.marked();
-    p.skip_until(end);
-    match marked {
+    p.skip_until(end, |p, _| match marked {
         None => {
             let range = p.range_since(start);
-            p.error(range, ParseErrorKind::InvalidAssignTarget);
+            ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
         }
-        Some(Marked::Parser(error)) => p.extend_error(error),
-        Some(Marked::LexerToken) => {}
+        Some(marked) => extend_marked(p, marked),
+    });
+}
+
+/// Extends `marked`, reported where tokens were just skipped from, over them, if the parser
+/// reported it; an invalid token's error covers them already.
+fn extend_marked(p: &mut Parser, marked: ErrorCause) -> ErrorCause {
+    match marked {
+        ErrorCause::Parse(error) => p.extend_error(error),
+        ErrorCause::Lex(_) => {}
     }
+    marked
 }
 
 fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
@@ -573,18 +581,15 @@ fn reserved(p: &mut Parser) -> CompletedMarker {
         .expect("at a reserved keyword");
     let range = p.current_range();
     let marked = p.marked();
-    let m = p.start();
-    p.bump();
-    p.bump_to_cut();
-    let skipped = m.complete(p, NodeKind::Error);
-    match marked {
-        None => {
-            p.error(range, ParseErrorKind::NotSupportedYet { keyword });
-        }
-        Some(Marked::Parser(error)) => p.extend_error(error),
-        Some(Marked::LexerToken) => {}
-    }
-    skipped
+    let skip = |p: &mut Parser| {
+        p.bump();
+        p.bump_to_cut();
+    };
+    let skipped = p.skip_in_error(skip, |p, _| match marked {
+        None => ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword })),
+        Some(marked) => extend_marked(p, marked),
+    });
+    skipped.marker
 }
 
 /// `(expr)`: in an expression, an `(expr)` argument or what `...` spreads.

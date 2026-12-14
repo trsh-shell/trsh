@@ -5,9 +5,9 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use expect_test::Expect;
-use trsh_lexer::{Lexed, Source, Token, TokenKind};
+use trsh_lexer::{Lexed, Source, TokenKind};
 
-use trsh_parser::{NodeKind, Sink, parse, replay};
+use trsh_parser::{Node, Sink, parse, replay};
 
 /// Lexes `src`, which tests keep small.
 pub fn lex(src: &str) -> Lexed {
@@ -23,7 +23,7 @@ pub fn check(src: &str, expect: &Expect) {
 /// too deep to read.
 pub fn check_outline(src: &str, depth: usize, expect: &Expect) {
     let lexed = lex(src);
-    let mut out = print_tree(&lexed.tokens, src, depth);
+    let mut out = print_tree(&lexed, src, depth);
     for line in diagnostics(src) {
         writeln!(out, "{line}").unwrap();
     }
@@ -33,7 +33,7 @@ pub fn check_outline(src: &str, depth: usize, expect: &Expect) {
 /// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's.
 pub fn diagnostics(src: &str) -> Vec<String> {
     let lexed = lex(src);
-    let parsed = parse(&lexed.tokens);
+    let parsed = parse(&lexed);
     let parse_errors = parsed.errors.iter().map(|error| {
         let Range { start, end } = &error.range;
         format!("error {start}..{end}: {error}")
@@ -50,10 +50,11 @@ pub fn diagnostics(src: &str) -> Vec<String> {
 }
 
 /// The tree replayed from the events, trivia included, down to `max_depth`.
-fn print_tree(tokens: &[Token], src: &str, max_depth: usize) -> String {
+fn print_tree(lexed: &Lexed, src: &str, max_depth: usize) -> String {
+    let tokens = &lexed.tokens;
     let len: u32 = tokens.iter().map(|token| token.len).sum();
     assert_eq!(len as usize, src.len(), "the tokens must cover the source");
-    let parsed = parse(tokens);
+    let parsed = parse(lexed);
     let mut printer = Printer {
         src,
         out: String::new(),
@@ -80,10 +81,10 @@ impl Printer<'_> {
 }
 
 impl Sink for Printer<'_> {
-    fn open(&mut self, kind: NodeKind) {
+    fn open(&mut self, node: Node) {
         if self.depth < self.max_depth {
             self.indent();
-            writeln!(self.out, "{kind:?}").unwrap();
+            writeln!(self.out, "{:?}", node.kind()).unwrap();
         }
         self.depth += 1;
     }

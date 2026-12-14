@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+trsh-diag.workspace = true
 trsh-lexer.workspace = true
 
 [dev-dependencies]

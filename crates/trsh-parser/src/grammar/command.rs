@@ -5,7 +5,7 @@ use trsh_lexer::TokenKind;
 use super::expr;
 use crate::parser::{CompletedMarker, Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind, ParseErrorKind};
+use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind};
 
 /// The parts a word is made of, after an optional `...` and `(expr)`.
 pub(super) const WORD_PART: TokenSet = TokenSet::new(&[
@@ -237,18 +237,18 @@ fn word_part(p: &mut Parser) {
 /// token, which the lexer reported.
 fn word_end(p: &mut Parser) {
     if p.at_set(WORD_PART) {
-        let error = if p.at(TokenKind::Error) {
-            None
+        let cause = if p.at(TokenKind::Error) {
+            p.current_lex_error()
         } else {
             let range = p.current_range();
-            Some(p.error(range, ParseErrorKind::ExprArgNotWhole))
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ExprArgNotWhole))
         };
-        let m = p.start();
-        word_parts(p);
-        m.complete(p, NodeKind::Error);
-        if let Some(error) = error {
-            p.extend_error(error);
-        }
+        p.skip_in_error(word_parts, |p, _| {
+            if let ErrorCause::Parse(error) = cause {
+                p.extend_error(error);
+            }
+            cause
+        });
     }
     assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
 }

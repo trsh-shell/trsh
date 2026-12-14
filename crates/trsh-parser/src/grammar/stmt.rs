@@ -3,7 +3,7 @@ use trsh_lexer::{StmtKeyword, TokenKind};
 use super::{Outcome, Stmt, block, block_after_header, command, def, expr, name, simple_stmt_end};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Clause, Expected, NodeKind, ParseErrorKind, Reserved};
+use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
 
 /// Keywords reserved for constructs that aren't supported yet.
 pub(super) const RESERVED: TokenSet = TokenSet::new(&[
@@ -51,11 +51,11 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
         p.eat(TokenKind::CutBlock);
         return outcome;
     }
-    let split_header = match (before, outcome) {
-        (Outcome::MissingBlock(error), _) => Some(error),
-        (Outcome::Clean | Outcome::LineError, Outcome::LineError) => None,
-        (Outcome::Clean | Outcome::LineError, Outcome::Clean) => return outcome,
-        (Outcome::Clean | Outcome::LineError, Outcome::MissingBlock(_)) => {
+    let (cause, split_header) = match (before, outcome) {
+        (Outcome::MissingBlock(error), _) => (ErrorCause::Parse(error), Some(error)),
+        (Outcome::Clean | Outcome::LineError(_), Outcome::LineError(error)) => (error, None),
+        (Outcome::Clean | Outcome::LineError(_), Outcome::Clean) => return outcome,
+        (Outcome::Clean | Outcome::LineError(_), Outcome::MissingBlock(_)) => {
             unreachable!("a header reported without a block has no block after it")
         }
     };
@@ -65,7 +65,7 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
         p.start()
     };
     block(p);
-    m.complete(p, NodeKind::Error);
+    m.complete_error(p, cause);
     if let Some(error) = split_header {
         p.extend_error(error);
     }
@@ -120,10 +120,10 @@ fn other_stmt(p: &mut Parser) -> Stmt {
     } else if p.at(TokenKind::Indent) {
         unexpected_indent(p)
     } else {
-        let marker = p.skip_line(Expected::Statement);
+        let skipped = p.skip_line(Expected::Statement);
         Stmt {
-            marker,
-            outcome: Outcome::LineError,
+            marker: skipped.marker,
+            outcome: Outcome::LineError(skipped.cause),
         }
     }
 }
@@ -199,8 +199,9 @@ fn else_clause(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     if p.at(TokenKind::IfKw) {
-        let range = p.skip_rest_of_line_in_error();
-        p.error(range, ParseErrorKind::ElseIf);
+        p.skip_rest_of_line_in_error(|p, range| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ElseIf))
+        });
     }
     let outcome = block_after_header(p);
     Stmt::new(p, m, NodeKind::ElseClause, outcome)
@@ -239,7 +240,7 @@ fn return_stmt(p: &mut Parser) -> Stmt {
 /// `finally` lines after it and their blocks, in one `Error` node with one error.
 fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
     let range = p.current_range();
-    p.error(range, ParseErrorKind::NotSupportedYet { keyword });
+    let error = p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     let m = p.start();
     let mut progress = Progress::default();
     loop {
@@ -253,7 +254,7 @@ fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
             break;
         }
     }
-    let marker = m.complete(p, NodeKind::Error);
+    let marker = m.complete_error(p, ErrorCause::Parse(error));
     Stmt {
         marker,
         outcome: Outcome::Clean,
@@ -263,14 +264,14 @@ fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
 /// A clause with nothing to attach to: parsed as itself, inside an `Error`.
 fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
     let range = p.current_range();
-    p.error(range, ParseErrorKind::OrphanClause { clause });
+    let error = p.error(range, ParseErrorKind::OrphanClause { clause });
     let m = p.start();
     let outcome = match clause {
         Clause::Elif => elif_clause(p),
         Clause::Else => else_clause(p),
     }
     .outcome;
-    let marker = m.complete(p, NodeKind::Error);
+    let marker = m.complete_error(p, ErrorCause::Parse(error));
     Stmt { marker, outcome }
 }
 
@@ -278,8 +279,11 @@ fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
 /// its first line's indentation.
 fn unexpected_indent(p: &mut Parser) -> Stmt {
     let range = p.indentation_before(1);
-    p.error(range, ParseErrorKind::UnexpectedIndent);
+    let error = p.error(range, ParseErrorKind::UnexpectedIndent);
     let m = p.start();
     block(p);
-    Stmt::new(p, m, NodeKind::Error, Outcome::Clean)
+    Stmt {
+        marker: m.complete_error(p, ErrorCause::Parse(error)),
+        outcome: Outcome::Clean,
+    }
 }

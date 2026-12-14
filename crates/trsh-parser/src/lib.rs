@@ -10,10 +10,10 @@ mod parser;
 mod syntax_kind;
 mod token_set;
 
-use trsh_lexer::Token;
+use trsh_lexer::Lexed;
 
-pub use error::{Clause, Expected, Found, ParseError, ParseErrorKind, Reserved};
-pub use event::{Event, Sink, replay};
+pub use error::{Clause, Expected, Found, ParseError, ParseErrorId, ParseErrorKind, Reserved};
+pub use event::{ErrorCause, Event, Node, Sink, replay};
 pub use parser::{MAX_NODES_PER_LEVEL, MAX_RECURSION, MAX_TREE_DEPTH};
 pub use syntax_kind::{NodeKind, SyntaxKind};
 
@@ -22,14 +22,14 @@ pub use syntax_kind::{NodeKind, SyntaxKind};
 pub struct Parse {
     pub events: Vec<Event>,
     /// Sorted by where each error starts; errors that start together keep the order they
-    /// were found in.
+    /// were found in. A [`ParseErrorId`] is an index into it.
     pub errors: Vec<ParseError>,
 }
 
-/// Parses a whole source file from the lexer's tokens, trivia included.
+/// Parses a whole source file from what the lexer made of it, trivia included.
 /// Never panics on bad input, and every token ends up in the events.
-pub fn parse(tokens: &[Token]) -> Parse {
-    let mut p = parser::Parser::new(tokens);
+pub fn parse(lexed: &Lexed) -> Parse {
+    let mut p = parser::Parser::new(lexed);
     grammar::source_file(&mut p);
     p.finish()
 }

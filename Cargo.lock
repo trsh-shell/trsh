@@ -425,6 +425,7 @@ version = "0.1.0"
 dependencies = [
  "expect-test",
  "proptest",
+ "trsh-diag",
  "trsh-lexer",
  "trsh-test-support",
 ]

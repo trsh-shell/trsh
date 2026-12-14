@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use proptest::prelude::*;
 use trsh_lexer::TokenKind;
-use trsh_parser::{MAX_RECURSION, MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
+use trsh_parser::{ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, Sink, parse, replay};
 use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
 
 use crate::common;
@@ -13,8 +13,10 @@ use crate::common;
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
 /// error about something missing there is placed, to the end of its last token. Also its
 /// parent's kind, and its first and last non-trivia tokens, if it has any.
-struct Node {
+struct Recorded {
     kind: NodeKind,
+    /// The error an `Error` node stands for.
+    cause: Option<ErrorCause>,
     range: Range<u32>,
     parent: Option<NodeKind>,
     first: Option<TokenKind>,
@@ -23,7 +25,7 @@ struct Node {
 
 /// A node still open in a replay.
 struct OpenNode {
-    kind: NodeKind,
+    node: Node,
     start: u32,
     /// How many non-trivia tokens came before it: its first is the next one.
     significant_before: usize,
@@ -36,7 +38,7 @@ struct Recorder {
     /// The kind of every non-trivia token, so each node finds its first and last when it closes.
     significant: Vec<TokenKind>,
     open: Vec<OpenNode>,
-    nodes: Vec<Node>,
+    nodes: Vec<Recorded>,
     /// The end of the last token, and of the last non-trivia token.
     end: u32,
     significant_end: u32,
@@ -45,9 +47,9 @@ struct Recorder {
 }
 
 impl Sink for Recorder {
-    fn open(&mut self, kind: NodeKind) {
+    fn open(&mut self, node: Node) {
         self.open.push(OpenNode {
-            kind,
+            node,
             start: self.significant_end,
             significant_before: self.significant.len(),
         });
@@ -67,26 +69,30 @@ impl Sink for Recorder {
     fn close(&mut self) {
         let node = self.open.pop().expect("more closes than opens");
         let inside = &self.significant[node.significant_before..];
-        self.nodes.push(Node {
-            kind: node.kind,
+        self.nodes.push(Recorded {
+            kind: node.node.kind(),
+            cause: node.node.cause(),
             range: node.start..self.end.max(node.start),
-            parent: self.open.last().map(|parent| parent.kind),
+            parent: self.open.last().map(|parent| parent.node.kind()),
             first: inside.first().copied(),
             last: inside.last().copied(),
         });
     }
 }
 
-/// Every diagnostic's range, from the lexer and the parser.
+/// Every diagnostic's range, from the lexer and the parser; the nodes; and for each error an
+/// `Error` node can stand for, the ranges it is at.
 struct Parsed {
     diagnostics: Vec<Range<u32>>,
-    nodes: Vec<Node>,
+    nodes: Vec<Recorded>,
+    lex_errors: Vec<Vec<Range<u32>>>,
+    parse_errors: Vec<Range<u32>>,
 }
 
 /// Lexes and parses `src`, checking the tree covers every token once, in order.
 fn check_parse(src: &str) -> Parsed {
     let lexed = common::lex(src);
-    let parsed = parse(&lexed.tokens);
+    let parsed = parse(&lexed);
     let mut recorder = Recorder::default();
     replay(&parsed.events, &lexed.tokens, &mut recorder);
     assert!(recorder.open.is_empty(), "every node is closed");
@@ -120,28 +126,51 @@ fn check_parse(src: &str) -> Parsed {
         .map(|error| error.range.clone())
         .chain(parsed.errors.iter().map(|error| error.range.clone()))
         .collect();
+    let mut lex_errors: Vec<Vec<Range<u32>>> = lexed
+        .errors
+        .iter()
+        .map(|error| vec![error.range.clone()])
+        .collect();
+    for reported in &lexed.reported {
+        lex_errors[reported.error.index()].push(expected[reported.token as usize].clone());
+    }
     Parsed {
         diagnostics,
         nodes: recorder.nodes,
+        lex_errors,
+        parse_errors: parsed
+            .errors
+            .iter()
+            .map(|error| error.range.clone())
+            .collect(),
     }
 }
 
-/// Every `Error` node overlaps a diagnostic, touching counting for zero-width ranges; so
-/// without diagnostics there are no `Error` nodes.
+/// Every `Error` node, and only an `Error` node, stands for an error, which overlaps or touches
+/// it: the error's range, or for a lexer error, a token that stands for it, as a `Cut` does
+/// for its `Unclosed` error. So without diagnostics there are no `Error` nodes.
 fn check_error_nodes(src: &str, parsed: &Parsed) {
-    for node in parsed
-        .nodes
-        .iter()
-        .filter(|node| node.kind == NodeKind::Error)
-    {
+    for node in &parsed.nodes {
         let range = &node.range;
-        let overlaps = parsed
-            .diagnostics
+        let Some(cause) = node.cause else {
+            assert_ne!(node.kind, NodeKind::Error, "an Error node has an error");
+            continue;
+        };
+        assert_eq!(
+            node.kind,
+            NodeKind::Error,
+            "only an Error node has an error"
+        );
+        let places = match cause {
+            ErrorCause::Lex(error) => &parsed.lex_errors[error.index()][..],
+            ErrorCause::Parse(error) => std::slice::from_ref(&parsed.parse_errors[error.index()]),
+        };
+        let touches = places
             .iter()
-            .any(|diagnostic| diagnostic.start <= range.end && range.start <= diagnostic.end);
+            .any(|place| place.start <= range.end && range.start <= place.end);
         assert!(
-            overlaps,
-            "the Error node at {range:?} must overlap a diagnostic, in {src:?}"
+            touches,
+            "the Error node at {range:?} must touch its error, {cause:?} at {places:?}, in {src:?}"
         );
     }
 }
