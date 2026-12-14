@@ -436,6 +436,7 @@ fn offside_line_closes_open_frames() {
               LParen "("
               Int "1"
               Comma ","
+              Cut
               Newline "\n"
               Whitespace "    "
               WordText "echo"
@@ -517,6 +518,8 @@ fn only_the_innermost_closer_continues() {
             LBracket "["
             Int "1"
             Comma ","
+            Cut
+            Cut
             Newline "\n"
             WordText ")"
             WordEnd
@@ -561,6 +564,7 @@ echo b
             LBracket "["
             Int "1"
             Comma ","
+            Cut
             Newline "\n"
             Comment "# above echo"
             TriviaNewline "\n"
@@ -593,7 +597,9 @@ echo b
             Ident "a"
             Whitespace " "
             Plus "+"
+            Cut
             WordEnd
+            Cut
             WordEnd
             Newline "\n"
             WordText "echo"
@@ -619,6 +625,7 @@ fn unclosed_string_in_brackets_recovers_on_the_next_line() {
             LParen "("
             DoubleQuote "\""
             StrText "abc"
+            Cut
             TriviaNewline "\n"
             Whitespace "  "
             Comma ","

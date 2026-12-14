@@ -33,6 +33,10 @@
 //! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
 //! a signature parameter); a `Word` nested inside one of those holds only parts.
 //!
+//! **Cuts.** A bracket or `"` string ends at its closer, or at the lexer's `Cut`, which sits
+//! in the bracket's node where the closer would be. Nothing missing at a `Cut` or right after
+//! it is reported, since the lexer reported the cut; tokens skipped after it still are.
+//!
 //! **A block under an error.** An indented block that no header opens is an error, unless the
 //! line above it ended in an error: then the block is taken as part of that error and
 //! skipped, and the statement and the block are wrapped in one `Error` node.

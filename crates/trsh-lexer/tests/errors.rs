@@ -362,6 +362,7 @@ echo next
             Whitespace " "
             DoubleQuote "\""
             StrText "abc"
+            Cut
             WordEnd
             Newline "\n"
             WordText "echo"
@@ -409,6 +410,7 @@ fn unterminated_string_at_eof() {
             Whitespace " "
             DoubleQuote "\""
             StrText "abc"
+            Cut
             WordEnd
             Newline
             error 5..6: this string must be closed with a matching quote on the same line
@@ -618,6 +620,7 @@ fn backslash_at_eof_in_string() {
             DoubleQuote "\""
             StrText "a"
             StrText "\\"
+            Cut
             WordEnd
             Newline
             error 5..6: this string must be closed with a matching quote on the same line
@@ -696,12 +699,14 @@ echo $(ls
             Ident "f"
             LParen "("
             Ident "a"
+            Cut
             Newline "\n"
             WordText "echo"
             WordEnd
             Whitespace " "
             DollarBrace "${"
             Ident "a"
+            Cut
             WordEnd
             Newline "\n"
             WordText "echo"
@@ -710,6 +715,7 @@ echo $(ls
             DollarParen "$("
             WordText "ls"
             WordEnd
+            Cut
             WordEnd
             Newline "\n"
             error 9..10: this `(` must be closed with `)`
@@ -734,6 +740,7 @@ fn unclosed_bracket_at_eof() {
             LBracket "["
             Int "1"
             Comma ","
+            Cut
             Newline "\n"
             error 8..9: this `[` must be closed with `]`
         "#]],
@@ -769,6 +776,7 @@ let y = (a]
             LParen "("
             Ident "a"
             Error "]"
+            Cut
             Newline "\n"
             error 9..10: this `)` doesn't close any open bracket
             error 11..12: this `]` doesn't close any open bracket
@@ -836,6 +844,7 @@ echo c
               Whitespace " "
               DoubleQuote "\""
               StrText "abc"
+              Cut
               WordEnd
               Newline "\n"
               Whitespace "    "
@@ -899,6 +908,7 @@ fn unclosed_capture_at_eof() {
             Whitespace " "
             WordText "x"
             WordEnd
+            Cut
             WordEnd
             Newline "\n"
             error 5..7: this `$(` must be closed with `)`
@@ -1163,6 +1173,7 @@ echo $(curl ${[env}) "${(a]}"
             Comma ","
             Whitespace " "
             Int "2"
+            Cut
             RParen ")"
             Newline "\n"
             WordText "echo"
@@ -1175,6 +1186,7 @@ echo $(curl ${[env}) "${(a]}"
             DollarBrace "${"
             LBracket "["
             Ident "env"
+            Cut
             RBrace "}"
             WordEnd
             RParen ")"
@@ -1185,6 +1197,7 @@ echo $(curl ${[env}) "${(a]}"
             LParen "("
             Ident "a"
             Error "]"
+            Cut
             RBrace "}"
             DoubleQuote "\""
             WordEnd

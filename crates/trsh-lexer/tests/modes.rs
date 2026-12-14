@@ -997,6 +997,7 @@ three"
             Whitespace " "
             DoubleQuote "\""
             StrText "one"
+            Cut
             WordEnd
             Newline "\n"
             Indent
@@ -1010,6 +1011,7 @@ three"
             Dedent
             WordText "three"
             DoubleQuote "\""
+            Cut
             WordEnd
             Newline "\n"
             error 5..6: this string must be closed with a matching quote on the same line
@@ -1065,11 +1067,13 @@ echo out
               Whitespace " "
               DoubleQuote "\""
               StrText "one"
+              Cut
               WordEnd
               Newline "\n"
             Dedent
             WordText "two"
             DoubleQuote "\""
+            Cut
             WordEnd
             Newline "\n"
             Indent

@@ -198,8 +198,7 @@ fn word_part(p: &mut Parser) {
 }
 
 /// The end of a whole word. Parts left over can only follow an `(expr)`, which must be a
-/// whole word: they are reported, here and nowhere else. A word inside a bracket the lexer
-/// cut may have lost its `WordEnd` to a skipped run.
+/// whole word: they are reported, here and nowhere else.
 fn word_end(p: &mut Parser) {
     if p.at_set(WORD_PART) {
         let start = p.position();
@@ -209,7 +208,7 @@ fn word_end(p: &mut Parser) {
         let range = p.range_since(start);
         p.error(range, ParseErrorKind::ExprArgNotWhole);
     }
-    p.eat(TokenKind::WordEnd);
+    assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
 }
 
 /// `(expr)`, the value of an expression as an argument.
@@ -262,7 +261,7 @@ fn interp(p: &mut Parser) {
 }
 
 /// `"text $var $(cmd) ${expr}"`. A string is never split: escapes and invalid tokens are
-/// parts of it. A line break ends an unterminated one, which the lexer reports.
+/// parts of it. It ends at its closing `"`, or at the `Cut` where the lexer cut it.
 pub(super) fn dq_string(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.bump();
@@ -276,7 +275,10 @@ pub(super) fn dq_string(p: &mut Parser) -> CompletedMarker {
         } else if p.at(TokenKind::DollarBrace) {
             interp(p);
         } else {
-            p.eat(TokenKind::DoubleQuote);
+            assert!(
+                p.eat(TokenKind::DoubleQuote) || p.eat(TokenKind::Cut),
+                "the lexer closes or cuts every string"
+            );
             break;
         }
     }

@@ -40,8 +40,9 @@ const OPENERS: TokenSet = TokenSet::new(&[
     TokenKind::DollarBrace,
 ]);
 
-/// Closers of brackets. A closer token only appears where it closes an open frame: one that
-/// closes nothing is an `Error` token.
+/// Closers of brackets. A closer token only appears where it closes the innermost open
+/// bracket: one that closes nothing is an `Error` token, and the lexer cuts any bracket an
+/// outer closer closes through.
 pub(crate) const CLOSERS: TokenSet =
     TokenSet::new(&[TokenKind::RParen, TokenKind::RBracket, TokenKind::RBrace]);
 
@@ -70,6 +71,9 @@ enum Gap {
     Reported,
     /// The lexer reported the invalid token here.
     Lexer,
+    /// Right after a `Cut`: the lexer reported the bracket or string it cut, so anything
+    /// missing here is part of that error. Tokens skipped here are still reported.
+    Cut,
 }
 
 /// Whether an `if` expression fit in the nesting budget.
@@ -156,18 +160,15 @@ impl Parser {
         self.current().is_none_or(|kind| kind == TokenKind::Newline)
     }
 
-    /// At the end of the line, or where the lexer cut the innermost open bracket: at the end
-    /// of the word the bracket is in, or at a closer of an enclosing bracket. The lexer reports
-    /// a cut bracket as unclosed.
+    /// At the end of the line, or at a `Cut`, where the lexer closed the innermost open
+    /// bracket without its closer and reported it. Inside a bracket the `Cut` always comes
+    /// first.
     pub(crate) fn at_cut(&self) -> bool {
-        match self.innermost_closer() {
-            None => self.at_line_end(),
-            Some(closer) => {
-                self.at_line_end()
-                    || self.at(TokenKind::WordEnd)
-                    || (self.at_set(CLOSERS) && !self.at(closer))
-            }
-        }
+        debug_assert!(
+            self.innermost_closer().is_none() || !self.at_line_end(),
+            "the lexer cuts every bracket before the end of its line"
+        );
+        self.at(TokenKind::Cut) || self.at_line_end()
     }
 
     fn innermost_closer(&self) -> Option<TokenKind> {
@@ -187,7 +188,9 @@ impl Parser {
         let kind = self.current().expect("bump at the end of the input");
         self.events.push(RawEvent::Token);
         self.pos += 1;
-        if kind != TokenKind::Newline {
+        if kind == TokenKind::Cut {
+            self.gap = Gap::Cut;
+        } else if kind != TokenKind::Newline {
             self.gap = Gap::Clean;
         }
     }
@@ -277,15 +280,14 @@ impl Parser {
     pub(crate) fn after_error(&self) -> bool {
         match self.gap {
             Gap::Clean => false,
-            Gap::Reported | Gap::Lexer => true,
+            Gap::Reported | Gap::Lexer | Gap::Cut => true,
         }
     }
 
     /// Reports `expected` as missing, just after the last consumed token, unless an error was
-    /// reported there or the lexer cut a bracket here.
+    /// reported there or the lexer cut a bracket or string here.
     pub(crate) fn error_missing(&mut self, expected: Expected) {
-        let cut_bracket = self.innermost_closer().is_some() && self.at_cut();
-        if self.after_error() || cut_bracket {
+        if self.after_error() || self.at(TokenKind::Cut) {
             return;
         }
         let range = self.gap_range();
@@ -307,7 +309,7 @@ impl Parser {
         let found = self.found();
         let range = self.skip_until(stop);
         match gap {
-            Gap::Clean => self.report_expected(range, expected, found),
+            Gap::Clean | Gap::Cut => self.report_expected(range, expected, found),
             Gap::Reported => self.extend_last_error(range),
             Gap::Lexer => self.gap = Gap::Lexer,
         }
@@ -321,20 +323,21 @@ impl Parser {
         self.gap = Gap::Reported;
     }
 
-    /// Consumes `closer`, the innermost bracket's. Where the lexer cut the bracket, it is
-    /// missing and the lexer reported it, so nothing is reported here. Anything else before
-    /// it is reported and skipped.
+    /// Consumes `closer`, the innermost bracket's, or the `Cut` where the lexer cut the
+    /// bracket and reported it. Anything else before it is reported and skipped.
     pub(crate) fn close(&mut self, closer: TokenKind, expected: Expected) {
         debug_assert_eq!(
             self.innermost_closer(),
             Some(closer),
             "a bracket closes with its own closer"
         );
-        if self.eat(closer) || self.at_cut() {
-            return;
+        if !self.at(closer) && !self.at_cut() {
+            self.recover(expected, TokenSet::new(&[closer]));
         }
-        self.recover(expected, TokenSet::new(&[closer]));
-        self.eat(closer);
+        assert!(
+            self.eat(closer) || self.eat(TokenKind::Cut),
+            "the lexer closes or cuts every bracket"
+        );
     }
 
     /// Skips the current token and the rest of the line, with its `Newline`, in an `Error`
@@ -522,7 +525,8 @@ enum Run {
     Ends,
 }
 
-/// Tracks the brackets and strings open in a skipped run.
+/// Tracks the brackets and strings open in a skipped run. A closer or `Cut` closes the
+/// innermost one; a closer with none open in the run closes an enclosing bracket.
 fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> Run {
     if OPENERS.contains(kind) {
         open.push(kind);
@@ -532,17 +536,22 @@ fn skip_balanced(open: &mut Vec<TokenKind>, kind: TokenKind) -> Run {
         } else {
             open.push(kind);
         }
+    } else if kind == TokenKind::Cut {
+        open.pop()
+            .expect("a Cut in a run closes what the run opened");
     } else if CLOSERS.contains(kind) {
-        let Some(index) = open.iter().rposition(|&opener| closes(kind, opener)) else {
+        let Some(opener) = open.pop() else {
             return Run::Ends;
         };
-        open.truncate(index);
+        assert!(
+            closes(kind, opener),
+            "the lexer closes only the innermost frame"
+        );
     }
     Run::Continues
 }
 
-/// Whether `closer` closes `opener`. A closer closes through any brackets and strings opened
-/// after its opener, as the lexer does.
+/// Whether `closer` closes `opener`.
 fn closes(closer: TokenKind, opener: TokenKind) -> bool {
     (closer == TokenKind::RParen && matches!(opener, TokenKind::LParen | TokenKind::DollarParen))
         || (closer == TokenKind::RBracket && opener == TokenKind::LBracket)

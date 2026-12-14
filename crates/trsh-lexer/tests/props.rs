@@ -24,6 +24,7 @@ fn check_invariants(src: &str) -> Lexed {
     check_layout_balanced(&lexed);
     check_errors(src, &lexed);
     check_words(&lexed);
+    check_frames(src, &lexed);
     lexed
 }
 
@@ -35,7 +36,8 @@ fn check_lossless(src: &str, lexed: &Lexed) {
     assert_eq!(text, src, "lexing must be lossless");
 }
 
-/// Only `Indent`, `Dedent` and `WordEnd` are zero-width, and `Newline` at the end of input.
+/// Only `Indent`, `Dedent`, `WordEnd` and `Cut` are zero-width, and `Newline` at the end of
+/// input.
 fn check_zero_width(src: &str, lexed: &Lexed) {
     for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
         if token.len > 0 {
@@ -43,7 +45,7 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
         }
         let allowed = matches!(
             token.kind,
-            TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
+            TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd | TokenKind::Cut
         ) || (token.kind == TokenKind::Newline && range.end as usize == src.len());
         assert!(allowed, "{token:?} at {range:?} must not be zero-width");
     }
@@ -133,20 +135,6 @@ fn is_layout(kind: TokenKind) -> bool {
     )
 }
 
-/// Whether some frame was left open before `offset`: a word that contains it ends where the
-/// frame was cut, which may be after trivia inside the frame.
-fn frame_cut_before(lexed: &Lexed, offset: u32) -> bool {
-    lexed.errors.iter().any(|error| {
-        error.range.start < offset
-            && matches!(
-                error.kind,
-                LexErrorKind::Unclosed(_)
-                    | LexErrorKind::UnterminatedString
-                    | LexErrorKind::TooDeeplyNested
-            )
-    })
-}
-
 /// Whether a rejected operator, which is a word of its own, ends at `offset`: the next word
 /// may follow it directly, as `b` follows `;` in `a;b`.
 fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
@@ -162,9 +150,8 @@ fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
     })
 }
 
-/// A `WordEnd` comes right after a word's last part and never after layout. Only when a
-/// frame in the word was cut may it follow trivia, or the `WordEnd` of a word inside the
-/// frame. A part never follows it directly, except after a rejected operator. A token that
+/// A `WordEnd` comes right after a word's last part: never after trivia, layout or another
+/// `WordEnd`. A part never follows it directly, except after a rejected operator. A token that
 /// only appears in words is followed, past any line continuations, by another part or a
 /// `WordEnd`: never by trivia or layout, so no word is left without its `WordEnd`.
 fn check_words(lexed: &Lexed) {
@@ -173,8 +160,7 @@ fn check_words(lexed: &Lexed) {
         if token.kind == TokenKind::WordEnd {
             let before = index.checked_sub(1).map(|prev| tokens[prev].kind);
             let ok = before.is_some_and(|kind| {
-                let after_part = !kind.is_trivia() && kind != TokenKind::WordEnd;
-                !is_layout(kind) && (after_part || frame_cut_before(lexed, range.start))
+                !kind.is_trivia() && !is_layout(kind) && kind != TokenKind::WordEnd
             });
             assert!(
                 ok,
@@ -196,6 +182,74 @@ fn check_words(lexed: &Lexed) {
                 "word part {index} must be followed by a part or WordEnd, not {next:?}"
             );
         }
+    }
+}
+
+/// Every opener (a bracket, `$(`, `${` or an opening `"`) is matched by its closer or a `Cut`,
+/// innermost first, and every `Cut` matches an opener whose frame was reported unclosed.
+fn check_frames(src: &str, lexed: &Lexed) {
+    let mut open: Vec<(TokenKind, u32)> = Vec::new();
+    let mut cut_openers = Vec::new();
+    for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
+        let kind = token.kind;
+        let closes_string =
+            kind == TokenKind::DoubleQuote && open.last().is_some_and(|&(last, _)| last == kind);
+        if closes_string {
+            open.pop();
+        } else if is_opener(kind) {
+            open.push((kind, range.start));
+        } else if let Some(expected) = opener_of(kind) {
+            let (opener, _) = open.pop().expect("a closer closes an open frame");
+            assert!(
+                expected.contains(&opener),
+                "{kind:?} at {range:?} must close the innermost frame, {opener:?}"
+            );
+        } else if kind == TokenKind::Cut {
+            let (_, start) = open.pop().expect("a Cut closes an open frame");
+            cut_openers.push(start);
+        }
+    }
+    assert_eq!(open, [], "every frame is closed or cut");
+    let mut reported: Vec<u32> = lexed
+        .errors
+        .iter()
+        .filter(|error| {
+            matches!(error.kind, LexErrorKind::Unclosed(_))
+                || (error.kind == LexErrorKind::UnterminatedString
+                    && src.as_bytes()[error.range.start as usize] == b'"')
+        })
+        .map(|error| error.range.start)
+        .collect();
+    reported.sort_unstable();
+    cut_openers.sort_unstable();
+    assert_eq!(
+        cut_openers, reported,
+        "the cut frames are exactly those reported unclosed"
+    );
+}
+
+fn is_opener(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::LParen
+            | TokenKind::LBracket
+            | TokenKind::LBrace
+            | TokenKind::DollarParen
+            | TokenKind::DollarBrace
+            | TokenKind::DoubleQuote
+    )
+}
+
+/// The openers a closer may close, or `None` if `kind` isn't a closer.
+fn opener_of(kind: TokenKind) -> Option<&'static [TokenKind]> {
+    if kind == TokenKind::RParen {
+        Some(&[TokenKind::LParen, TokenKind::DollarParen])
+    } else if kind == TokenKind::RBracket {
+        Some(&[TokenKind::LBracket])
+    } else if kind == TokenKind::RBrace {
+        Some(&[TokenKind::LBrace, TokenKind::DollarBrace])
+    } else {
+        None
     }
 }
 

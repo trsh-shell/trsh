@@ -21,6 +21,16 @@
 //! single-line: a line break ends a `"` or `'` string with an `UnterminatedString` error, and
 //! inside `"…"`, `\` and a line break is an `Escape` that joins the lines.
 //!
+//! # Cuts
+//!
+//! A frame closes with its closer, or is cut: by the offside rule, by the end of input, by a
+//! line break ending a `"` string, or by the closer of an enclosing frame, as `]` closes `[`
+//! through the `(` in `[f(1]`. A cut frame gets an error at its opener (`Unclosed` or
+//! `UnterminatedString`) and a zero-width `Cut` token where its closer would be. So every
+//! `(`, `[`, `{`, `$(`, `${` and opening `"` is matched by its closer or a `Cut`, innermost
+//! first, and a closer only ever closes the innermost open frame. A `'` string is a single
+//! token and is never cut.
+//!
 //! # Nesting
 //!
 //! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
@@ -44,7 +54,8 @@
 //!
 //! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
 //! (`(expr)`), then parts (`WordText`, `SqString`, `Var`, a `DoubleQuote … DoubleQuote` string,
-//! `DollarParen … RParen`, `DollarBrace … RBrace`, or an `Error`). An env assignment is one word:
+//! `DollarParen … RParen`, `DollarBrace … RBrace`, or an `Error`), each bracket or string
+//! closed by its closer or a `Cut`. An env assignment is one word:
 //! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
 //! before its `WordEnd`.
 //!
@@ -91,6 +102,9 @@ pub enum TokenKind {
     Dedent,
     /// Zero-width, right after the last part of a command or signature word.
     WordEnd,
+    /// Zero-width: where the lexer closed a frame without its closer, and reported it. See
+    /// the module docs.
+    Cut,
 
     // Statement and expression keywords
     LetKw,
@@ -216,6 +230,7 @@ impl TokenKind {
             | TokenKind::Indent
             | TokenKind::Dedent
             | TokenKind::WordEnd
+            | TokenKind::Cut
             | TokenKind::LetKw
             | TokenKind::SetKw
             | TokenKind::UnsetKw
@@ -302,6 +317,7 @@ impl TokenKind {
             TokenKind::Indent => "an indented block",
             TokenKind::Dedent => "the end of the block",
             TokenKind::WordEnd => "the end of the word",
+            TokenKind::Cut => "the end of an unclosed bracket or string",
             TokenKind::LetKw => "`let`",
             TokenKind::SetKw => "`set`",
             TokenKind::UnsetKw => "`unset`",

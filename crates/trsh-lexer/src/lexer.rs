@@ -26,12 +26,13 @@ impl Lexer<'_> {
         kind
     }
 
-    /// Only layout tokens and `WordEnd` are zero-width, and `Newline` only at the end of input.
+    /// Only layout tokens, `WordEnd` and `Cut` are zero-width, and `Newline` only at the end of
+    /// input.
     pub(crate) fn emit_zero_width(&mut self, kind: TokenKind) {
         assert!(
             matches!(
                 kind,
-                TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
+                TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd | TokenKind::Cut
             ) || (kind == TokenKind::Newline && self.cursor.peek().is_none()),
             "{kind:?} can't be zero-width here"
         );
@@ -276,20 +277,23 @@ impl Lexer<'_> {
         self.bump(frame.kind.close_kind(), 1);
     }
 
-    /// Pops the innermost frame, which is still open, with an error at its opener.
+    /// Pops the innermost frame, which is still open, with an error at its opener. A frame
+    /// whose opener was emitted gets a `Cut` where its closer would be. A skipped frame has no
+    /// opener token, so it needs none.
     fn pop_unclosed(&mut self) {
         let frame = self.frames.pop().expect("a line is being lexed");
         assert!(!frame.in_word(), "a frame's word ends before the frame");
         match frame.kind {
             FrameKind::Line { .. } => unreachable!("a line always closes"),
             FrameKind::Bracket(bracket) => {
-                self.error(
-                    frame.start,
-                    bracket.open_len(),
-                    LexErrorKind::Unclosed(bracket),
-                );
+                let kind = LexErrorKind::Unclosed(bracket);
+                self.error(frame.start, bracket.open_len(), kind);
+                self.emit_zero_width(TokenKind::Cut);
             }
-            FrameKind::Quote => self.error(frame.start, 1, LexErrorKind::UnterminatedString),
+            FrameKind::Quote => {
+                self.error(frame.start, 1, LexErrorKind::UnterminatedString);
+                self.emit_zero_width(TokenKind::Cut);
+            }
             FrameKind::TooDeep => self.report_too_deep(frame.start),
         }
     }

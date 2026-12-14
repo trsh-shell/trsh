@@ -226,6 +226,7 @@ fn unclosed_call() {
                     Whitespace " "
                     NameRef
                       Ident "b"
+                    Cut ""
                 Newline "\n"
               CommandStmt
                 Pipeline
@@ -263,6 +264,7 @@ fn unclosed_index() {
                   LBracket "["
                   Literal
                     Int "1"
+                  Cut ""
                 Newline "\n"
             lex error 9..10: this `[` must be closed with `]`
         "#]],
@@ -290,6 +292,7 @@ fn unclosed_list() {
                   Whitespace " "
                   Literal
                     Int "2"
+                  Cut ""
                 Newline "\n"
               CommandStmt
                 Pipeline
@@ -329,6 +332,7 @@ fn unclosed_map() {
                     Whitespace " "
                     Literal
                       Int "1"
+                  Cut ""
                 Newline "\n"
             lex error 8..9: this `{` must be closed with `}`
         "#]],
@@ -574,6 +578,7 @@ fn unclosed_paren_expr() {
                     Whitespace " "
                     NameRef
                       Ident "b"
+                  Cut ""
                 Newline "\n"
             lex error 8..9: this `(` must be closed with `)`
         "#]],
@@ -1536,6 +1541,7 @@ fn fn_unclosed_params() {
                     Ident "return"
                     Whitespace " "
                     Int "1"
+                  Cut ""
                 Newline "\n"
             error 14..22: expected `,`, found a name
             lex error 4..5: this `(` must be closed with `)`
@@ -1750,6 +1756,7 @@ fn unclosed_command_substitution() {
                               Word
                                 WordText "ls"
                                 WordEnd ""
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -1788,9 +1795,105 @@ fn unclosed_interpolation() {
                         DollarBrace "${"
                         NameRef
                           Ident "a"
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
             lex error 5..7: this `${` must be closed with `}`
+        "#]],
+    );
+}
+
+#[test]
+fn text_after_a_cut_string_is_not_string_text() {
+    check(
+        "f(\"a\n  $x)\n",
+        &expect![[r#"
+            SourceFile
+              ExprStmt
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    DqString
+                      DoubleQuote "\""
+                      StrText "a"
+                      Cut ""
+                    TriviaNewline "\n"
+                    Whitespace "  "
+                    Error
+                      Var "$x"
+                    RParen ")"
+                Newline "\n"
+            error 7..9: expected `,`, found a `$` variable
+            lex error 2..3: this string must be closed with a matching quote on the same line
+        "#]],
+    );
+}
+
+#[test]
+fn cut_bracket_inside_a_skipped_run() {
+    check(
+        "let x = [1 2 (3]\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Whitespace " "
+                  Error
+                    Int "2"
+                    Whitespace " "
+                    LParen "("
+                    Int "3"
+                    Cut ""
+                  RBracket "]"
+                Newline "\n"
+            error 11..15: expected `,`, found a number
+            lex error 13..14: this `(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn cut_header_gets_no_missing_block_error() {
+    check(
+        "if f(a\necho next\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "a"
+                    Cut ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "next"
+                      WordEnd ""
+                Newline "\n"
+            lex error 4..5: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -1813,6 +1916,7 @@ fn unterminated_string() {
                       DqString
                         DoubleQuote "\""
                         StrText "abc"
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -2090,6 +2194,7 @@ echo ok
                     Whitespace " "
                     ParamList
                       LParen "("
+                      Cut ""
                     Newline "\n"
                   Dedent ""
               CommandStmt
@@ -2114,7 +2219,6 @@ echo ok
             error 38..38: expected a name, found a flag
             error 39..41: a short flag must have a long name, as in `-v/--verbose`
             error 48..48: expected a name, found `(`
-            error 51..51: expected an indented block, found the end of the block
             lex error 49..50: this `(` must be closed with `)`
         "#]],
     );
@@ -2986,6 +3090,7 @@ fn cut_command_substitution() {
                         DollarParen "$("
                         Pipeline
                           Command
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -2998,6 +3103,7 @@ fn cut_command_substitution() {
                     Whitespace " "
                     ExprArg
                       LParen "("
+                      Cut ""
                       WordEnd ""
                 Newline "\n"
               LetStmt
@@ -3014,6 +3120,7 @@ fn cut_command_substitution() {
                       Int "1"
                     Whitespace " "
                     Plus "+"
+                  Cut ""
                 Newline "\n"
             lex error 5..7: this `$(` must be closed with `)`
             lex error 13..14: this `(` must be closed with `)`

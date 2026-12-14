@@ -594,6 +594,7 @@ fn multiline_string() {
                       DqString
                         DoubleQuote "\""
                         StrText "a"
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -609,6 +610,7 @@ fn multiline_string() {
                       DqString
                         DoubleQuote "\""
                         StrText " 'c"
+                        Cut ""
                       WordEnd ""
                 Newline "\n"
               CommandStmt
