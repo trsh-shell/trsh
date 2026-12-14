@@ -1,4 +1,4 @@
-use trsh_lexer::TokenKind;
+use trsh_lexer::{StmtKeyword, TokenKind};
 
 use super::{block, block_after_header, command, def, expr, line_end, name};
 use crate::parser::{CompletedMarker, Parser, Progress};
@@ -60,52 +60,43 @@ fn stmt(p: &mut Parser) -> CompletedMarker {
         !p.at(TokenKind::CutBlock),
         "a CutBlock follows the line before it"
     );
+    match p.current().and_then(TokenKind::stmt_keyword) {
+        Some(keyword) => keyword_stmt(p, keyword),
+        None => other_stmt(p),
+    }
+}
+
+/// A line led by a statement keyword.
+fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> CompletedMarker {
+    match keyword {
+        StmtKeyword::Let => let_stmt(p),
+        StmtKeyword::Set => set_stmt(p),
+        StmtKeyword::Unset => unset_stmt(p),
+        StmtKeyword::If => if_stmt(p),
+        StmtKeyword::Elif => orphan(p, Clause::Elif),
+        StmtKeyword::Else => orphan(p, Clause::Else),
+        StmtKeyword::For => for_stmt(p),
+        StmtKeyword::While => while_stmt(p),
+        StmtKeyword::Cmd => def::cmd_def(p),
+        StmtKeyword::Fn => def::fn_def(p),
+        StmtKeyword::Return => return_stmt(p),
+        StmtKeyword::Args => def::args_decl(p),
+        StmtKeyword::Default => def::default_block(p),
+        StmtKeyword::Match => reserved_stmt(p, Reserved::Match),
+        StmtKeyword::Try => reserved_stmt(p, Reserved::Try),
+        StmtKeyword::With => reserved_stmt(p, Reserved::With),
+        StmtKeyword::Finally => reserved_stmt(p, Reserved::Finally),
+    }
+}
+
+/// A line not led by a statement keyword: a command or a call, by the line rule.
+fn other_stmt(p: &mut Parser) -> CompletedMarker {
     if p.at_set(command::COMMAND_START) {
         command_stmt(p)
     } else if p.at(TokenKind::Ident) {
         expr_stmt(p)
     } else if p.at(TokenKind::Indent) {
         unexpected_indent(p)
-    } else if p.at_set(RESERVED) {
-        reserved_stmt(p)
-    } else {
-        keyword_stmt(p)
-    }
-}
-
-fn keyword_stmt(p: &mut Parser) -> CompletedMarker {
-    if p.at(TokenKind::LetKw) {
-        let_stmt(p)
-    } else if p.at(TokenKind::SetKw) {
-        set_stmt(p)
-    } else if p.at(TokenKind::UnsetKw) {
-        unset_stmt(p)
-    } else if p.at(TokenKind::IfKw) {
-        if_stmt(p)
-    } else if p.at(TokenKind::ForKw) {
-        for_stmt(p)
-    } else if p.at(TokenKind::WhileKw) {
-        while_stmt(p)
-    } else if p.at(TokenKind::ReturnKw) {
-        return_stmt(p)
-    } else {
-        definition_or_clause(p)
-    }
-}
-
-fn definition_or_clause(p: &mut Parser) -> CompletedMarker {
-    if p.at(TokenKind::CmdKw) {
-        def::cmd_def(p)
-    } else if p.at(TokenKind::FnKw) {
-        def::fn_def(p)
-    } else if p.at(TokenKind::ArgsKw) {
-        def::args_decl(p)
-    } else if p.at(TokenKind::DefaultKw) {
-        def::default_block(p)
-    } else if p.at(TokenKind::ElifKw) {
-        orphan(p, Clause::Elif)
-    } else if p.at(TokenKind::ElseKw) {
-        orphan(p, Clause::Else)
     } else {
         p.skip_line(Expected::Statement)
     }
@@ -260,11 +251,7 @@ fn return_stmt(p: &mut Parser) -> CompletedMarker {
 
 /// A line led by a reserved keyword: skipped with its block, and with the `with` and
 /// `finally` lines after it and their blocks, in one `Error` node with one error.
-fn reserved_stmt(p: &mut Parser) -> CompletedMarker {
-    let keyword = p
-        .current()
-        .and_then(Reserved::from_token)
-        .expect("at a reserved keyword");
+fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> CompletedMarker {
     let range = p.current_range();
     let m = p.start();
     let mut progress = Progress::default();

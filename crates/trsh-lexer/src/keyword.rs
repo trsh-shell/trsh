@@ -3,9 +3,9 @@
 
 use crate::TokenKind;
 
-/// Keywords that lead a statement.
+/// Keywords that lead a statement: a line led by one is that statement, by the line rule.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum StmtKeyword {
+pub enum StmtKeyword {
     Let,
     Set,
     Unset,
@@ -57,6 +57,10 @@ impl StmtKeyword {
         Self::ALL.into_iter().find(|keyword| keyword.text() == text)
     }
 
+    pub(crate) fn from_kind(kind: TokenKind) -> Option<Self> {
+        Self::ALL.into_iter().find(|keyword| keyword.kind() == kind)
+    }
+
     fn text(self) -> &'static str {
         match self {
             Self::Let => "let",
@@ -83,7 +87,8 @@ impl StmtKeyword {
         self.text().len() as u32
     }
 
-    pub(crate) fn kind(self) -> TokenKind {
+    /// The token the keyword is lexed as.
+    pub fn kind(self) -> TokenKind {
         match self {
             Self::Let => TokenKind::LetKw,
             Self::Set => TokenKind::SetKw,

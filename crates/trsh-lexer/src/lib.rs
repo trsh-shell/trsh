@@ -29,6 +29,7 @@ use layout::{BlockStack, Progress};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
+pub use keyword::StmtKeyword;
 pub use nesting::MAX_NESTING;
 pub use token::{Token, TokenKind};
 

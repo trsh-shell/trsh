@@ -106,6 +106,8 @@
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
 
+use crate::StmtKeyword;
+
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,6 +261,12 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
+    /// The statement keyword this token is, if it is one. At the start of a line, such a token
+    /// leads the statement.
+    pub fn stmt_keyword(self) -> Option<StmtKeyword> {
+        StmtKeyword::from_kind(self)
+    }
+
     pub fn is_trivia(self) -> bool {
         match self {
             TokenKind::Whitespace
