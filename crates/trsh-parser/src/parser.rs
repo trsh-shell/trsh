@@ -53,7 +53,8 @@ pub(crate) struct Parser {
     pos: usize,
     events: Vec<RawEvent>,
     errors: Vec<ParseError>,
-    gap: Gap,
+    /// What reported something at the parser's spot, if anything did.
+    mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
     /// Open `if` expressions, which nest without brackets: see [`Parser::in_if_expr`].
@@ -64,19 +65,25 @@ pub(crate) struct Parser {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ErrorId(usize);
 
-/// Whether an error has been reported since the last consumed token, not counting the
-/// `Newline` that ends a line or a zero-width `WordEnd`. Only the first thing missing at a spot is reported, and a
-/// block under a line that ended in an error is taken as part of that error, so one mistake
-/// gives one error.
+/// Something reported at a spot: the end of the last consumed token. A zero-width `WordEnd`
+/// or `Cut` doesn't move the spot, and a `Newline` does, so a mark lasts until the parser
+/// consumes something past it and never leaks into the next line. Only the first thing
+/// missing at a spot is reported.
+#[derive(Debug, Clone, Copy)]
+struct Mark {
+    spot: u32,
+    by: Marked,
+}
+
+/// What reported something at the parser's spot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Gap {
-    Clean,
-    /// The last error in the list was reported here.
-    Reported,
-    /// The lexer reported the invalid token here.
-    Lexer,
-    /// Right after a `Cut`: the lexer reported the bracket or string it cut, so anything
-    /// missing here is part of that error. Tokens skipped here are still reported.
+pub(crate) enum Marked {
+    /// The parser, as this error, which tokens skipped here extend.
+    Parser(ErrorId),
+    /// The lexer, at an invalid token skipped here; tokens skipped here are part of it.
+    LexerToken,
+    /// The lexer, which cut a bracket or string here: anything missing here is part of that
+    /// error. Tokens skipped here are still reported.
     Cut,
 }
 
@@ -112,7 +119,7 @@ impl Parser {
             pos: 0,
             events: Vec::new(),
             errors: Vec::new(),
-            gap: Gap::Clean,
+            mark: None,
             nesting: Vec::new(),
             if_exprs: 0,
         }
@@ -195,9 +202,7 @@ impl Parser {
         self.events.push(RawEvent::Token);
         self.pos += 1;
         if kind == TokenKind::Cut {
-            self.gap = Gap::Cut;
-        } else if kind != TokenKind::Newline && kind != TokenKind::WordEnd {
-            self.gap = Gap::Clean;
+            self.mark_spot(Marked::Cut);
         }
     }
 
@@ -272,28 +277,60 @@ impl Parser {
     pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ErrorId {
         debug_assert!(range.start <= range.end, "error ranges are ordered");
         self.errors.push(ParseError { range, kind });
-        self.gap = Gap::Reported;
-        ErrorId(self.errors.len() - 1)
+        let error = ErrorId(self.errors.len() - 1);
+        self.mark_spot(Marked::Parser(error));
+        error
     }
 
-    /// Whether an error was reported since the last consumed token, not counting a line's
-    /// `Newline` or a `WordEnd`.
-    pub(crate) fn after_error(&self) -> bool {
-        match self.gap {
-            Gap::Clean => false,
-            Gap::Reported | Gap::Lexer | Gap::Cut => true,
-        }
+    /// The end of the last consumed token.
+    fn spot(&self) -> u32 {
+        self.prev_range().end
     }
 
-    /// Reports `expected` as missing, just after the last consumed token, unless an error was
+    fn mark_spot(&mut self, by: Marked) {
+        let spot = self.spot();
+        self.mark = Some(Mark { spot, by });
+    }
+
+    /// What reported something at the parser's spot, if anything did.
+    pub(crate) fn marked(&self) -> Option<Marked> {
+        let spot = self.spot();
+        self.mark
+            .filter(|mark| mark.spot == spot)
+            .map(|mark| mark.by)
+    }
+
+    /// Whether the last consumed token, past any `WordEnd`, is a `Cut`: the lexer cut a
+    /// bracket or string here, which may have taken what follows into it.
+    pub(crate) fn after_cut(&self) -> bool {
+        self.significant[..self.pos]
+            .iter()
+            .rev()
+            .find(|token| token.kind != TokenKind::WordEnd)
+            .is_some_and(|token| token.kind == TokenKind::Cut)
+    }
+
+    /// Reports `expected` as missing, just after the last consumed token, unless something was
     /// reported there or the lexer cut a bracket or string here.
     pub(crate) fn error_missing(&mut self, expected: Expected) -> Option<ErrorId> {
-        if self.after_error() || self.at(TokenKind::Cut) {
+        if self.marked().is_some() || self.at(TokenKind::Cut) {
             return None;
         }
         let range = self.gap_range();
         let found = self.found();
         self.report_expected(range, expected, found)
+    }
+
+    /// Reports a header's block missing, after its line. The caller has decided that it is:
+    /// an error on the header line doesn't stand for it.
+    pub(crate) fn error_missing_block(&mut self) -> ErrorId {
+        let range = self.gap_range();
+        let found = self.found();
+        let kind = ParseErrorKind::Expected {
+            expected: Expected::Block,
+            found,
+        };
+        self.error(range, kind)
     }
 
     /// Extends `error` over everything consumed since, which was skipped because of it.
@@ -305,33 +342,30 @@ impl Parser {
     }
 
     /// Reports `expected` as missing. Unless the current token is in `stop`, a closer or
-    /// [`at_cut`], also skips up to one of those in an `Error` node. Like [`error_missing`], reports
-    /// nothing if an error was already reported here.
+    /// [`at_cut`], also skips up to one of those in an `Error` node. Like [`error_missing`],
+    /// reports nothing new if something was reported here: the skipped tokens extend a parser
+    /// error here, and are part of an invalid token's.
     ///
     /// [`at_cut`]: Parser::at_cut
+    /// [`error_missing`]: Parser::error_missing
     pub(crate) fn recover(&mut self, expected: Expected, stop: TokenSet) {
         if self.at_set(stop) || self.at_set(CLOSERS) || self.at_cut() {
             self.error_missing(expected);
             return;
         }
-        let gap = self.gap;
+        let marked = self.marked();
         let found = self.found();
         let range = self.skip_until(stop);
-        match gap {
-            Gap::Clean | Gap::Cut => {
+        match marked {
+            None | Some(Marked::Cut) => {
                 self.report_expected(range, expected, found);
             }
-            Gap::Reported => self.extend_last_error(range),
-            Gap::Lexer => self.gap = Gap::Lexer,
+            Some(Marked::Parser(error)) => {
+                self.extend_error(error);
+                self.mark_spot(Marked::Parser(error));
+            }
+            Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
         }
-    }
-
-    /// Extends the error reported at this spot over `skipped`, the tokens skipped because of
-    /// it.
-    fn extend_last_error(&mut self, skipped: Range<u32>) {
-        let error = self.errors.last_mut().expect("an error was reported here");
-        error.range.end = error.range.end.max(skipped.end);
-        self.gap = Gap::Reported;
     }
 
     /// Consumes `closer`, the innermost bracket's, or the `Cut` where the lexer cut the
@@ -473,7 +507,7 @@ impl Parser {
         found: Found,
     ) -> Option<ErrorId> {
         if found == Found::Token(TokenKind::Error) {
-            self.gap = Gap::Lexer;
+            self.mark_spot(Marked::LexerToken);
             None
         } else {
             Some(self.error(range, ParseErrorKind::Expected { expected, found }))

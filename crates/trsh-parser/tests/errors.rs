@@ -2848,6 +2848,7 @@ echo ok
             error 3..3: expected a name, found `=`
             error 5..5: expected an expression, found the end of the line
             error 8..8: expected an expression, found the end of the line
+            error 9..9: expected an indented block, found `for`
             error 14..14: expected `in`, found the end of the line
             error 22..22: expected a name, found `=`
             error 24..24: expected an expression, found the end of the line
@@ -3493,6 +3494,52 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
         ]
     "#]]
     .assert_debug_eq(&diagnostics("if a\n    echo 1\n\techo 2\necho 3\n"));
+}
+
+#[test]
+fn a_header_with_an_error_still_reports_its_missing_block() {
+    expect![[r#"
+        [
+            "error 5..6: expected the end of the line, found a name",
+            "error 7..7: expected an indented block, found a word",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if a b\necho next\n"));
+    expect![[r#"
+        [
+            "error 7..7: expected an expression, found the end of the line",
+            "error 8..8: expected an indented block, found a word",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if a ==\necho next\n"));
+}
+
+#[test]
+fn a_header_cut_by_the_lexer_reports_no_missing_block() {
+    expect![[r#"
+        [
+            "lex error 4..5: this `(` must be closed with `)`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if f(a\necho next\n"));
+    expect![[r#"
+        [
+            "error 17..21: expected `,`, found a name",
+            "lex error 4..5: this `(` must be closed with `)`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("if f(a,\n    echo next\n"));
+}
+
+#[test]
+fn an_error_mark_does_not_leak_into_the_next_line() {
+    expect![[r#"
+        [
+            "error 10..11: expected the end of the line, found a number",
+            "error 15..15: expected a name, found `=`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics("let x = 1 2\nlet = 3\n"));
 }
 
 #[test]
