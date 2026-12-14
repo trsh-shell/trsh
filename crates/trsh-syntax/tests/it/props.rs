@@ -100,10 +100,7 @@ fn check_causes(src: &str, tree: &SyntaxTree) {
                 node.cause(),
                 matches!(node.kind(), NodeKind::Error | NodeKind::Missing),
             ),
-            SyntaxElement::Token(token) => (
-                token.cause().map(ErrorCause::Lex),
-                token.kind().stands_for_error(),
-            ),
+            SyntaxElement::Token(token) => (token.cause(), token.kind().stands_for_error()),
         };
         assert_eq!(cause.is_some(), stands_for_error, "{element:?} in {src:?}");
         if let Some(cause) = cause {

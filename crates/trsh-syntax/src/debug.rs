@@ -29,7 +29,7 @@ impl SyntaxTree {
                 continue;
             }
             out.push_str(&"  ".repeat(depth));
-            match SyntaxElement::new(&self.text, element) {
+            match SyntaxElement::new(self, element) {
                 SyntaxElement::Node(node) => {
                     write!(out, "{:?}", node.kind()).unwrap();
                     if let Some(cause) = node.cause() {

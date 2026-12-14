@@ -8,6 +8,7 @@ use syntree::FlavorDefault;
 use trsh_lexer::{LexErrorId, TokenKind};
 use trsh_parser::{ErrorCause, NodeKind, SyntaxKind};
 
+use crate::SyntaxTree;
 use crate::build::Value;
 
 type Node<'a> = syntree::Node<'a, Value, FlavorDefault>;
@@ -15,10 +16,11 @@ type Token<'a> = syntree::Token<'a, Value, FlavorDefault>;
 pub(crate) type Element<'a> = syntree::Element<'a, Value, FlavorDefault>;
 
 /// A node of a [`SyntaxTree`](crate::SyntaxTree): a kind, and children that are nodes and
-/// tokens. Copied freely; two handles are equal if they are to the same node of the same tree.
+/// tokens. Copied freely; two handles are equal if they are to the same node of the same
+/// [`SyntaxTree`](crate::SyntaxTree) value, even if two trees were parsed from one text.
 #[derive(Clone, Copy)]
 pub struct SyntaxNode<'a> {
-    text: &'a str,
+    tree: &'a SyntaxTree,
     node: Node<'a>,
 }
 
@@ -26,7 +28,7 @@ pub struct SyntaxNode<'a> {
 /// empty for a zero-width token such as `WordEnd`. Equal like [`SyntaxNode`].
 #[derive(Clone, Copy)]
 pub struct SyntaxToken<'a> {
-    text: &'a str,
+    tree: &'a SyntaxTree,
     token: Token<'a>,
 }
 
@@ -38,8 +40,8 @@ pub enum SyntaxElement<'a> {
 }
 
 impl<'a> SyntaxNode<'a> {
-    pub(crate) fn new(text: &'a str, node: Node<'a>) -> SyntaxNode<'a> {
-        SyntaxNode { text, node }
+    pub(crate) fn new(tree: &'a SyntaxTree, node: Node<'a>) -> SyntaxNode<'a> {
+        SyntaxNode { tree, node }
     }
 
     pub fn kind(self) -> NodeKind {
@@ -60,23 +62,23 @@ impl<'a> SyntaxNode<'a> {
 
     /// The source text of [`range`](SyntaxNode::range).
     pub fn text(self) -> &'a str {
-        slice(self.text, self.range())
+        slice(self.tree.text(), self.range())
     }
 
     /// The node this one is a child of; `None` for the root.
     pub fn parent(self) -> Option<SyntaxNode<'a>> {
         self.node
             .parent()
-            .map(|node| SyntaxNode::new(self.text, node))
+            .map(|node| SyntaxNode::new(self.tree, node))
     }
 
     /// Every child, nodes and tokens, trivia included, in source order.
     pub fn children(self) -> impl DoubleEndedIterator<Item = SyntaxElement<'a>> + Clone + 'a {
-        let text = self.text;
+        let tree = self.tree;
         self.node
             .children()
             .with_trivia()
-            .map(move |element| SyntaxElement::new(text, element))
+            .map(move |element| SyntaxElement::new(tree, element))
     }
 
     /// The children that aren't trivia, in source order: nodes, and tokens that are neither
@@ -84,10 +86,10 @@ impl<'a> SyntaxNode<'a> {
     pub fn significant_children(
         self,
     ) -> impl DoubleEndedIterator<Item = SyntaxElement<'a>> + Clone + 'a {
-        let text = self.text;
+        let tree = self.tree;
         self.node
             .children()
-            .map(move |element| SyntaxElement::new(text, element))
+            .map(move |element| SyntaxElement::new(tree, element))
     }
 
     /// The first child token of `kind`.
@@ -106,8 +108,8 @@ impl<'a> SyntaxNode<'a> {
 }
 
 impl<'a> SyntaxToken<'a> {
-    pub(crate) fn new(text: &'a str, token: Token<'a>) -> SyntaxToken<'a> {
-        SyntaxToken { text, token }
+    pub(crate) fn new(tree: &'a SyntaxTree, token: Token<'a>) -> SyntaxToken<'a> {
+        SyntaxToken { tree, token }
     }
 
     pub fn kind(self) -> TokenKind {
@@ -115,11 +117,11 @@ impl<'a> SyntaxToken<'a> {
         kind
     }
 
-    /// The lexer error an `Error`, `Cut` or `CutBlock` token stands for; `None` for any other
-    /// token.
-    pub fn cause(self) -> Option<LexErrorId> {
+    /// The diagnostic an `Error`, `Cut` or `CutBlock` token stands for, always the lexer's;
+    /// `None` for any other token.
+    pub fn cause(self) -> Option<ErrorCause> {
         let (_, error) = self.value();
-        error
+        error.map(ErrorCause::Lex)
     }
 
     /// The token's range in the source, empty for a zero-width token.
@@ -130,13 +132,13 @@ impl<'a> SyntaxToken<'a> {
 
     /// The source text of [`range`](SyntaxToken::range).
     pub fn text(self) -> &'a str {
-        slice(self.text, self.range())
+        slice(self.tree.text(), self.range())
     }
 
     /// The node this token is a child of. Every token has one, since the root covers them all.
     pub fn parent(self) -> SyntaxNode<'a> {
         let parent = self.token.parent().expect("every token is inside the root");
-        SyntaxNode::new(self.text, parent)
+        SyntaxNode::new(self.tree, parent)
     }
 
     fn value(self) -> (TokenKind, Option<LexErrorId>) {
@@ -148,11 +150,11 @@ impl<'a> SyntaxToken<'a> {
 }
 
 impl<'a> SyntaxElement<'a> {
-    pub(crate) fn new(text: &'a str, element: Element<'a>) -> SyntaxElement<'a> {
+    pub(crate) fn new(tree: &'a SyntaxTree, element: Element<'a>) -> SyntaxElement<'a> {
         match element {
-            syntree::NodeOrToken::Node(node) => SyntaxElement::Node(SyntaxNode::new(text, node)),
+            syntree::NodeOrToken::Node(node) => SyntaxElement::Node(SyntaxNode::new(tree, node)),
             syntree::NodeOrToken::Token(token) => {
-                SyntaxElement::Token(SyntaxToken::new(text, token))
+                SyntaxElement::Token(SyntaxToken::new(tree, token))
             }
         }
     }
@@ -208,7 +210,7 @@ fn slice(text: &str, range: Range<u32>) -> &str {
 
 impl PartialEq for SyntaxNode<'_> {
     fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self.text, other.text) && self.node.id() == other.node.id()
+        std::ptr::eq(self.tree, other.tree) && self.node.id() == other.node.id()
     }
 }
 
@@ -222,7 +224,7 @@ impl Hash for SyntaxNode<'_> {
 
 impl PartialEq for SyntaxToken<'_> {
     fn eq(&self, other: &Self) -> bool {
-        std::ptr::eq(self.text, other.text) && self.token.id() == other.token.id()
+        std::ptr::eq(self.tree, other.tree) && self.token.id() == other.token.id()
     }
 }
 

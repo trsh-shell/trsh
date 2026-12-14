@@ -9,6 +9,9 @@
 //! [`SyntaxElement`] wrap its handles, and typed AST views are built on them by wrapping a node
 //! and walking its children.
 //!
+//! A [`SyntaxTree`] is `Send` but not `Sync`: syntree keeps each value in a `Cell`, so a tree
+//! can move to another thread but not be shared between threads.
+//!
 //! An `Error` or `Missing` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
 //! diagnostic, which its `cause` names: [`SyntaxTree::diagnostic`] gets it, and its
 //! [`ErrorCause::guaranteed`] is the proof it was emitted.
@@ -77,7 +80,7 @@ impl SyntaxTree {
             .and_then(syntree::Element::into_node)
             .expect("a tree has a root node");
         debug_assert!(root.next().is_none(), "a tree has one root");
-        let root = SyntaxNode::new(&self.text, root);
+        let root = SyntaxNode::new(self, root);
         assert_eq!(
             root.kind(),
             NodeKind::SourceFile,
@@ -95,7 +98,7 @@ impl SyntaxTree {
         let token = element
             .into_token()
             .expect("the innermost element at an offset is a token");
-        Some(SyntaxToken::new(&self.text, token))
+        Some(SyntaxToken::new(self, token))
     }
 
     /// Every diagnostic, the lexer's and the parser's, sorted by where each starts. Those that

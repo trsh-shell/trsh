@@ -1,7 +1,9 @@
 //! The tree's API, on small sources.
 
 use expect_test::expect;
-use trsh_syntax::{Diagnostic, ErrorCause, NodeKind, SyntaxElement, SyntaxNode, TokenKind};
+use std::sync::Arc;
+
+use trsh_syntax::{Diagnostic, NodeKind, SyntaxElement, SyntaxNode, TokenKind};
 
 use crate::common::parse;
 
@@ -154,7 +156,7 @@ fn an_error_token_leads_to_its_diagnostic() {
     let tree = parse("echo a;\n");
     let token = tree.token_at(6).unwrap();
     assert_eq!(token.kind(), TokenKind::Error);
-    let cause = ErrorCause::Lex(token.cause().unwrap());
+    let cause = token.cause().unwrap();
     let Diagnostic::Lex { error, .. } = tree.diagnostic(cause) else {
         panic!("an Error token stands for a lexer error");
     };
@@ -185,4 +187,13 @@ fn diagnostics_of_both_phases_in_source_order() {
             })
             .collect::<Vec<_>>(),
     );
+}
+
+#[test]
+fn handles_are_equal_only_within_one_tree() {
+    let text: Arc<str> = Arc::from("echo hi\n");
+    let one = trsh_syntax::SyntaxTree::parse(Arc::clone(&text)).unwrap();
+    let other = trsh_syntax::SyntaxTree::parse(text).unwrap();
+    assert_eq!(one.root(), one.root());
+    assert_ne!(one.root(), other.root());
 }
