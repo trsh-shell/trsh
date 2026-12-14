@@ -22,13 +22,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use trsh_diag::Emitted;
-use trsh_lexer::{LexError, LexErrorIdx, Lexed, Source, SourceTooLarge};
-use trsh_parser::{Parse, ParseError, ParseErrorIdx};
+use trsh_lexer::{LexErrorIdx, Lexed, Source};
+use trsh_parser::{Parse, ParseErrorIdx};
 
 pub use diagnostic::Diagnostic;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
-pub use trsh_lexer::{LexErrorId, TokenKind};
-pub use trsh_parser::{ErrorCause, NodeKind, ParseErrorId, SyntaxKind};
+pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};
+pub use trsh_parser::{ErrorCause, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
 /// A source and its concrete syntax tree, with every diagnostic the lexer and the parser
 /// emitted for it.
