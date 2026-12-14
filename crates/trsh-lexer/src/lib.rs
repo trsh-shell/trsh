@@ -25,8 +25,10 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use cursor::Cursor;
-use frames::{Frame, Line};
+use frames::{Frame, FrameIdx, Line};
+use index_vec::IndexVec;
 use layout::{BlockStack, Progress};
+use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
@@ -79,22 +81,97 @@ pub enum LexErrorKind {
     UnmatchedCloser(Bracket),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Lexed {
-    pub tokens: Vec<Token>,
-    pub errors: Vec<LexError>,
+index_vec::define_index_type! {
+    /// A lexer error's place in [`Lexed::errors`].
+    pub struct LexErrorIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
 }
 
-/// A lazy lexer: yields tokens, collecting errors as it goes.
+index_vec::define_index_type! {
+    /// A token's place in [`Lexed::tokens`].
+    pub struct TokenIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
+/// A lexer error, by its index in [`Lexed::errors`].
+pub type LexErrorId = DiagId<LexErrorIdx>;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lexed {
+    pub tokens: IndexVec<TokenIdx, Token>,
+    /// In the order the lexer found them, so a [`LexErrorId`] indexes them;
+    /// [`errors_in_source_order`](Lexed::errors_in_source_order) sorts them.
+    pub errors: Emitted<LexErrorIdx, LexError>,
+    /// The tokens that stand for a lexer error, in order: every `Error`, `Cut` and `CutBlock`.
+    pub reported: Vec<ReportedToken>,
+}
+
+impl Lexed {
+    /// The errors, sorted by where each starts; errors that start together keep the order they
+    /// were found in.
+    pub fn errors_in_source_order(&self) -> Vec<(LexErrorId, &LexError)> {
+        self.errors.in_order_by_key(|error| error.range.start)
+    }
+
+    /// The error `token` stands for, if it is an `Error`, `Cut` or `CutBlock`.
+    pub fn reported_error(&self, token: TokenIdx) -> Option<LexErrorId> {
+        let found = self
+            .reported
+            .binary_search_by_key(&token, |reported| reported.token);
+        found.ok().map(|at| self.reported[at].error)
+    }
+}
+
+/// A token that stands for a lexer error: an `Error` token, which the error is about, or a
+/// zero-width `Cut` or `CutBlock`, which the lexer emitted because of it.
+///
+/// Tokens stay a kind and a length, since most tokens have no error: this side table, sorted
+/// by token, holds the few that do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReportedToken {
+    token: TokenIdx,
+    error: LexErrorId,
+}
+
+impl ReportedToken {
+    /// Only the lexer links a token to an error.
+    pub(crate) fn new(token: TokenIdx, error: LexErrorId) -> ReportedToken {
+        ReportedToken { token, error }
+    }
+
+    pub fn token(self) -> TokenIdx {
+        self.token
+    }
+
+    pub fn error(self) -> LexErrorId {
+        self.error
+    }
+}
+
+/// What a [`Lexer`] found besides its tokens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LexErrors {
+    /// As in [`Lexed::errors`].
+    pub errors: Emitted<LexErrorIdx, LexError>,
+    /// As in [`Lexed::reported`].
+    pub reported: Vec<ReportedToken>,
+}
+
+/// A lazy lexer: yields tokens, collecting errors as it goes. Its errors must be taken with
+/// [`finish`](Lexer::finish): dropping a lexer that found any panics.
 pub struct Lexer<'a> {
     cursor: Cursor<'a>,
     /// Tokens of the current logical line, not yet handed out.
     queue: VecDeque<Token>,
-    errors: Vec<LexError>,
+    /// The index of the next token queued.
+    queued: TokenIdx,
+    errors: Diagnostics<LexErrorIdx, LexError>,
+    /// The tokens queued so far that stand for an error, as in [`Lexed::reported`].
+    reported: Vec<ReportedToken>,
     /// The logical line being lexed. `None` between lines.
     line: Option<Line>,
     /// The frames open inside the line, innermost last.
-    frames: Vec<Frame>,
+    frames: IndexVec<FrameIdx, Frame>,
     blocks: BlockStack,
     progress: Progress,
 }
@@ -105,22 +182,28 @@ impl<'a> Lexer<'a> {
         Lexer {
             cursor: Cursor::new(src),
             queue: VecDeque::new(),
-            errors: Vec::new(),
+            queued: TokenIdx::from_raw(0),
+            errors: Diagnostics::new(),
+            reported: Vec::new(),
             line: None,
-            frames: Vec::new(),
+            frames: IndexVec::new(),
             blocks: BlockStack::default(),
             progress: Progress::default(),
         }
     }
 
-    /// The errors found. Lexes whatever the iterator hasn't reached yet, so they're complete.
-    pub fn finish(mut self) -> Vec<LexError> {
+    /// The errors found, and the tokens that stand for them. Lexes whatever the iterator hasn't
+    /// reached yet, so they're complete.
+    pub fn finish(mut self) -> LexErrors {
         self.by_ref().for_each(drop);
         assert!(
             self.line.is_none() && self.frames.is_empty(),
             "no line is left open"
         );
-        self.errors
+        LexErrors {
+            errors: self.errors.finish(),
+            reported: self.reported,
+        }
     }
 }
 
@@ -143,16 +226,31 @@ impl Iterator for Lexer<'_> {
 /// Lexes all of `src`. Lossless: the tokens' texts concatenated give `src`.
 pub fn lex(src: Source<'_>) -> Lexed {
     let mut lexer = Lexer::new(src);
-    let tokens: Vec<Token> = lexer.by_ref().collect();
+    let tokens: IndexVec<TokenIdx, Token> = lexer.by_ref().collect();
     debug_assert_eq!(
         tokens.iter().map(|token| u64::from(token.len)).sum::<u64>(),
         u64::from(src.len()),
         "the tokens cover the source"
     );
-    let errors = lexer.finish();
+    let LexErrors { errors, reported } = lexer.finish();
     debug_assert!(
-        errors.is_sorted_by_key(|error| error.range.start),
-        "errors are in source order"
+        reported.is_sorted_by_key(|reported| reported.token)
+            && reported
+                .iter()
+                .all(|reported| is_reported(tokens[reported.token].kind)),
+        "the reported tokens are in order, and each is an Error, Cut or CutBlock"
     );
-    Lexed { tokens, errors }
+    Lexed {
+        tokens,
+        errors,
+        reported,
+    }
+}
+
+/// Whether a token of `kind` stands for an error.
+fn is_reported(kind: TokenKind) -> bool {
+    matches!(
+        kind,
+        TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
+    )
 }

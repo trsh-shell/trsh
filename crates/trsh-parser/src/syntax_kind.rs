@@ -22,8 +22,12 @@ impl From<NodeKind> for SyntaxKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NodeKind {
     SourceFile,
-    /// Tokens skipped by error recovery, or a misplaced construct.
+    /// Tokens skipped by error recovery, or a misplaced construct. It stands for the error
+    /// that explains it, and is never empty.
     Error,
+    /// Empty, in place of a required piece that isn't there, standing for the error that says
+    /// so. See the grammar's module docs for how a slot is found.
+    Missing,
     /// `Indent` statements `Dedent`.
     Block,
 
@@ -122,7 +126,7 @@ pub enum NodeKind {
     CallExpr,
     ArgList,
     NamedArg,
-    /// `if`, the condition, a `ThenBranch`, then an `ElseBranch` unless it is missing.
+    /// `if`, the condition, a `ThenBranch`, then an `ElseBranch`.
     IfExpr,
     /// `then` and an expression.
     ThenBranch,

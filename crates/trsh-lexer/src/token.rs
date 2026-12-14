@@ -1,5 +1,13 @@
 //! The token contract.
 //!
+//! # Errors
+//!
+//! Every `Error`, `Cut` and `CutBlock` token stands for a lexer error, which
+//! [`Lexed::reported`](crate::Lexed::reported) names: an `Error` token for the error covering
+//! it, a `Cut` for its cut's `Unclosed` or `UnterminatedString`, and a `CutBlock` for the error
+//! of the line or over-deep run that kept its block from opening. Each is emitted only with
+//! that error's id, once the error is reported. No other token stands for an error.
+//!
 //! # Layout
 //!
 //! Each logical line has content, a token that isn't trivia, and ends with a `Newline`. The
@@ -269,7 +277,7 @@ pub enum TokenKind {
     /// `-n`
     ShortFlag,
 
-    /// Text the lexer couldn't make a token of. A `LexError` covers it.
+    /// Text the lexer couldn't make a token of. It stands for the `LexError` that covers it.
     Error,
 }
 

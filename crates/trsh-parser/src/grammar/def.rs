@@ -4,7 +4,7 @@ use super::command::{self, WORD_PART};
 use super::{Stmt, block_after_header, comma_list, expr, name, simple_stmt_end};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind, ParseErrorKind};
+use crate::{Expected, Node, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
@@ -16,7 +16,7 @@ pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
         sig_word_end(p);
         m.complete(p, NodeKind::CmdName);
     } else {
-        p.error_missing(Expected::Name);
+        p.missing_piece(Expected::Name);
     }
     signature(p);
     let outcome = block_after_header(p);
@@ -31,7 +31,7 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     if p.at(TokenKind::LParen) {
         param_list(p);
     } else {
-        p.error_missing(Expected::ParamList);
+        p.missing_piece(Expected::ParamList);
     }
     let outcome = block_after_header(p);
     Stmt::new(p, m, NodeKind::FnDef, outcome)
@@ -68,9 +68,9 @@ fn signature(p: &mut Parser) {
 /// malformed word a single invalid token.
 fn signature_word(p: &mut Parser) {
     if p.at(TokenKind::SigName) {
-        sig_word(p, NodeKind::PositionalParam, Parser::bump);
+        sig_word(p, Node::new(NodeKind::PositionalParam), Parser::bump);
     } else if p.at(TokenKind::DotDotDot) {
-        sig_word(p, NodeKind::RestParam, rest_param);
+        sig_word(p, Node::new(NodeKind::RestParam), rest_param);
     } else if p.at(TokenKind::LongFlag) || p.at(TokenKind::ShortFlag) {
         flag_param(p);
     } else {
@@ -78,16 +78,17 @@ fn signature_word(p: &mut Parser) {
             p.at(TokenKind::Error),
             "the lexer starts a signature word with a name, `...`, a flag or an invalid token"
         );
-        sig_word(p, NodeKind::Error, Parser::bump);
+        let error = p.current_lex_error();
+        sig_word(p, Node::error(error), Parser::bump);
     }
 }
 
-/// A signature word of `kind`: `parse`, then the word's end.
-fn sig_word(p: &mut Parser, kind: NodeKind, parse: impl FnOnce(&mut Parser)) {
+/// A signature word, as `node`: `parse`, then the word's end.
+fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
     let m = p.start();
     parse(p);
     sig_word_end(p);
-    m.complete(p, kind);
+    m.complete_node(p, node);
 }
 
 /// `...name`. The lexer makes anything but a name after `...` an invalid token.
@@ -117,7 +118,7 @@ fn flag_names(p: &mut Parser) {
     let short = p.current_range();
     p.bump();
     if p.eat(TokenKind::Slash) {
-        p.expect(TokenKind::LongFlag, Expected::LongFlag);
+        p.expect_piece(TokenKind::LongFlag, Expected::LongFlag);
     } else {
         p.error(short, ParseErrorKind::ShortFlagWithoutLong);
     }

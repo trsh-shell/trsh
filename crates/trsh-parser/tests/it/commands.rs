@@ -778,7 +778,7 @@ fn paren_inside_a_word_is_an_error() {
                           NameRef
                             Ident "x"
                           RParen ")"
-                        Error
+                        Error -> parse error 0
                           WordText ".txt"
                         WordEnd ""
                 Newline "\n"

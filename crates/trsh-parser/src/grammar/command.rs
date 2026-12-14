@@ -3,9 +3,9 @@ use std::ops::Range;
 use trsh_lexer::TokenKind;
 
 use super::expr;
-use crate::parser::{CompletedMarker, Parser, Progress};
+use crate::parser::{CompletedMarker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
-use crate::{Expected, NodeKind, ParseErrorKind};
+use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind};
 
 /// The parts a word is made of, after an optional `...` and `(expr)`.
 pub(super) const WORD_PART: TokenSet = TokenSet::new(&[
@@ -88,9 +88,11 @@ fn command(p: &mut Parser) {
     let env = p.consumed_since(start);
     let redirects = leading_redirects(p);
     let has_head = p.at_set(WORD_START);
-    report_misplaced(p, start, env, redirects, has_head);
-    if has_head {
-        head(p);
+    match report_misplaced(p, start, env, redirects, has_head) {
+        Head::Present => head(p),
+        Head::Missing(error) => {
+            p.missing(error);
+        }
     }
     args(p);
     m.complete(p, NodeKind::Command);
@@ -113,31 +115,34 @@ fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     Some(first)
 }
 
+/// Whether a command has its head.
+enum Head {
+    Present,
+    /// Missing, as this error explains.
+    Missing(ErrorCause),
+}
+
 /// The one error, if any, for what comes before a command's head: redirects before it, or
 /// no head at all. With no head, the error covers the whole command so far: its redirects
 /// and any assignments before them, or the assignments alone.
 fn report_misplaced(
     p: &mut Parser,
-    start: usize,
+    start: SignificantIdx,
     env: Option<Range<u32>>,
     redirects: Option<Range<u32>>,
     has_head: bool,
-) {
-    match (redirects, env, has_head) {
+) -> Head {
+    let error = match (redirects, env, has_head) {
         (Some(first), _, true) => {
             p.error(first, ParseErrorKind::RedirectBeforeHead);
+            return Head::Present;
         }
-        (None, _, true) => {}
-        (Some(_), _, false) => {
-            p.error(p.range_since(start), ParseErrorKind::NoCommand);
-        }
-        (None, Some(range), false) => {
-            p.error(range, ParseErrorKind::EnvWithoutCommand);
-        }
-        (None, None, false) => {
-            p.error_missing(Expected::Command);
-        }
-    }
+        (None, _, true) => return Head::Present,
+        (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoCommand),
+        (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutCommand),
+        (None, None, false) => return Head::Missing(p.error_missing(Expected::Command)),
+    };
+    Head::Missing(ErrorCause::Parse(error))
 }
 
 /// The first argument that isn't a redirect: what the command runs.
@@ -237,18 +242,18 @@ fn word_part(p: &mut Parser) {
 /// token, which the lexer reported.
 fn word_end(p: &mut Parser) {
     if p.at_set(WORD_PART) {
-        let error = if p.at(TokenKind::Error) {
-            None
+        let cause = if p.at(TokenKind::Error) {
+            p.current_lex_error()
         } else {
             let range = p.current_range();
-            Some(p.error(range, ParseErrorKind::ExprArgNotWhole))
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ExprArgNotWhole))
         };
-        let m = p.start();
-        word_parts(p);
-        m.complete(p, NodeKind::Error);
-        if let Some(error) = error {
-            p.extend_error(error);
-        }
+        p.skip_in_error(word_parts, |p, _| {
+            if let ErrorCause::Parse(error) = cause {
+                p.extend_error(error);
+            }
+            cause
+        });
     }
     assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
 }
@@ -267,7 +272,7 @@ fn redirect_target(p: &mut Parser) {
     if p.at_set(TARGET_START) {
         whole_word(p);
     } else {
-        p.error_missing(Expected::RedirectTarget);
+        p.missing_piece(Expected::RedirectTarget);
     }
 }
 

@@ -1,15 +1,28 @@
 use std::ops::Range;
 
-use trsh_lexer::{MAX_NESTING, Token, TokenKind};
+use index_vec::{Idx, IndexVec};
+use trsh_diag::Diagnostics;
+use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind};
 
 use crate::token_set::TokenSet;
-use crate::{Event, Expected, Found, NodeKind, Parse, ParseError, ParseErrorKind, event};
+use crate::{
+    ErrorCause, Event, EventIdx, Expected, Found, Node, NodeKind, Parse, ParseError, ParseErrorId,
+    ParseErrorIdx, ParseErrorKind, event,
+};
+
+index_vec::define_index_type! {
+    /// A token's place among the non-trivia tokens, which the parser consumes.
+    pub(crate) struct SignificantIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
 
 #[derive(Debug, Clone, Copy)]
 struct Significant {
     kind: TokenKind,
-    /// Index into the full token list.
-    raw: usize,
+    /// The token in the full token list.
+    raw: TokenIdx,
+    /// The lexer error the token stands for, if it is an `Error`, `Cut` or `CutBlock`.
+    reported: Option<LexErrorId>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -17,11 +30,17 @@ enum RawEvent {
     /// A started marker not yet completed.
     Pending,
     Open {
-        kind: NodeKind,
-        forward_parent: Option<u32>,
+        node: Node,
+        forward_parent: Option<EventIdx>,
     },
     Close,
     Token,
+}
+
+index_vec::define_index_type! {
+    /// A node's entry in [`Parser::open`] while it is open.
+    struct OpenIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
 }
 
 /// A construct the parser is inside of, that the lexer counts toward its nesting budget.
@@ -47,20 +66,20 @@ pub(crate) const CLOSERS: TokenSet =
     TokenSet::new(&[TokenKind::RParen, TokenKind::RBracket, TokenKind::RBrace]);
 
 pub(crate) struct Parser {
-    significant: Vec<Significant>,
+    significant: IndexVec<SignificantIdx, Significant>,
     /// Byte offset of each raw token, then the end of the source.
-    offsets: Vec<u32>,
+    offsets: IndexVec<TokenIdx, u32>,
     /// The kind of each raw token, trivia included.
-    raw_kinds: Vec<TokenKind>,
-    pos: usize,
-    events: Vec<RawEvent>,
-    errors: Vec<ParseError>,
+    raw_kinds: IndexVec<TokenIdx, TokenKind>,
+    pos: SignificantIdx,
+    events: IndexVec<EventIdx, RawEvent>,
+    errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
     mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
-    open: Vec<Reach>,
+    open: IndexVec<OpenIdx, Reach>,
     /// The recursion level the parser is at.
     level: Level,
     /// The most nodes open at once in one level so far.
@@ -75,7 +94,7 @@ enum Reach {
     Level(usize),
     /// The budget ran out in it, and the rest of its construct was skipped as part of this
     /// error.
-    Exhausted(ErrorId),
+    Exhausted(ParseErrorId),
 }
 
 impl Reach {
@@ -100,28 +119,18 @@ struct Level {
     open_before: usize,
 }
 
-/// An error the parser reported, by its index in the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct ErrorId(usize);
-
 /// Something reported at a spot: the end of the last consumed token. A zero-width `WordEnd`
 /// or `Cut` doesn't move the spot, and a `Newline` does, so a mark lasts until the parser
 /// consumes something past it and never leaks into the next line. Only the first thing
 /// missing at a spot is reported. A `Cut` the lexer reported is known from the tokens
-/// instead, by [`Parser::after_cut`], so it never takes the place of a mark.
+/// instead, by [`Parser::cut_before`], so it never takes the place of a mark.
+///
+/// What reported it is the parser, as an error that tokens skipped here extend, or the lexer,
+/// at an invalid token skipped here: tokens skipped here are part of its error.
 #[derive(Debug, Clone, Copy)]
 struct Mark {
     spot: u32,
-    by: Marked,
-}
-
-/// What reported something at the parser's spot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Marked {
-    /// The parser, as this error, which tokens skipped here extend.
-    Parser(ErrorId),
-    /// The lexer, at an invalid token skipped here; tokens skipped here are part of it.
-    LexerToken,
+    by: ErrorCause,
 }
 
 /// The recursion budget: the most levels the grammar nests, the top level included. A level
@@ -168,8 +177,9 @@ pub const MAX_NODES_PER_LEVEL: usize = 9;
 pub const MAX_TREE_DEPTH: usize = MAX_RECURSION * MAX_NODES_PER_LEVEL;
 
 impl Parser {
-    pub(crate) fn new(tokens: &[Token]) -> Parser {
-        let mut offsets = Vec::with_capacity(tokens.len() + 1);
+    pub(crate) fn new(lexed: &Lexed) -> Parser {
+        let tokens = &lexed.tokens;
+        let mut offsets = IndexVec::with_capacity(tokens.len() + 1);
         let mut offset: u32 = 0;
         for token in tokens {
             offsets.push(offset);
@@ -179,24 +189,24 @@ impl Parser {
         }
         offsets.push(offset);
         let significant = tokens
-            .iter()
-            .enumerate()
+            .iter_enumerated()
             .filter(|(_, token)| !token.kind.is_trivia())
             .map(|(raw, token)| Significant {
                 kind: token.kind,
                 raw,
+                reported: lexed.reported_error(raw),
             })
             .collect();
         Parser {
             significant,
             offsets,
             raw_kinds: tokens.iter().map(|token| token.kind).collect(),
-            pos: 0,
-            events: Vec::new(),
-            errors: Vec::new(),
+            pos: SignificantIdx::from_raw(0),
+            events: IndexVec::new(),
+            errors: Diagnostics::new(),
             mark: None,
             nesting: Vec::new(),
-            open: Vec::new(),
+            open: IndexVec::new(),
             level: Level {
                 depth: 1,
                 open_before: 0,
@@ -209,17 +219,18 @@ impl Parser {
     pub(crate) fn finish(self) -> Parse {
         assert_eq!(
             self.pos,
-            self.significant.len(),
+            self.significant.len_idx(),
             "the parser consumes every token"
         );
         assert!(self.nesting.is_empty(), "every block and bracket is left");
         assert!(self.open.is_empty(), "every node is completed");
         assert_eq!(self.level.depth, 1, "every level is left");
-        let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
+        let events: IndexVec<EventIdx, Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
-        let mut errors = self.errors;
-        errors.sort_by_key(|error| error.range.start);
-        Parse { events, errors }
+        Parse {
+            events,
+            errors: self.errors.finish(),
+        }
     }
 
     // Lookahead
@@ -265,6 +276,22 @@ impl Parser {
         self.at(TokenKind::Cut) || self.at_line_end()
     }
 
+    /// The lexer error the current token stands for, if it is an `Error`, `Cut` or `CutBlock`.
+    pub(crate) fn current_reported(&self) -> Option<LexErrorId> {
+        self.significant
+            .get(self.pos)
+            .and_then(|token| token.reported)
+    }
+
+    /// The lexer error the current token stands for. The caller checks it is an `Error`,
+    /// `Cut` or `CutBlock`.
+    pub(crate) fn current_lex_error(&self) -> ErrorCause {
+        ErrorCause::Lex(
+            self.current_reported()
+                .expect("an Error, Cut or CutBlock stands for a lexer error"),
+        )
+    }
+
     fn innermost_closer(&self) -> Option<TokenKind> {
         match self.nesting.last() {
             Some(Nest::Bracket(closer)) => Some(*closer),
@@ -272,7 +299,7 @@ impl Parser {
         }
     }
 
-    pub(crate) fn position(&self) -> usize {
+    pub(crate) fn position(&self) -> SignificantIdx {
         self.pos
     }
 
@@ -306,19 +333,15 @@ impl Parser {
             self.open.len() - self.level.open_before < MAX_NODES_PER_LEVEL,
             "the grammar nests at most MAX_NODES_PER_LEVEL nodes in one level"
         );
-        let index = self.events.len();
-        self.events.push(RawEvent::Pending);
-        self.open.push(Reach::Level(self.level.depth));
+        let index = self.events.push(RawEvent::Pending);
+        let slot = self.open.push(Reach::Level(self.level.depth));
         #[cfg(test)]
         {
             self.widest_level = self
                 .widest_level
                 .max(self.open.len() - self.level.open_before);
         }
-        Marker {
-            index,
-            slot: self.open.len(),
-        }
+        Marker { index, slot }
     }
 
     // Nesting
@@ -390,15 +413,21 @@ impl Parser {
     /// error.
     ///
     /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
-    /// the skipped tokens extend a parser error here, and are part of an invalid token's.
+    /// the skipped tokens extend a parser error here, and are part of an invalid token's. A
+    /// `Missing` node then stands for the construct.
     pub(crate) fn skip_too_deep(&mut self) {
-        self.skip_too_deep_after(None);
+        let cause = self.skip_too_deep_after(None);
+        self.missing(cause);
     }
 
     /// Skips the rest of a construct whose operand, `node`, is too deep to wrap, like
     /// [`skip_too_deep`](Parser::skip_too_deep). If the budget ran out inside `node`, as in
     /// `(- - … a) + b`, the skipped tokens extend that error: the mistake is reported once.
     pub(crate) fn skip_too_deep_to_wrap(&mut self, node: CompletedMarker) {
+        debug_assert!(
+            !self.at_set(CLOSERS) && !self.at_cut(),
+            "an operator or postfix follows what is too deep to wrap"
+        );
         let earlier = match node.reach {
             Reach::Exhausted(error) => Some(error),
             Reach::Level(_) => None,
@@ -407,43 +436,45 @@ impl Parser {
     }
 
     /// Records, in the innermost open node, that the budget ran out in it, as `error`.
-    fn exhausted(&mut self, error: ErrorId) {
+    fn exhausted(&mut self, error: ParseErrorId) {
         let reach = self.open.last_mut().expect("the root is open");
         *reach = reach.merge(Reach::Exhausted(error));
     }
 
-    fn skip_too_deep_after(&mut self, earlier: Option<ErrorId>) {
-        let marked = self.marked().or(earlier.map(Marked::Parser));
-        let range = if self.at_set(CLOSERS) || self.at_cut() {
-            self.current_range()
+    /// Skips the rest of a construct past the budget, if anything is left of it, and returns
+    /// the error that explains it.
+    fn skip_too_deep_after(&mut self, earlier: Option<ParseErrorId>) -> ErrorCause {
+        let marked = self.marked().or(earlier.map(ErrorCause::Parse));
+        if self.at_set(CLOSERS) || self.at_cut() {
+            let range = self.current_range();
+            self.report_too_deep(marked, range)
         } else {
-            let start = self.pos;
-            let m = self.start();
-            self.bump_to_cut();
-            m.complete(self, NodeKind::Error);
-            self.range_since(start)
-        };
-        match marked {
-            None => {
-                let error = self.error(range, ParseErrorKind::TooDeeplyNested);
-                self.exhausted(error);
-            }
-            Some(Marked::Parser(error)) => {
-                self.extend_error(error);
-                self.mark_spot(Marked::Parser(error));
-                self.exhausted(error);
-            }
-            Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
+            self.skip_in_error(Parser::bump_to_cut, |p, range| {
+                p.report_too_deep(marked, range)
+            })
+            .cause
         }
+    }
+
+    /// Reports code past the budget over `range`, unless `marked` was reported here, which it
+    /// then extends.
+    fn report_too_deep(&mut self, marked: Option<ErrorCause>, range: Range<u32>) -> ErrorCause {
+        let cause = match marked {
+            None => ErrorCause::Parse(self.error(range, ParseErrorKind::TooDeeplyNested)),
+            Some(marked) => self.continue_marked(marked, MarkSpot::Move),
+        };
+        if let ErrorCause::Parse(error) = cause {
+            self.exhausted(error);
+        }
+        cause
     }
 
     // Errors
 
-    pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ErrorId {
+    pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
         debug_assert!(range.start <= range.end, "error ranges are ordered");
-        self.errors.push(ParseError { range, kind });
-        let error = ErrorId(self.errors.len() - 1);
-        self.mark_spot(Marked::Parser(error));
+        let error = self.errors.emit(ParseError { range, kind });
+        self.mark_spot(ErrorCause::Parse(error));
         error
     }
 
@@ -452,44 +483,52 @@ impl Parser {
         self.prev_range().end
     }
 
-    fn mark_spot(&mut self, by: Marked) {
+    fn mark_spot(&mut self, by: ErrorCause) {
         let spot = self.spot();
         self.mark = Some(Mark { spot, by });
     }
 
     /// What reported something at the parser's spot, if anything did.
-    pub(crate) fn marked(&self) -> Option<Marked> {
+    pub(crate) fn marked(&self) -> Option<ErrorCause> {
         let spot = self.spot();
         self.mark
             .filter(|mark| mark.spot == spot)
             .map(|mark| mark.by)
     }
 
-    /// Whether the last consumed token, past any `WordEnd`, is a `Cut`: the lexer cut a
-    /// bracket or string here, which may have taken what follows into it. Anything missing
-    /// here is part of that error; tokens skipped here are still reported.
-    pub(crate) fn after_cut(&self) -> bool {
+    /// The cut's error, if the last consumed token, past any `WordEnd`, is a `Cut`: the lexer
+    /// cut a bracket or string here, which may have taken what follows into it. Anything
+    /// missing here is part of that error; tokens skipped here are still reported.
+    pub(crate) fn cut_before(&self) -> Option<LexErrorId> {
         self.significant[..self.pos]
             .iter()
             .rev()
             .find(|token| token.kind != TokenKind::WordEnd)
-            .is_some_and(|token| token.kind == TokenKind::Cut)
+            .filter(|token| token.kind == TokenKind::Cut)
+            .map(|token| token.reported.expect("a Cut stands for a lexer error"))
     }
 
     /// Reports `expected` as missing, just after the last consumed token, unless something was
-    /// reported there or the lexer cut a bracket or string here.
-    pub(crate) fn error_missing(&mut self, expected: Expected) -> Option<ErrorId> {
-        if self.marked().is_some() || self.at(TokenKind::Cut) || self.after_cut() {
-            return None;
+    /// reported there or the lexer cut a bracket or string here. Returns the error that
+    /// explains it: the new one, or the one already there.
+    pub(crate) fn error_missing(&mut self, expected: Expected) -> ErrorCause {
+        if let Some(marked) = self.marked() {
+            return marked;
+        }
+        if self.at(TokenKind::Cut) {
+            return self.current_lex_error();
+        }
+        if let Some(cut) = self.cut_before() {
+            return ErrorCause::Lex(cut);
         }
         let range = self.gap_range();
-        let found = self.found();
-        self.report_expected(range, expected, found)
+        let here = self.here();
+        self.report_expected(range, expected, here)
     }
 
     /// Reports a header's block missing, after its line. The caller has decided that it is:
     /// an error on the header line doesn't stand for it.
-    pub(crate) fn error_missing_block(&mut self) -> ErrorId {
+    pub(crate) fn error_missing_block(&mut self) -> ParseErrorId {
         let range = self.gap_range();
         let found = self.found();
         let kind = ParseErrorKind::Expected {
@@ -500,11 +539,24 @@ impl Parser {
     }
 
     /// Extends `error` over everything consumed since, which was skipped because of it.
-    pub(crate) fn extend_error(&mut self, error: ErrorId) {
+    pub(crate) fn extend_error(&mut self, error: ParseErrorId) {
         let end = self.prev_range().end;
-        let ErrorId(index) = error;
-        let error = &mut self.errors[index];
+        let error = self.errors.get_mut(error);
         error.range.end = error.range.end.max(end);
+    }
+
+    /// Continues what was reported at the spot the parser skipped from, `marked`, over the
+    /// tokens skipped since: a parser error extends over them, and they are part of an invalid
+    /// token's error. `spot` says whether the new spot is marked too.
+    pub(crate) fn continue_marked(&mut self, marked: ErrorCause, spot: MarkSpot) -> ErrorCause {
+        if let ErrorCause::Parse(error) = marked {
+            self.extend_error(error);
+        }
+        match spot {
+            MarkSpot::Move => self.mark_spot(marked),
+            MarkSpot::Keep => {}
+        }
+        marked
     }
 
     /// Reports `expected` as missing. Unless the current token is in `stop`, a closer or
@@ -514,24 +566,49 @@ impl Parser {
     ///
     /// [`at_cut`]: Parser::at_cut
     /// [`error_missing`]: Parser::error_missing
-    pub(crate) fn recover(&mut self, expected: Expected, stop: TokenSet) {
+    pub(crate) fn recover(&mut self, expected: Expected, stop: TokenSet) -> Recovered {
         if self.at_set(stop) || self.at_set(CLOSERS) || self.at_cut() {
-            self.error_missing(expected);
-            return;
+            return Recovered::Missing(self.error_missing(expected));
         }
         let marked = self.marked();
-        let found = self.found();
-        let range = self.skip_until(stop);
-        match marked {
-            None => {
-                self.report_expected(range, expected, found);
-            }
-            Some(Marked::Parser(error)) => {
-                self.extend_error(error);
-                self.mark_spot(Marked::Parser(error));
-            }
-            Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
+        let here = self.here();
+        let skipped = self.skip_until(stop, |p, range| match marked {
+            None => p.report_expected(range, expected, here),
+            Some(marked) => p.continue_marked(marked, MarkSpot::Move),
+        });
+        Recovered::Skipped(skipped)
+    }
+
+    /// A required piece that isn't here, like [`recover`](Parser::recover): any tokens skipped
+    /// are in an `Error` node, and a `Missing` node after them stands for the piece.
+    pub(crate) fn recover_piece(&mut self, expected: Expected, stop: TokenSet) -> CompletedMarker {
+        let cause = match self.recover(expected, stop) {
+            Recovered::Skipped(skipped) => skipped.cause,
+            Recovered::Missing(cause) => cause,
+        };
+        self.missing(cause)
+    }
+
+    /// Consumes `kind`, a required piece, or reports it missing and puts a `Missing` node in
+    /// its place.
+    pub(crate) fn expect_piece(&mut self, kind: TokenKind, expected: Expected) {
+        if !self.eat(kind) {
+            self.missing_piece(expected);
         }
+    }
+
+    /// Reports `expected`, a required piece, as missing here, like
+    /// [`error_missing`](Parser::error_missing), and puts a `Missing` node in its place.
+    pub(crate) fn missing_piece(&mut self, expected: Expected) -> CompletedMarker {
+        let cause = self.error_missing(expected);
+        self.missing(cause)
+    }
+
+    /// A `Missing` node, standing for a required piece that isn't there, as `cause` explains:
+    /// every required piece is there, or a `Missing` node is in its place.
+    pub(crate) fn missing(&mut self, cause: ErrorCause) -> CompletedMarker {
+        let m = self.start();
+        m.complete_node(self, Node::missing(cause))
     }
 
     /// Consumes `closer`, the innermost bracket's, or the `Cut` where the lexer cut the
@@ -553,43 +630,71 @@ impl Parser {
 
     /// Skips the current token and the rest of the line, with its `Newline`, in an `Error`
     /// node, reporting `expected` unless the lexer reported the token.
-    pub(crate) fn skip_line(&mut self, expected: Expected) -> CompletedMarker {
-        let found = self.found();
+    pub(crate) fn skip_line(&mut self, expected: Expected) -> Skipped {
+        let here = self.here();
         let start = self.pos;
         let m = self.start();
         self.bump();
         self.skip_rest_of_line();
         let range = self.range_since(start);
         self.eat(TokenKind::Newline);
-        let error = m.complete(self, NodeKind::Error);
-        self.report_expected(range, expected, found);
-        error
+        let cause = self.report_expected(range, expected, here);
+        Skipped {
+            marker: m.complete_error(self, cause),
+            cause,
+        }
     }
 
     /// Skips the rest of the line in an `Error` node, reporting `expected` unless the lexer
-    /// reported what's there. At the end of the line, reports `expected` as missing.
-    pub(crate) fn skip_to_line_end(&mut self, expected: Expected) {
+    /// reported what's there. At the end of the line, reports `expected` as missing. Returns
+    /// the error that explains it.
+    pub(crate) fn skip_to_line_end(&mut self, expected: Expected) -> ErrorCause {
         if self.at_line_end() {
-            self.error_missing(expected);
-            return;
+            return self.error_missing(expected);
         }
-        let found = self.found();
-        let range = self.skip_rest_of_line_in_error();
-        self.report_expected(range, expected, found);
+        let here = self.here();
+        self.skip_rest_of_line_in_error(|p, range| p.report_expected(range, expected, here))
+            .cause
     }
 
-    /// Skips the rest of the line in an `Error` node, returning its range. The caller checks
-    /// there is something to skip.
-    pub(crate) fn skip_rest_of_line_in_error(&mut self) -> Range<u32> {
+    /// Skips the rest of the line in an `Error` node, whose error `report` gives from the range
+    /// skipped. The caller checks there is something to skip.
+    pub(crate) fn skip_rest_of_line_in_error(
+        &mut self,
+        report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
+    ) -> Skipped {
+        self.skip_in_error(Parser::skip_rest_of_line, report)
+    }
+
+    /// Skips tokens with `skip` in an `Error` node, whose error `report` gives from the range
+    /// skipped. `skip` must consume something.
+    pub(crate) fn skip_in_error(
+        &mut self,
+        skip: impl FnOnce(&mut Parser),
+        report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
+    ) -> Skipped {
         let start = self.pos;
         let m = self.start();
-        self.skip_rest_of_line();
-        m.complete(self, NodeKind::Error);
-        assert!(
-            self.pos > start,
-            "skip_rest_of_line_in_error skips something"
-        );
-        self.range_since(start)
+        self.skip_into_error(m, start, skip, report)
+    }
+
+    /// Skips tokens with `skip`, then completes `m`, started at token `start`, as an `Error`
+    /// node, whose error `report` gives from the range since `start`. `m` must hold something.
+    pub(crate) fn skip_into_error(
+        &mut self,
+        m: Marker,
+        start: SignificantIdx,
+        skip: impl FnOnce(&mut Parser),
+        report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
+    ) -> Skipped {
+        skip(self);
+        assert!(self.pos > start, "an Error node holds something");
+        let range = self.range_since(start);
+        let cause = report(self, range);
+        Skipped {
+            marker: m.complete_error(self, cause),
+            cause,
+        }
     }
 
     /// Consumes tokens up to the end of the line. Only the end of the line stops this, so it
@@ -623,17 +728,16 @@ impl Parser {
     }
 
     /// Skips tokens in an `Error` node until one in `stop` or [`at_cut`], stepping over whole
-    /// brackets and strings. Returns the range skipped. The caller checks there is something
-    /// to skip.
+    /// brackets and strings, its error given by `report` from the range skipped. The caller
+    /// checks there is something to skip.
     ///
     /// [`at_cut`]: Parser::at_cut
-    pub(crate) fn skip_until(&mut self, stop: TokenSet) -> Range<u32> {
-        let start = self.pos;
-        let m = self.start();
-        self.bump_until(stop);
-        assert!(self.pos > start, "skip_until skips something");
-        m.complete(self, NodeKind::Error);
-        self.range_since(start)
+    pub(crate) fn skip_until(
+        &mut self,
+        stop: TokenSet,
+        report: impl FnOnce(&mut Parser, Range<u32>) -> ErrorCause,
+    ) -> Skipped {
+        self.skip_in_error(|p| p.bump_until(stop), report)
     }
 
     /// Consumes the rest of a construct: tokens up to [`at_cut`], stepping over whole brackets
@@ -665,23 +769,29 @@ impl Parser {
         }
     }
 
-    /// An invalid token already has a lexer error, so it gets no other.
-    fn report_expected(
-        &mut self,
-        range: Range<u32>,
-        expected: Expected,
-        found: Found,
-    ) -> Option<ErrorId> {
-        if found == Found::Token(TokenKind::Error) {
-            self.mark_spot(Marked::LexerToken);
-            None
+    /// Reports `expected` over `range`, found `here`. An invalid token already has a lexer
+    /// error, so it gets no other: that error explains it.
+    fn report_expected(&mut self, range: Range<u32>, expected: Expected, here: Here) -> ErrorCause {
+        if here.found == Found::Token(TokenKind::Error) {
+            let error = ErrorCause::Lex(here.reported.expect("an Error token is reported"));
+            self.mark_spot(error);
+            error
         } else {
-            Some(self.error(range, ParseErrorKind::Expected { expected, found }))
+            let found = here.found;
+            ErrorCause::Parse(self.error(range, ParseErrorKind::Expected { expected, found }))
         }
     }
 
     pub(crate) fn found(&self) -> Found {
         self.current().map_or(Found::EndOfFile, Found::Token)
+    }
+
+    /// What the parser is at, kept to report once what follows is skipped.
+    fn here(&self) -> Here {
+        Here {
+            found: self.found(),
+            reported: self.current_reported(),
+        }
     }
 
     // Ranges
@@ -700,7 +810,7 @@ impl Parser {
     /// range if the line isn't indented.
     pub(crate) fn indentation_before(&self, n: usize) -> Range<u32> {
         let token = self.significant[self.pos + n];
-        match token.raw.checked_sub(1) {
+        match before(token.raw) {
             Some(before) if self.raw_kinds[before] == TokenKind::Whitespace => {
                 self.raw_range(before)
             }
@@ -709,7 +819,7 @@ impl Parser {
     }
 
     fn prev_range(&self) -> Range<u32> {
-        match self.pos.checked_sub(1) {
+        match before(self.pos) {
             Some(prev) => self.raw_range(self.significant[prev].raw),
             None => 0..0,
         }
@@ -717,7 +827,7 @@ impl Parser {
 
     /// From the token at `start` to the last consumed token, or `None` if nothing was consumed
     /// since.
-    pub(crate) fn consumed_since(&self, start: usize) -> Option<Range<u32>> {
+    pub(crate) fn consumed_since(&self, start: SignificantIdx) -> Option<Range<u32>> {
         if self.pos <= start {
             return None;
         }
@@ -727,7 +837,7 @@ impl Parser {
 
     /// From the token at `start` to the last consumed token; zero-width if nothing was
     /// consumed since.
-    pub(crate) fn range_since(&self, start: usize) -> Range<u32> {
+    pub(crate) fn range_since(&self, start: SignificantIdx) -> Range<u32> {
         self.consumed_since(start)
             .unwrap_or_else(|| self.gap_range())
     }
@@ -737,13 +847,36 @@ impl Parser {
         end..end
     }
 
-    fn raw_range(&self, raw: usize) -> Range<u32> {
+    fn raw_range(&self, raw: TokenIdx) -> Range<u32> {
         self.offsets[raw]..self.offsets[raw + 1]
     }
 
     fn source_end(&self) -> u32 {
         *self.offsets.last().expect("offsets always hold the end")
     }
+}
+
+/// The token the parser was at: what it found, and the lexer error it stands for, if any.
+#[derive(Debug, Clone, Copy)]
+struct Here {
+    found: Found,
+    reported: Option<LexErrorId>,
+}
+
+/// What [`Parser::recover`] did.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Recovered {
+    /// Skipped tokens, in this `Error` node.
+    Skipped(Skipped),
+    /// Skipped nothing: what was expected is missing, as this error explains.
+    Missing(ErrorCause),
+}
+
+/// Tokens skipped in an `Error` node, and the error it stands for.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Skipped {
+    pub(crate) marker: CompletedMarker,
+    pub(crate) cause: ErrorCause,
 }
 
 /// Whether a skipped run goes on through a token.
@@ -791,7 +924,7 @@ fn closes(closer: TokenKind, opener: TokenKind) -> bool {
 /// Checks that a grammar loop makes progress: every iteration consumes a token.
 #[derive(Default)]
 pub(crate) struct Progress {
-    last: Option<usize>,
+    last: Option<SignificantIdx>,
 }
 
 impl Progress {
@@ -799,7 +932,7 @@ impl Progress {
     pub(crate) fn advanced(&mut self, p: &Parser) {
         debug_assert!(
             self.last.is_none_or(|last| p.pos > last),
-            "the parser is stuck at token {}",
+            "the parser is stuck at token {:?}",
             p.pos
         );
         self.last = Some(p.pos);
@@ -810,10 +943,10 @@ fn finish_event(event: RawEvent) -> Event {
     match event {
         RawEvent::Pending => panic!("a marker was never completed"),
         RawEvent::Open {
-            kind,
+            node,
             forward_parent,
         } => Event::Open {
-            kind,
+            node,
             forward_parent,
         },
         RawEvent::Close => Event::Close,
@@ -821,17 +954,44 @@ fn finish_event(event: RawEvent) -> Event {
     }
 }
 
+/// The index before `index`, if there is one.
+fn before<I: Idx>(index: I) -> Option<I> {
+    index.index().checked_sub(1).map(I::from_usize)
+}
+
+/// Whether continuing a marked error past skipped tokens marks the spot after them too, so
+/// that what is missing there is part of it. Recovering from a missing piece does; skipping an
+/// invalid place or a reserved keyword doesn't, which keeps their diagnostics as they are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MarkSpot {
+    Move,
+    Keep,
+}
+
 #[must_use = "a marker must be completed"]
 pub(crate) struct Marker {
-    index: usize,
-    /// The node's place in [`Parser::open`] while it is open.
-    slot: usize,
+    index: EventIdx,
+    slot: OpenIdx,
 }
 
 impl Marker {
-    /// Completes the node, which is the innermost open one.
+    /// Completes the node, which is the innermost open one, as a `kind`, which isn't `Error`.
     pub(crate) fn complete(self, p: &mut Parser, kind: NodeKind) -> CompletedMarker {
-        assert_eq!(p.open.len(), self.slot, "nodes complete innermost first");
+        self.complete_node(p, Node::new(kind))
+    }
+
+    /// Completes the node, which is the innermost open one, as an `Error` node standing for
+    /// `cause`.
+    pub(crate) fn complete_error(self, p: &mut Parser, cause: ErrorCause) -> CompletedMarker {
+        self.complete_node(p, Node::error(cause))
+    }
+
+    pub(crate) fn complete_node(self, p: &mut Parser, node: Node) -> CompletedMarker {
+        assert_eq!(
+            p.open.len_idx(),
+            self.slot + 1,
+            "nodes complete innermost first"
+        );
         let reach = p.open.pop().expect("an open node");
         if let Some(parent) = p.open.last_mut() {
             *parent = parent.merge(reach);
@@ -839,7 +999,7 @@ impl Marker {
         match p.events[self.index] {
             RawEvent::Pending => {
                 p.events[self.index] = RawEvent::Open {
-                    kind,
+                    node,
                     forward_parent: None,
                 }
             }
@@ -850,7 +1010,7 @@ impl Marker {
         p.events.push(RawEvent::Close);
         CompletedMarker {
             index: self.index,
-            kind,
+            kind: node.kind(),
             reach,
         }
     }
@@ -858,7 +1018,7 @@ impl Marker {
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CompletedMarker {
-    index: usize,
+    index: EventIdx,
     kind: NodeKind,
     /// The deepest level of any node in it: the level it was started at, or the level past
     /// the deepest one in the node it wraps, or the deepest level in a node inside it; or that
@@ -892,11 +1052,10 @@ impl CompletedMarker {
         };
         let parent = p.start();
         *p.open.last_mut().expect("the wrapper is open") = Reach::Level(level + 1);
-        let distance = (parent.index - self.index) as u32;
         match &mut p.events[self.index] {
             RawEvent::Open { forward_parent, .. } => {
                 assert!(forward_parent.is_none(), "a node is wrapped once");
-                *forward_parent = Some(distance);
+                *forward_parent = Some(parent.index);
             }
             RawEvent::Pending | RawEvent::Close | RawEvent::Token => {
                 panic!("a completed marker must point at an Open event")
@@ -916,7 +1075,7 @@ mod tests {
 
     fn widest_level(src: &str) -> usize {
         let lexed = lex(Source::new(src).expect("a valid source"));
-        let mut p = Parser::new(&lexed.tokens);
+        let mut p = Parser::new(&lexed);
         grammar::source_file(&mut p);
         let widest = p.widest_level;
         p.finish();

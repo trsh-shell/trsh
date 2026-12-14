@@ -1,9 +1,10 @@
+use index_vec::{IndexSlice, IndexVec};
 use proptest::prelude::*;
-use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
+use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenIdx, TokenKind};
 use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
 
 /// The byte range of each token.
-fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
+fn ranges(tokens: &IndexSlice<TokenIdx, [Token]>) -> IndexVec<TokenIdx, std::ops::Range<u32>> {
     let mut offset = 0;
     tokens
         .iter()
@@ -126,9 +127,11 @@ fn is_block_layout(kind: TokenKind) -> bool {
     )
 }
 
-/// Errors lie on char boundaries, come in source order, and cover every `Error` token.
+/// Errors lie on char boundaries and come in source order. Every `Error` token stands for the
+/// error that covers it, and every `Cut` and `CutBlock` for some error; no other token stands
+/// for one.
 fn check_errors(src: &str, lexed: &Lexed) {
-    for error in &lexed.errors {
+    for error in lexed.errors.iter() {
         let range = error.range.start as usize..error.range.end as usize;
         assert!(
             src.get(range).is_some(),
@@ -136,22 +139,46 @@ fn check_errors(src: &str, lexed: &Lexed) {
             error.range
         );
     }
-    assert!(
-        lexed.errors.is_sorted_by_key(|error| error.range.start),
-        "errors must be in source order: {:?}",
-        lexed.errors
+    let in_order = lexed.errors_in_source_order();
+    assert_eq!(
+        in_order.len(),
+        lexed.errors.len(),
+        "every error is in order once"
     );
-    for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
+    assert!(
+        in_order.is_sorted_by_key(|(_, error)| error.range.start),
+        "errors in source order must be sorted: {in_order:?}"
+    );
+    for (id, error) in &in_order {
+        assert_eq!(lexed.errors.get(*id), *error, "an error's id names it");
+    }
+    assert!(
+        lexed.reported.is_sorted_by_key(|reported| reported.token()),
+        "reported tokens must be in order"
+    );
+    let reported = lexed.reported.iter().map(|reported| reported.token());
+    let expected = lexed.tokens.iter_enumerated().filter_map(|(index, token)| {
+        matches!(
+            token.kind,
+            TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
+        )
+        .then_some(index)
+    });
+    assert!(
+        reported.eq(expected),
+        "exactly the Error, Cut and CutBlock tokens must stand for an error"
+    );
+    for ((index, token), range) in lexed.tokens.iter_enumerated().zip(ranges(&lexed.tokens)) {
         if token.kind != TokenKind::Error {
             continue;
         }
-        let covered = lexed
-            .errors
-            .iter()
-            .any(|error| error.range.start <= range.start && range.end <= error.range.end);
+        let error = lexed
+            .reported_error(index)
+            .expect("an Error token is reported");
+        let error = &lexed.errors[error.index()].range;
         assert!(
-            covered,
-            "the Error token at {range:?} must be covered by an error"
+            error.start <= range.start && range.end <= error.end,
+            "the Error token at {range:?} must be covered by its error, at {error:?}"
         );
     }
 }
@@ -214,20 +241,23 @@ fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
 /// `WordEnd`: never by trivia or layout, so no word is left without its `WordEnd`.
 fn check_words(lexed: &Lexed) {
     let tokens = &lexed.tokens;
-    for ((index, token), range) in tokens.iter().enumerate().zip(ranges(tokens)) {
+    for ((index, token), range) in tokens.iter_enumerated().zip(ranges(tokens)) {
         if token.kind == TokenKind::WordEnd {
-            let before = index.checked_sub(1).map(|prev| tokens[prev].kind);
+            let before = index
+                .index()
+                .checked_sub(1)
+                .map(|prev| tokens[TokenIdx::new(prev)].kind);
             let ok = before.is_some_and(|kind| {
                 !kind.is_trivia() && !is_layout(kind) && kind != TokenKind::WordEnd
             });
             assert!(
                 ok,
-                "WordEnd {index} must follow a word part, not {before:?}"
+                "WordEnd {index:?} must follow a word part, not {before:?}"
             );
             let after = tokens.get(index + 1).map(|token| token.kind);
             assert!(
                 !after.is_some_and(continues_word) || rejected_operator_ends_at(lexed, range.start),
-                "WordEnd {index} must not be followed directly by {after:?}"
+                "WordEnd {index:?} must not be followed directly by {after:?}"
             );
         }
         if only_in_words(token.kind) {
@@ -237,7 +267,7 @@ fn check_words(lexed: &Lexed) {
                 .map(|token| token.kind);
             assert!(
                 next.is_some_and(|kind| !kind.is_trivia() && !is_layout(kind)),
-                "word part {index} must be followed by a part or WordEnd, not {next:?}"
+                "word part {index:?} must be followed by a part or WordEnd, not {next:?}"
             );
         }
     }
@@ -423,7 +453,7 @@ fn found_by_properties() {
 fn doc_examples_lex_without_errors() {
     for example in doc_examples() {
         let errors = check_invariants(example.src).errors;
-        assert_eq!(errors, [], "in the doc example {}", example.name);
+        assert!(errors.is_empty(), "in the doc example {}", example.name);
     }
 }
 
@@ -454,6 +484,8 @@ fn lazy_lexer_matches_lex() {
     let mut lexer = Lexer::new(source(src));
     let first = lexer.next();
     assert_eq!(first.map(|token| token.kind), Some(TokenKind::IfKw));
-    let errors = lexer.finish();
-    assert_eq!(errors, trsh_lexer::lex(source(src)).errors);
+    let LexErrors { errors, reported } = lexer.finish();
+    let all_at_once = trsh_lexer::lex(source(src));
+    assert_eq!(errors, all_at_once.errors);
+    assert_eq!(reported, all_at_once.reported);
 }

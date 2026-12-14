@@ -9,7 +9,9 @@ publish = false
 
 [workspace.dependencies]
 expect-test = "1.5"
+index_vec = "0.1.4"
 proptest = "1.11"
+trsh-diag = { path = "crates/trsh-diag" }
 trsh-lexer = { path = "crates/trsh-lexer" }
 trsh-test-support = { path = "crates/trsh-test-support" }
 
