@@ -20,6 +20,7 @@ pub mod ast;
 mod build;
 mod debug;
 mod diagnostic;
+mod ptr;
 mod syntax;
 
 use std::fmt;
@@ -31,6 +32,7 @@ use trsh_lexer::{LexErrorIdx, Lexed, Source};
 use trsh_parser::{Parse, ParseErrorIdx};
 
 pub use diagnostic::Diagnostic;
+pub use ptr::SyntaxPtr;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
 pub use trsh_diag::ErrorGuaranteed;
 pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};

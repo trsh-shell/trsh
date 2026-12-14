@@ -4,7 +4,9 @@ use expect_test::expect;
 use indoc::indoc;
 use std::sync::Arc;
 
-use trsh_syntax::{Diagnostic, NodeKind, SyntaxElement, SyntaxNode, TokenAtOffset, TokenKind};
+use trsh_syntax::{
+    Diagnostic, NodeKind, SyntaxElement, SyntaxNode, SyntaxPtr, TokenAtOffset, TokenKind,
+};
 
 use crate::common::parse;
 
@@ -326,4 +328,54 @@ fn the_element_covering_a_range() {
         ]
     "#]]
     .assert_debug_eq(&found);
+}
+
+#[test]
+fn a_pointer_resolves_to_its_element_in_a_tree_of_the_same_text() {
+    let src = "let x = [1, f(y)]\necho $x\n";
+    let tree = parse(src);
+    let again = parse(src);
+    for element in tree.root().descendants() {
+        let ptr = SyntaxPtr::new(element);
+        assert_eq!(ptr.kind(), element.kind());
+        assert_eq!(ptr.range(), element.range());
+        assert_eq!(ptr.resolve(&tree), Some(element), "{ptr:?}");
+        let found = ptr.resolve(&again).expect("the same text has the element");
+        assert_eq!(
+            (found.kind(), found.range()),
+            (element.kind(), element.range())
+        );
+    }
+}
+
+#[test]
+fn alike_missing_nodes_resolve_to_the_first() {
+    let tree = parse("let\n");
+    let missing: Vec<SyntaxNode<'_>> = tree
+        .root()
+        .descendants()
+        .filter_map(SyntaxElement::into_node)
+        .filter(|node| node.kind() == NodeKind::Missing)
+        .collect();
+    expect![[r"
+        [
+            Missing@3..3,
+            Missing@3..3,
+        ]
+    "]]
+    .assert_debug_eq(&missing);
+    for node in &missing {
+        assert_eq!(
+            SyntaxPtr::new(*node).resolve(&tree),
+            Some(SyntaxElement::Node(missing[0]))
+        );
+    }
+}
+
+#[test]
+fn a_pointer_into_another_text_resolves_to_nothing() {
+    let tree = parse("let x = 1\n");
+    let ptr = SyntaxPtr::new(find(tree.root(), NodeKind::Literal));
+    assert_eq!(ptr.resolve(&parse("let x = [1]\n")), None);
+    assert_eq!(ptr.resolve(&parse("")), None);
 }
