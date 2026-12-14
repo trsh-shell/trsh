@@ -614,11 +614,11 @@ impl Parser {
     }
 
     /// A required piece that the current token stands in place of but can't be, as a number
-    /// where a field name belongs: the token is skipped in an `Error` node, and a `Missing`
-    /// node after it stands for the piece. The token is reported, unless something was
-    /// reported here, which it then extends. The spot after it isn't marked: the parser knows
-    /// what the token was, so what follows is a separate mistake, as the missing `=` in
-    /// `set a.1 2`.
+    /// where a field name belongs: the token is reported and skipped in an `Error` node, and a
+    /// `Missing` node after it stands for the piece. The piece comes right after a token the
+    /// caller consumed, so nothing was reported at its spot. The spot after it isn't marked:
+    /// the parser knows what the token was, so what follows is a separate mistake, as the
+    /// missing `=` in `set a.1 2`.
     pub(crate) fn wrong_piece(&mut self, expected: Expected) -> CompletedMarker {
         debug_assert!(
             !self.at_line_end()
@@ -627,14 +627,14 @@ impl Parser {
                 && !self.at(TokenKind::Error),
             "a wrong piece is one valid token"
         );
-        let marked = self.marked();
+        debug_assert!(
+            self.marked().is_none(),
+            "a wrong piece follows a token just consumed, where nothing was reported"
+        );
         let found = self.found();
-        let skipped = self.skip_in_error(Parser::bump, |p, range| match marked {
-            None => {
-                let kind = ParseErrorKind::Expected { expected, found };
-                ErrorCause::Parse(p.error_unmarked(range, kind))
-            }
-            Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+        let skipped = self.skip_in_error(Parser::bump, |p, range| {
+            let kind = ParseErrorKind::Expected { expected, found };
+            ErrorCause::Parse(p.error_unmarked(range, kind))
         });
         self.missing(skipped.cause)
     }
