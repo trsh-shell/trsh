@@ -665,24 +665,37 @@ fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     }
 }
 
-/// `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of each branch in its node.
+/// `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of each branch in its node. An
+/// `else if` chain is parsed in a loop, so it doesn't count against the nesting budget; each
+/// `if` in it is still an `IfExpr` in the `ElseBranch` before it.
 fn if_expr_parts(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
-    let m = p.start();
-    p.bump();
-    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
-    let then = p.start();
-    p.expect(TokenKind::ThenKw, Expected::Then);
-    expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
-    then.complete(p, NodeKind::ThenBranch);
-    if p.at(TokenKind::ElseKw) {
-        let branch = p.start();
+    let mut open: Vec<(Marker, NodeKind)> = Vec::new();
+    let mut progress = Progress::default();
+    loop {
+        progress.advanced(p);
+        open.push((p.start(), NodeKind::IfExpr));
         p.bump();
-        expr_before(p, stop);
-        branch.complete(p, NodeKind::ElseBranch);
-    } else {
-        p.error_missing(Expected::Else);
+        expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
+        let then = p.start();
+        p.expect(TokenKind::ThenKw, Expected::Then);
+        expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
+        then.complete(p, NodeKind::ThenBranch);
+        if !p.at(TokenKind::ElseKw) {
+            p.error_missing(Expected::Else);
+            break;
+        }
+        open.push((p.start(), NodeKind::ElseBranch));
+        p.bump();
+        if !p.at(TokenKind::IfKw) {
+            expr_before(p, stop);
+            break;
+        }
     }
-    m.complete(p, NodeKind::IfExpr)
+    let mut completed = None;
+    while let Some((m, kind)) = open.pop() {
+        completed = Some(m.complete(p, kind));
+    }
+    completed.expect("an if expression starts at `if`")
 }
 
 /// An `if` expression past the nesting budget: the rest of it is skipped, with one error.

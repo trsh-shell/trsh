@@ -1,7 +1,9 @@
 use std::fmt;
 use std::ops::Range;
 
-use trsh_lexer::{MAX_NESTING, TokenKind};
+use trsh_lexer::TokenKind;
+
+use crate::parser::MAX_IF_EXPR_NESTING;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -174,7 +176,7 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::IfTooDeeplyNested => write!(
                 f,
-                "`if` expressions must not nest more than {MAX_NESTING} deep"
+                "`if` expressions must not nest more than {MAX_IF_EXPR_NESTING} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::EnvWithoutCommand => f.write_str(

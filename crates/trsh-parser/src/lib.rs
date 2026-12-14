@@ -14,6 +14,7 @@ use trsh_lexer::Token;
 
 pub use error::{Clause, Expected, Found, ParseError, ParseErrorKind, Reserved};
 pub use event::{Event, Sink, replay};
+pub use parser::MAX_IF_EXPR_NESTING;
 pub use syntax_kind::{NodeKind, SyntaxKind};
 
 /// The result of parsing: events to build a tree from, and the errors found.

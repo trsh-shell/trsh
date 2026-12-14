@@ -3213,13 +3213,13 @@ fn long_operator_chains_dont_recurse() {
 
 #[test]
 fn deep_if_expressions_get_one_error() {
-    let chain = format!("let x = {}3\necho next\n", "if a then 1 else ".repeat(1000));
+    let thens = format!("let x = {}1 else 2\necho next\n", "if a then ".repeat(1000));
     expect![[r#"
         [
-            "error 2184..2186: `if` expressions must not nest more than 128 deep",
+            "error 1288..1290: `if` expressions must not nest more than 128 deep",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics(&chain));
+    .assert_debug_eq(&diagnostics(&thens));
     let conditions = format!(
         "let x = {}a{}\n",
         "if ".repeat(1000),
@@ -3235,9 +3235,66 @@ fn deep_if_expressions_get_one_error() {
 
 #[test]
 fn if_expressions_within_the_budget() {
-    let depth = trsh_lexer::MAX_NESTING;
-    let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(depth));
+    let depth = trsh_parser::MAX_IF_EXPR_NESTING;
+    let thens = format!(
+        "let x = {}1{}\n",
+        "if a then ".repeat(depth),
+        " else 2".repeat(depth)
+    );
+    assert_eq!(diagnostics(&thens), Vec::<String>::new());
+}
+
+#[test]
+fn an_else_if_chain_has_no_depth_limit() {
+    let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(10_000));
     assert_eq!(diagnostics(&chain), Vec::<String>::new());
+    check(
+        "let x = if a then 1 else if b then 2 else 3\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                IfExpr
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "a"
+                  Whitespace " "
+                  ThenBranch
+                    ThenKw "then"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Whitespace " "
+                  ElseBranch
+                    ElseKw "else"
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Whitespace " "
+                        Literal
+                          Int "2"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        Literal
+                          Int "3"
+                Newline "\n"
+        "#]],
+    );
 }
 
 // Reserved keywords: one error per construct, which is skipped with its block.

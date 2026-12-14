@@ -87,6 +87,11 @@ pub(crate) enum Marked {
     Cut,
 }
 
+/// How deep `if` expressions may nest in a condition or a `then` branch. They nest without
+/// brackets, so the lexer's budget doesn't bound them, and the parser recurses into each. An
+/// `else if` chain doesn't count: it is parsed in a loop.
+pub const MAX_IF_EXPR_NESTING: usize = 128;
+
 /// Whether an `if` expression fit in the nesting budget.
 pub(crate) enum IfNesting<T> {
     Parsed(T),
@@ -260,10 +265,10 @@ impl Parser {
         parsed
     }
 
-    /// Parses an `if` expression one level deeper. `if` expressions nest without brackets, so
-    /// the lexer's budget doesn't bound them: past [`MAX_NESTING`] of them, nothing is parsed.
+    /// Parses an `if` expression one level deeper: past [`MAX_IF_EXPR_NESTING`] of them,
+    /// nothing is parsed.
     pub(crate) fn in_if_expr<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> IfNesting<T> {
-        if self.if_exprs >= MAX_NESTING {
+        if self.if_exprs >= MAX_IF_EXPR_NESTING {
             return IfNesting::TooDeep;
         }
         self.if_exprs += 1;
