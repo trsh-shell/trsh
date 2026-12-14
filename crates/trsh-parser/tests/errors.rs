@@ -1374,15 +1374,22 @@ fn line_break_in_a_header() {
                           WordText "--dry"
                           WordEnd ""
                   Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "rsync"
-                WordEnd ""
-                Whitespace " "
-                WordText "a"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "rsync"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
               CommandStmt
                 Pipeline
                   Command
@@ -1402,14 +1409,164 @@ fn line_break_in_a_header() {
 
 #[test]
 fn line_break_in_a_subcommand_header() {
-    let src = "cmd deploy\n    cmd prod\n--dry\n        rsync a\n    cmd rollback version\n        if verbose\n            echo hi\n    default\n        echo usage\n";
-    expect![[r#"
-        [
-            "error 24..141: expected an indented block, found the end of the block",
-            "lex error 46..50: this line's indentation must match an enclosing block",
-        ]
-    "#]]
-    .assert_debug_eq(&diagnostics(src));
+    check(
+        "cmd deploy\n    cmd prod\n--dry\n        rsync a\n    cmd rollback version\n        if verbose\n            echo hi\n    default\n        echo usage\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                SigName "deploy"
+                WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    SigName "prod"
+                    WordEnd ""
+                    Signature
+                    Newline "\n"
+                  Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "--dry"
+                        WordEnd ""
+                Newline "\n"
+              Error
+                Block
+                  Indent ""
+                  Whitespace "        "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "rsync"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    SigName "rollback"
+                    WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "version"
+                        WordEnd ""
+                    Newline "\n"
+                    CutBlock ""
+                  Whitespace "        "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "verbose"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "            "
+                      CommandStmt
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "hi"
+                              WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  DefaultBlock
+                    DefaultKw "default"
+                    Newline "\n"
+                    CutBlock ""
+                  Whitespace "        "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "usage"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 24..24: expected an indented block, found the end of the block
+            error 30..30: unexpected indent: only a block header like `if` or `for` opens a block
+            lex error 46..50: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_split_header_looks_for_its_block_only_in_its_own_block() {
+    check(
+        "while a\n    if b\nlet y = 1\n    x\n",
+        &expect![[r#"
+        SourceFile
+          WhileStmt
+            WhileKw "while"
+            Whitespace " "
+            NameRef
+              Ident "a"
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "b"
+                Newline "\n"
+              Dedent ""
+          LetStmt
+            LetKw "let"
+            Whitespace " "
+            Ident "y"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Literal
+              Int "1"
+            Newline "\n"
+          Error
+            Block
+              Indent ""
+              Whitespace "    "
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "x"
+                        WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 17..17: expected an indented block, found the end of the block
+        error 27..27: unexpected indent: only a block header like `if` or `for` opens a block
+    "#]],
+    );
 }
 
 #[test]
@@ -1492,15 +1649,22 @@ fn block_under_a_line_with_an_unclosed_string() {
                             Cut ""
                           WordEnd ""
                   Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "echo"
-                WordEnd ""
-                Whitespace " "
-                WordText "1"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "1"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
             lex error 0..1: this string must be closed with a matching quote on the same line
         "#]],
     );
@@ -3132,22 +3296,32 @@ fn reserved_keyword_in_an_expression() {
                     WordEnd ""
                     RParen ")"
                   Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "ok"
-                WordEnd ""
-                Whitespace " "
-                WordText "b"
-                WordEnd ""
-                Whitespace " "
-                WordText "-"
-                WordEnd ""
-                RedirectOut ">"
-                Whitespace " "
-                WordText "b"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "ok"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "-"
+                          WordEnd ""
+                        Redirect
+                          RedirectOut ">"
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
               Error
                 LetStmt
                   LetKw "let"
@@ -3166,22 +3340,32 @@ fn reserved_keyword_in_an_expression() {
                     Whitespace " "
                     WithKw "with"
                   Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "error"
-                WordEnd ""
-                Whitespace " "
-                WordText "_"
-                WordEnd ""
-                Whitespace " "
-                WordText "-"
-                WordEnd ""
-                RedirectOut ">"
-                Whitespace " "
-                WordText "0"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "error"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "_"
+                          WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "-"
+                          WordEnd ""
+                        Redirect
+                          RedirectOut ">"
+                          Whitespace " "
+                          Word
+                            WordText "0"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
               LetStmt
                 LetKw "let"
                 Whitespace " "
@@ -3369,15 +3553,22 @@ fn block_under_an_error_line() {
                   Error
                     Int "2"
                   Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "echo"
-                WordEnd ""
-                Whitespace " "
-                WordText "a"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
               CommandStmt
                 Pipeline
                   Command

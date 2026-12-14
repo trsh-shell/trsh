@@ -58,17 +58,6 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Open `if` expressions, which nest without brackets: see [`Parser::in_if_expr`].
     if_exprs: usize,
-    /// The last header reported without a block: see [`Parser::split_header_block`].
-    split_header: Option<SplitHeader>,
-}
-
-/// A header reported without a block, whose block may come one line late.
-#[derive(Debug, Clone, Copy)]
-struct SplitHeader {
-    /// The position of the first statement after the header.
-    next_stmt: usize,
-    /// The missing block's error, in `errors`.
-    error: ErrorId,
 }
 
 /// An error the parser reported, by its index in the list.
@@ -126,7 +115,6 @@ impl Parser {
             gap: Gap::Clean,
             nesting: Vec::new(),
             if_exprs: 0,
-            split_header: None,
         }
     }
 
@@ -306,29 +294,6 @@ impl Parser {
         let range = self.gap_range();
         let found = self.found();
         self.report_expected(range, expected, found)
-    }
-
-    /// Reports a header's block missing, after its line. A header split from its block by a
-    /// line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and `--dry`, has
-    /// its block under the next line: [`Parser::split_header_block`] takes that block as part
-    /// of this error.
-    pub(crate) fn error_missing_block(&mut self) {
-        self.split_header = self.error_missing(Expected::Block).map(|error| {
-            let mut next_stmt = self.pos;
-            while self.significant.get(next_stmt).map(|token| token.kind) == Some(TokenKind::Dedent)
-            {
-                next_stmt += 1;
-            }
-            SplitHeader { next_stmt, error }
-        });
-    }
-
-    /// If the statement that started at `start` is the line right after a header reported
-    /// without a block, and an indented block follows it, the block is the header's, split
-    /// from it: returns the header's error, to take the block as part of.
-    pub(crate) fn split_header_block(&self, start: usize) -> Option<ErrorId> {
-        let split = self.split_header?;
-        (split.next_stmt == start && self.at(TokenKind::Indent)).then_some(split.error)
     }
 
     /// Extends `error` over everything consumed since, which was skipped because of it.

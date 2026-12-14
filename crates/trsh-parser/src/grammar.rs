@@ -56,20 +56,54 @@ mod stmt;
 
 use trsh_lexer::TokenKind;
 
-use crate::parser::{CompletedMarker, Parser, Progress};
+use crate::parser::{CompletedMarker, ErrorId, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
 pub(crate) use stmt::source_file;
 
+/// How a statement ended, which decides what an indented block right after it is.
+#[derive(Debug, Clone, Copy)]
+enum Outcome {
+    Clean,
+    /// Its line ended in an error: a block under it is part of that error.
+    LineError,
+    /// It is a header whose block is missing, reported as this error. A header split from its
+    /// block by a line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and
+    /// `--dry`, has its block under the next line: a block under the next statement is part of
+    /// this error.
+    MissingBlock(ErrorId),
+}
+
+/// A parsed statement: its node, and how it ended.
+struct Stmt {
+    marker: CompletedMarker,
+    outcome: Outcome,
+}
+
+impl Stmt {
+    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> Stmt {
+        Stmt {
+            marker: m.complete(p, kind),
+            outcome,
+        }
+    }
+}
+
 /// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
 /// block the lexer didn't open and reported, so it isn't reported missing here.
-fn block_after_header(p: &mut Parser) {
+fn block_after_header(p: &mut Parser) -> Outcome {
     line_end(p);
     if p.at(TokenKind::Indent) {
         block(p);
-    } else if !p.eat(TokenKind::CutBlock) {
-        p.error_missing_block();
+        return Outcome::Clean;
+    }
+    if p.eat(TokenKind::CutBlock) {
+        return Outcome::Clean;
+    }
+    match p.error_missing(Expected::Block) {
+        Some(error) => Outcome::MissingBlock(error),
+        None => Outcome::LineError,
     }
 }
 
@@ -78,11 +112,7 @@ fn block(p: &mut Parser) -> CompletedMarker {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let mut progress = Progress::default();
-        while !p.at(TokenKind::Dedent) && !p.at_eof() {
-            progress.advanced(p);
-            stmt::stmt_and_stray_block(p);
-        }
+        stmt::statements(p, |p| p.at(TokenKind::Dedent) || p.at_eof());
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"
@@ -91,13 +121,36 @@ fn block(p: &mut Parser) -> CompletedMarker {
     })
 }
 
+/// How a line ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineEnd {
+    Clean,
+    /// In an error, reported there or skipped up to its end.
+    Error,
+}
+
 /// Ends a simple statement or a header line: consumes its `Newline`, after skipping and
 /// reporting anything left on the line.
-fn line_end(p: &mut Parser) {
+fn line_end(p: &mut Parser) -> LineEnd {
     if !p.at_line_end() {
         p.skip_to_line_end(Expected::LineEnd);
     }
+    let end = if p.after_error() {
+        LineEnd::Error
+    } else {
+        LineEnd::Clean
+    };
     p.eat(TokenKind::Newline);
+    end
+}
+
+/// Ends a simple statement with its line, completing its node.
+fn simple_stmt_end(p: &mut Parser, m: Marker, kind: NodeKind) -> Stmt {
+    let outcome = match line_end(p) {
+        LineEnd::Clean => Outcome::Clean,
+        LineEnd::Error => Outcome::LineError,
+    };
+    Stmt::new(p, m, kind, outcome)
 }
 
 /// Whether a list goes on after an element.

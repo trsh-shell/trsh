@@ -1,13 +1,13 @@
 use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
-use super::{block_after_header, comma_list, expr, line_end, name};
-use crate::parser::{CompletedMarker, Parser, Progress};
+use super::{Stmt, block_after_header, comma_list, expr, name, simple_stmt_end};
+use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
-pub(super) fn cmd_def(p: &mut Parser) -> CompletedMarker {
+pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     if p.eat(TokenKind::SigName) {
@@ -16,12 +16,12 @@ pub(super) fn cmd_def(p: &mut Parser) -> CompletedMarker {
         p.error_missing(Expected::Name);
     }
     signature(p);
-    block_after_header(p);
-    m.complete(p, NodeKind::CmdDef)
+    let outcome = block_after_header(p);
+    Stmt::new(p, m, NodeKind::CmdDef, outcome)
 }
 
 /// `fn name(params)` block
-pub(super) fn fn_def(p: &mut Parser) -> CompletedMarker {
+pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     name(p, TokenSet::new(&[TokenKind::LParen]));
@@ -30,25 +30,24 @@ pub(super) fn fn_def(p: &mut Parser) -> CompletedMarker {
     } else {
         p.error_missing(Expected::ParamList);
     }
-    block_after_header(p);
-    m.complete(p, NodeKind::FnDef)
+    let outcome = block_after_header(p);
+    Stmt::new(p, m, NodeKind::FnDef, outcome)
 }
 
 /// `args signature`: the script's own signature.
-pub(super) fn args_decl(p: &mut Parser) -> CompletedMarker {
+pub(super) fn args_decl(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     signature(p);
-    line_end(p);
-    m.complete(p, NodeKind::ArgsDecl)
+    simple_stmt_end(p, m, NodeKind::ArgsDecl)
 }
 
 /// `default` block, run when no subcommand is given.
-pub(super) fn default_block(p: &mut Parser) -> CompletedMarker {
+pub(super) fn default_block(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    block_after_header(p);
-    m.complete(p, NodeKind::DefaultBlock)
+    let outcome = block_after_header(p);
+    Stmt::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 
 /// The words of a `cmd` or `args` line, up to its end. May be empty.
