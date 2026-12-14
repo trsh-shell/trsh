@@ -14,7 +14,7 @@
 //! return       = 'return' expr? Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline
-//! command_line = pipeline ('||' pipeline)*
+//! command_line = pipeline ('||' pipeline)*          (always in a `FallbackChain`)
 //! if           = 'if' expr Newline block elif* else?
 //! elif         = 'elif' expr Newline block
 //! else         = 'else' Newline block
@@ -29,6 +29,7 @@
 //!
 //! ```text
 //! if_expr      = 'if' expr then_branch else_branch     (a missing `else` is reported)
+//!                                                  (an `else if` chain is parsed in a loop)
 //! then_branch  = 'then' expr
 //! else_branch  = 'else' expr
 //! map_entry    = map_key ':' expr

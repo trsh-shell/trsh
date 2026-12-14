@@ -223,7 +223,9 @@ fn insert(src: &str, pos: usize, text: &str) -> String {
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
 /// doc example. A cut gives one error however many frames it cuts, so the worst are mistakes
 /// that turn other text into code: a line break inside a comment, after which its text is a
-/// `for` statement, or one inside a string, after which its closing quote opens a new one.
+/// `for` statement; one inside a string, after which its closing quote opens a new one; or one
+/// inside a bracket that dedents the rest of the line out of its block, which cuts the bracket
+/// and makes the rest a statement.
 const DIAGNOSTICS_PER_MISTAKE: usize = 5;
 
 proptest! {
