@@ -1499,8 +1499,10 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         .value()
         .into_result()
         .expect_err("the value is missing");
-    assert_eq!(tree.diagnostic(missing.cause()).range(), 7..7);
-    assert_eq!(missing.guaranteed(), missing.cause().guaranteed());
+    assert_eq!(
+        ast_printer::describe(tree.diagnostic(missing.cause())),
+        "error 7..7: expected an expression, found the end of the line"
+    );
     assert_eq!(
         stmt.name().into_result().map(|name| name.name().text()),
         Ok("x")
@@ -1531,5 +1533,9 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         })
         .expect("the word has an invalid part");
     assert_eq!(invalid.syntax().text(), "(b");
-    assert_eq!(tree.diagnostic(invalid.cause()).id(), invalid.cause());
+    assert_eq!(
+        ast_printer::describe(tree.diagnostic(invalid.cause())),
+        "lex error 14..16: `(` must start a word, where it opens an `(expr)` argument; quote it \
+         inside a word, as in 'report(1).pdf'"
+    );
 }

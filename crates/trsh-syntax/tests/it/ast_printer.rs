@@ -759,7 +759,7 @@ impl<'t> Printer<'t> {
 }
 
 /// A diagnostic as [`SyntaxTree::debug_diagnostics`] prints it, without related spans.
-fn describe(diagnostic: Diagnostic<'_>) -> String {
+pub fn describe(diagnostic: Diagnostic<'_>) -> String {
     let range = diagnostic.range();
     match diagnostic {
         Diagnostic::Parse { error, .. } => format!("error {}..{}: {error}", range.start, range.end),
