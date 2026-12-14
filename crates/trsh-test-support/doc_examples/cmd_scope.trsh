@@ -1,0 +1,6 @@
+cmd build
+    cd ./frontend        # only for the duration of `build`
+    npm run build
+
+build
+pwd                      # unchanged

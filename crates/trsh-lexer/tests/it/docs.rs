@@ -1,13 +1,13 @@
 use crate::common;
-use crate::doc_examples;
 
 use common::check;
 use expect_test::expect;
+use trsh_test_support::{DocExample, doc_examples};
 
 #[test]
 fn overview() {
     check(
-        doc_examples::OVERVIEW,
+        DocExample::OVERVIEW.src,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
@@ -112,7 +112,7 @@ fn overview() {
 #[test]
 fn values() {
     check(
-        doc_examples::VALUES,
+        DocExample::VALUES.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -210,7 +210,7 @@ fn values() {
 #[test]
 fn environment() {
     check(
-        doc_examples::ENVIRONMENT,
+        DocExample::ENVIRONMENT.src,
         &expect![[r##"
             WordText "echo"
             WordEnd
@@ -276,7 +276,7 @@ fn environment() {
 #[test]
 fn scoping() {
     check(
-        doc_examples::SCOPING,
+        DocExample::SCOPING.src,
         &expect![[r##"
             IfKw "if"
             Whitespace " "
@@ -360,7 +360,7 @@ fn scoping() {
 #[test]
 fn cmd_scope() {
     check(
-        doc_examples::CMD_SCOPE,
+        DocExample::CMD_SCOPE.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -404,7 +404,7 @@ fn cmd_scope() {
 #[test]
 fn expressions() {
     check(
-        doc_examples::EXPRESSIONS,
+        DocExample::EXPRESSIONS.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -526,7 +526,7 @@ fn expressions() {
 #[test]
 fn capture() {
     check(
-        doc_examples::CAPTURE,
+        DocExample::CAPTURE.src,
         &expect![[r##"
             LetKw "let"
             Whitespace " "
@@ -600,7 +600,7 @@ fn capture() {
 #[test]
 fn pipes() {
     check(
-        doc_examples::PIPES,
+        DocExample::PIPES.src,
         &expect![[r#"
             WordText "git"
             WordEnd
@@ -642,7 +642,7 @@ fn pipes() {
 #[test]
 fn strings() {
     check(
-        doc_examples::STRINGS,
+        DocExample::STRINGS.src,
         &expect![[r##"
             SingleQuote "'"
             StrText "no $interpolation here"
@@ -707,7 +707,7 @@ fn strings() {
 #[test]
 fn cmd_deploy() {
     check(
-        doc_examples::CMD_DEPLOY,
+        DocExample::CMD_DEPLOY.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -831,7 +831,7 @@ fn cmd_deploy() {
 #[test]
 fn subcommands() {
     check(
-        doc_examples::SUBCOMMANDS,
+        DocExample::SUBCOMMANDS.src,
         &expect![[r##"
             CmdKw "cmd"
             Whitespace " "
@@ -943,7 +943,7 @@ fn subcommands() {
 #[test]
 fn functions() {
     check(
-        doc_examples::FUNCTIONS,
+        DocExample::FUNCTIONS.src,
         &expect![[r#"
             FnKw "fn"
             Whitespace " "
@@ -1036,7 +1036,7 @@ fn functions() {
 #[test]
 fn script_args() {
     check(
-        doc_examples::SCRIPT_ARGS,
+        DocExample::SCRIPT_ARGS.src,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
@@ -1055,7 +1055,7 @@ fn script_args() {
 #[test]
 fn shorthands() {
     check(
-        doc_examples::SHORTHANDS,
+        DocExample::SHORTHANDS.src,
         &expect![[r#"
             LetKw "let"
             Whitespace " "
@@ -1103,5 +1103,5 @@ fn shorthands() {
 
 #[test]
 fn every_doc_example_has_a_snapshot() {
-    assert_eq!(doc_examples::ALL.len(), 14);
+    assert_eq!(doc_examples().len(), 14);
 }

@@ -1,0 +1,9 @@
+#!/usr/bin/env trsh
+let branch = $(git branch --show-current)
+let data = from_json($(curl -s ${env.API_URL}))
+
+for item in data.items
+    if item.qty > 0
+        echo "${item.name} is in stock"
+
+git push origin $branch

@@ -10,3 +10,4 @@ workspace = true
 [dev-dependencies]
 expect-test.workspace = true
 proptest.workspace = true
+trsh-test-support.workspace = true

@@ -411,6 +411,7 @@ version = "0.1.0"
 dependencies = [
  "expect-test",
  "proptest",
+ "trsh-test-support",
 ]
 
 [[package]]
@@ -420,7 +421,12 @@ dependencies = [
  "expect-test",
  "proptest",
  "trsh-lexer",
+ "trsh-test-support",
 ]
+
+[[package]]
+name = "trsh-test-support"
+version = "0.1.0"
 
 [[package]]
 name = "unarray"

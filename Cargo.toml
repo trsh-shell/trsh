@@ -11,6 +11,7 @@ publish = false
 expect-test = "1.5"
 proptest = "1.11"
 trsh-lexer = { path = "crates/trsh-lexer" }
+trsh-test-support = { path = "crates/trsh-test-support" }
 
 [workspace.lints.rust]
 rust_2018_idioms = "deny"

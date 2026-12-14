@@ -1,13 +1,12 @@
 //! Properties of parsing what the lexer produces. The parser's input is the lexer's output,
 //! so these generate source text, not token streams.
 
-use crate::doc_examples;
-
 use std::ops::Range;
 
 use proptest::prelude::*;
 use trsh_lexer::{Source, TokenKind};
 use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
+use trsh_test_support::doc_examples;
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
 /// error about something missing there is placed, to the end of its last token. Also its
@@ -250,8 +249,8 @@ proptest! {
 
     #[test]
     fn doc_examples_with_inserted_text(index in any::<usize>(), pos in any::<usize>(), text in syntax_heavy()) {
-        let examples = doc_examples::ALL;
-        check_all(&insert(examples[index % examples.len()], pos, &text));
+        let examples = doc_examples();
+        check_all(&insert(examples[index % examples.len()].src, pos, &text));
     }
 
     #[test]
@@ -298,7 +297,7 @@ proptest! {
 #[test]
 fn one_mistake_gives_few_diagnostics() {
     let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples::ALL {
+    for example in doc_examples().iter().map(|example| example.src) {
         for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
             for typo in MISTAKES {
                 let src = insert(example, pos, &typo.to_string());

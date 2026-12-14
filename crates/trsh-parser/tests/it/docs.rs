@@ -1,23 +1,29 @@
 //! Every example in the design doc.
 
 use expect_test::expect;
+use trsh_test_support::{DocExample, doc_examples};
 
 use crate::common;
-use crate::doc_examples;
 
 use common::{check, diagnostics};
 
 #[test]
 fn doc_examples_parse_without_diagnostics() {
-    for example in doc_examples::ALL {
-        assert_eq!(diagnostics(example), Vec::<String>::new(), "in {example:?}");
+    for example in doc_examples() {
+        let diagnostics = diagnostics(example.src);
+        assert_eq!(
+            diagnostics,
+            Vec::<String>::new(),
+            "in the doc example {}",
+            example.name
+        );
     }
 }
 
 #[test]
 fn overview() {
     check(
-        doc_examples::OVERVIEW,
+        DocExample::OVERVIEW.src,
         &expect![[r##"
             SourceFile
               Comment "#!/usr/bin/env trsh"
@@ -180,7 +186,7 @@ fn overview() {
 #[test]
 fn values() {
     check(
-        doc_examples::VALUES,
+        DocExample::VALUES.src,
         &expect![[r#"
             SourceFile
               LetStmt
@@ -319,7 +325,7 @@ fn values() {
 #[test]
 fn environment() {
     check(
-        doc_examples::ENVIRONMENT,
+        DocExample::ENVIRONMENT.src,
         &expect![[r##"
             SourceFile
               CommandStmt
@@ -420,7 +426,7 @@ fn environment() {
 #[test]
 fn scoping() {
     check(
-        doc_examples::SCOPING,
+        DocExample::SCOPING.src,
         &expect![[r##"
             SourceFile
               IfStmt
@@ -537,7 +543,7 @@ fn scoping() {
 #[test]
 fn cmd_scope() {
     check(
-        doc_examples::CMD_SCOPE,
+        DocExample::CMD_SCOPE.src,
         &expect![[r##"
             SourceFile
               CmdDef
@@ -613,7 +619,7 @@ fn cmd_scope() {
 #[test]
 fn expressions() {
     check(
-        doc_examples::EXPRESSIONS,
+        DocExample::EXPRESSIONS.src,
         &expect![[r#"
             SourceFile
               LetStmt
@@ -800,7 +806,7 @@ fn expressions() {
 #[test]
 fn capture() {
     check(
-        doc_examples::CAPTURE,
+        DocExample::CAPTURE.src,
         &expect![[r##"
             SourceFile
               LetStmt
@@ -909,7 +915,7 @@ fn capture() {
 #[test]
 fn pipes() {
     check(
-        doc_examples::PIPES,
+        DocExample::PIPES.src,
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -976,7 +982,7 @@ fn pipes() {
 #[test]
 fn strings() {
     check(
-        doc_examples::STRINGS,
+        DocExample::STRINGS.src,
         &expect![[r##"
             SourceFile
               CommandStmt
@@ -1099,7 +1105,7 @@ fn strings() {
 #[test]
 fn cmd_deploy() {
     check(
-        doc_examples::CMD_DEPLOY,
+        DocExample::CMD_DEPLOY.src,
         &expect![[r##"
             SourceFile
               CmdDef
@@ -1282,7 +1288,7 @@ fn cmd_deploy() {
 #[test]
 fn subcommands() {
     check(
-        doc_examples::SUBCOMMANDS,
+        DocExample::SUBCOMMANDS.src,
         &expect![[r##"
             SourceFile
               CmdDef
@@ -1448,7 +1454,7 @@ fn subcommands() {
 #[test]
 fn functions() {
     check(
-        doc_examples::FUNCTIONS,
+        DocExample::FUNCTIONS.src,
         &expect![[r#"
             SourceFile
               FnDef
@@ -1587,7 +1593,7 @@ fn functions() {
 #[test]
 fn script_args() {
     check(
-        doc_examples::SCRIPT_ARGS,
+        DocExample::SCRIPT_ARGS.src,
         &expect![[r##"
             SourceFile
               Comment "#!/usr/bin/env trsh"
@@ -1611,7 +1617,7 @@ fn script_args() {
 #[test]
 fn shorthands() {
     check(
-        doc_examples::SHORTHANDS,
+        DocExample::SHORTHANDS.src,
         &expect![[r#"
             SourceFile
               LetStmt

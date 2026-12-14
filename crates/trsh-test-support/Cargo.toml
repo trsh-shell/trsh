@@ -1,0 +1,8 @@
+[package]
+name = "trsh-test-support"
+edition.workspace = true
+version.workspace = true
+publish = false
+
+[lints]
+workspace = true

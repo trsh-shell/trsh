@@ -1,7 +1,6 @@
-use crate::doc_examples;
-
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
+use trsh_test_support::doc_examples;
 
 /// The byte range of each token.
 fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
@@ -345,8 +344,8 @@ proptest! {
 
     #[test]
     fn mutated_doc_examples(index in any::<usize>(), edits in proptest::collection::vec(edit(), 1..6)) {
-        let examples = doc_examples::ALL;
-        let src = apply(examples[index % examples.len()], &edits);
+        let examples = doc_examples();
+        let src = apply(examples[index % examples.len()].src, &edits);
         check_invariants(&src);
     }
 
@@ -357,7 +356,7 @@ proptest! {
 #[test]
 fn one_mistake_gives_few_errors() {
     let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples::ALL {
+    for example in doc_examples().iter().map(|example| example.src) {
         for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
             for typo in MISTAKES {
                 let src = apply(example, &[Edit::Insert(pos, typo.to_string())]);
@@ -378,8 +377,9 @@ fn one_mistake_gives_few_errors() {
 
 #[test]
 fn doc_examples_lex_without_errors() {
-    for example in doc_examples::ALL {
-        assert_eq!(check_invariants(example).errors, [], "in {example:?}");
+    for example in doc_examples() {
+        let errors = check_invariants(example.src).errors;
+        assert_eq!(errors, [], "in the doc example {}", example.name);
     }
 }
 
