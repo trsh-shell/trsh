@@ -10,7 +10,9 @@ use trsh_lexer::{LexErrorIdx, TokenIdx, TokenKind};
 use trsh_parser::{
     ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
 };
-use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
+use trsh_test_support::{
+    doc_example_with_inserted_text, doc_examples, insert_wrapped, proptest_config, syntax_heavy,
+};
 
 use crate::common;
 
@@ -639,14 +641,6 @@ fn check_all(src: &str) -> Parsed {
     parsed
 }
 
-/// Text built mostly from characters that mean something to the lexer and the parser.
-fn syntax_heavy() -> impl Strategy<Value = String> {
-    proptest::string::string_regex(
-        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |and |then |    ){0,80}",
-    )
-    .expect("the regex is valid")
-}
-
 /// The mistyped characters inserted by [`one_mistake_gives_few_diagnostics`].
 const MISTAKES: [char; 24] = [
     '"', '\'', '(', ')', '[', ']', '{', '}', '$', '\\', '&', ';', '\t', '\n', ' ', '@', '-', '|',
@@ -675,9 +669,8 @@ proptest! {
     }
 
     #[test]
-    fn doc_examples_with_inserted_text(index in any::<usize>(), pos in any::<usize>(), text in syntax_heavy()) {
-        let examples = doc_examples();
-        check_all(&insert_wrapped(examples[index % examples.len()].src, pos, &text));
+    fn doc_examples_with_inserted_text(src in doc_example_with_inserted_text()) {
+        check_all(&src);
     }
 
     #[test]

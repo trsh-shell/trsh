@@ -1,5 +1,6 @@
 //! Test data and helpers shared by the crates' integration tests. A dev-dependency only.
 
+use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;
 
 /// An example from the design doc, from `doc_examples/<name>.trsh`.
@@ -72,4 +73,21 @@ pub fn proptest_config(default: u32) -> ProptestConfig {
             .expect("PROPTEST_CASES must be a number of cases")
     });
     ProptestConfig::with_cases(cases.unwrap_or(default))
+}
+
+/// Text built mostly from characters and keywords that mean something to the lexer and the
+/// parser.
+pub fn syntax_heavy() -> impl Strategy<Value = String> {
+    proptest::string::string_regex(
+        "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |and |then |    ){0,80}",
+    )
+    .expect("the regex is valid")
+}
+
+/// A doc example with [`syntax_heavy`] text inserted at any place.
+pub fn doc_example_with_inserted_text() -> impl Strategy<Value = String> {
+    (any::<usize>(), any::<usize>(), syntax_heavy()).prop_map(|(index, pos, text)| {
+        let examples = doc_examples();
+        insert_wrapped(examples[index % examples.len()].src, pos, &text)
+    })
 }
