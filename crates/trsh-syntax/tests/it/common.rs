@@ -24,8 +24,7 @@ pub fn check_outline(src: &str, depth: usize, expect: &Expect) {
     expect.assert_eq(&with_diagnostics(&tree, tree.debug_tree(Some(depth))));
 }
 
-/// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's, each in
-/// source order.
+/// Every diagnostic from lexing and parsing `src`, in source order.
 pub fn diagnostics(src: &str) -> Vec<String> {
     parse(src).debug_diagnostics()
 }

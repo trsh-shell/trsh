@@ -46,33 +46,27 @@ impl SyntaxTree {
         out
     }
 
-    /// Every diagnostic, one per string: the parser's, then the lexer's, each in source order.
-    /// A lexer error's related spans follow it on lines of their own.
+    /// Every diagnostic, one per string, in the order of
+    /// [`diagnostics`](SyntaxTree::diagnostics): source order, lexer first on ties. A lexer
+    /// error's related spans follow it on lines of their own.
     pub fn debug_diagnostics(&self) -> Vec<String> {
-        let diagnostics = self.diagnostics();
-        let parse = diagnostics
-            .iter()
-            .filter_map(|diagnostic| match diagnostic {
+        self.diagnostics()
+            .into_iter()
+            .map(|diagnostic| match diagnostic {
                 Diagnostic::Parse { error, .. } => {
                     let Range { start, end } = &error.range;
-                    Some(format!("error {start}..{end}: {error}"))
+                    format!("error {start}..{end}: {error}")
                 }
-                Diagnostic::Lex { .. } => None,
-            });
-        let lex = diagnostics
-            .iter()
-            .filter_map(|diagnostic| match diagnostic {
                 Diagnostic::Lex { error, .. } => {
                     let Range { start, end } = &error.range;
                     let mut line = format!("lex error {start}..{end}: {error}");
                     for Range { start, end } in &error.related {
                         write!(line, "\n  related {start}..{end}").unwrap();
                     }
-                    Some(line)
+                    line
                 }
-                Diagnostic::Parse { .. } => None,
-            });
-        parse.chain(lex).collect()
+            })
+            .collect()
     }
 }
 

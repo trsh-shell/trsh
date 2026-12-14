@@ -2269,8 +2269,8 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                               WordEnd ""
                     Newline "\n"
                   Dedent ""
-            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
             lex error 11..13: this line's indentation must match an enclosing block
+            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -2919,8 +2919,8 @@ fn fn_unclosed_params() {
                   Cut "" -> lex error 0
                 Newline "\n"
                 Missing -> lex error 0
-            error 14..22: expected `,`, found a name
             lex error 4..5: this `(` must be closed with `)`
+            error 14..22: expected `,`, found a name
         "#]],
     );
 }
@@ -3218,8 +3218,8 @@ fn text_after_a_cut_string_is_not_string_text() {
                       Var "$x"
                     RParen ")"
                 Newline "\n"
-            error 7..9: expected `,`, found a `$` variable
             lex error 2..3: this string must be closed with a matching quote on the same line
+            error 7..9: expected `,`, found a `$` variable
         "#]],
     );
 }
@@ -4432,8 +4432,8 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
                   Ident "x"
                 Newline "\n"
                 Missing -> parse error 0
-            error 6..6: expected an indented block, found the end of the file
             lex error 0..1: indentation must use spaces, not tabs
+            error 6..6: expected an indented block, found the end of the file
         "#]],
     );
     expect![[r#"
@@ -4478,8 +4478,8 @@ fn a_header_cut_by_the_lexer_reports_no_missing_block() {
     .assert_debug_eq(&diagnostics("if f(a\necho next\n"));
     expect![[r#"
         [
-            "error 17..21: expected `,`, found a name",
             "lex error 4..5: this `(` must be closed with `)`",
+            "error 17..21: expected `,`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("if f(a,\n    echo next\n"));
@@ -5336,16 +5336,16 @@ fn positional_after_named_only_where_an_operand_starts() {
 fn an_error_just_before_a_cut_is_not_repeated_after_it() {
     expect![[r#"
         [
+            "lex error 9..10: this `(` must be closed with `)`",
             "error 12..13: expected `)`, found a name",
             "error 15..16: expected the end of the line, found a name",
-            "lex error 9..10: this `(` must be closed with `)`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = [(a b] c\n"));
     expect![[r#"
         [
-            "error 6..19: expected `)`, found a name",
             "lex error 3..4: this `(` must be closed with `)`",
+            "error 6..19: expected `)`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("if (a b\n    echo hi\n"));

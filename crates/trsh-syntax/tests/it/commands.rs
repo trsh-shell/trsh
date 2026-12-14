@@ -782,9 +782,9 @@ fn paren_inside_a_word_is_an_error() {
                           WordText ".txt"
                         WordEnd ""
                 Newline "\n"
-            error 27..31: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
             lex error 6..9: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
             lex error 16..19: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 27..31: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
         "#]],
     );
 }
