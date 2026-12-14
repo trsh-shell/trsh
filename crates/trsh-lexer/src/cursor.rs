@@ -1,3 +1,5 @@
+use crate::Source;
+
 /// A position in the source. Every offset it hands out lies on a char boundary, because the
 /// lexer only stops at ASCII bytes or steps over whole chars.
 /// The next line with content, past blank and comment-only lines.
@@ -33,10 +35,14 @@ pub(crate) fn is_operator_start(byte: u8) -> bool {
 }
 
 impl<'s> Cursor<'s> {
-    pub(crate) fn new(src: &'s str) -> Self {
-        Self { src, pos: 0 }
+    pub(crate) fn new(src: Source<'s>) -> Self {
+        Self {
+            src: src.text(),
+            pos: 0,
+        }
     }
 
+    /// Fits in a `u32`, since the source does.
     pub(crate) fn pos(&self) -> u32 {
         self.pos as u32
     }

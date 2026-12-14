@@ -5,13 +5,18 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use expect_test::Expect;
-use trsh_lexer::{Token, TokenKind};
+use trsh_lexer::{Lexed, Source, Token, TokenKind};
 
 use trsh_parser::{NodeKind, Sink, parse, replay};
 
+/// Lexes `src`, which tests keep small.
+pub fn lex(src: &str) -> Lexed {
+    trsh_lexer::lex(Source::new(src).expect("the source fits"))
+}
+
 /// Lexes and parses `src`, and compares the tree, then every diagnostic, with `expect`.
 pub fn check(src: &str, expect: &Expect) {
-    let lexed = trsh_lexer::lex(src).expect("the source fits");
+    let lexed = lex(src);
     let mut out = print_tree(&lexed.tokens, src);
     for line in diagnostics(src) {
         writeln!(out, "{line}").unwrap();
@@ -21,7 +26,7 @@ pub fn check(src: &str, expect: &Expect) {
 
 /// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's.
 pub fn diagnostics(src: &str) -> Vec<String> {
-    let lexed = trsh_lexer::lex(src).expect("the source fits");
+    let lexed = lex(src);
     let parsed = parse(&lexed.tokens);
     let parse_errors = parsed.errors.iter().map(|error| {
         let Range { start, end } = &error.range;

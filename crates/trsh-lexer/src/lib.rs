@@ -17,6 +17,7 @@ mod lexer;
 mod line;
 mod nesting;
 mod signature;
+mod source;
 mod strings;
 mod token;
 
@@ -31,6 +32,7 @@ pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
 pub use keyword::StmtKeyword;
 pub use nesting::MAX_NESTING;
+pub use source::{Source, SourceTooLarge};
 pub use token::{Token, TokenKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,38 +99,10 @@ pub struct Lexer<'a> {
     progress: Progress,
 }
 
-/// A source too large for the `u32` offsets of tokens and errors: it must be at most
-/// `u32::MAX` bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SourceTooLarge {
-    /// The source's length in bytes.
-    pub len: usize,
-}
-
-impl std::fmt::Display for SourceTooLarge {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            f,
-            "the source is {} bytes, and must be at most {} bytes",
-            self.len,
-            u32::MAX
-        )
-    }
-}
-
-impl std::error::Error for SourceTooLarge {}
-
-/// Checks that offsets into a source of `len` bytes fit in a `u32`.
-fn check_source_len(len: usize) -> Result<u32, SourceTooLarge> {
-    u32::try_from(len).map_err(|_| SourceTooLarge { len })
-}
-
 impl<'a> Lexer<'a> {
-    /// A lexer over `src`, which must be at most `u32::MAX` bytes, since tokens and errors
-    /// hold `u32` offsets.
-    pub fn new(src: &'a str) -> Result<Self, SourceTooLarge> {
-        check_source_len(src.len())?;
-        Ok(Lexer {
+    /// A lexer over `src`.
+    pub fn new(src: Source<'a>) -> Self {
+        Lexer {
             cursor: Cursor::new(src),
             queue: VecDeque::new(),
             errors: Vec::new(),
@@ -136,7 +110,7 @@ impl<'a> Lexer<'a> {
             frames: Vec::new(),
             blocks: BlockStack::default(),
             progress: Progress::default(),
-        })
+        }
     }
 
     /// The errors found. Lexes whatever the iterator hasn't reached yet, so they're complete.
@@ -166,14 +140,13 @@ impl Iterator for Lexer<'_> {
     }
 }
 
-/// Lexes all of `src`, which must be at most `u32::MAX` bytes. Lossless: the tokens' texts
-/// concatenated give `src`.
-pub fn lex(src: &str) -> Result<Lexed, SourceTooLarge> {
-    let mut lexer = Lexer::new(src)?;
+/// Lexes all of `src`. Lossless: the tokens' texts concatenated give `src`.
+pub fn lex(src: Source<'_>) -> Lexed {
+    let mut lexer = Lexer::new(src);
     let tokens: Vec<Token> = lexer.by_ref().collect();
     debug_assert_eq!(
-        tokens.iter().map(|token| token.len as usize).sum::<usize>(),
-        src.len(),
+        tokens.iter().map(|token| u64::from(token.len)).sum::<u64>(),
+        u64::from(src.len()),
         "the tokens cover the source"
     );
     let errors = lexer.finish();
@@ -181,19 +154,5 @@ pub fn lex(src: &str) -> Result<Lexed, SourceTooLarge> {
         errors.is_sorted_by_key(|error| error.range.start),
         "errors are in source order"
     );
-    Ok(Lexed { tokens, errors })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A source past the limit would take 4 GiB to build, so the check is tested on its own.
-    #[test]
-    fn source_len_must_fit_in_u32() {
-        assert_eq!(check_source_len(0), Ok(0));
-        assert_eq!(check_source_len(u32::MAX as usize), Ok(u32::MAX));
-        let len = u32::MAX as usize + 1;
-        assert_eq!(check_source_len(len), Err(SourceTooLarge { len }));
-    }
+    Lexed { tokens, errors }
 }

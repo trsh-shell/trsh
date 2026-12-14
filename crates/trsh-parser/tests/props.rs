@@ -7,7 +7,7 @@ mod doc_examples;
 use std::ops::Range;
 
 use proptest::prelude::*;
-use trsh_lexer::TokenKind;
+use trsh_lexer::{Source, TokenKind};
 use trsh_parser::{NodeKind, Sink, parse, replay};
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
@@ -83,7 +83,7 @@ struct Parsed {
 
 /// Lexes and parses `src`, checking the tree covers every token once, in order.
 fn check_parse(src: &str) -> Parsed {
-    let lexed = trsh_lexer::lex(src).expect("the source fits");
+    let lexed = trsh_lexer::lex(Source::new(src).expect("the source fits"));
     let parsed = parse(&lexed.tokens);
     let mut recorder = Recorder::default();
     replay(&parsed.events, &lexed.tokens, &mut recorder);

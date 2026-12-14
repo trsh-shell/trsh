@@ -1,7 +1,7 @@
 mod doc_examples;
 
 use proptest::prelude::*;
-use trsh_lexer::{LexErrorKind, Lexed, Lexer, Token, TokenKind, lex};
+use trsh_lexer::{LexErrorKind, Lexed, Lexer, Source, Token, TokenKind};
 
 /// The byte range of each token.
 fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
@@ -16,9 +16,14 @@ fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
         .collect()
 }
 
+/// `src` as a source, which tests keep small.
+fn source(src: &str) -> Source<'_> {
+    Source::new(src).expect("the source fits")
+}
+
 /// Lexes `src` and checks the invariants every token stream must keep.
 fn check_invariants(src: &str) -> Lexed {
-    let lexed = lex(src).expect("the source fits");
+    let lexed = trsh_lexer::lex(source(src));
     check_lossless(src, &lexed);
     check_zero_width(src, &lexed);
     check_layout_balanced(&lexed);
@@ -402,9 +407,9 @@ fn deep_nesting_doesnt_overflow_the_stack() {
 #[test]
 fn lazy_lexer_matches_lex() {
     let src = "if a\n    echo \"x $y\n";
-    let mut lexer = Lexer::new(src).expect("the source fits");
+    let mut lexer = Lexer::new(source(src));
     let first = lexer.next();
     assert_eq!(first.map(|token| token.kind), Some(TokenKind::IfKw));
     let errors = lexer.finish();
-    assert_eq!(errors, lex(src).expect("the source fits").errors);
+    assert_eq!(errors, trsh_lexer::lex(source(src)).errors);
 }
