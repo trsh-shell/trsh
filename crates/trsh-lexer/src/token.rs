@@ -12,14 +12,19 @@
 //! innermost block, since a tab has no width; if it is indented more than the block, it gets a
 //! `CutBlock` (see below), which may then come first in the input.
 //!
-//! A line indented between two enclosing blocks is misaligned: it closes the inner block and
-//! goes in the outer one, at its own column, so a line indented more than it opens its block
-//! as usual. It has a `MisalignedDedent` error unless it lines up with the outer block's last
-//! misaligned line, which was reported; a line lined up with that one is placed as if at the
-//! outer block's column. A `CutBlock` stands in place of an `Indent` where a block may have
-//! been meant but can't open, so that the parser doesn't also report a header without a
-//! block: before the `Dedent` of a misaligned line that closes no other block, as the line
-//! before it may be a header whose block was pushed left.
+//! A line indented between two enclosing blocks is misaligned: it has a `MisalignedDedent`
+//! error, closes the inner block and goes in the outer one, at its own column, so a line
+//! indented more than it opens its block as usual. Its column then stands in for the outer
+//! block's, for as long as the mistake's effect lasts: until a line in that block is left of
+//! it. Meanwhile a line lined up with it is placed as if at the block's column, with no error,
+//! and a line left of it but right of the block's column is misaligned too: it has an error,
+//! stays in the block, and its column stands in from then on. A line back at the block's
+//! column ends the misaligned line's effect, so a block after it opens at any column.
+//!
+//! A `CutBlock` stands in place of an `Indent` where a block may have been meant but can't
+//! open, so that the parser doesn't also report a header without a block: before a misaligned
+//! line that closes no other block (before its `Dedent`, if it closes one), as the line before
+//! it may be a header whose block was pushed left.
 //!
 //! # Line breaks inside frames
 //!

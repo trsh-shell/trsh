@@ -1715,6 +1715,502 @@ fn misaligned_header_gets_no_missing_block_error() {
 }
 
 #[test]
+fn a_misaligned_line_ends_at_its_blocks_column() {
+    check(
+        "if a\n    x\n  y\nif b\n  z\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "y"
+                          WordEnd ""
+                Newline "\n"
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "b"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "z"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
+    check(
+        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "y"
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                Newline "\n"
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                Newline "\n"
+              ForStmt
+                ForKw "for"
+                Whitespace " "
+                Name
+                  Ident "i"
+                Whitespace " "
+                InKw "in"
+                Whitespace " "
+                NameRef
+                  Ident "l"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "z"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_nested_misaligned_line_ends_at_its_blocks_column() {
+    check(
+        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock ""
+                      Dedent ""
+                  Whitespace "      "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "y"
+                              WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "      "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "z"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            lex error 24..30: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
+    check(
+        "if a\n    x\n  y\n  if b\n      z\n  w\nif c\n  if d\n    v\n  u\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "y"
+                          WordEnd ""
+                Newline "\n"
+              Whitespace "  "
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "b"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "      "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "z"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "w"
+                          WordEnd ""
+                Newline "\n"
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "c"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "  "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "d"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "    "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "v"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "  "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "u"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
+    check(
+        "if a\n      x\n    y\n  z\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "      "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "    "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "y"
+                          WordEnd ""
+                Newline "\n"
+              CutBlock ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "z"
+                          WordEnd ""
+                Newline "\n"
+            lex error 13..17: this line's indentation must match an enclosing block
+            lex error 19..21: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_under_a_misaligned_line_opens_its_block() {
+    check(
+        "if a\n    x\n  y\n    w\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "y"
+                          WordEnd ""
+                Newline "\n"
+              Error
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "w"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
+            lex error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
+    check(
+        "if a\n    x\n  if y\n      w\n    v\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "x"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "  "
+              IfStmt
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "y"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "      "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "w"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock ""
+                  Dedent ""
+              Whitespace "    "
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "v"
+                          WordEnd ""
+                Newline "\n"
+            lex error 11..13: this line's indentation must match an enclosing block
+            lex error 26..30: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
 fn block_under_a_line_with_an_unclosed_string() {
     check(
         "\"if a\n    echo 1\n",

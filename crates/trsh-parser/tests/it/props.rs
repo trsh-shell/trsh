@@ -336,6 +336,9 @@ fn found_by_properties() {
         "A=\"${1 +}\" > out",
         "A=$(> x) > out",
         "A=${}<",
+        "if a\n    x\n  y\nif b\n  z\n",
+        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
     ] {
         check_all(src);
     }

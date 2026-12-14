@@ -759,3 +759,149 @@ fn misaligned_line_that_closes_a_block_gets_no_cut_block() {
         "#]],
     );
 }
+
+#[test]
+fn a_misaligned_line_ends_at_its_blocks_column() {
+    check(
+        "if a\n    x\n  y\nif b\n  z\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "x"
+              WordEnd
+              Newline "\n"
+              CutBlock
+            Dedent
+            Whitespace "  "
+            WordText "y"
+            WordEnd
+            Newline "\n"
+            IfKw "if"
+            Whitespace " "
+            Ident "b"
+            Newline "\n"
+            Indent
+              Whitespace "  "
+              WordText "z"
+              WordEnd
+              Newline "\n"
+            Dedent
+            error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+    check(
+        "if a\n    x\n  y\necho\necho\nfor i in l\n  z\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "x"
+              WordEnd
+              Newline "\n"
+              CutBlock
+            Dedent
+            Whitespace "  "
+            WordText "y"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Newline "\n"
+            ForKw "for"
+            Whitespace " "
+            Ident "i"
+            Whitespace " "
+            InKw "in"
+            Whitespace " "
+            Ident "l"
+            Newline "\n"
+            Indent
+              Whitespace "  "
+              WordText "z"
+              WordEnd
+              Newline "\n"
+            Dedent
+            error 11..13: this line's indentation must match an enclosing block
+        "#]],
+    );
+    check(
+        "if a\n    if b\n        x\n      y\n    if c\n      z\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              IfKw "if"
+              Whitespace " "
+              Ident "b"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "x"
+                WordEnd
+                Newline "\n"
+                CutBlock
+              Dedent
+              Whitespace "      "
+              WordText "y"
+              WordEnd
+              Newline "\n"
+              Whitespace "    "
+              IfKw "if"
+              Whitespace " "
+              Ident "c"
+              Newline "\n"
+              Indent
+                Whitespace "      "
+                WordText "z"
+                WordEnd
+                Newline "\n"
+              Dedent
+            Dedent
+            error 24..30: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
+    check(
+        "if a\n      x\n    y\n  z\n",
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "      "
+              WordText "x"
+              WordEnd
+              Newline "\n"
+              CutBlock
+            Dedent
+            Whitespace "    "
+            WordText "y"
+            WordEnd
+            Newline "\n"
+            CutBlock
+            Whitespace "  "
+            WordText "z"
+            WordEnd
+            Newline "\n"
+            error 13..17: this line's indentation must match an enclosing block
+            error 19..21: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
