@@ -46,6 +46,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ## Tests
 
 - Prefer integration tests in a crate's `tests/` directory, which can only use its public API, to unit tests in `src/`. Tests then pin down behaviour rather than internals, and refactors don't break them. A unit test is for a private helper that can't be reached through the API.
+- Each crate has one integration test binary, `tests/it/main.rs`, with the test files as its modules, so shared helpers compile and the library links once. Test helpers or data shared between crates live in the dev-only `trsh-test-support` crate, never in another crate's `tests/` via `#[path]`.
 - Avoid stubs and mocks: test against the real thing (real processes, real pipes). A test that stubs what it's about only shows the code does what the stub assumes.
 - Test helpers print every diagnostic from every phase they run, so an empty snapshot means there were none.
 - Each feature gets tests, and so does every diagnostic. For every program a feature should accept there are many it should reject: list the ways it can be misused and write a case for each, checking the error reads well.
