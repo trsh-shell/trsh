@@ -70,8 +70,8 @@ pub trait AstNode<'a>: Copy {
 /// [`Token<K>`] or a [`Required<T>`]. The accessors make pieces; a user of the views has no
 /// need to.
 pub trait Piece<'a>: Copy {
-    /// The piece that starts with `first`, a child its part takes.
-    fn cast(first: SyntaxElement<'a>) -> Option<Self>;
+    /// The piece `element` is, a child its part takes.
+    fn cast(element: SyntaxElement<'a>) -> Option<Self>;
 }
 
 /// Which children start a piece the table names by its type: a view, an [`InvalidToken`] or a
@@ -80,13 +80,6 @@ pub trait Piece<'a>: Copy {
 pub trait PieceKinds {
     /// Whether a child of `kind` can be this piece. A `Missing` node never is.
     fn accepts(kind: SyntaxKind) -> bool;
-
-    /// How many of a node's pieces this piece is, if it starts with a child of `kind`: one,
-    /// but for the two tokens of `not in`, a [`Token<K>`].
-    fn width(kind: SyntaxKind) -> usize {
-        debug_assert!(Self::accepts(kind), "{kind:?} starts this piece");
-        1
-    }
 }
 
 /// A piece the grammar requires: there, or a `Missing` node in its place.
@@ -192,8 +185,8 @@ impl PieceKinds for InvalidToken<'_> {
 }
 
 impl<'a> Piece<'a> for InvalidToken<'a> {
-    fn cast(first: SyntaxElement<'a>) -> Option<Self> {
-        let token = first.into_token()?;
+    fn cast(element: SyntaxElement<'a>) -> Option<Self> {
+        let token = element.into_token()?;
         (token.kind() == TokenKind::Error).then_some(InvalidToken { token })
     }
 }
@@ -213,7 +206,7 @@ impl<'a, T: Piece<'a>> Iterator for Many<'a, T> {
 
     fn next(&mut self) -> Option<T> {
         let element = self.next.filter(|&element| self.part.takes(element))?;
-        self.next = support::past(element, self.part, self.parts);
+        self.next = support::next_piece(element, self.parts);
         Some(T::cast(element).expect("a child its part takes is its piece"))
     }
 }
@@ -234,7 +227,6 @@ pub struct Part {
     name: &'static str,
     arity: Arity,
     accepts: fn(SyntaxKind) -> bool,
-    width: fn(SyntaxKind) -> usize,
     begun_by: &'static [TokenKind],
 }
 
@@ -294,16 +286,6 @@ impl Part {
     /// Whether a child of `kind` is this part's piece. A `Missing` node never is.
     pub fn accepts(&self, kind: SyntaxKind) -> bool {
         (self.accepts)(kind)
-    }
-
-    /// How many pieces this part's piece is, if it starts with a child of `kind`: one, but for
-    /// `not in`. A `Missing` node is one.
-    pub fn width(&self, kind: SyntaxKind) -> usize {
-        if kind == SyntaxKind::Node(NodeKind::Missing) {
-            1
-        } else {
-            (self.width)(kind)
-        }
     }
 
     /// Whether `element` is this part's piece, or a `Missing` node in its place.
