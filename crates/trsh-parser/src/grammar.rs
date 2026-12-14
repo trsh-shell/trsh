@@ -71,6 +71,14 @@
 //! never reported here: after a header it is in the header's node, and after any other line
 //! in the enclosing block's.
 //!
+//! **Depth.** No tree is more than [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH) nodes deep, so
+//! every pass over it can recurse once per node. Blocks, brackets, operator chains, prefix
+//! operators and `if` expressions all count, as the nodes they make. An expression or command
+//! line with no room to nest, and an operator or `else if` whose node would be too deep, skips
+//! the rest of its line or bracket in an `Error` node with one error; nothing around it reports
+//! anything more at that spot. The parser tracks each open node's depth and each completed
+//! node's height, so a node wrapped after it was parsed, as `a` in `a + b`, is counted too.
+//!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.

@@ -60,8 +60,9 @@
 //! # Nesting
 //!
 //! Blocks (`Indent`s) and brackets (`(`, `[`, `{`, `$(`, `${`) open at once never exceed
-//! [`MAX_NESTING`](crate::MAX_NESTING) in the emitted tokens, so a parser that recurses once
-//! per level needs no limit of its own. Past it, a block gets a `CutBlock` in place of its
+//! [`MAX_NESTING`](crate::MAX_NESTING) in the emitted tokens, which keeps the lexer's own
+//! frame stack, and the work it does per bracket, bounded. (A parser still needs a budget of
+//! its own for what nests without brackets, such as operator chains.) Past it, a block gets a `CutBlock` in place of its
 //! `Indent` and no `Dedent` (its lines sit at the deepest allowed level), and a bracket up to
 //! its matching closer is skipped as `Error` tokens. Each over-deep run gets one
 //! `TooDeeplyNested` error covering it. The parser needs no budget of its own to know that a

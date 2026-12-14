@@ -41,7 +41,8 @@ pub(super) fn statements(p: &mut Parser, end: impl Fn(&Parser) -> bool) {
 /// of an error: of the statement's line, if that ended in an error, or of the statement
 /// `before`, a header reported without a block whose block comes one line late. The block is
 /// parsed as a block, and the statement and the block are wrapped in one `Error` node with no
-/// error of their own. Any other indented block is the next statement's, an unexpected indent.
+/// error of their own; or, if the statement is too tall to wrap within the tree budget, the
+/// block alone. Any other indented block is the next statement's, an unexpected indent.
 /// A `CutBlock` under a line that opens no block was reported by the lexer, and is consumed
 /// here.
 fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
@@ -58,7 +59,11 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
             unreachable!("a header reported without a block has no block after it")
         }
     };
-    let m = marker.precede(p);
+    let m = if p.room_to_wrap(marker) {
+        marker.precede(p)
+    } else {
+        p.start()
+    };
     block(p);
     m.complete(p, NodeKind::Error);
     if let Some(error) = split_header {

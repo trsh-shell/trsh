@@ -48,7 +48,13 @@ const STRING_PART: TokenSet = TokenSet::new(&[
 
 /// A statement's or a capture's command line: pipelines joined by `||`, always in a
 /// `FallbackChain`, as one command is always in a `Pipeline`.
+///
+/// With no room to nest, the rest of it is skipped with one error.
 pub(super) fn command_line(p: &mut Parser) {
+    if !p.room_to_nest() {
+        p.skip_too_deep();
+        return;
+    }
     let m = p.start();
     pipeline(p);
     let mut progress = Progress::default();

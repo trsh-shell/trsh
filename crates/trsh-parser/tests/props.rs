@@ -8,7 +8,7 @@ use std::ops::Range;
 
 use proptest::prelude::*;
 use trsh_lexer::{Source, TokenKind};
-use trsh_parser::{NodeKind, Sink, parse, replay};
+use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
 
 /// A node's kind and range: from the end of the last non-trivia token before it, where an
 /// error about something missing there is placed, to the end of its last token. Also its
@@ -38,6 +38,8 @@ struct Recorder {
     /// The end of the last token, and of the last non-trivia token.
     end: u32,
     significant_end: u32,
+    /// The most nodes open at once.
+    depth: usize,
 }
 
 impl Sink for Recorder {
@@ -48,6 +50,7 @@ impl Sink for Recorder {
             first: None,
             last: None,
         });
+        self.depth = self.depth.max(self.open.len());
     }
 
     fn token(&mut self, kind: TokenKind, range: Range<u32>) {
@@ -88,6 +91,11 @@ fn check_parse(src: &str) -> Parsed {
     let mut recorder = Recorder::default();
     replay(&parsed.events, &lexed.tokens, &mut recorder);
     assert!(recorder.open.is_empty(), "every node is closed");
+    assert!(
+        recorder.depth <= MAX_TREE_DEPTH,
+        "the tree is {} nodes deep, past the budget",
+        recorder.depth
+    );
     let mut offset = 0;
     let expected: Vec<Range<u32>> = lexed
         .tokens
@@ -250,9 +258,39 @@ proptest! {
     #[test]
     fn deep_nesting_from_source(units in prop::collection::vec(prop::sample::select(vec![
         "(", "[", "{", "$(", "${", "\"", "-", "not ", "if a then ", "echo (", "\n    ", "f(",
-    ]), 0..400), tail in syntax_heavy()) {
+        "a + ", "a.", "a[", "if ", "if a then 1 else ", "{a: ", "\"${", "echo \"$(",
+    ]), 0..3000), tail in syntax_heavy()) {
         let src = format!("let x = {}{tail}", units.concat());
         check_all(&src);
+    }
+}
+
+/// Lines that each repeat one unit, which nests one level deeper each time.
+const CHAINS: [(&str, &str); 14] = [
+    ("let x = ", "-"),
+    ("let x = ", "not "),
+    ("let x = a", " + a"),
+    ("let x = a", " * a + a"),
+    ("let x = a", " || a"),
+    ("let x = a", ".b"),
+    ("let x = a", "[0]"),
+    ("let x = f", "(1)"),
+    ("set a", ".b"),
+    ("let x = ", "if a then 1 else "),
+    ("let x = ", "if a then "),
+    ("let x = ", "if "),
+    ("echo ", "\"$(echo "),
+    ("if a\n", "    "),
+];
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Chains up to 100,000 long, past the budget, then any text.
+    #[test]
+    fn long_chains(chain in prop::sample::select(CHAINS.to_vec()), count in 0..100_000usize, tail in syntax_heavy()) {
+        let (head, unit) = chain;
+        check_all(&format!("{head}{}{tail}", unit.repeat(count)));
     }
 }
 

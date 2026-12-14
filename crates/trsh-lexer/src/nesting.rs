@@ -1,6 +1,6 @@
-//! The nesting budget. The lexer is its only owner: blocks and brackets together never nest
-//! more than [`MAX_NESTING`] deep in the tokens it emits, so a parser that recurses once per
-//! block or bracket is bounded by construction. Past the budget, a block emits no `Indent`, and
+//! The nesting budget: blocks and brackets together never nest more than [`MAX_NESTING`] deep
+//! in the tokens the lexer emits. This bounds the lexer's frame stack, which it walks for each
+//! bracket, and the parser's recursion per block or bracket. Past the budget, a block emits no `Indent`, and
 //! a bracket and everything up to its matching closer become `Error` tokens. Each over-deep run
 //! gets one error.
 

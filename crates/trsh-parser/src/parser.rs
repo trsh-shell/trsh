@@ -59,8 +59,9 @@ pub(crate) struct Parser {
     mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
-    /// Open `if` expressions, which nest without brackets: see [`Parser::in_if_expr`].
-    if_exprs: usize,
+    /// The nodes started and not yet completed, outermost first: the height of the tallest
+    /// node completed inside each so far. Its length is the depth of the next node started.
+    open: Vec<usize>,
 }
 
 /// An error the parser reported, by its index in the list.
@@ -87,16 +88,17 @@ pub(crate) enum Marked {
     LexerToken,
 }
 
-/// How deep `if` expressions may nest in a condition or a `then` branch. They nest without
-/// brackets, so the lexer's budget doesn't bound them, and the parser recurses into each. An
-/// `else if` chain doesn't count: it is parsed in a loop.
-pub const MAX_IF_EXPR_NESTING: usize = 128;
+/// The most nodes nested in a tree the parser emits, the root included: blocks, brackets,
+/// operator chains, prefix operators and `if` expressions all count. Deeper code is skipped,
+/// with one error, so every pass over the tree can recurse once per node.
+pub const MAX_TREE_DEPTH: usize = 1024;
 
-/// Whether an `if` expression fit in the nesting budget.
-pub(crate) enum IfNesting<T> {
-    Parsed(T),
-    TooDeep,
-}
+/// The most nodes the grammar starts, one inside another, between two checks of
+/// [`Parser::room_to_nest`]: from an expression or command line to the next, through a word,
+/// a string and a `${` or `$(`; or through a map entry, its key, a string and a `${`.
+/// Statements nest only in blocks, which the lexer keeps within `MAX_NESTING`, so they are
+/// far from the budget and aren't checked.
+const NODES_BETWEEN_CHECKS: usize = 8;
 
 impl Parser {
     pub(crate) fn new(tokens: &[Token]) -> Parser {
@@ -127,7 +129,7 @@ impl Parser {
             errors: Vec::new(),
             mark: None,
             nesting: Vec::new(),
-            if_exprs: 0,
+            open: Vec::new(),
         }
     }
 
@@ -138,7 +140,7 @@ impl Parser {
             "the parser consumes every token"
         );
         assert!(self.nesting.is_empty(), "every block and bracket is left");
-        assert_eq!(self.if_exprs, 0, "every if expression is left");
+        assert!(self.open.is_empty(), "every node is completed");
         let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
         Parse {
@@ -227,9 +229,17 @@ impl Parser {
     }
 
     pub(crate) fn start(&mut self) -> Marker {
+        assert!(
+            self.open.len() < MAX_TREE_DEPTH,
+            "the grammar keeps the tree within MAX_TREE_DEPTH"
+        );
         let index = self.events.len();
         self.events.push(RawEvent::Pending);
-        Marker { index }
+        self.open.push(0);
+        Marker {
+            index,
+            depth: self.open.len(),
+        }
     }
 
     // Nesting
@@ -250,8 +260,8 @@ impl Parser {
         self.nested(Nest::Bracket(closer), parse)
     }
 
-    /// The lexer keeps blocks and brackets within [`MAX_NESTING`], and the grammar recurses a
-    /// bounded number of times per level, so these need no limit of their own.
+    /// The lexer keeps blocks and brackets within [`MAX_NESTING`]. The tree budget,
+    /// [`MAX_TREE_DEPTH`], bounds everything else that nests.
     fn nested<T>(&mut self, nest: Nest, parse: impl FnOnce(&mut Parser) -> T) -> T {
         self.nesting.push(nest);
         debug_assert!(
@@ -263,16 +273,48 @@ impl Parser {
         parsed
     }
 
-    /// Parses an `if` expression one level deeper: past [`MAX_IF_EXPR_NESTING`] of them,
-    /// nothing is parsed.
-    pub(crate) fn in_if_expr<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> IfNesting<T> {
-        if self.if_exprs >= MAX_IF_EXPR_NESTING {
-            return IfNesting::TooDeep;
+    /// Whether a construct may start here and stay within [`MAX_TREE_DEPTH`] up to the next
+    /// check: an expression, a command line, a prefix operator or an `else if`.
+    pub(crate) fn room_to_nest(&self) -> bool {
+        self.open.len() + NODES_BETWEEN_CHECKS <= MAX_TREE_DEPTH
+    }
+
+    /// Whether `node` may be wrapped in one more node here, within [`MAX_TREE_DEPTH`].
+    pub(crate) fn room_to_wrap(&self, node: CompletedMarker) -> bool {
+        self.open.len() + 1 + node.height <= MAX_TREE_DEPTH
+    }
+
+    /// Skips the rest of a construct with no room to nest, up to the end of the line or of
+    /// the enclosing bracket, in an `Error` node with one error. Everything around it then
+    /// ends at the same spot, where nothing more is reported, so a run too deep gives one
+    /// error. Returns the node, if there was anything to skip.
+    ///
+    /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
+    /// the skipped tokens extend a parser error here, and are part of an invalid token's.
+    pub(crate) fn skip_too_deep(&mut self) -> Option<CompletedMarker> {
+        let marked = self.marked();
+        let (node, range) = if self.at_set(CLOSERS) || self.at_cut() {
+            (None, self.current_range())
+        } else {
+            let start = self.pos;
+            let m = self.start();
+            self.bump_to_cut();
+            (
+                Some(m.complete(self, NodeKind::Error)),
+                self.range_since(start),
+            )
+        };
+        match marked {
+            None => {
+                self.error(range, ParseErrorKind::TooDeeplyNested);
+            }
+            Some(Marked::Parser(error)) => {
+                self.extend_error(error);
+                self.mark_spot(Marked::Parser(error));
+            }
+            Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
         }
-        self.if_exprs += 1;
-        let parsed = parse(self);
-        self.if_exprs -= 1;
-        IfNesting::Parsed(parsed)
+        node
     }
 
     // Errors
@@ -676,10 +718,18 @@ fn finish_event(event: RawEvent) -> Event {
 #[must_use = "a marker must be completed"]
 pub(crate) struct Marker {
     index: usize,
+    /// The node's depth while it is open: its place in [`Parser::open`].
+    depth: usize,
 }
 
 impl Marker {
+    /// Completes the node, which is the innermost open one.
     pub(crate) fn complete(self, p: &mut Parser, kind: NodeKind) -> CompletedMarker {
+        assert_eq!(p.open.len(), self.depth, "nodes complete innermost first");
+        let height = p.open.pop().expect("an open node") + 1;
+        if let Some(parent) = p.open.last_mut() {
+            *parent = (*parent).max(height);
+        }
         match p.events[self.index] {
             RawEvent::Pending => {
                 p.events[self.index] = RawEvent::Open {
@@ -695,6 +745,7 @@ impl Marker {
         CompletedMarker {
             index: self.index,
             kind,
+            height,
         }
     }
 }
@@ -703,6 +754,8 @@ impl Marker {
 pub(crate) struct CompletedMarker {
     index: usize,
     kind: NodeKind,
+    /// The most nodes nested in it, itself included.
+    height: usize,
 }
 
 impl CompletedMarker {
@@ -710,9 +763,14 @@ impl CompletedMarker {
         self.kind
     }
 
-    /// Starts a node that will wrap this one.
+    /// Starts a node that will wrap this one. The caller checks [`Parser::room_to_wrap`].
     pub(crate) fn precede(self, p: &mut Parser) -> Marker {
+        assert!(
+            p.room_to_wrap(self),
+            "the grammar keeps the tree within MAX_TREE_DEPTH"
+        );
         let parent = p.start();
+        *p.open.last_mut().expect("the wrapper is open") = self.height;
         let distance = (parent.index - self.index) as u32;
         match &mut p.events[self.index] {
             RawEvent::Open { forward_parent, .. } => {

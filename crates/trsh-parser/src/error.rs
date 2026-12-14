@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use trsh_lexer::{StmtKeyword, TokenKind};
 
-use crate::parser::MAX_IF_EXPR_NESTING;
+use crate::parser::MAX_TREE_DEPTH;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -36,9 +36,9 @@ pub enum ParseErrorKind {
     ExprArgNotWhole,
     /// `not` as the operand of a tighter operator, as in `a + not b`.
     MisplacedNot,
-    /// `if` expressions nested past the nesting budget, which they don't share with blocks
-    /// and brackets because they nest without brackets.
-    IfTooDeeplyNested,
+    /// Code nested past [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH) nodes, as in a chain of
+    /// 100,000 `+`s; the rest of the construct is skipped.
+    TooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,
     /// `FOO=bar` with no command after it.
@@ -178,9 +178,9 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::MisplacedNot => f.write_str(
                 "`not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`",
             ),
-            ParseErrorKind::IfTooDeeplyNested => write!(
+            ParseErrorKind::TooDeeplyNested => write!(
                 f,
-                "`if` expressions must not nest more than {MAX_IF_EXPR_NESTING} deep"
+                "this nests too deeply: blocks, brackets and operators together must not nest more than {MAX_TREE_DEPTH} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::EnvWithoutCommand => f.write_str(
