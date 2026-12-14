@@ -14,7 +14,7 @@ trsh is a scripting shell in Rust: commands and pipes look like a shell, values 
 text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views -> HIR -> checker / interpreter
 ```
 
-- The lexer and the parser don't share state, and the parser never looks at columns. The lexer picks each line's mode (command, expression, signature, pattern) lexically, and because a line's mode depends on its enclosing block (match arms), the lexer also owns layout: it emits `NEWLINE`, `INDENT` and `DEDENT`.
+- The lexer and the parser don't share state, and the parser never looks at columns. The lexer picks each line's mode (command, expression, signature) lexically and owns layout: it emits `Newline`, `Indent`, `Dedent` and `WordEnd`, and applies the offside rule inside brackets. The token contract is documented in `crates/trsh-lexer/src/token.rs`.
 - The parser emits events and knows nothing about the tree library. The CST is lossless: printing it gives back the source byte for byte.
 - AST types are typed views over CST nodes; accessors return `Option` or iterators, so broken code never panics.
 - Front-end phases (lexer, layout, parser, lowering, checker) are pure: they take values and return a result plus diagnostics, and never panic on bad user input. Only the driver and the runtime do I/O.
