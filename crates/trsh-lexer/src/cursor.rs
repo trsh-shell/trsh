@@ -1,0 +1,121 @@
+/// A position in the source. Every offset it hands out lies on a char boundary, because the
+/// lexer only stops at ASCII bytes or steps over whole chars.
+pub(crate) struct Cursor<'s> {
+    src: &'s str,
+    pos: usize,
+}
+
+pub(crate) fn is_ident_start(byte: u8) -> bool {
+    byte.is_ascii_alphabetic() || byte == b'_'
+}
+
+pub(crate) fn is_ident_continue(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || byte == b'_'
+}
+
+pub(crate) fn is_blank(byte: u8) -> bool {
+    byte == b' ' || byte == b'\t'
+}
+
+impl<'s> Cursor<'s> {
+    pub(crate) fn new(src: &'s str) -> Self {
+        Self { src, pos: 0 }
+    }
+
+    pub(crate) fn pos(&self) -> u32 {
+        self.pos as u32
+    }
+
+    pub(crate) fn is_eof(&self) -> bool {
+        self.pos >= self.src.len()
+    }
+
+    pub(crate) fn advance(&mut self, len: u32) {
+        self.pos += len as usize;
+    }
+
+    pub(crate) fn peek(&self) -> Option<u8> {
+        self.peek_at(0)
+    }
+
+    pub(crate) fn peek_at(&self, offset: u32) -> Option<u8> {
+        self.src.as_bytes().get(self.pos + offset as usize).copied()
+    }
+
+    pub(crate) fn at(&self, text: &str) -> bool {
+        self.src[self.pos..].starts_with(text)
+    }
+
+    pub(crate) fn text(&self, len: u32) -> &'s str {
+        &self.src[self.pos..self.pos + len as usize]
+    }
+
+    /// The char starting `offset` bytes ahead. The caller has checked there is one.
+    pub(crate) fn char_at(&self, offset: u32) -> char {
+        self.src[self.pos + offset as usize..]
+            .chars()
+            .next()
+            .expect("caller checked the cursor isn't at end of input")
+    }
+
+    /// The length of a line break (`\n` or `\r\n`) starting `offset` bytes ahead.
+    pub(crate) fn newline_len_at(&self, offset: u32) -> Option<u32> {
+        match (self.peek_at(offset), self.peek_at(offset + 1)) {
+            (Some(b'\n'), _) => Some(1),
+            (Some(b'\r'), Some(b'\n')) => Some(2),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn newline_len(&self) -> Option<u32> {
+        self.newline_len_at(0)
+    }
+
+    /// The length of `\` followed by a line break.
+    pub(crate) fn line_cont_len(&self) -> Option<u32> {
+        match self.peek() {
+            Some(b'\\') => self.newline_len_at(1).map(|len| len + 1),
+            _ => None,
+        }
+    }
+
+    /// The number of bytes from `offset` on that satisfy `pred`.
+    pub(crate) fn len_while(&self, offset: u32, pred: impl Fn(u8) -> bool) -> u32 {
+        let start = self.pos + offset as usize;
+        let rest = self.src.as_bytes().get(start..).unwrap_or_default();
+        rest.iter().take_while(|&&byte| pred(byte)).count() as u32
+    }
+
+    /// The number of bytes from `offset` until a byte for which `stop` holds, a line break or the
+    /// end of input.
+    pub(crate) fn len_until(&self, offset: u32, stop: impl Fn(u8) -> bool) -> u32 {
+        let mut len = offset;
+        while let Some(byte) = self.peek_at(len) {
+            if stop(byte) || self.newline_len_at(len).is_some() {
+                break;
+            }
+            len += 1;
+        }
+        len - offset
+    }
+
+    pub(crate) fn line_rest_len(&self) -> u32 {
+        self.len_until(0, |_| false)
+    }
+
+    /// The length of a name (`[A-Za-z_][A-Za-z0-9_]*`) starting `offset` bytes ahead, or 0.
+    pub(crate) fn ident_len_at(&self, offset: u32) -> u32 {
+        match self.peek_at(offset) {
+            Some(byte) if is_ident_start(byte) => 1 + self.len_while(offset + 1, is_ident_continue),
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn ident_len(&self) -> u32 {
+        self.ident_len_at(0)
+    }
+
+    pub(crate) fn blank_len(&self) -> u32 {
+        self.len_while(0, is_blank)
+    }
+}
