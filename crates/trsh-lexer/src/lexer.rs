@@ -73,10 +73,7 @@ impl Lexer<'_> {
 
     fn queue_token(&mut self, token: Token) {
         self.queue.push_back(token);
-        self.queued = self
-            .queued
-            .checked_add(1)
-            .expect("the source is within u32 offsets, and so is its token count");
+        self.queued += 1;
     }
 
     pub(crate) fn error(&mut self, start: u32, len: u32, kind: LexErrorKind) -> LexErrorId {

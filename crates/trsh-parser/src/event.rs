@@ -1,7 +1,8 @@
 use std::ops::Range;
 
+use index_vec::IndexSlice;
 use trsh_diag::ErrorGuaranteed;
-use trsh_lexer::{LexErrorId, Token, TokenKind};
+use trsh_lexer::{LexErrorId, Token, TokenIdx, TokenKind};
 
 use crate::parser::MAX_TREE_DEPTH;
 use crate::{NodeKind, ParseErrorId};
@@ -101,10 +102,10 @@ pub trait Sink {
 /// with no token anywhere in it such as a `Missing` node, takes no trivia before
 /// it: the empty node sits right after the token before it, and the trivia goes
 /// before the node's first token.
-pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
+pub fn replay(events: &[Event], tokens: &IndexSlice<TokenIdx, [Token]>, sink: &mut impl Sink) {
     let mut replayer = Replayer {
         tokens,
-        next: 0,
+        next: TokenIdx::from_raw(0),
         offset: 0,
         depth: 0,
         sink,
@@ -131,7 +132,7 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     }
     assert_eq!(
         replayer.next,
-        tokens.len(),
+        tokens.len_idx(),
         "the events must consume every token"
     );
 }
@@ -250,8 +251,8 @@ fn forward_chain(
 }
 
 struct Replayer<'a, S> {
-    tokens: &'a [Token],
-    next: usize,
+    tokens: &'a IndexSlice<TokenIdx, [Token]>,
+    next: TokenIdx,
     offset: u32,
     depth: u32,
     sink: &'a mut S,

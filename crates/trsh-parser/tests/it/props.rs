@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use index_vec::IndexVec;
 use proptest::prelude::*;
-use trsh_lexer::{LexErrorIdx, TokenKind};
+use trsh_lexer::{LexErrorIdx, TokenIdx, TokenKind};
 use trsh_parser::{
     ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
 };
@@ -47,7 +47,7 @@ struct OpenNode {
 /// Records the token ranges and nodes a replay produces.
 #[derive(Default)]
 struct Recorder {
-    tokens: Vec<Range<u32>>,
+    tokens: IndexVec<TokenIdx, Range<u32>>,
     /// The kind of every non-trivia token, so each node finds its first and last when it closes.
     significant: Vec<TokenKind>,
     open: Vec<OpenNode>,
@@ -129,7 +129,7 @@ fn check_parse(src: &str) -> Parsed {
         recorder.depth
     );
     let mut offset = 0;
-    let expected: Vec<Range<u32>> = lexed
+    let expected: IndexVec<TokenIdx, Range<u32>> = lexed
         .tokens
         .iter()
         .map(|token| {
@@ -173,7 +173,7 @@ fn check_parse(src: &str) -> Parsed {
         .map(|error| vec![error.range.clone()])
         .collect();
     for reported in &lexed.reported {
-        lex_errors[reported.error().index()].push(expected[reported.token() as usize].clone());
+        lex_errors[reported.error().index()].push(expected[reported.token()].clone());
     }
     let solid = lexed
         .tokens

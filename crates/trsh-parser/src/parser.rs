@@ -1,7 +1,8 @@
 use std::ops::Range;
 
+use index_vec::{Idx, IndexVec};
 use trsh_diag::Diagnostics;
-use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenKind};
+use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind};
 
 use crate::token_set::TokenSet;
 use crate::{
@@ -12,8 +13,8 @@ use crate::{
 #[derive(Debug, Clone, Copy)]
 struct Significant {
     kind: TokenKind,
-    /// Index into the full token list.
-    raw: usize,
+    /// The token in the full token list.
+    raw: TokenIdx,
     /// The lexer error the token stands for, if it is an `Error`, `Cut` or `CutBlock`.
     reported: Option<LexErrorId>,
 }
@@ -55,9 +56,9 @@ pub(crate) const CLOSERS: TokenSet =
 pub(crate) struct Parser {
     significant: Vec<Significant>,
     /// Byte offset of each raw token, then the end of the source.
-    offsets: Vec<u32>,
+    offsets: IndexVec<TokenIdx, u32>,
     /// The kind of each raw token, trivia included.
-    raw_kinds: Vec<TokenKind>,
+    raw_kinds: IndexVec<TokenIdx, TokenKind>,
     pos: usize,
     events: Vec<RawEvent>,
     errors: Diagnostics<ParseErrorIdx, ParseError>,
@@ -166,7 +167,7 @@ pub const MAX_TREE_DEPTH: usize = MAX_RECURSION * MAX_NODES_PER_LEVEL;
 impl Parser {
     pub(crate) fn new(lexed: &Lexed) -> Parser {
         let tokens = &lexed.tokens;
-        let mut offsets = Vec::with_capacity(tokens.len() + 1);
+        let mut offsets = IndexVec::with_capacity(tokens.len() + 1);
         let mut offset: u32 = 0;
         for token in tokens {
             offsets.push(offset);
@@ -176,8 +177,7 @@ impl Parser {
         }
         offsets.push(offset);
         let significant = tokens
-            .iter()
-            .enumerate()
+            .iter_enumerated()
             .filter(|(_, token)| !token.kind.is_trivia())
             .map(|(raw, token)| Significant {
                 kind: token.kind,
@@ -802,7 +802,7 @@ impl Parser {
     /// range if the line isn't indented.
     pub(crate) fn indentation_before(&self, n: usize) -> Range<u32> {
         let token = self.significant[self.pos + n];
-        match token.raw.checked_sub(1) {
+        match before(token.raw) {
             Some(before) if self.raw_kinds[before] == TokenKind::Whitespace => {
                 self.raw_range(before)
             }
@@ -839,7 +839,7 @@ impl Parser {
         end..end
     }
 
-    fn raw_range(&self, raw: usize) -> Range<u32> {
+    fn raw_range(&self, raw: TokenIdx) -> Range<u32> {
         self.offsets[raw]..self.offsets[raw + 1]
     }
 
@@ -944,6 +944,11 @@ fn finish_event(event: RawEvent) -> Event {
         RawEvent::Close => Event::Close,
         RawEvent::Token => Event::Token,
     }
+}
+
+/// The index before `index`, if there is one.
+fn before<I: Idx>(index: I) -> Option<I> {
+    index.index().checked_sub(1).map(I::from_usize)
 }
 
 /// Whether continuing a marked error past skipped tokens marks the spot after them too, so

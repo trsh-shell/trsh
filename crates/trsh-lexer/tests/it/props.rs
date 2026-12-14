@@ -1,9 +1,10 @@
+use index_vec::{IndexSlice, IndexVec};
 use proptest::prelude::*;
-use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenKind};
+use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenIdx, TokenKind};
 use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
 
 /// The byte range of each token.
-fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
+fn ranges(tokens: &IndexSlice<TokenIdx, [Token]>) -> IndexVec<TokenIdx, std::ops::Range<u32>> {
     let mut offset = 0;
     tokens
         .iter()
@@ -155,26 +156,19 @@ fn check_errors(src: &str, lexed: &Lexed) {
         lexed.reported.is_sorted_by_key(|reported| reported.token()),
         "reported tokens must be in order"
     );
-    let reported = lexed
-        .reported
-        .iter()
-        .map(|reported| reported.token() as usize);
-    let expected = lexed
-        .tokens
-        .iter()
-        .enumerate()
-        .filter_map(|(index, token)| {
-            matches!(
-                token.kind,
-                TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
-            )
-            .then_some(index)
-        });
+    let reported = lexed.reported.iter().map(|reported| reported.token());
+    let expected = lexed.tokens.iter_enumerated().filter_map(|(index, token)| {
+        matches!(
+            token.kind,
+            TokenKind::Error | TokenKind::Cut | TokenKind::CutBlock
+        )
+        .then_some(index)
+    });
     assert!(
         reported.eq(expected),
         "exactly the Error, Cut and CutBlock tokens must stand for an error"
     );
-    for ((index, token), range) in lexed.tokens.iter().enumerate().zip(ranges(&lexed.tokens)) {
+    for ((index, token), range) in lexed.tokens.iter_enumerated().zip(ranges(&lexed.tokens)) {
         if token.kind != TokenKind::Error {
             continue;
         }
@@ -247,20 +241,23 @@ fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
 /// `WordEnd`: never by trivia or layout, so no word is left without its `WordEnd`.
 fn check_words(lexed: &Lexed) {
     let tokens = &lexed.tokens;
-    for ((index, token), range) in tokens.iter().enumerate().zip(ranges(tokens)) {
+    for ((index, token), range) in tokens.iter_enumerated().zip(ranges(tokens)) {
         if token.kind == TokenKind::WordEnd {
-            let before = index.checked_sub(1).map(|prev| tokens[prev].kind);
+            let before = index
+                .index()
+                .checked_sub(1)
+                .map(|prev| tokens[TokenIdx::new(prev)].kind);
             let ok = before.is_some_and(|kind| {
                 !kind.is_trivia() && !is_layout(kind) && kind != TokenKind::WordEnd
             });
             assert!(
                 ok,
-                "WordEnd {index} must follow a word part, not {before:?}"
+                "WordEnd {index:?} must follow a word part, not {before:?}"
             );
             let after = tokens.get(index + 1).map(|token| token.kind);
             assert!(
                 !after.is_some_and(continues_word) || rejected_operator_ends_at(lexed, range.start),
-                "WordEnd {index} must not be followed directly by {after:?}"
+                "WordEnd {index:?} must not be followed directly by {after:?}"
             );
         }
         if only_in_words(token.kind) {
@@ -270,7 +267,7 @@ fn check_words(lexed: &Lexed) {
                 .map(|token| token.kind);
             assert!(
                 next.is_some_and(|kind| !kind.is_trivia() && !is_layout(kind)),
-                "word part {index} must be followed by a part or WordEnd, not {next:?}"
+                "word part {index:?} must be followed by a part or WordEnd, not {next:?}"
             );
         }
     }

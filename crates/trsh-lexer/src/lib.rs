@@ -26,6 +26,7 @@ use std::ops::Range;
 
 use cursor::Cursor;
 use frames::{Frame, Line};
+use index_vec::IndexVec;
 use layout::{BlockStack, Progress};
 use trsh_diag::{DiagId, Diagnostics, Emitted};
 
@@ -86,12 +87,18 @@ index_vec::define_index_type! {
     MAX_INDEX = u32::MAX as usize;
 }
 
+index_vec::define_index_type! {
+    /// A token's place in [`Lexed::tokens`].
+    pub struct TokenIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
 /// A lexer error, by its index in [`Lexed::errors`].
 pub type LexErrorId = DiagId<LexErrorIdx>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lexed {
-    pub tokens: Vec<Token>,
+    pub tokens: IndexVec<TokenIdx, Token>,
     /// In the order the lexer found them, so a [`LexErrorId`] indexes them;
     /// [`errors_in_source_order`](Lexed::errors_in_source_order) sorts them.
     pub errors: Emitted<LexErrorIdx, LexError>,
@@ -106,11 +113,11 @@ impl Lexed {
         self.errors.in_order_by_key(|error| error.range.start)
     }
 
-    /// The error the token at `index` stands for, if it is an `Error`, `Cut` or `CutBlock`.
-    pub fn reported_error(&self, index: usize) -> Option<LexErrorId> {
+    /// The error `token` stands for, if it is an `Error`, `Cut` or `CutBlock`.
+    pub fn reported_error(&self, token: TokenIdx) -> Option<LexErrorId> {
         let found = self
             .reported
-            .binary_search_by_key(&index, |reported| reported.token as usize);
+            .binary_search_by_key(&token, |reported| reported.token);
         found.ok().map(|at| self.reported[at].error)
     }
 }
@@ -122,18 +129,17 @@ impl Lexed {
 /// by token, holds the few that do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReportedToken {
-    token: u32,
+    token: TokenIdx,
     error: LexErrorId,
 }
 
 impl ReportedToken {
     /// Only the lexer links a token to an error.
-    pub(crate) fn new(token: u32, error: LexErrorId) -> ReportedToken {
+    pub(crate) fn new(token: TokenIdx, error: LexErrorId) -> ReportedToken {
         ReportedToken { token, error }
     }
 
-    /// The token's index in [`Lexed::tokens`].
-    pub fn token(self) -> u32 {
+    pub fn token(self) -> TokenIdx {
         self.token
     }
 
@@ -157,8 +163,8 @@ pub struct Lexer<'a> {
     cursor: Cursor<'a>,
     /// Tokens of the current logical line, not yet handed out.
     queue: VecDeque<Token>,
-    /// How many tokens have been queued so far: the index of the next one.
-    queued: u32,
+    /// The index of the next token queued.
+    queued: TokenIdx,
     errors: Diagnostics<LexErrorIdx, LexError>,
     /// The tokens queued so far that stand for an error, as in [`Lexed::reported`].
     reported: Vec<ReportedToken>,
@@ -176,7 +182,7 @@ impl<'a> Lexer<'a> {
         Lexer {
             cursor: Cursor::new(src),
             queue: VecDeque::new(),
-            queued: 0,
+            queued: TokenIdx::from_raw(0),
             errors: Diagnostics::new(),
             reported: Vec::new(),
             line: None,
@@ -220,7 +226,7 @@ impl Iterator for Lexer<'_> {
 /// Lexes all of `src`. Lossless: the tokens' texts concatenated give `src`.
 pub fn lex(src: Source<'_>) -> Lexed {
     let mut lexer = Lexer::new(src);
-    let tokens: Vec<Token> = lexer.by_ref().collect();
+    let tokens: IndexVec<TokenIdx, Token> = lexer.by_ref().collect();
     debug_assert_eq!(
         tokens.iter().map(|token| u64::from(token.len)).sum::<u64>(),
         u64::from(src.len()),
@@ -231,7 +237,7 @@ pub fn lex(src: Source<'_>) -> Lexed {
         reported.is_sorted_by_key(|reported| reported.token)
             && reported
                 .iter()
-                .all(|reported| is_reported(tokens[reported.token as usize].kind)),
+                .all(|reported| is_reported(tokens[reported.token].kind)),
         "the reported tokens are in order, and each is an Error, Cut or CutBlock"
     );
     Lexed {
