@@ -11,7 +11,7 @@ use trsh_parser::{NodeKind, Sink, parse, replay};
 
 /// Lexes and parses `src`, and compares the tree, then every diagnostic, with `expect`.
 pub fn check(src: &str, expect: &Expect) {
-    let lexed = trsh_lexer::lex(src);
+    let lexed = trsh_lexer::lex(src).expect("the source fits");
     let mut out = print_tree(&lexed.tokens, src);
     for line in diagnostics(src) {
         writeln!(out, "{line}").unwrap();
@@ -21,7 +21,7 @@ pub fn check(src: &str, expect: &Expect) {
 
 /// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's.
 pub fn diagnostics(src: &str) -> Vec<String> {
-    let lexed = trsh_lexer::lex(src);
+    let lexed = trsh_lexer::lex(src).expect("the source fits");
     let parsed = parse(&lexed.tokens);
     let parse_errors = parsed.errors.iter().map(|error| {
         let Range { start, end } = &error.range;

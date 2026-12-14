@@ -60,7 +60,7 @@ struct Parsed {
 
 /// Lexes and parses `src`, checking the tree covers every token once, in order.
 fn check_parse(src: &str) -> Parsed {
-    let lexed = trsh_lexer::lex(src);
+    let lexed = trsh_lexer::lex(src).expect("the source fits");
     let parsed = parse(&lexed.tokens);
     let mut recorder = Recorder::default();
     replay(&parsed.events, &lexed.tokens, &mut recorder);

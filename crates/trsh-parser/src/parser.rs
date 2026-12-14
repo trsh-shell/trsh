@@ -100,10 +100,12 @@ pub(crate) enum IfNesting<T> {
 impl Parser {
     pub(crate) fn new(tokens: &[Token]) -> Parser {
         let mut offsets = Vec::with_capacity(tokens.len() + 1);
-        let mut offset = 0;
+        let mut offset: u32 = 0;
         for token in tokens {
             offsets.push(offset);
-            offset += token.len;
+            offset = offset
+                .checked_add(token.len)
+                .expect("the lexer keeps the source within u32 offsets");
         }
         offsets.push(offset);
         let significant = tokens

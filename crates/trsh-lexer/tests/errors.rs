@@ -791,7 +791,7 @@ let y = (a]
 
 #[test]
 fn errors_display_their_message() {
-    let lexed = trsh_lexer::lex("echo a;b\n");
+    let lexed = trsh_lexer::lex("echo a;b\n").expect("the source fits");
     let messages: Vec<String> = lexed.errors.iter().map(ToString::to_string).collect();
     expect![[r#"
         [
@@ -1103,7 +1103,7 @@ fn count(lexed: &trsh_lexer::Lexed, kind: trsh_lexer::TokenKind) -> usize {
 fn one_error_per_over_deep_bracket_run() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
     let src = format!("let x = {}{}\n", "(".repeat(200), ")".repeat(200));
-    let lexed = trsh_lexer::lex(&src);
+    let lexed = trsh_lexer::lex(&src).expect("the source fits");
     let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     assert_eq!(count(&lexed, TokenKind::LParen), MAX_NESTING);
@@ -1194,7 +1194,7 @@ fn one_error_per_cut() {
 fn unclosed_run_past_the_budget_is_two_errors() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING};
     let src = format!("let x = {}\n", "(".repeat(140));
-    let lexed = trsh_lexer::lex(&src);
+    let lexed = trsh_lexer::lex(&src).expect("the source fits");
     let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
     assert_eq!(
         kinds,
@@ -1213,7 +1213,7 @@ fn over_deep_run_spans_continuation_lines() {
     let open = "[".repeat(MAX_NESTING);
     let close = "]".repeat(MAX_NESTING);
     let src = format!("let x = {open}(1,\n    2){close}\necho next\n");
-    let lexed = trsh_lexer::lex(&src);
+    let lexed = trsh_lexer::lex(&src).expect("the source fits");
     let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     let start = 8 + MAX_NESTING as u32;
@@ -1228,7 +1228,7 @@ fn blocks_past_the_budget_get_a_cut_block() {
         src.push_str(&" ".repeat(depth));
         src.push_str("if a\n");
     }
-    let lexed = trsh_lexer::lex(&src);
+    let lexed = trsh_lexer::lex(&src).expect("the source fits");
     let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     assert_eq!(count(&lexed, TokenKind::Indent), MAX_NESTING);
@@ -1247,7 +1247,7 @@ fn blocks_and_brackets_share_the_budget() {
     src.push_str("let x = (1)\n");
     src.push_str(&" ".repeat(MAX_NESTING));
     src.push_str("let x = (1)\n");
-    let lexed = trsh_lexer::lex(&src);
+    let lexed = trsh_lexer::lex(&src).expect("the source fits");
     let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
     assert_eq!(
         kinds,

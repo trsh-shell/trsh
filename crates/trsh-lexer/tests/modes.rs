@@ -1464,6 +1464,7 @@ fn pipe_pipe_in_expressions() {
 /// The significant token kinds of `src`.
 fn significant_kinds(src: &str) -> Vec<TokenKind> {
     trsh_lexer::lex(src)
+        .expect("the source fits")
         .tokens
         .iter()
         .map(|token| token.kind)

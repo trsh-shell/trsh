@@ -18,7 +18,7 @@ fn ranges(tokens: &[Token]) -> Vec<std::ops::Range<u32>> {
 
 /// Lexes `src` and checks the invariants every token stream must keep.
 fn check_invariants(src: &str) -> Lexed {
-    let lexed = lex(src);
+    let lexed = lex(src).expect("the source fits");
     check_lossless(src, &lexed);
     check_zero_width(src, &lexed);
     check_layout_balanced(&lexed);
@@ -402,9 +402,9 @@ fn deep_nesting_doesnt_overflow_the_stack() {
 #[test]
 fn lazy_lexer_matches_lex() {
     let src = "if a\n    echo \"x $y\n";
-    let mut lexer = Lexer::new(src);
+    let mut lexer = Lexer::new(src).expect("the source fits");
     let first = lexer.next();
     assert_eq!(first.map(|token| token.kind), Some(TokenKind::IfKw));
     let errors = lexer.finish();
-    assert_eq!(errors, lex(src).errors);
+    assert_eq!(errors, lex(src).expect("the source fits").errors);
 }
