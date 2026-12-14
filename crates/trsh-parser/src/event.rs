@@ -94,8 +94,10 @@ pub trait Sink {
 
 /// Replays `events` over all of `tokens`, putting trivia back: trivia before a
 /// node goes to its parent, trivia before a token goes just before it, and
-/// trailing trivia goes to the root. An empty node, such as a `Missing` node,
-/// takes no trivia before it: it sits right after the token before it.
+/// trailing trivia goes to the root. A node that starts with an empty node, one
+/// with no token anywhere in it such as a `Missing` node, takes no trivia before
+/// it: the empty node sits right after the token before it, and the trivia goes
+/// before the node's first token.
 pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     let mut replayer = Replayer {
         tokens,
@@ -106,6 +108,7 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
     };
     let mut moved = vec![false; events.len()];
     let mut chain = Vec::new();
+    let holds_tokens = holds_tokens(events);
     for (index, event) in events.iter().enumerate() {
         match *event {
             Event::Open {
@@ -116,8 +119,8 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
                     continue;
                 }
                 forward_chain(events, index, node, forward_parent, &mut moved, &mut chain);
-                let empty = chain.len() == 1 && events.get(index + 1) == Some(&Event::Close);
-                replayer.open_chain(&chain, empty);
+                let lead = first_leaf(events, index, &holds_tokens);
+                replayer.open_chain(&chain, lead);
             }
             Event::Close => replayer.close(),
             Event::Token => replayer.token(),
@@ -128,6 +131,47 @@ pub fn replay(events: &[Event], tokens: &[Token], sink: &mut impl Sink) {
         tokens.len(),
         "the events must consume every token"
     );
+}
+
+/// For each `Open` event, whether a `Token` event comes before its `Close`: whether the node
+/// holds a token, not counting a node it wraps as a forward parent.
+fn holds_tokens(events: &[Event]) -> Vec<bool> {
+    let mut holds = vec![false; events.len()];
+    let mut open: Vec<(usize, usize)> = Vec::new();
+    let mut tokens = 0;
+    for (index, event) in events.iter().enumerate() {
+        match event {
+            Event::Open { .. } => open.push((index, tokens)),
+            Event::Close => {
+                let (opened, before) = open.pop().expect("a Close closes an Open");
+                holds[opened] = tokens > before;
+            }
+            Event::Token => tokens += 1,
+        }
+    }
+    holds
+}
+
+/// What a node starts with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Leaf {
+    Token,
+    /// A node with no token in it; perhaps the node itself.
+    Empty,
+}
+
+/// What the node opened at `index` starts with: the first `Token` after it, unless an empty
+/// node or the node's own `Close` comes first.
+fn first_leaf(events: &[Event], index: usize, holds_tokens: &[bool]) -> Leaf {
+    for (at, event) in events.iter().enumerate().skip(index + 1) {
+        match event {
+            Event::Token => return Leaf::Token,
+            Event::Close => return Leaf::Empty,
+            Event::Open { .. } if !holds_tokens[at] => return Leaf::Empty,
+            Event::Open { .. } => {}
+        }
+    }
+    panic!("an Open is closed")
 }
 
 /// Checks that `events` form one balanced tree consuming `tokens` non-trivia tokens, each
@@ -211,8 +255,8 @@ struct Replayer<'a, S> {
 }
 
 impl<S: Sink> Replayer<'_, S> {
-    fn open_chain(&mut self, chain: &[Node], empty: bool) {
-        if self.depth > 0 && !empty {
+    fn open_chain(&mut self, chain: &[Node], lead: Leaf) {
+        if self.depth > 0 && lead == Leaf::Token {
             self.trivia();
         }
         for &node in chain.iter().rev() {

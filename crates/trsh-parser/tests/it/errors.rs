@@ -972,10 +972,10 @@ fn fallback_missing_command() {
                           WordEnd ""
                   Whitespace " "
                   PipePipe "||"
-                  Whitespace " "
                   Pipeline
                     Command
                       Missing
+                    Whitespace " "
                     Pipe "|"
                     Whitespace " "
                     Command
@@ -3586,9 +3586,9 @@ echo ok
                   Whitespace "    "
                   SetStmt
                     SetKw "set"
-                    Whitespace " "
                     Place
                       Missing
+                    Whitespace " "
                     Eq "="
                     Missing
                     Newline "\n"
@@ -4723,9 +4723,9 @@ fn place_must_start_with_a_name() {
                 Newline "\n"
               SetStmt
                 SetKw "set"
-                Whitespace " "
                 Place
                   Missing
+                Whitespace " "
                 Eq "="
                 Whitespace " "
                 Literal

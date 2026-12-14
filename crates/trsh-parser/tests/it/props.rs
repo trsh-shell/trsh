@@ -54,10 +54,15 @@ struct Recorder {
     significant_end: u32,
     /// The most nodes open at once.
     depth: usize,
+    /// Where each `Missing` node starts, and where the last non-trivia token before it ends.
+    missing_starts: Vec<(u32, u32)>,
 }
 
 impl Sink for Recorder {
     fn open(&mut self, node: Node) {
+        if node.kind() == NodeKind::Missing {
+            self.missing_starts.push((self.end, self.significant_end));
+        }
         if let Some(parent) = self.open.last_mut() {
             parent.children.push(Child::Node(node.kind()));
         }
@@ -134,6 +139,12 @@ fn check_parse(src: &str) -> Parsed {
         recorder.tokens, expected,
         "the tree covers every token once"
     );
+    for &(start, after) in &recorder.missing_starts {
+        assert_eq!(
+            start, after,
+            "a Missing node starts where the last non-trivia token before it ends, in {src:?}"
+        );
+    }
     let in_order = parsed.errors_in_source_order();
     assert_eq!(
         in_order.len(),
@@ -785,6 +796,8 @@ fn found_by_properties() {
         "match \n    a",
         "set cmd build\n    cd ./frontend\n",
         "let x = (\"\n    (",
+        "a ||   # c",
+        "a |   | b",
         "let cfg = {h)ost: \"localhost\", port: 8080}\n",
         "let names = adults(users,] min_age = 21)\n",
         "let cfg = {hmatch and ost: \"localhost\"}\n",
