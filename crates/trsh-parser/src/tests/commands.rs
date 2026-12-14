@@ -285,20 +285,25 @@ fn pipeline() {
 }
 
 #[test]
-fn pipe_inside_word() {
+fn pipe_splits_words() {
     check(
         "ls|grep x\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt
-            Command
-              Word
-                WordText "ls|grep"
-              Whitespace " "
-              Word
-                WordText "x"
-            Newline "\n"
-    "#]],
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    Word
+                      WordText "ls"
+                  Pipe "|"
+                  Command
+                    Word
+                      WordText "grep"
+                    Whitespace " "
+                    Word
+                      WordText "x"
+                Newline "\n"
+        "#]],
     );
 }
 
@@ -424,6 +429,85 @@ fn quoted_command_head() {
               Whitespace " "
               Word
                 WordText "arg"
+            Newline "\n"
+    "#]],
+    );
+}
+
+#[test]
+fn multiline_command_substitution() {
+    check(
+        "let x = $(git log\n    | grep fix)\necho $x\n",
+        &expect![[r#"
+        SourceFile
+          LetStmt
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            CommandSubst
+              DollarParen "$("
+              Pipeline
+                Command
+                  Word
+                    WordText "git"
+                  Whitespace " "
+                  Word
+                    WordText "log"
+                TriviaNewline "\n"
+                Whitespace "    "
+                Pipe "|"
+                Whitespace " "
+                Command
+                  Word
+                    WordText "grep"
+                  Whitespace " "
+                  Word
+                    WordText "fix"
+              RParen ")"
+            Newline "\n"
+          CommandStmt
+            Command
+              Word
+                WordText "echo"
+              Whitespace " "
+              Word
+                Var "$x"
+            Newline "\n"
+    "#]],
+    );
+}
+
+#[test]
+fn multiline_string() {
+    check(
+        "echo \"a\nb $x\" 'c\nd'\necho next\n",
+        &expect![[r#"
+        SourceFile
+          CommandStmt
+            Command
+              Word
+                WordText "echo"
+              Whitespace " "
+              Word
+                DqString
+                  DoubleQuote "\""
+                  StrText "a\nb "
+                  Var "$x"
+                  DoubleQuote "\""
+              Whitespace " "
+              Word
+                SqString "'c\nd'"
+            Newline "\n"
+          CommandStmt
+            Command
+              Word
+                WordText "echo"
+              Whitespace " "
+              Word
+                WordText "next"
             Newline "\n"
     "#]],
     );

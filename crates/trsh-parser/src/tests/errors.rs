@@ -2042,15 +2042,14 @@ fn unclosed_command_substitution() {
                       Command
                         Word
                           WordText "ls"
-                Newline "\n"
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    WordText "next"
-                Newline "\n"
+                        TriviaNewline "\n"
+                        Word
+                          WordText "echo"
+                        Whitespace " "
+                        Word
+                          WordText "next"
+                TriviaNewline "\n"
+                Newline ""
             lex error 5..7: this `$(` must be closed with `)`
         "#]],
     );
@@ -2093,17 +2092,9 @@ fn unterminated_string() {
                   Word
                     DqString
                       DoubleQuote "\""
-                      StrText "abc"
-                Newline "\n"
-              CommandStmt
-                Command
-                  Word
-                    WordText "echo"
-                  Whitespace " "
-                  Word
-                    WordText "next"
-                Newline "\n"
-            lex error 5..9: a string must end on the line it starts on
+                      StrText "abc\necho next\n"
+                Newline ""
+            lex error 5..6: this string must be closed with a matching quote
         "#]],
     );
 }
@@ -2191,12 +2182,14 @@ fn lexer_error_token() {
                     WordText "echo"
                   Whitespace " "
                   Word
-                    WordText "c;"
+                    WordText "c"
+                Error
+                  Error ";"
                   Whitespace " "
-                  Word
-                    WordText "d"
+                  WordText "d"
                 Newline "\n"
             lex error 7..9: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
+            lex error 18..19: `;` isn't supported: put each statement on its own line
         "#]],
     );
 }
