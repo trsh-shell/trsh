@@ -44,6 +44,16 @@ pub(crate) struct Parser {
     events: Vec<RawEvent>,
     errors: Vec<ParseError>,
     steps: Cell<u32>,
+    gap: Gap,
+}
+
+/// Whether an error has been reported since the last consumed token. Only
+/// the first thing missing at a spot is reported, so one mistake gives one
+/// error.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Gap {
+    Clean,
+    Reported,
 }
 
 impl Parser {
@@ -72,6 +82,7 @@ impl Parser {
             events: Vec::new(),
             errors: Vec::new(),
             steps: Cell::new(0),
+            gap: Gap::Clean,
         }
     }
 
@@ -149,6 +160,7 @@ impl Parser {
         self.events.push(RawEvent::Token);
         self.pos += 1;
         self.steps.set(0);
+        self.gap = Gap::Clean;
     }
 
     pub(crate) fn eat(&mut self, kind: TokenKind) -> bool {
@@ -178,21 +190,19 @@ impl Parser {
 
     pub(crate) fn error(&mut self, range: Range<u32>, kind: ParseErrorKind) {
         self.errors.push(ParseError { range, kind });
+        self.gap = Gap::Reported;
     }
 
-    /// Reports `expected` as missing, just after the last consumed token.
-    /// Reports `expected` as missing, just after the last consumed token.
-    /// Only the first thing missing at a spot is reported, so one mistake
-    /// gives one error.
+    /// Reports `expected` as missing, just after the last consumed token,
+    /// unless an error was already reported there.
     pub(crate) fn error_missing(&mut self, expected: Expected) {
-        let range = self.gap_range();
-        let reported_here = self
-            .errors
-            .last()
-            .is_some_and(|last| last.range.end >= range.start);
-        if !reported_here {
-            let found = self.found();
-            self.report_expected(range, expected, found);
+        match self.gap {
+            Gap::Clean => {
+                let range = self.gap_range();
+                let found = self.found();
+                self.report_expected(range, expected, found);
+            }
+            Gap::Reported => {}
         }
     }
 
@@ -247,7 +257,9 @@ impl Parser {
 
     /// An invalid token already has a lexer error, so it gets no other.
     fn report_expected(&mut self, range: Range<u32>, expected: Expected, found: Found) {
-        if found != Found::Token(TokenKind::Error) {
+        if found == Found::Token(TokenKind::Error) {
+            self.gap = Gap::Reported;
+        } else {
             self.error(range, ParseErrorKind::Expected { expected, found });
         }
     }
