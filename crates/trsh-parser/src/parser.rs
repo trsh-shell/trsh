@@ -291,7 +291,7 @@ impl Parser {
         self.open.push(Reach::Level(self.level.depth));
         Marker {
             index,
-            depth: self.open.len(),
+            slot: self.open.len(),
         }
     }
 
@@ -810,13 +810,13 @@ fn finish_event(event: RawEvent) -> Event {
 pub(crate) struct Marker {
     index: usize,
     /// The node's place in [`Parser::open`] while it is open.
-    depth: usize,
+    slot: usize,
 }
 
 impl Marker {
     /// Completes the node, which is the innermost open one.
     pub(crate) fn complete(self, p: &mut Parser, kind: NodeKind) -> CompletedMarker {
-        assert_eq!(p.open.len(), self.depth, "nodes complete innermost first");
+        assert_eq!(p.open.len(), self.slot, "nodes complete innermost first");
         let reach = p.open.pop().expect("an open node");
         if let Some(parent) = p.open.last_mut() {
             *parent = parent.merge(reach);
