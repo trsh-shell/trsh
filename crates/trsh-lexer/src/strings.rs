@@ -4,9 +4,9 @@ use crate::frames::{FrameMode, Opener};
 use crate::{Delim, DollarPlace, LexErrorKind, Lexer, TokenKind};
 
 impl Lexer<'_> {
-    /// `'...'`, raw. It may span lines.
+    /// `'...'`, raw and on one line.
     pub(crate) fn lex_sq_string(&mut self) -> TokenKind {
-        let body = self.cursor.len_while(1, |byte| byte != b'\'');
+        let body = self.cursor.len_until(1, |byte| byte == b'\'');
         if self.cursor.peek_at(1 + body) == Some(b'\'') {
             return self.bump(TokenKind::SqString, body + 2);
         }
@@ -24,26 +24,32 @@ impl Lexer<'_> {
             _ => {
                 let len = self
                     .cursor
-                    .len_while(0, |byte| !matches!(byte, b'"' | b'\\' | b'$'));
+                    .len_until(0, |byte| matches!(byte, b'"' | b'\\' | b'$'));
                 self.bump(TokenKind::StrText, len);
             }
         }
     }
 
+    /// `\n`, `\t`, `\\`, `\"`, `\$`, or `\` and a line break, which joins the next line and
+    /// stands for nothing. Any other escape is an error, but stays an `Escape` so the string
+    /// stays whole.
     fn lex_escape(&mut self) {
+        if let Some(len) = self.cursor.line_cont_len() {
+            self.bump(TokenKind::Escape, len);
+            return;
+        }
         match self.cursor.peek_at(1) {
             Some(b'n' | b't' | b'\\' | b'"' | b'$') => {
                 self.bump(TokenKind::Escape, 2);
             }
             Some(_) => {
                 let found = self.cursor.char_at(1);
-                self.bump_error(
-                    1 + found.len_utf8() as u32,
-                    LexErrorKind::InvalidEscape(found),
-                );
+                let len = 1 + found.len_utf8() as u32;
+                self.error(self.cursor.pos(), len, LexErrorKind::InvalidEscape(found));
+                self.bump(TokenKind::Escape, len);
             }
             None => {
-                self.stray_backslash();
+                self.bump(TokenKind::StrText, 1);
             }
         }
     }

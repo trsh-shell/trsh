@@ -356,8 +356,12 @@ echo next
             WordText "echo"
             Whitespace " "
             DoubleQuote "\""
-            StrText "abc\necho next\n"
-            Newline
+            StrText "abc"
+            Newline "\n"
+            WordText "echo"
+            Whitespace " "
+            WordText "next"
+            Newline "\n"
             error 5..6: this string must be closed with a matching quote
         "#]],
     );
@@ -372,8 +376,12 @@ echo next
         &expect![[r#"
             WordText "echo"
             Whitespace " "
-            SqString "'abc\necho next\n"
-            Newline
+            SqString "'abc"
+            Newline "\n"
+            WordText "echo"
+            Whitespace " "
+            WordText "next"
+            Newline "\n"
             error 5..6: this string must be closed with a matching quote
         "#]],
     );
@@ -404,13 +412,13 @@ fn invalid_escape() {
             Whitespace " "
             DoubleQuote "\""
             StrText "a"
-            Error "\\q"
+            Escape "\\q"
             StrText "b"
-            Error "\\é"
+            Escape "\\é"
             DoubleQuote "\""
             Newline "\n"
-            error 7..9: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, " or $
-            error 10..13: `\é` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, " or $
+            error 7..9: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            error 10..13: `\é` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -572,9 +580,8 @@ fn backslash_at_eof_in_string() {
             Whitespace " "
             DoubleQuote "\""
             StrText "a"
-            Error "\\"
+            StrText "\\"
             Newline
-            error 7..8: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
             error 5..6: this string must be closed with a matching quote
         "#]],
     );
@@ -758,7 +765,7 @@ fn ampersand_and_semicolon_mid_word() {
 }
 
 #[test]
-fn unterminated_multi_line_string() {
+fn unterminated_string_in_block_recovers_on_the_next_line() {
     check(
         r#"if a
     echo "abc
@@ -775,9 +782,18 @@ echo c
               WordText "echo"
               Whitespace " "
               DoubleQuote "\""
-              StrText "abc\n    echo b\necho c\n"
-              Newline
+              StrText "abc"
+              Newline "\n"
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              WordText "b"
+              Newline "\n"
             Dedent
+            WordText "echo"
+            Whitespace " "
+            WordText "c"
+            Newline "\n"
             error 14..15: this string must be closed with a matching quote
         "#]],
     );
@@ -791,7 +807,9 @@ def",
         &expect![[r#"
             WordText "echo"
             Whitespace " "
-            SqString "'abc\ndef"
+            SqString "'abc"
+            Newline "\n"
+            WordText "def"
             Newline
             error 5..6: this string must be closed with a matching quote
         "#]],

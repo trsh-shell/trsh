@@ -157,17 +157,19 @@ impl Lexer<'_> {
 
     /// Lexes line continuations, and line breaks inside brackets and `$(`, as trivia. Then
     /// returns the next byte, or the boundary that ends the run. A line break ends the logical
-    /// line only outside every frame; inside a string it is text, so it is returned as a byte.
+    /// line outside every frame, and ends a string, which is single-line. Inside a string a
+    /// line continuation is an escape, which the string lexes.
     fn next_byte(&mut self) -> Result<u8, Boundary> {
         loop {
-            if let Some(len) = self.cursor.line_cont_len() {
+            if self.modes.innermost() != Some(FrameMode::String)
+                && let Some(len) = self.cursor.line_cont_len()
+            {
                 self.bump(TokenKind::LineContinuation, len);
                 continue;
             }
             if let Some(len) = self.cursor.newline_len() {
                 match self.modes.innermost() {
-                    None => return Err(Boundary::Newline(len)),
-                    Some(FrameMode::String) => {}
+                    None | Some(FrameMode::String) => return Err(Boundary::Newline(len)),
                     Some(FrameMode::Cmd | FrameMode::Expr) => {
                         self.bump(TokenKind::TriviaNewline, len);
                         continue;

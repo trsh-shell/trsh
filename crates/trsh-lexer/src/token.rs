@@ -97,9 +97,11 @@ pub enum TokenKind {
     DoubleQuote,
     /// Literal text inside a double-quoted string.
     StrText,
-    /// `\n`, `\t`, `\\`, `\"`, `\$` inside a double-quoted string.
+    /// `\n`, `\t`, `\\`, `\"` or `\$` inside a double-quoted string, or `\` and a line break,
+    /// which joins the next line and stands for nothing. An invalid escape such as `\q` is
+    /// also an `Escape`, with a `LexError` over it, so the string stays whole.
     Escape,
-    /// A whole `'...'` string.
+    /// A whole `'...'` string, on one line.
     SqString,
 
     // Command mode

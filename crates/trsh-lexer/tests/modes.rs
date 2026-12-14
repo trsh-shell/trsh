@@ -820,8 +820,7 @@ echo out
 fn capture_nested_frames_across_lines() {
     check(
         r#"let x = $(echo (1 +
-    2) "a
-b" $(ls
+    2) "a b" $(ls
     -a))
 "#,
         &expect![[r#"
@@ -844,7 +843,7 @@ b" $(ls
             RParen ")"
             Whitespace " "
             DoubleQuote "\""
-            StrText "a\nb"
+            StrText "a b"
             DoubleQuote "\""
             Whitespace " "
             DollarParen "$("
@@ -860,7 +859,7 @@ b" $(ls
 }
 
 #[test]
-fn dq_string_spans_lines() {
+fn dq_string_ends_at_the_line_break() {
     check(
         r#"echo "one
   two $x
@@ -870,17 +869,26 @@ three"
             WordText "echo"
             Whitespace " "
             DoubleQuote "\""
-            StrText "one\n  two "
-            Var "$x"
-            StrText "\nthree"
+            StrText "one"
+            Newline "\n"
+            Indent
+              Whitespace "  "
+              WordText "two"
+              Whitespace " "
+              Var "$x"
+              Newline "\n"
+            Dedent
+            WordText "three"
             DoubleQuote "\""
             Newline "\n"
+            error 5..6: this string must be closed with a matching quote
+            error 24..25: this string must be closed with a matching quote
         "#]],
     );
 }
 
 #[test]
-fn sq_string_spans_lines() {
+fn sq_string_ends_at_the_line_break() {
     check(
         r"echo 'one
   two'
@@ -888,14 +896,22 @@ fn sq_string_spans_lines() {
         &expect![[r#"
             WordText "echo"
             Whitespace " "
-            SqString "'one\n  two'"
+            SqString "'one"
             Newline "\n"
+            Indent
+              Whitespace "  "
+              WordText "two"
+              SqString "'"
+              Newline "\n"
+            Dedent
+            error 5..6: this string must be closed with a matching quote
+            error 15..16: this string must be closed with a matching quote
         "#]],
     );
 }
 
 #[test]
-fn multi_line_string_in_block_then_dedent() {
+fn unclosed_string_in_block_recovers_on_the_next_line() {
     check(
         r#"if a
     echo "one
@@ -913,9 +929,13 @@ echo out
               WordText "echo"
               Whitespace " "
               DoubleQuote "\""
-              StrText "one\ntwo"
-              DoubleQuote "\""
+              StrText "one"
               Newline "\n"
+            Dedent
+            WordText "two"
+            DoubleQuote "\""
+            Newline "\n"
+            Indent
               Whitespace "    "
               WordText "echo"
               Whitespace " "
@@ -926,12 +946,14 @@ echo out
             Whitespace " "
             WordText "out"
             Newline "\n"
+            error 14..15: this string must be closed with a matching quote
+            error 22..23: this string must be closed with a matching quote
         "#]],
     );
 }
 
 #[test]
-fn dq_line_continuation_still_joins() {
+fn dq_backslash_newline_is_an_escape() {
     check(
         r#"echo "a \
     b"
@@ -941,7 +963,7 @@ fn dq_line_continuation_still_joins() {
             Whitespace " "
             DoubleQuote "\""
             StrText "a "
-            LineContinuation "\\\n"
+            Escape "\\\n"
             StrText "    b"
             DoubleQuote "\""
             Newline "\n"

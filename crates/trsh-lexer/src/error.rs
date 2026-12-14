@@ -63,7 +63,7 @@ fn unterminated_string() -> String {
 
 fn invalid_escape(found: char) -> String {
     format!(
-        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by n, t, \\, \" or $",
+        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by n, t, \\, \", $ or a line break",
         found.escape_debug()
     )
 }
