@@ -1382,6 +1382,7 @@ fn signature_flags() {
                 signature: Signature
                   SwitchParam
                     short: "-v"
+                    long: Missing <- error 6..8: a short flag must have a long name, as in `-v/--verbose`
                   SwitchParam
                     short: "-w"
                     long: Missing <- error 12..12: expected a long flag like `--verbose`, found the end of the word
@@ -1399,8 +1400,6 @@ fn signature_flags() {
                       Command
                         head: CommandHead arg: Word
                           Text "echo"
-            diagnostics:
-              error 6..8: a short flag must have a long name, as in `-v/--verbose`
         "#]],
     );
 }

@@ -445,11 +445,11 @@ impl<'t> Printer<'t> {
             }),
             ast::SigParam::Switch(param) => self.node(param, "SwitchParam", |p| {
                 p.optional("short", param.short(), Self::token);
-                p.optional_required("long", param.long(), Self::token);
+                p.required("long", param.long(), Self::token);
             }),
             ast::SigParam::Valued(param) => self.node(param, "OptionParam", |p| {
                 p.optional("short", param.short(), Self::token);
-                p.optional("long", param.long(), Self::token);
+                p.required("long", param.long(), Self::token);
                 p.optional("default", param.default(), Self::word_parts);
             }),
         }

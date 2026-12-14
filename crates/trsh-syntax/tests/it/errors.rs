@@ -2437,6 +2437,7 @@ fn short_flag_without_long() {
                 Signature
                   SwitchParam
                     ShortFlag "-v"
+                    Missing -> parse error 0
                     WordEnd ""
                   Whitespace " "
                   SwitchParam
@@ -3602,6 +3603,7 @@ echo ok
                 Signature
                   SwitchParam
                     ShortFlag "-v"
+                    Missing -> parse error 9
                     WordEnd ""
                 Newline "\n"
                 Block

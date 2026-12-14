@@ -4,7 +4,7 @@ use super::command::{self, WORD_PART};
 use super::{Stmt, block_after_header, comma_list, expr, name, simple_stmt_end};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Expected, Node, NodeKind, ParseErrorKind};
+use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
@@ -129,7 +129,8 @@ fn flag_names(p: &mut Parser) {
     if p.eat(TokenKind::Slash) {
         p.expect_piece(TokenKind::LongFlag, Expected::LongFlag);
     } else {
-        p.error(short, ParseErrorKind::ShortFlagWithoutLong);
+        let error = p.error(short, ParseErrorKind::ShortFlagWithoutLong);
+        p.missing(ErrorCause::Parse(error));
     }
 }
 

@@ -191,9 +191,9 @@ ast! {
     struct SwitchParam {
         /// The short alias, `-v`.
         short: Option<token(ShortFlag)>,
-        /// The long flag, `--verbose`, after which the switch is named: required after a `/`.
-        /// `None` for a short flag alone, which is reported, with no `Missing` node.
-        long: Option<Required<token(LongFlag)>> begun by Slash | LongFlag,
+        /// The long flag, `--verbose`, after which the switch is named. `Missing` after a `/`
+        /// with none, and for a short flag alone, which is reported.
+        long: Required<token(LongFlag)>,
     }
 
     /// `--region=us-east-1`: an option with a default, bound as a string, or as a number if
@@ -201,10 +201,10 @@ ast! {
     struct OptionParam {
         /// The short alias, `-r`.
         short: Option<token(ShortFlag)>,
-        /// The long flag, `--region`, after which the option is named. `None` for a short flag
-        /// alone, which is reported, with no `Missing` node. Never missing after a `/`: the lexer
-        /// makes `-r/=1` one invalid token.
-        long: Option<token(LongFlag)>,
+        /// The long flag, `--region`, after which the option is named. `Missing` for a short
+        /// flag alone, which is reported. Never missing after a `/`: the lexer makes `-r/=1` one
+        /// invalid token.
+        long: Required<token(LongFlag)>,
         /// The default's parts; `None` for `--sep=`, whose default is the empty string.
         default: Option<WordParts>,
     }
