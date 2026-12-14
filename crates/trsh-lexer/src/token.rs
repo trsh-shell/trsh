@@ -1,5 +1,14 @@
 //! The token contract.
 //!
+//! # Layout
+//!
+//! Each logical line ends with a `Newline`. The `Indent` or `Dedent`s for the next logical
+//! line come right after that `Newline` (or at the start of input), before the blank and
+//! comment-only lines that precede it, so those lines belong to the level of the statement
+//! after them: a comment above a statement sits with it. At the end of input every open
+//! block gets a `Dedent`, before any trailing blank or comment lines. A line indented between
+//! two enclosing blocks gets a `MisalignedDedent` error and stays in the inner block.
+//!
 //! # Words
 //!
 //! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word
@@ -46,16 +55,17 @@ pub enum TokenKind {
     Comment,
     /// `\` followed by a newline: joins the next line.
     LineContinuation,
-    /// A newline that doesn't end a statement: blank lines, comment-only
-    /// lines, and newlines inside brackets in expressions.
+    /// A line break that doesn't end a logical line: one ending a blank or comment-only line,
+    /// or one inside brackets or `$(`.
     TriviaNewline,
 
     // Layout
-    /// The `\n` (or `\r\n`) ending a logical line.
+    /// The line break ending a logical line. Zero-width only at the end of input, when the
+    /// last line has no line break.
     Newline,
-    /// Zero-width, before the first token of a more-indented line.
+    /// Zero-width: the next logical line opens a block. See the module docs for placement.
     Indent,
-    /// Zero-width, one per closed block.
+    /// Zero-width, one per closed block. See the module docs for placement.
     Dedent,
     /// Zero-width, right after the last part of a command or signature word.
     WordEnd,

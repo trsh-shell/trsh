@@ -113,11 +113,11 @@ echo 2
             Whitespace " "
             Ident "a"
             Newline "\n"
-            TriviaNewline "\n"
-            Whitespace "    "
-            Comment "# comment"
-            TriviaNewline "\n"
             Indent
+              TriviaNewline "\n"
+              Whitespace "    "
+              Comment "# comment"
+              TriviaNewline "\n"
               Whitespace "    "
               WordText "echo"
               WordEnd
@@ -125,11 +125,11 @@ echo 2
               WordText "1"
               WordEnd
               Newline "\n"
-              Whitespace "  "
-              Comment "# misaligned comment"
-              TriviaNewline "\n"
-              TriviaNewline "\n"
             Dedent
+            Whitespace "  "
+            Comment "# misaligned comment"
+            TriviaNewline "\n"
+            TriviaNewline "\n"
             WordText "echo"
             WordEnd
             Whitespace " "
@@ -273,8 +273,8 @@ fn crlf() {
               WordText "1"
               WordEnd
               Newline "\r\n"
-              TriviaNewline "\r\n"
             Dedent
+            TriviaNewline "\r\n"
             WordText "echo"
             WordEnd
             Whitespace " "
@@ -335,7 +335,7 @@ echo b
 }
 
 #[test]
-fn trailing_blank_lines_before_dedent() {
+fn trailing_blank_lines_after_dedent() {
     check(
         r"if a
     echo 1
@@ -355,9 +355,59 @@ fn trailing_blank_lines_before_dedent() {
               WordText "1"
               WordEnd
               Newline "\n"
-              TriviaNewline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
+            TriviaNewline "\n"
         "#]],
+    );
+}
+
+#[test]
+fn comments_belong_to_the_next_statement_level() {
+    check(
+        r"if a
+    # above if b
+    if b
+        echo 1
+        # indented, but above echo 2
+# above echo 2
+echo 2
+",
+        &expect![[r##"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              Comment "# above if b"
+              TriviaNewline "\n"
+              Whitespace "    "
+              IfKw "if"
+              Whitespace " "
+              Ident "b"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                WordText "1"
+                WordEnd
+                Newline "\n"
+              Dedent
+            Dedent
+            Whitespace "        "
+            Comment "# indented, but above echo 2"
+            TriviaNewline "\n"
+            Comment "# above echo 2"
+            TriviaNewline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "2"
+            WordEnd
+            Newline "\n"
+        "##]],
     );
 }

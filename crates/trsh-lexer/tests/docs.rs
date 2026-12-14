@@ -98,9 +98,9 @@ git push origin $branch
                 DoubleQuote "\""
                 WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
             Dedent
+            TriviaNewline "\n"
             WordText "git"
             WordEnd
             Whitespace " "
@@ -422,8 +422,8 @@ pwd                      # unchanged
               WordText "build"
               WordEnd
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             WordText "build"
             WordEnd
             Newline "\n"
@@ -799,10 +799,10 @@ deploy prod web1 --region eu-west-1 -v
             WordText "3"
             WordEnd
             Newline "\n"
-            Whitespace "    "
-            Comment "# Deploy the app to STAGE on the given HOSTS."
-            TriviaNewline "\n"
             Indent
+              Whitespace "    "
+              Comment "# Deploy the app to STAGE on the given HOSTS."
+              TriviaNewline "\n"
               Whitespace "    "
               IfKw "if"
               Whitespace " "
@@ -848,9 +848,9 @@ deploy prod web1 --region eu-west-1 -v
                 Var "$stage"
                 WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
             Dedent
+            TriviaNewline "\n"
             WordText "deploy"
             WordEnd
             Whitespace " "
@@ -960,8 +960,8 @@ fn subcommands() {
                 WordText ":/srv"
                 WordEnd
                 Newline "\n"
-                TriviaNewline "\n"
               Dedent
+              TriviaNewline "\n"
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
@@ -990,9 +990,9 @@ fn subcommands() {
                   DoubleQuote "\""
                   WordEnd
                   Newline "\n"
-                  TriviaNewline "\n"
                 Dedent
               Dedent
+              TriviaNewline "\n"
               Whitespace "    "
               DefaultKw "default"
               Newline "\n"
@@ -1064,8 +1064,8 @@ let names = adults(users, min_age = 21)
               Ident "min_age"
               RBracket "]"
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             FnKw "fn"
             Whitespace " "
             Ident "host_for"
@@ -1088,8 +1088,8 @@ let names = adults(users, min_age = 21)
               RParen ")"
               RParen ")"
               Newline "\n"
-              TriviaNewline "\n"
             Dedent
+            TriviaNewline "\n"
             LetKw "let"
             Whitespace " "
             Ident "names"

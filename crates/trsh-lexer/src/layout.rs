@@ -1,6 +1,6 @@
 //! Layout: blank and comment-only lines, indentation, and the block stack.
 
-use crate::cursor::is_blank;
+use crate::cursor::{ContentLine, is_blank};
 use crate::{LexErrorKind, Lexer, TokenKind};
 
 #[derive(Clone, Copy, Debug)]
@@ -52,25 +52,34 @@ enum Placement {
 }
 
 impl Lexer<'_> {
-    /// Lexes the trivia lines before the next logical line, its layout tokens, and the line
-    /// itself into the queue. At end of input, closes every block.
+    /// Lexes the layout tokens for the next logical line, then the blank and comment-only
+    /// lines before it, then the line itself. The layout tokens come first so that the lines
+    /// between two statements belong to the level of the second, as a comment above a
+    /// statement belongs with it. At end of input, closes every block.
     pub(crate) fn lex_next_line(&mut self) {
         if let Progress::Done = self.progress {
             return;
         }
-        let Some(indent) = self.skip_trivia_lines() else {
+        let Some(line) = self.cursor.next_content_line(0) else {
             self.close_all_blocks();
+            self.lex_trivia_lines();
             self.progress = Progress::Done;
             return;
         };
-        self.place_line(indent);
-        self.lex_indentation(indent);
+        self.place_line(line);
+        self.lex_trivia_lines();
+        assert_eq!(
+            self.cursor.next_content_line(0).map(|next| next.offset),
+            Some(0),
+            "trivia lines end at the content line"
+        );
+        self.lex_indentation(line.indent);
         self.lex_line();
     }
 
-    /// Lexes blank and comment-only lines as trivia. Returns the indentation of the next
-    /// content line, leaving the cursor at its start, or `None` at end of input.
-    fn skip_trivia_lines(&mut self) -> Option<u32> {
+    /// Lexes blank and comment-only lines as trivia, up to the next content line or the end of
+    /// input.
+    pub(crate) fn lex_trivia_lines(&mut self) {
         loop {
             let indent = self.cursor.len_while(0, is_blank);
             if let Some(newline) = self.cursor.newline_len_at(indent) {
@@ -79,15 +88,12 @@ impl Lexer<'_> {
                 continue;
             }
             match self.cursor.peek_at(indent) {
-                None => {
-                    self.bump_blank(indent);
-                    return None;
-                }
+                None => return self.bump_blank(indent),
                 Some(b'#') => {
                     self.bump_blank(indent);
                     self.bump_comment();
                 }
-                Some(_) => return Some(indent),
+                Some(_) => return,
             }
         }
     }
@@ -105,14 +111,15 @@ impl Lexer<'_> {
         self.bump_blank(indent);
     }
 
-    fn place_line(&mut self, indent: u32) {
+    fn place_line(&mut self, line: ContentLine) {
         loop {
-            match self.placement(indent) {
+            match self.placement(line.indent) {
                 Placement::Here => return,
                 Placement::Outer => self.close_block(),
-                Placement::Inner => return self.open_block(indent),
+                Placement::Inner => return self.open_block(line.indent),
                 Placement::Misaligned => {
-                    return self.error(self.cursor.pos(), indent, LexErrorKind::MisalignedDedent);
+                    let start = self.cursor.pos() + line.offset;
+                    return self.error(start, line.indent, LexErrorKind::MisalignedDedent);
                 }
             }
         }

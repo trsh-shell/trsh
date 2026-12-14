@@ -1,5 +1,14 @@
 /// A position in the source. Every offset it hands out lies on a char boundary, because the
 /// lexer only stops at ASCII bytes or steps over whole chars.
+/// The next line with content, past blank and comment-only lines.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct ContentLine {
+    /// Bytes from the cursor to the line's start.
+    pub(crate) offset: u32,
+    /// The line's leading blanks.
+    pub(crate) indent: u32,
+}
+
 pub(crate) struct Cursor<'s> {
     src: &'s str,
     pos: usize,
@@ -139,6 +148,28 @@ impl<'s> Cursor<'s> {
 
     pub(crate) fn ident_len(&self) -> u32 {
         self.ident_len_at(0)
+    }
+
+    /// Looks past blank and comment-only lines, starting `offset` bytes ahead at the start of a
+    /// line, for the next line with content. `None` at the end of input.
+    pub(crate) fn next_content_line(&self, offset: u32) -> Option<ContentLine> {
+        let mut offset = offset;
+        loop {
+            let indent = self.len_while(offset, is_blank);
+            let after = offset + indent;
+            if let Some(newline) = self.newline_len_at(after) {
+                offset = after + newline;
+                continue;
+            }
+            match self.peek_at(after) {
+                None => return None,
+                Some(b'#') => {
+                    let comment = self.len_until(after, |_| false);
+                    offset = after + comment + self.newline_len_at(after + comment)?;
+                }
+                Some(_) => return Some(ContentLine { offset, indent }),
+            }
+        }
     }
 
     pub(crate) fn blank_len(&self) -> u32 {

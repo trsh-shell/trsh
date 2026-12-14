@@ -16,7 +16,15 @@ impl Lexer<'_> {
         kind
     }
 
+    /// Only layout tokens and `WordEnd` are zero-width, and `Newline` only at the end of input.
     pub(crate) fn emit_zero_width(&mut self, kind: TokenKind) {
+        assert!(
+            matches!(
+                kind,
+                TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
+            ) || (kind == TokenKind::Newline && self.cursor.peek().is_none()),
+            "{kind:?} can't be zero-width here"
+        );
         self.queue.push_back(Token { kind, len: 0 });
     }
 
