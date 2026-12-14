@@ -34,8 +34,8 @@
 //! a signature parameter); a `Word` nested inside one of those holds only parts.
 //!
 //! **A block under an error.** An indented block that no header opens is an error, unless the
-//! line above it ended in an error: then the block is taken as part of that error, and the
-//! statement and the block are wrapped in one `Error` node.
+//! line above it ended in an error: then the block is taken as part of that error and
+//! skipped, and the statement and the block are wrapped in one `Error` node.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an

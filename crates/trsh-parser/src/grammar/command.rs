@@ -89,8 +89,9 @@ fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     loop {
         progress.advanced(p);
         if p.at_set(REDIRECT) {
-            first = first.or(Some(p.current_range()));
+            let start = p.position();
             redirect(p);
+            first = first.or(Some(p.range_since(start)));
         } else if at_lone_error(p) {
             p.bump();
         } else {

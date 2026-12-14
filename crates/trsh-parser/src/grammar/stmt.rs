@@ -27,13 +27,13 @@ pub(crate) fn source_file(p: &mut Parser) {
 }
 
 /// A statement, and an indented block under it if the line ended in an error: the block is
-/// taken as part of that error, and the statement and the block are wrapped in one `Error`
-/// node with no error of their own.
+/// taken as part of that error and skipped, and the statement and the block are wrapped in
+/// one `Error` node with no error of their own.
 pub(super) fn stmt_and_stray_block(p: &mut Parser) {
     let stmt = stmt(p);
     if p.at(TokenKind::Indent) && p.after_error() {
         let m = stmt.precede(p);
-        block(p);
+        p.bump_block();
         m.complete(p, NodeKind::Error);
     }
 }
