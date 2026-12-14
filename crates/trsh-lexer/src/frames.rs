@@ -236,6 +236,12 @@ impl FrameKind {
     }
 }
 
+index_vec::define_index_type! {
+    /// A frame's place in the stack of frames open inside the line, the outermost first.
+    pub(crate) struct FrameIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
 /// A frame inside the line.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Frame {

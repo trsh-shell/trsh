@@ -25,7 +25,7 @@ use std::collections::VecDeque;
 use std::ops::Range;
 
 use cursor::Cursor;
-use frames::{Frame, Line};
+use frames::{Frame, FrameIdx, Line};
 use index_vec::IndexVec;
 use layout::{BlockStack, Progress};
 use trsh_diag::{DiagId, Diagnostics, Emitted};
@@ -171,7 +171,7 @@ pub struct Lexer<'a> {
     /// The logical line being lexed. `None` between lines.
     line: Option<Line>,
     /// The frames open inside the line, innermost last.
-    frames: Vec<Frame>,
+    frames: IndexVec<FrameIdx, Frame>,
     blocks: BlockStack,
     progress: Progress,
 }
@@ -186,7 +186,7 @@ impl<'a> Lexer<'a> {
             errors: Diagnostics::new(),
             reported: Vec::new(),
             line: None,
-            frames: Vec::new(),
+            frames: IndexVec::new(),
             blocks: BlockStack::default(),
             progress: Progress::default(),
         }

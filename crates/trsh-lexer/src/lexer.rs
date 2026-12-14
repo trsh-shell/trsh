@@ -7,7 +7,9 @@
 
 use std::ops::Range;
 
-use crate::frames::{Bracket, Closer, Frame, FrameKind, Line, LineMode, Quote, WordState};
+use crate::frames::{
+    Bracket, Closer, Frame, FrameIdx, FrameKind, Line, LineMode, Quote, WordState,
+};
 use crate::nesting::MAX_NESTING;
 use crate::{LexError, LexErrorId, LexErrorKind, Lexer, ReportedToken, Token, TokenKind};
 
@@ -233,7 +235,7 @@ impl Lexer<'_> {
         let Some(frame) = self.frames.last().copied() else {
             return self.line_token(byte);
         };
-        let index = self.frames.len() - 1;
+        let index = self.frames.last_idx();
         match frame.kind {
             FrameKind::Expr(_) => self.expr_token(byte),
             FrameKind::Subst(state) => {
@@ -285,19 +287,19 @@ impl Lexer<'_> {
             .rev()
             .take_while(|frame| frame.kind.is_string())
             .count();
-        let enclosing = self.frames.len() - strings;
-        let next_line = match enclosing.checked_sub(1) {
+        let enclosing = FrameIdx::new(self.frames.len() - strings);
+        let next_line = match enclosing.index().checked_sub(1) {
             Some(index) => {
-                let closer = self.frames[index].kind.closer();
+                let closer = self.frames[FrameIdx::new(index)].kind.closer();
                 self.next_line_after(len, closer.map(|closer| closer.byte))
             }
             None => NextLine::Offside,
         };
         let cut_from = match next_line {
             NextLine::Continues => enclosing,
-            NextLine::Offside => 0,
+            NextLine::Offside => FrameIdx::new(0),
         };
-        if cut_from < self.frames.len() {
+        if cut_from < self.frames.len_idx() {
             return self.cut_frames(cut_from);
         }
         match next_line {
@@ -337,14 +339,14 @@ impl Lexer<'_> {
             self.emit_zero_width(TokenKind::Newline);
             self.close_line();
         } else {
-            self.cut_frames(0);
+            self.cut_frames(FrameIdx::new(0));
         }
     }
 
     /// The frame that `closer` closes, looking out through expression brackets, with the
     /// closer.
-    pub(crate) fn frame_closed_by(&self, closer: u8) -> Option<(usize, Closer)> {
-        for (index, frame) in self.frames.iter().enumerate().rev() {
+    pub(crate) fn frame_closed_by(&self, closer: u8) -> Option<(FrameIdx, Closer)> {
+        for (index, frame) in self.frames.iter_enumerated().rev() {
             let bracket = frame.kind.bracket()?;
             if bracket.close_byte() == closer {
                 return Some((index, bracket.closer()));
@@ -361,7 +363,7 @@ impl Lexer<'_> {
     }
 
     /// Cuts the frames inside `target`, then closes `target` with `closer` here.
-    pub(crate) fn close_through(&mut self, target: usize, closer: Closer) {
+    pub(crate) fn close_through(&mut self, target: FrameIdx, closer: Closer) {
         self.cut_frames(target + 1);
         self.end_word_if_ended();
         self.close_frame(closer.kind);
@@ -397,10 +399,10 @@ impl Lexer<'_> {
     /// The error is at the outermost opener because the cut closes everything inside it: that
     /// is where the broken construct starts, and it stays put as more is typed inside. It is
     /// reported before the `Cut`s, which stand for it.
-    fn cut_frames(&mut self, outermost: usize) {
-        assert!(outermost < self.frames.len(), "a cut cuts a frame");
+    fn cut_frames(&mut self, outermost: FrameIdx) {
+        assert!(outermost < self.frames.len_idx(), "a cut cuts a frame");
         let error = self.report_cut(outermost);
-        while self.frames.len() > outermost {
+        while self.frames.len_idx() > outermost {
             if self.in_word() {
                 self.end_word();
             }
@@ -423,7 +425,7 @@ impl Lexer<'_> {
     }
 
     /// The one error for cutting the frames from `outermost` in, if any has an opener token.
-    fn report_cut(&mut self, outermost: usize) -> Option<LexErrorId> {
+    fn report_cut(&mut self, outermost: FrameIdx) -> Option<LexErrorId> {
         let cut: Vec<(u32, Opener)> = self.frames[outermost..]
             .iter()
             .filter_map(|frame| Some((frame.start, Opener::of(frame.kind)?)))
