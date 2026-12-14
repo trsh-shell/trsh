@@ -66,6 +66,8 @@ pub enum LexErrorKind {
     /// covers the rest of the word.
     UnexpectedInSignature(char),
     Unclosed(Bracket),
+    /// `(` inside a command word rather than at its start, as in `a(b)`.
+    ParenInWord,
     /// A closer that closes no open bracket; `)` is reported as `Bracket::Paren`.
     UnmatchedCloser(Bracket),
 }

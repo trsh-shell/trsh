@@ -214,7 +214,9 @@ fn cmd_close_paren_is_text_outside_capture() {
             WordText "echo"
             WordEnd
             Whitespace " "
-            WordText "a)b"
+            WordText "a"
+            Error ")"
+            WordText "b"
             WordEnd
             Whitespace " "
             DollarParen "$("
@@ -224,9 +226,12 @@ fn cmd_close_paren_is_text_outside_capture() {
             WordText "c"
             WordEnd
             RParen ")"
-            WordText "d)"
+            WordText "d"
+            Error ")"
             WordEnd
             Newline "\n"
+            error 6..7: this `)` doesn't close any open bracket
+            error 19..20: this `)` doesn't close any open bracket
         "#]],
     );
 }

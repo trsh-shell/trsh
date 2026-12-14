@@ -521,11 +521,12 @@ fn only_the_innermost_closer_continues() {
             Cut
             Cut
             Newline "\n"
-            WordText ")"
+            Error ")"
             WordEnd
             Newline "\n"
             error 9..10: this `(` must be closed with `)`
             error 10..11: this `[` must be closed with `]`
+            error 14..15: this `)` doesn't close any open bracket
         "#]],
     );
 }

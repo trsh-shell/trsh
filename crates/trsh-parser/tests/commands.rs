@@ -710,9 +710,9 @@ fn command_heads() {
 }
 
 #[test]
-fn paren_inside_a_word_is_text() {
+fn paren_inside_a_word_is_an_error() {
     check(
-        "echo a(b) (x).txt\n",
+        "echo a(b) report(1).pdf (x).txt\n",
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -724,7 +724,14 @@ fn paren_inside_a_word_is_text() {
                         WordEnd ""
                     Whitespace " "
                     Word
-                      WordText "a(b)"
+                      WordText "a"
+                      Error "(b)"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "report"
+                      Error "(1)"
+                      WordText ".pdf"
                       WordEnd ""
                     Whitespace " "
                     ExprArg
@@ -736,7 +743,9 @@ fn paren_inside_a_word_is_text() {
                         WordText ".txt"
                       WordEnd ""
                 Newline "\n"
-            error 13..17: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            error 27..31: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            lex error 6..9: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            lex error 16..19: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
         "#]],
     );
 }

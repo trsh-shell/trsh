@@ -214,15 +214,19 @@ fn word_part(p: &mut Parser) {
 }
 
 /// The end of a whole word. Parts left over can only follow an `(expr)`, which must be a
-/// whole word: they are reported, here and nowhere else.
+/// whole word: they are reported, here and nowhere else, unless they start with an invalid
+/// token, which the lexer reported.
 fn word_end(p: &mut Parser) {
     if p.at_set(WORD_PART) {
+        let reported = p.at(TokenKind::Error);
         let start = p.position();
         let m = p.start();
         word_parts(p);
         m.complete(p, NodeKind::Error);
-        let range = p.range_since(start);
-        p.error(range, ParseErrorKind::ExprArgNotWhole);
+        if !reported {
+            let range = p.range_since(start);
+            p.error(range, ParseErrorKind::ExprArgNotWhole);
+        }
     }
     assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
 }

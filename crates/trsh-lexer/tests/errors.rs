@@ -1242,3 +1242,96 @@ fn and_and_in_an_expression() {
         "#]],
     );
 }
+
+#[test]
+fn paren_inside_a_word() {
+    check(
+        "echo a(b) report(1).pdf a(b c) a((b)c)d x(\\\n) $(echo f(x))\n",
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "a"
+            Error "(b)"
+            WordEnd
+            Whitespace " "
+            WordText "report"
+            Error "(1)"
+            WordText ".pdf"
+            WordEnd
+            Whitespace " "
+            WordText "a"
+            Error "(b"
+            WordEnd
+            Whitespace " "
+            WordText "c"
+            Error ")"
+            WordEnd
+            Whitespace " "
+            WordText "a"
+            Error "((b)c)"
+            WordText "d"
+            WordEnd
+            Whitespace " "
+            WordText "x"
+            Error "("
+            LineContinuation "\\\n"
+            Error ")"
+            WordEnd
+            Whitespace " "
+            DollarParen "$("
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "f"
+            Error "(x)"
+            WordEnd
+            RParen ")"
+            WordEnd
+            Newline "\n"
+            error 6..9: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 16..19: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 25..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 29..30: this `)` doesn't close any open bracket
+            error 32..38: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 41..42: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 44..45: this `)` doesn't close any open bracket
+            error 54..57: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+        "#]],
+    );
+}
+
+#[test]
+fn close_paren_that_closes_nothing_in_a_command() {
+    check(
+        "echo a ) b)c ...) x)))\n",
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "a"
+            WordEnd
+            Whitespace " "
+            Error ")"
+            WordEnd
+            Whitespace " "
+            WordText "b"
+            Error ")"
+            WordText "c"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            Error ")"
+            WordEnd
+            Whitespace " "
+            WordText "x"
+            Error ")))"
+            WordEnd
+            Newline "\n"
+            error 7..8: this `)` doesn't close any open bracket
+            error 10..11: this `)` doesn't close any open bracket
+            error 16..17: this `)` doesn't close any open bracket
+            error 19..22: this `)` doesn't close any open bracket
+        "#]],
+    );
+}

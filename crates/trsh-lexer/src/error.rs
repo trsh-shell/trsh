@@ -44,6 +44,7 @@ impl LexErrorKind {
             Self::FlagWithoutName => flag_without_name(),
             Self::UnexpectedInSignature(found) => unexpected_in_signature(found),
             Self::Unclosed(bracket) => unclosed(bracket),
+            Self::ParenInWord => paren_in_word(),
             Self::UnmatchedCloser(bracket) => unmatched_closer(bracket),
         }
     }
@@ -134,6 +135,10 @@ fn unclosed(bracket: Bracket) -> String {
         bracket.open_text(),
         bracket.close_text()
     )
+}
+
+fn paren_in_word() -> String {
+    "`(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'".to_owned()
 }
 
 fn unmatched_closer(bracket: Bracket) -> String {

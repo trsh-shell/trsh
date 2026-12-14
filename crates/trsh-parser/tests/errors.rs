@@ -1556,7 +1556,8 @@ fn expr_arg_not_whole() {
                       WordEnd ""
                     Whitespace " "
                     Word
-                      WordText "x(c)"
+                      WordText "x"
+                      Error "(c)"
                       WordEnd ""
                     Whitespace " "
                     ExprArg
@@ -1565,11 +1566,12 @@ fn expr_arg_not_whole() {
                         Ident "d"
                       RParen ")"
                       Error
-                        WordText "(e)"
+                        Error "(e)"
                       WordEnd ""
                 Newline "\n"
             error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
-            error 18..21: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            lex error 18..21: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
         "#]],
     );
 }
@@ -2243,9 +2245,9 @@ fn unterminated_string() {
 }
 
 #[test]
-fn close_paren_in_a_command_is_text() {
+fn close_paren_in_a_command_is_an_error() {
     check(
-        "echo a ) b\necho next\n",
+        "echo a ) b)c\necho next\n",
         &expect![[r#"
             SourceFile
               CommandStmt
@@ -2261,11 +2263,13 @@ fn close_paren_in_a_command_is_text() {
                       WordEnd ""
                     Whitespace " "
                     Word
-                      WordText ")"
+                      Error ")"
                       WordEnd ""
                     Whitespace " "
                     Word
                       WordText "b"
+                      Error ")"
+                      WordText "c"
                       WordEnd ""
                 Newline "\n"
               CommandStmt
@@ -2280,6 +2284,8 @@ fn close_paren_in_a_command_is_text() {
                       WordText "next"
                       WordEnd ""
                 Newline "\n"
+            lex error 7..8: this `)` doesn't close any open bracket
+            lex error 10..11: this `)` doesn't close any open bracket
         "#]],
     );
 }

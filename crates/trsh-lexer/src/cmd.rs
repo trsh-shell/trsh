@@ -204,15 +204,55 @@ impl Lexer<'_> {
             b'$' => {
                 self.lex_dollar(DollarPlace::Word);
             }
+            b'(' => self.paren_in_word(),
+            b')' => self.stray_close_parens(),
             _ => self.lex_word_text(),
         }
+    }
+
+    /// A run of `)` in a command that close nothing is one error, however deep the frames a
+    /// misplaced line break cut were. The innermost frame's closer never gets here.
+    fn stray_close_parens(&mut self) {
+        let len = self.cursor.len_while(0, |byte| byte == b')');
+        self.bump_error(len, LexErrorKind::UnmatchedCloser(Bracket::Paren));
+    }
+
+    /// A `(` inside a word is an error, as in bash: only one that starts a word opens an
+    /// `(expr)` argument. The error runs through its matching `)` in the word, or to the end
+    /// of the word, so `report(1).pdf` gives one error and stays one word.
+    fn paren_in_word(&mut self) {
+        let mut depth: u32 = 0;
+        let mut len = 0;
+        loop {
+            match self.cursor.peek_at(len) {
+                Some(b'(') => depth += 1,
+                Some(b')') => {
+                    depth -= 1;
+                    if depth == 0 {
+                        len += 1;
+                        break;
+                    }
+                }
+                Some(_) | None if self.paren_scan_ends_at(len) => break,
+                Some(_) | None => {}
+            }
+            len += self.cursor.char_at(len).len_utf8() as u32;
+        }
+        debug_assert!(len > 0, "the error covers the `(`");
+        self.bump_error(len, LexErrorKind::ParenInWord);
+    }
+
+    /// Whether the scan for a `(`'s match in a word stops `offset` bytes ahead: at the end of
+    /// the word, not counting a `)` that closes the frame, or at a line continuation.
+    fn paren_scan_ends_at(&self, offset: u32) -> bool {
+        self.cursor.word_ends_at(offset, None) || self.cursor.line_cont_len_at(offset).is_some()
     }
 
     fn lex_word_text(&mut self) {
         let closer = self.frame().kind.closer();
         let len = self.cursor.len_until(0, |byte| {
             is_blank(byte)
-                || matches!(byte, b'\\' | b'\'' | b'"' | b'$')
+                || matches!(byte, b'\\' | b'\'' | b'"' | b'$' | b'(' | b')')
                 || is_operator_start(byte)
                 || Some(byte) == closer
         });

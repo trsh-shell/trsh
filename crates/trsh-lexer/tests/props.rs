@@ -322,9 +322,9 @@ fn mistake() -> impl Strategy<Value = char> {
 }
 
 /// The most errors one inserted character may cause in a doc example: one for the mistake,
-/// and one per frame it cuts. A stray quote in the deepest line of the examples, inside
-/// `from_json($(curl -s ${env.API_URL}))`, takes the three closers into the string, so all
-/// three frames are unclosed when the line ends.
+/// one per frame it cuts, and one for a run of closers it leaves with nothing to close. A
+/// line break after `$(` in `len(lines($(git log --oneline)))` cuts three frames and leaves
+/// `)))` on the next line, a command line, as one run.
 const ERRORS_PER_MISTAKE: usize = 4;
 
 proptest! {
