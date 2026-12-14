@@ -459,8 +459,12 @@ fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarke
     m.complete(p, kind)
 }
 
-/// What can't be a field name but stands for one after a `.`, as in `a.1`: a number, which
-/// can't follow an expression either, so taking it as the field name loses nothing.
+/// What can't be a field name but stands for one after a `.`: a number, as in `a.0`, written
+/// as an index, which the lexer reads as an `Int`, or a `Float` in `a.0.1`. Other tokens are
+/// left to the recovery after the expression, which reports them once, outside the field: a
+/// keyword like `if`, `for` or `in` can follow an expression, so taking it would swallow valid
+/// code; a string is several tokens, and a wrong piece is one; `true`, `false` and `null`
+/// can't follow an expression either, but nobody writes them as a field name.
 const WRONG_FIELD_NAME: TokenSet = TokenSet::new(&[TokenKind::Int, TokenKind::Float]);
 
 /// `[expr]` after `lhs`, as a `kind` node: an `IndexExpr`, or an `IndexPlace` in a place.
