@@ -544,24 +544,25 @@ fn command_in_expression_in_command() {
                         WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        CallExpr
-                          NameRef
-                            Ident "f"
-                          ArgList
-                            LParen "("
-                            CommandSubst
-                              DollarParen "$("
-                              FallbackChain
-                                Pipeline
-                                  Command
-                                    CommandHead
-                                      Word
-                                        WordText "pwd"
-                                        WordEnd ""
+                        ParenExpr
+                          LParen "("
+                          CallExpr
+                            NameRef
+                              Ident "f"
+                            ArgList
+                              LParen "("
+                              CommandSubst
+                                DollarParen "$("
+                                FallbackChain
+                                  Pipeline
+                                    Command
+                                      CommandHead
+                                        Word
+                                          WordText "pwd"
+                                          WordEnd ""
+                                RParen ")"
                               RParen ")"
-                            RParen ")"
-                        RParen ")"
+                          RParen ")"
                         WordEnd ""
                 Newline "\n"
         "#]],

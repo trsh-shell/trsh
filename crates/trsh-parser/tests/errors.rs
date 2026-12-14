@@ -1954,10 +1954,11 @@ fn expr_arg_not_whole() {
                           WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        NameRef
-                          Ident "a"
-                        RParen ")"
+                        ParenExpr
+                          LParen "("
+                          NameRef
+                            Ident "a"
+                          RParen ")"
                         Error
                           WordText "b"
                         WordEnd ""
@@ -1968,10 +1969,11 @@ fn expr_arg_not_whole() {
                         WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        NameRef
-                          Ident "d"
-                        RParen ")"
+                        ParenExpr
+                          LParen "("
+                          NameRef
+                            Ident "d"
+                          RParen ")"
                         Error
                           Error "(e)"
                         WordEnd ""
@@ -1996,7 +1998,7 @@ fn env_without_command() {
                       EnvAssign
                         EnvName "FOO"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "bar"
                         WordEnd ""
                 Newline "\n"
@@ -2007,14 +2009,14 @@ fn env_without_command() {
                       EnvAssign
                         EnvName "A"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "1"
                         WordEnd ""
                       Whitespace " "
                       EnvAssign
                         EnvName "B"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "2"
                         WordEnd ""
                     Whitespace " "
@@ -3922,7 +3924,7 @@ fn redirect_before_head() {
                       EnvAssign
                         EnvName "FOO"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "1"
                         WordEnd ""
                       Whitespace " "
@@ -3940,7 +3942,7 @@ fn redirect_before_head() {
                       EnvAssign
                         EnvName "FOO"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "1"
                         WordEnd ""
                 Newline "\n"
@@ -4231,8 +4233,9 @@ fn cut_command_substitution() {
                           WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        Cut ""
+                        ParenExpr
+                          LParen "("
+                          Cut ""
                         WordEnd ""
                 Newline "\n"
               LetStmt

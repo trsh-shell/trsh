@@ -105,7 +105,7 @@ fn env_assignments() {
                       EnvAssign
                         EnvName "A"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "1"
                         WordEnd ""
                       Whitespace " "
@@ -117,7 +117,7 @@ fn env_assignments() {
                       EnvAssign
                         EnvName "C"
                         Eq "="
-                        Word
+                        WordParts
                           Var "$x"
                         WordEnd ""
                       Whitespace " "
@@ -150,28 +150,30 @@ fn expr_argument() {
                           WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        BinaryExpr
-                          NameRef
-                            Ident "a"
-                          Whitespace " "
-                          Plus "+"
-                          Whitespace " "
-                          Literal
-                            Int "1"
-                        RParen ")"
+                        ParenExpr
+                          LParen "("
+                          BinaryExpr
+                            NameRef
+                              Ident "a"
+                            Whitespace " "
+                            Plus "+"
+                            Whitespace " "
+                            Literal
+                              Int "1"
+                          RParen ")"
                         WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        IndexExpr
-                          NameRef
-                            Ident "xs"
-                          LBracket "["
-                          Literal
-                            Int "0"
-                          RBracket "]"
-                        RParen ")"
+                        ParenExpr
+                          LParen "("
+                          IndexExpr
+                            NameRef
+                              Ident "xs"
+                            LBracket "["
+                            Literal
+                              Int "0"
+                            RBracket "]"
+                          RParen ")"
                         WordEnd ""
                 Newline "\n"
         "#]],
@@ -195,13 +197,13 @@ fn spread() {
                       Whitespace " "
                       Spread
                         DotDotDot "..."
-                        Word
+                        WordParts
                           Var "$files"
                         WordEnd ""
                       Whitespace " "
                       Spread
                         DotDotDot "..."
-                        ExprArg
+                        ParenExpr
                           LParen "("
                           BinaryExpr
                             NameRef
@@ -294,10 +296,11 @@ fn redirects() {
                         HereString "<<<"
                         Whitespace " "
                         ExprArg
-                          LParen "("
-                          NameRef
-                            Ident "names"
-                          RParen ")"
+                          ParenExpr
+                            LParen "("
+                            NameRef
+                              Ident "names"
+                            RParen ")"
                           WordEnd ""
                 Newline "\n"
         "#]],
@@ -711,16 +714,17 @@ fn command_heads() {
                     Command
                       CommandHead
                         ExprArg
-                          LParen "("
-                          CallExpr
-                            NameRef
-                              Ident "f"
-                            ArgList
-                              LParen "("
+                          ParenExpr
+                            LParen "("
+                            CallExpr
                               NameRef
-                                Ident "x"
-                              RParen ")"
-                          RParen ")"
+                                Ident "f"
+                              ArgList
+                                LParen "("
+                                NameRef
+                                  Ident "x"
+                                RParen ")"
+                            RParen ")"
                           WordEnd ""
                       Whitespace " "
                       Word
@@ -734,7 +738,7 @@ fn command_heads() {
                       CommandHead
                         Spread
                           DotDotDot "..."
-                          Word
+                          WordParts
                             Var "$argv"
                           WordEnd ""
                 Newline "\n"
@@ -769,10 +773,11 @@ fn paren_inside_a_word_is_an_error() {
                         WordEnd ""
                       Whitespace " "
                       ExprArg
-                        LParen "("
-                        NameRef
-                          Ident "x"
-                        RParen ")"
+                        ParenExpr
+                          LParen "("
+                          NameRef
+                            Ident "x"
+                          RParen ")"
                         Error
                           WordText ".txt"
                         WordEnd ""

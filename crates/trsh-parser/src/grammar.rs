@@ -34,7 +34,8 @@
 //!
 //! **Words.** In commands and signatures, the lexer ends every blank-separated word with a
 //! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
-//! a signature parameter); a `Word` nested inside one of those holds only parts.
+//! `CmdName`, a signature parameter); parts nested inside one of those are in a `WordParts`,
+//! and an `(expr)` in a `ParenExpr`.
 //!
 //! **One error per spot.** Only the first thing missing at a spot (the end of the last
 //! consumed token) is reported, and tokens skipped there extend that error. A spot is passed

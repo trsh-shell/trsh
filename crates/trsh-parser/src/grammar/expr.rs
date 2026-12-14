@@ -520,7 +520,8 @@ fn reserved(p: &mut Parser) -> CompletedMarker {
     error
 }
 
-fn paren(p: &mut Parser) -> CompletedMarker {
+/// `(expr)`: in an expression, an `(expr)` argument or what `...` spreads.
+pub(super) fn paren(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.in_bracket(TokenKind::RParen, |p| {
         p.bump();

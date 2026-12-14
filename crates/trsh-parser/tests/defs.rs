@@ -42,7 +42,7 @@ fn cmd_signature_parts() {
                   OptionParam
                     LongFlag "--opt"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "default"
                     WordEnd ""
                   Whitespace " "
@@ -51,7 +51,7 @@ fn cmd_signature_parts() {
                     Slash "/"
                     LongFlag "--other"
                     Eq "="
-                    Word
+                    WordParts
                       SqString
                         SingleQuote "'"
                         StrText "quoted x"
@@ -61,7 +61,7 @@ fn cmd_signature_parts() {
                   OptionParam
                     LongFlag "--n"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "3"
                     WordEnd ""
                 Newline "\n"
@@ -328,7 +328,7 @@ fn args_decl() {
                   OptionParam
                     LongFlag "--level"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "1"
                     WordEnd ""
                 Newline "\n"
@@ -372,7 +372,7 @@ fn option_with_an_empty_default() {
                   OptionParam
                     LongFlag "--level"
                     Eq "="
-                    Word
+                    WordParts
                       DqString
                         DoubleQuote "\""
                         DoubleQuote "\""

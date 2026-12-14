@@ -307,7 +307,7 @@ fn values() {
                       Whitespace " "
                       Spread
                         DotDotDot "..."
-                        Word
+                        WordParts
                           Var "$files"
                         WordEnd ""
                 Newline "\n"
@@ -397,7 +397,7 @@ fn environment() {
                       EnvAssign
                         EnvName "RUST_LOG"
                         Eq "="
-                        Word
+                        WordParts
                           WordText "debug"
                         WordEnd ""
                       Whitespace " "
@@ -1129,14 +1129,14 @@ fn cmd_deploy() {
                   OptionParam
                     LongFlag "--region"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "us-east-1"
                     WordEnd ""
                   Whitespace " "
                   OptionParam
                     LongFlag "--retries"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "3"
                     WordEnd ""
                 Newline "\n"
@@ -1299,7 +1299,7 @@ fn subcommands() {
                   OptionParam
                     LongFlag "--stage"
                     Eq "="
-                    Word
+                    WordParts
                       WordText "staging"
                     WordEnd ""
                 Newline "\n"

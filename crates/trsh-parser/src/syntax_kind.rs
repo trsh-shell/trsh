@@ -68,7 +68,7 @@ pub enum NodeKind {
     Param,
 
     // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
-    // `ExprArg`, `Spread` or `EnvAssign`. A `Word` inside one of those holds only parts.
+    // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
     /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
     /// one pipeline too.
     FallbackChain,
@@ -79,10 +79,14 @@ pub enum NodeKind {
     CommandHead,
     /// `NAME=value` before a command.
     EnvAssign,
+    /// A whole word of parts.
     Word,
-    /// `(expr)` as a whole argument.
+    /// Parts inside a whole word's node: an env assignment's value, an option's default, what
+    /// `...` spreads.
+    WordParts,
+    /// `(expr)` as a whole argument: a `ParenExpr`.
     ExprArg,
-    /// `...$xs`, `...(expr)`
+    /// `...$xs`, `...(expr)`: `...`, then a `WordParts` or a `ParenExpr`.
     Spread,
     Redirect,
     /// `$(…)`

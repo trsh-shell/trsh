@@ -174,7 +174,7 @@ fn whole_word(p: &mut Parser) {
         spread_operand(p);
         NodeKind::Spread
     } else if p.at(TokenKind::LParen) {
-        expr_arg_parens(p);
+        expr::paren(p);
         NodeKind::ExprArg
     } else {
         word_parts(p);
@@ -184,23 +184,22 @@ fn whole_word(p: &mut Parser) {
     m.complete(p, kind);
 }
 
-/// What `...` spreads: an `(expr)` or parts. The lexer reports a bare `...`, so something
-/// always follows.
+/// What `...` spreads: an `(expr)`, a `ParenExpr`, or parts. The lexer reports a bare `...`,
+/// so something always follows.
 fn spread_operand(p: &mut Parser) {
     if p.at(TokenKind::LParen) {
-        let m = p.start();
-        expr_arg_parens(p);
-        m.complete(p, NodeKind::ExprArg);
+        expr::paren(p);
     } else {
         parts(p);
     }
 }
 
-/// Parts in a `Word` of their own.
+/// Parts in a `WordParts` of their own: the value of an env assignment, an option's default
+/// or what `...` spreads, inside a whole word's node.
 pub(super) fn parts(p: &mut Parser) {
     let m = p.start();
     word_parts(p);
-    m.complete(p, NodeKind::Word);
+    m.complete(p, NodeKind::WordParts);
 }
 
 fn word_parts(p: &mut Parser) {
@@ -245,15 +244,6 @@ fn word_end(p: &mut Parser) {
         }
     }
     assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
-}
-
-/// `(expr)`, the value of an expression as an argument.
-fn expr_arg_parens(p: &mut Parser) {
-    p.in_bracket(TokenKind::RParen, |p| {
-        p.bump();
-        expr::expr(p);
-        p.close(TokenKind::RParen, Expected::CloseParen);
-    });
 }
 
 /// A redirect operator and its target; `N>&M` has none.
