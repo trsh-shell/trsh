@@ -6,7 +6,8 @@ use trsh_lexer::{StmtKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
 
-/// A parser error, by its index in [`Parse::errors`](crate::Parse::errors).
+/// A parser error, by its index in [`Parse::errors`](crate::Parse::errors), the order it was
+/// found in.
 pub type ParseErrorId = DiagId<ParseError>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

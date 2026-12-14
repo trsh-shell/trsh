@@ -130,7 +130,7 @@ fn is_block_layout(kind: TokenKind) -> bool {
 /// error that covers it, and every `Cut` and `CutBlock` for some error; no other token stands
 /// for one.
 fn check_errors(src: &str, lexed: &Lexed) {
-    for error in &lexed.errors {
+    for error in lexed.errors.iter() {
         let range = error.range.start as usize..error.range.end as usize;
         assert!(
             src.get(range).is_some(),
@@ -138,11 +138,19 @@ fn check_errors(src: &str, lexed: &Lexed) {
             error.range
         );
     }
-    assert!(
-        lexed.errors.is_sorted_by_key(|error| error.range.start),
-        "errors must be in source order: {:?}",
-        lexed.errors
+    let in_order = lexed.errors_in_source_order();
+    assert_eq!(
+        in_order.len(),
+        lexed.errors.len(),
+        "every error is in order once"
     );
+    assert!(
+        in_order.is_sorted_by_key(|(_, error)| error.range.start),
+        "errors in source order must be sorted: {in_order:?}"
+    );
+    for (id, error) in &in_order {
+        assert_eq!(lexed.errors.get(*id), *error, "an error's id names it");
+    }
     assert!(
         lexed.reported.is_sorted_by_key(|reported| reported.token),
         "reported tokens must be in order"
@@ -448,7 +456,7 @@ fn found_by_properties() {
 fn doc_examples_lex_without_errors() {
     for example in doc_examples() {
         let errors = check_invariants(example.src).errors;
-        assert_eq!(errors, [], "in the doc example {}", example.name);
+        assert!(errors.is_empty(), "in the doc example {}", example.name);
     }
 }
 

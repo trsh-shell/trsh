@@ -791,7 +791,10 @@ let y = (a]
 #[test]
 fn errors_display_their_message() {
     let lexed = common::lex("echo a;b\n");
-    let messages: Vec<String> = lexed.errors.iter().map(ToString::to_string).collect();
+    let messages: Vec<String> = common::errors(&lexed)
+        .into_iter()
+        .map(ToString::to_string)
+        .collect();
     expect![[r#"
         [
             "`;` isn't supported: put each statement on its own line",
@@ -1103,7 +1106,10 @@ fn one_error_per_over_deep_bracket_run() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING, TokenKind};
     let src = format!("let x = {}{}\n", "(".repeat(200), ")".repeat(200));
     let lexed = common::lex(&src);
-    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    let kinds: Vec<_> = common::errors(&lexed)
+        .into_iter()
+        .map(|error| error.kind)
+        .collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     assert_eq!(count(&lexed, TokenKind::LParen), MAX_NESTING);
     assert_eq!(count(&lexed, TokenKind::RParen), MAX_NESTING);
@@ -1194,7 +1200,10 @@ fn unclosed_run_past_the_budget_is_two_errors() {
     use trsh_lexer::{LexErrorKind, MAX_NESTING};
     let src = format!("let x = {}\n", "(".repeat(140));
     let lexed = common::lex(&src);
-    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    let kinds: Vec<_> = common::errors(&lexed)
+        .into_iter()
+        .map(|error| error.kind)
+        .collect();
     assert_eq!(
         kinds,
         [
@@ -1202,8 +1211,8 @@ fn unclosed_run_past_the_budget_is_two_errors() {
             LexErrorKind::TooDeeplyNested
         ]
     );
-    assert_eq!(lexed.errors[0].range, 8..9);
-    assert_eq!(lexed.errors[0].related.len(), MAX_NESTING - 1);
+    assert_eq!(common::errors(&lexed)[0].range, 8..9);
+    assert_eq!(common::errors(&lexed)[0].related.len(), MAX_NESTING - 1);
 }
 
 #[test]
@@ -1213,10 +1222,13 @@ fn over_deep_run_spans_continuation_lines() {
     let close = "]".repeat(MAX_NESTING);
     let src = format!("let x = {open}(1,\n    2){close}\necho next\n");
     let lexed = common::lex(&src);
-    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    let kinds: Vec<_> = common::errors(&lexed)
+        .into_iter()
+        .map(|error| error.kind)
+        .collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     let start = 8 + MAX_NESTING as u32;
-    assert_eq!(lexed.errors[0].range, start..start + 10);
+    assert_eq!(common::errors(&lexed)[0].range, start..start + 10);
 }
 
 #[test]
@@ -1228,7 +1240,10 @@ fn blocks_past_the_budget_get_a_cut_block() {
         src.push_str("if a\n");
     }
     let lexed = common::lex(&src);
-    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    let kinds: Vec<_> = common::errors(&lexed)
+        .into_iter()
+        .map(|error| error.kind)
+        .collect();
     assert_eq!(kinds, [LexErrorKind::TooDeeplyNested]);
     assert_eq!(count(&lexed, TokenKind::Indent), MAX_NESTING);
     assert_eq!(count(&lexed, TokenKind::CutBlock), 2);
@@ -1247,7 +1262,10 @@ fn blocks_and_brackets_share_the_budget() {
     src.push_str(&" ".repeat(MAX_NESTING));
     src.push_str("let x = (1)\n");
     let lexed = common::lex(&src);
-    let kinds: Vec<_> = lexed.errors.iter().map(|error| error.kind).collect();
+    let kinds: Vec<_> = common::errors(&lexed)
+        .into_iter()
+        .map(|error| error.kind)
+        .collect();
     assert_eq!(
         kinds,
         [LexErrorKind::TooDeeplyNested, LexErrorKind::TooDeeplyNested]

@@ -27,7 +27,7 @@ use std::ops::Range;
 use cursor::Cursor;
 use frames::{Frame, Line};
 use layout::{BlockStack, Progress};
-use trsh_diag::{DiagId, Diagnostics};
+use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
@@ -87,14 +87,20 @@ pub type LexErrorId = DiagId<LexError>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lexed {
     pub tokens: Vec<Token>,
-    /// Sorted by where each error starts; errors that start together keep the order they were
-    /// found in.
-    pub errors: Vec<LexError>,
+    /// In the order the lexer found them, so a [`LexErrorId`] indexes them;
+    /// [`errors_in_source_order`](Lexed::errors_in_source_order) sorts them.
+    pub errors: Emitted<LexError>,
     /// The tokens that stand for a lexer error, in order: every `Error`, `Cut` and `CutBlock`.
     pub reported: Vec<ReportedToken>,
 }
 
 impl Lexed {
+    /// The errors, sorted by where each starts; errors that start together keep the order they
+    /// were found in.
+    pub fn errors_in_source_order(&self) -> Vec<(LexErrorId, &LexError)> {
+        self.errors.in_order_by_key(|error| error.range.start)
+    }
+
     /// The error the token at `index` stands for, if it is an `Error`, `Cut` or `CutBlock`.
     pub fn reported_error(&self, index: usize) -> Option<LexErrorId> {
         let found = self
@@ -120,7 +126,7 @@ pub struct ReportedToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LexErrors {
     /// As in [`Lexed::errors`].
-    pub errors: Vec<LexError>,
+    pub errors: Emitted<LexError>,
     /// As in [`Lexed::reported`].
     pub reported: Vec<ReportedToken>,
 }
@@ -159,26 +165,17 @@ impl<'a> Lexer<'a> {
         }
     }
 
-    /// The errors found, in source order, and the tokens that stand for them. Lexes whatever
-    /// the iterator hasn't reached yet, so they're complete.
+    /// The errors found, and the tokens that stand for them. Lexes whatever the iterator hasn't
+    /// reached yet, so they're complete.
     pub fn finish(mut self) -> LexErrors {
         self.by_ref().for_each(drop);
         assert!(
             self.line.is_none() && self.frames.is_empty(),
             "no line is left open"
         );
-        let sorted = self.errors.into_sorted_by_key(|error| error.range.start);
-        let reported = self
-            .reported
-            .into_iter()
-            .map(|reported| ReportedToken {
-                token: reported.token,
-                error: sorted.renumber(reported.error),
-            })
-            .collect();
         LexErrors {
-            errors: sorted.diagnostics,
-            reported,
+            errors: self.errors.finish(),
+            reported: self.reported,
         }
     }
 }

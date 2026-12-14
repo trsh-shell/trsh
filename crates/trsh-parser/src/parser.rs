@@ -213,20 +213,11 @@ impl Parser {
         assert!(self.nesting.is_empty(), "every block and bracket is left");
         assert!(self.open.is_empty(), "every node is completed");
         assert_eq!(self.level.depth, 1, "every level is left");
-        let sorted = self.errors.into_sorted_by_key(|error| error.range.start);
-        let renumber = |cause| match cause {
-            ErrorCause::Parse(error) => ErrorCause::Parse(sorted.renumber(error)),
-            ErrorCause::Lex(_) => cause,
-        };
-        let events: Vec<Event> = self
-            .events
-            .into_iter()
-            .map(|event| finish_event(event, renumber))
-            .collect();
+        let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
         Parse {
             events,
-            errors: sorted.diagnostics,
+            errors: self.errors.finish(),
         }
     }
 
@@ -925,16 +916,14 @@ impl Progress {
     }
 }
 
-/// The event as the parser emits it, with each parser error `renumber`ed to its place in the
-/// sorted errors.
-fn finish_event(event: RawEvent, renumber: impl Fn(ErrorCause) -> ErrorCause) -> Event {
+fn finish_event(event: RawEvent) -> Event {
     match event {
         RawEvent::Pending => panic!("a marker was never completed"),
         RawEvent::Open {
             node,
             forward_parent,
         } => Event::Open {
-            node: node.renumbered(renumber),
+            node,
             forward_parent,
         },
         RawEvent::Close => Event::Close,

@@ -134,11 +134,19 @@ fn check_parse(src: &str) -> Parsed {
         recorder.tokens, expected,
         "the tree covers every token once"
     );
-    assert!(
-        parsed.errors.is_sorted_by_key(|error| error.range.start),
-        "parser errors are in source order: {:?}, in {src:?}",
-        parsed.errors
+    let in_order = parsed.errors_in_source_order();
+    assert_eq!(
+        in_order.len(),
+        parsed.errors.len(),
+        "every error is in order once"
     );
+    assert!(
+        in_order.is_sorted_by_key(|(_, error)| error.range.start),
+        "parser errors in source order must be sorted: {in_order:?}, in {src:?}"
+    );
+    for (id, error) in &in_order {
+        assert_eq!(parsed.errors.get(*id), *error, "an error's id names it");
+    }
     let diagnostics = lexed
         .errors
         .iter()

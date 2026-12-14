@@ -27,8 +27,7 @@ pub struct DiagId<D> {
 }
 
 impl<D> DiagId<D> {
-    /// The diagnostic's place in the list it was emitted into, or in the list sorted from it if
-    /// the id was [renumbered](Sorted::renumber).
+    /// The diagnostic's place in the list it was emitted into.
     pub fn index(self) -> usize {
         self.index as usize
     }
@@ -74,16 +73,19 @@ impl<D> fmt::Debug for DiagId<D> {
     }
 }
 
-/// The diagnostics a phase emitted, in the order it emitted them.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The diagnostics a phase is emitting, in the order it emits them.
+#[derive(Debug)]
 pub struct Diagnostics<D> {
     emitted: Vec<D>,
+    /// The proof made by the first emit, which ids handed out later share.
+    proof: Option<ErrorGuaranteed>,
 }
 
 impl<D> Default for Diagnostics<D> {
     fn default() -> Self {
         Diagnostics {
             emitted: Vec::new(),
+            proof: None,
         }
     }
 }
@@ -98,7 +100,8 @@ impl<D> Diagnostics<D> {
     pub fn emit(&mut self, diagnostic: D) -> DiagId<D> {
         let index = u32::try_from(self.emitted.len()).expect("fewer than u32::MAX diagnostics");
         self.emitted.push(diagnostic);
-        DiagId::at(index, ErrorGuaranteed(()))
+        let proof = *self.proof.get_or_insert(ErrorGuaranteed(()));
+        DiagId::at(index, proof)
     }
 
     pub fn get(&self, id: DiagId<D>) -> &D {
@@ -110,42 +113,50 @@ impl<D> Diagnostics<D> {
         &mut self.emitted[id.index()]
     }
 
-    /// The diagnostics sorted by `key`, those with equal keys in the order they were emitted,
-    /// with a way to renumber the ids handed out.
-    pub fn into_sorted_by_key<K: Ord>(self, mut key: impl FnMut(&D) -> K) -> Sorted<D> {
-        let mut order: Vec<u32> = (0..self.emitted.len() as u32).collect();
-        order.sort_by_key(|&index| key(&self.emitted[index as usize]));
-        let mut new_index = vec![0; order.len()].into_boxed_slice();
-        for (new, &old) in order.iter().enumerate() {
-            new_index[old as usize] = new as u32;
-        }
-        let mut emitted: Vec<Option<D>> = self.emitted.into_iter().map(Some).collect();
-        let diagnostics = order
-            .iter()
-            .map(|&old| {
-                emitted[old as usize]
-                    .take()
-                    .expect("each diagnostic has one place")
-            })
-            .collect();
-        Sorted {
-            diagnostics,
-            new_index,
+    /// The diagnostics emitted, for the phase's result. Every id handed out stays valid in it.
+    pub fn finish(self) -> Emitted<D> {
+        Emitted {
+            emitted: self.emitted,
+            proof: self.proof,
         }
     }
 }
 
-/// Diagnostics sorted from a [`Diagnostics`], and where each one went.
+/// The diagnostics a phase emitted, in the order it emitted them, so that every id handed out
+/// is an index into them. [`in_order_by_key`](Emitted::in_order_by_key) gives them in another
+/// order, as source order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Sorted<D> {
-    pub diagnostics: Vec<D>,
-    /// The sorted place of each diagnostic, by the place it was emitted at.
-    new_index: Box<[u32]>,
+pub struct Emitted<D> {
+    emitted: Vec<D>,
+    proof: Option<ErrorGuaranteed>,
 }
 
-impl<D> Sorted<D> {
-    /// The id of a diagnostic in the sorted list, from its id when emitted.
-    pub fn renumber(&self, id: DiagId<D>) -> DiagId<D> {
-        DiagId::at(self.new_index[id.index()], id.guaranteed)
+impl<D> Emitted<D> {
+    pub fn get(&self, id: DiagId<D>) -> &D {
+        &self.emitted[id.index()]
+    }
+
+    /// Each diagnostic with its id, in the order they were emitted.
+    pub fn with_ids(&self) -> impl Iterator<Item = (DiagId<D>, &D)> {
+        self.emitted.iter().enumerate().map(|(index, diagnostic)| {
+            let proof = self.proof.expect("a diagnostic was emitted");
+            (DiagId::at(index as u32, proof), diagnostic)
+        })
+    }
+
+    /// Each diagnostic with its id, sorted by `key`; those with equal keys in the order they
+    /// were emitted.
+    pub fn in_order_by_key<K: Ord>(&self, mut key: impl FnMut(&D) -> K) -> Vec<(DiagId<D>, &D)> {
+        let mut sorted: Vec<_> = self.with_ids().collect();
+        sorted.sort_by_key(|&(_, diagnostic)| key(diagnostic));
+        sorted
+    }
+}
+
+impl<D> std::ops::Deref for Emitted<D> {
+    type Target = [D];
+
+    fn deref(&self) -> &[D] {
+        &self.emitted
     }
 }

@@ -59,14 +59,6 @@ impl Node {
         self.kind
     }
 
-    /// The same node, standing for the error `renumber` gives for its own.
-    pub(crate) fn renumbered(self, renumber: impl FnOnce(ErrorCause) -> ErrorCause) -> Node {
-        Node {
-            kind: self.kind,
-            error: self.error.map(renumber),
-        }
-    }
-
     /// The error an `Error` or `Missing` node stands for; `None` for any other node.
     pub fn cause(self) -> Option<ErrorCause> {
         self.error

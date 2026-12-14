@@ -111,7 +111,8 @@ impl Lexer<'_> {
     /// statement belongs with it. At end of input, closes every block.
     ///
     /// A frame's `Unclosed` error is only known when the frame closes, after the errors inside
-    /// it, so [`finish`](Lexer::finish) sorts the errors into source order.
+    /// it, so errors aren't found in source order: see
+    /// [`Lexed::errors_in_source_order`](crate::Lexed::errors_in_source_order).
     pub(crate) fn lex_next_line(&mut self) {
         if let Progress::Done = self.progress {
             return;

@@ -4,8 +4,8 @@ use crate::{Lexed, TokenKind};
 
 impl Lexed {
     /// One token per line as `Kind "text"`, indented two spaces per open block, then one line
-    /// per error as `error START..END: message`, followed by a `related START..END` line per
-    /// related span.
+    /// per error, in source order, as `error START..END: message`, followed by a
+    /// `related START..END` line per related span.
     pub fn debug_dump(&self, src: &str) -> String {
         let mut out = String::new();
         let mut depth = 0usize;
@@ -26,7 +26,7 @@ impl Lexed {
             }
             start = end;
         }
-        for error in &self.errors {
+        for (_, error) in self.errors_in_source_order() {
             writeln!(
                 out,
                 "error {}..{}: {}",

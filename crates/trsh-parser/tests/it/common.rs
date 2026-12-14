@@ -30,22 +30,29 @@ pub fn check_outline(src: &str, depth: usize, expect: &Expect) {
     expect.assert_eq(&out);
 }
 
-/// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's.
+/// Every diagnostic from lexing and parsing `src`: the parser's, then the lexer's, each in
+/// source order.
 pub fn diagnostics(src: &str) -> Vec<String> {
     let lexed = lex(src);
     let parsed = parse(&lexed);
-    let parse_errors = parsed.errors.iter().map(|error| {
-        let Range { start, end } = &error.range;
-        format!("error {start}..{end}: {error}")
-    });
-    let lex_errors = lexed.errors.iter().map(|error| {
-        let Range { start, end } = &error.range;
-        let mut line = format!("lex error {start}..{end}: {error}");
-        for Range { start, end } in &error.related {
-            write!(line, "\n  related {start}..{end}").unwrap();
-        }
-        line
-    });
+    let parse_errors = parsed
+        .errors_in_source_order()
+        .into_iter()
+        .map(|(_, error)| {
+            let Range { start, end } = &error.range;
+            format!("error {start}..{end}: {error}")
+        });
+    let lex_errors = lexed
+        .errors_in_source_order()
+        .into_iter()
+        .map(|(_, error)| {
+            let Range { start, end } = &error.range;
+            let mut line = format!("lex error {start}..{end}: {error}");
+            for Range { start, end } in &error.related {
+                write!(line, "\n  related {start}..{end}").unwrap();
+            }
+            line
+        });
     parse_errors.chain(lex_errors).collect()
 }
 

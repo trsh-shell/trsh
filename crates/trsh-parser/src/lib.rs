@@ -10,6 +10,7 @@ mod parser;
 mod syntax_kind;
 mod token_set;
 
+use trsh_diag::Emitted;
 use trsh_lexer::Lexed;
 
 pub use error::{Clause, Expected, Found, ParseError, ParseErrorId, ParseErrorKind, Reserved};
@@ -21,9 +22,17 @@ pub use syntax_kind::{NodeKind, SyntaxKind};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parse {
     pub events: Vec<Event>,
-    /// Sorted by where each error starts; errors that start together keep the order they
-    /// were found in. A [`ParseErrorId`] is an index into it.
-    pub errors: Vec<ParseError>,
+    /// In the order the parser found them, so a [`ParseErrorId`] indexes them;
+    /// [`errors_in_source_order`](Parse::errors_in_source_order) sorts them.
+    pub errors: Emitted<ParseError>,
+}
+
+impl Parse {
+    /// The errors, sorted by where each starts; errors that start together keep the order they
+    /// were found in.
+    pub fn errors_in_source_order(&self) -> Vec<(ParseErrorId, &ParseError)> {
+        self.errors.in_order_by_key(|error| error.range.start)
+    }
 }
 
 /// Parses a whole source file from what the lexer made of it, trivia included.
