@@ -2,6 +2,7 @@
 
 use crate::common;
 use expect_test::expect;
+use indoc::indoc;
 use trsh_lexer::MAX_NESTING;
 use trsh_parser::MAX_RECURSION;
 
@@ -214,6 +215,234 @@ fn field_missing_name() {
                   Missing -> parse error 0
                 Newline "\n"
             error 10..10: expected a field name, found the end of the line
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number() {
+    check(
+        "let x = a.1",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Error -> parse error 0
+                    Int "1"
+                  Missing -> parse error 0
+                Newline ""
+            error 10..11: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_more() {
+    check(
+        "let x = a.1.2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Error -> parse error 0
+                    Float "1.2"
+                  Missing -> parse error 0
+                Newline ""
+            error 10..13: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "let x = a.b.1 + 2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  FieldExpr
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Ident "b"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  Literal
+                    Int "2"
+                Newline ""
+            error 12..13: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_in_brackets() {
+    check(
+        "let x = f(a.1)",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
+                    RParen ")"
+                Newline ""
+            error 12..13: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "let x = [a.1]",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  RBracket "]"
+                Newline ""
+            error 11..12: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_keyword_or_string() {
+    check(
+        "let x = a.if",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  IfKw "if"
+                Newline ""
+            error 10..12: expected a field name, found `if`
+        "#]],
+    );
+    check(
+        r#"let x = a."s""#,
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                FieldExpr
+                  NameRef
+                    Ident "a"
+                  Dot "."
+                  Missing -> parse error 0
+                Error -> parse error 0
+                  DoubleQuote "\""
+                  StrText "s"
+                  DoubleQuote "\""
+                Newline ""
+            error 10..13: expected a field name, found a `"` string
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_paren() {
+    check(
+        "let x = a.(b)",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Missing -> parse error 0
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "b"
+                    RParen ")"
+                Newline ""
+            error 10..10: expected a field name, found `(`
         "#]],
     );
 }
@@ -1123,6 +1352,466 @@ fn set_missing_eq() {
             error 5..5: expected `=`, found a number
             error 15..15: expected `=`, found a number
             error 26..27: expected the end of the line, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number() {
+    check(
+        "set a.1 = 1",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline ""
+            error 6..7: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "unset a.1",
+        &expect![[r#"
+            SourceFile
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Newline ""
+            error 8..9: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number_and_missing_eq() {
+    check(
+        "set a.1 2",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Literal
+                  Int "2"
+                Newline ""
+            error 6..7: expected a field name, found a number
+            error 7..7: expected `=`, found a number
+        "#]],
+    );
+    check(
+        "set a.1",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Missing -> parse error 1
+                Newline ""
+            error 6..7: expected a field name, found a number
+            error 7..7: expected `=`, found the end of the line
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_a_block() {
+    check(
+        indoc! {"
+            let x = a.1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Name
+                    Ident "x"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 10..11: expected a field name, found a number
+        "#]],
+    );
+    check(
+        indoc! {"
+            unset a.1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                UnsetStmt
+                  UnsetKw "unset"
+                  Whitespace " "
+                  Place
+                    FieldPlace
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 8..9: expected a field name, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn set_field_name_is_a_number_then_a_block() {
+    check(
+        indoc! {"
+            set a.1 = 1
+                b
+        "},
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              Error -> parse error 1
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 6..7: expected a field name, found a number
+            error 12..16: unexpected indent: only a block header like `if` or `for` opens a block
+        "#]],
+    );
+}
+
+#[test]
+fn block_under_a_line_ending_in_an_error_node() {
+    check(
+        indoc! {"
+            echo (1)x
+                echo hi
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                CommandStmt
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        ExprArg
+                          ParenExpr
+                            LParen "("
+                            Literal
+                              Int "1"
+                            RParen ")"
+                          Error -> parse error 0
+                            WordText "x"
+                          WordEnd ""
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "hi"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+        "#]],
+    );
+    check(
+        indoc! {"
+            let x match
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Name
+                    Ident "x"
+                  Whitespace " "
+                  Error -> parse error 0
+                    MatchKw "match"
+                  Missing -> parse error 0
+                  Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 5..11: expected `=`, found `match`
+        "#]],
+    );
+}
+
+#[test]
+fn wrong_field_name_in_a_cut_bracket_then_a_block() {
+    check(
+        indoc! {"
+            echo (a.0
+                echo hi
+        "},
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                FallbackChain
+                  Pipeline
+                    Command
+                      CommandHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      ExprArg
+                        ParenExpr
+                          LParen "("
+                          FieldExpr
+                            NameRef
+                              Ident "a"
+                            Dot "."
+                            Error -> parse error 0
+                              Int "0"
+                            Missing -> parse error 0
+                          TriviaNewline "\n"
+                          Whitespace "    "
+                          Error -> parse error 1
+                            Ident "echo"
+                            Whitespace " "
+                            Ident "hi"
+                          Cut "" -> lex error 0
+                        WordEnd ""
+                Newline "\n"
+            lex error 5..6: this `(` must be closed with `)`
+            error 8..9: expected a field name, found a number
+            error 14..21: expected `)`, found a name
+        "#]],
+    );
+}
+
+#[test]
+fn junk_at_a_marked_spot_joins_its_error() {
+    check(
+        "fn while --f",
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "while"
+                Missing -> parse error 0
+                Whitespace " "
+                Error -> parse error 0
+                  Minus "-"
+                  Minus "-"
+                  Ident "f"
+                Newline ""
+                Missing -> parse error 1
+            error 8..12: expected a parameter list `(…)`, found `-`
+            error 12..12: expected an indented block, found the end of the file
+        "#]],
+    );
+    check(
+        "unset a. == x",
+        &expect![[r#"
+            SourceFile
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Missing -> parse error 0
+                Whitespace " "
+                Error -> parse error 0
+                  EqEq "=="
+                  Whitespace " "
+                  Ident "x"
+                Newline ""
+            error 8..13: expected a field name, found `==`
+        "#]],
+    );
+}
+
+#[test]
+fn field_name_is_a_number_then_separate_mistakes() {
+    check(
+        "let x = a.1 + b.2",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                BinaryExpr
+                  FieldExpr
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Error -> parse error 0
+                      Int "1"
+                    Missing -> parse error 0
+                  Whitespace " "
+                  Plus "+"
+                  Whitespace " "
+                  FieldExpr
+                    NameRef
+                      Ident "b"
+                    Dot "."
+                    Error -> parse error 1
+                      Int "2"
+                    Missing -> parse error 1
+                Newline ""
+            error 10..11: expected a field name, found a number
+            error 16..17: expected a field name, found a number
+        "#]],
+    );
+    check(
+        "set a.b 2 3",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  FieldPlace
+                    NameRef
+                      Ident "a"
+                    Dot "."
+                    Ident "b"
+                Whitespace " "
+                Literal
+                  Int "2"
+                Whitespace " "
+                Error -> parse error 1
+                  Int "3"
+                Newline ""
+            error 7..7: expected `=`, found a number
+            error 10..11: expected the end of the line, found a number
         "#]],
     );
 }

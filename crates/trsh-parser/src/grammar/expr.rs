@@ -2,7 +2,7 @@ use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, MarkSpot, Marker, Parser, Progress, SignificantIdx};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
 
@@ -437,9 +437,10 @@ fn place_steps(p: &mut Parser) -> PlaceSteps {
 /// Returns the error.
 fn invalid_place(p: &mut Parser, m: Marker, start: SignificantIdx, end: TokenSet) -> ErrorCause {
     let marked = p.marked();
-    let report = |p: &mut Parser, range| match marked {
-        None => ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget)),
-        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+    let report = |p: &mut Parser, range| {
+        p.continue_or_report(marked, |p| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
+        })
     };
     p.skip_into_error(m, start, |p| p.bump_until(end), report)
         .cause
@@ -450,9 +451,21 @@ fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarke
     debug_assert!(matches!(kind, NodeKind::FieldExpr | NodeKind::FieldPlace));
     let m = wrap_operand(p, lhs);
     p.bump();
-    p.expect_piece(TokenKind::Ident, Expected::FieldName);
+    if p.at_set(WRONG_FIELD_NAME) {
+        p.wrong_piece(Expected::FieldName);
+    } else {
+        p.expect_piece(TokenKind::Ident, Expected::FieldName);
+    }
     m.complete(p, kind)
 }
+
+/// What can't be a field name but stands for one after a `.`: a number, as in `a.0`, written
+/// as an index, which the lexer reads as an `Int`, or a `Float` in `a.0.1`. Other tokens are
+/// left to the recovery after the expression, which reports them once, outside the field: a
+/// keyword like `if`, `for` or `in` can follow an expression, so taking it would swallow valid
+/// code; a string is several tokens, and a wrong piece is one; `true`, `false` and `null`
+/// can't follow an expression either, but nobody writes them as a field name.
+const WRONG_FIELD_NAME: TokenSet = TokenSet::new(&[TokenKind::Int, TokenKind::Float]);
 
 /// `[expr]` after `lhs`, as a `kind` node: an `IndexExpr`, or an `IndexPlace` in a place.
 fn index(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarker {
@@ -588,9 +601,10 @@ fn reserved(p: &mut Parser) -> ErrorCause {
         p.bump();
         p.bump_to_cut();
     };
-    let skipped = p.skip_in_error(skip, |p, _| match marked {
-        None => ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword })),
-        Some(marked) => p.continue_marked(marked, MarkSpot::Keep),
+    let skipped = p.skip_in_error(skip, |p, _| {
+        p.continue_or_report(marked, |p| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::NotSupportedYet { keyword }))
+        })
     });
     skipped.cause
 }

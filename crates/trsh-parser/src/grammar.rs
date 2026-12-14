@@ -93,15 +93,15 @@
 //! is reported, since the lexer reported the cut; tokens skipped after it still are.
 //!
 //! **A block under an error.** Each statement returns how it ended, and the statement loop of
-//! each block keeps the previous one's. An indented block that no header opens is an
-//! unexpected indent, unless the line above it ended in an error, or is the line right after a
-//! header reported without a block in the same block (a header split from its block by a line
-//! break): then the block is part of that error, and the statement and the block, parsed as a
-//! block, are wrapped in one `Error` node. A header's missing block is reported even after an
-//! error on its line, unless the lexer cut a bracket or string at the line's end, which may
-//! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
-//! never reported here: after a header it is in the header's node, and after any other line
-//! in the enclosing block's.
+//! each block keeps the previous one's. An indented block that no header opens is an unexpected
+//! indent, unless the line above it ended in an error, in an `Error` or `Missing` node, or is
+//! the line right after a header reported without a block in the same block (a header split
+//! from its block by a line break): then the block is part of that error, and the statement and
+//! the block, parsed as a block, are wrapped in one `Error` node. A header's missing block is
+//! reported even after an error on its line, unless the lexer cut a bracket or string at the
+//! line's end, which may have taken the block into it. A `CutBlock`, a block the lexer didn't
+//! open and reported, is never reported here: after a header it is in the header's node, and
+//! after any other line in the enclosing block's.
 //!
 //! **Depth.** The grammar recurses through [`Parser::recurse`] at each command line and
 //! expression, so at each operand of an operator, prefix operators and `else if` included,
@@ -218,7 +218,7 @@ fn block(p: &mut Parser) -> CompletedMarker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LineEnd {
     Clean,
-    /// In this error, reported at its end or skipped up to it.
+    /// In this error: its last node is an `Error` or `Missing` node standing for it.
     Error(ErrorCause),
     /// Where the lexer cut a bracket or string, as this error, which may have taken the lines
     /// after it.
@@ -235,7 +235,7 @@ fn line_end(p: &mut Parser) -> LineEnd {
     };
     let end = if let Some(cut) = p.cut_before() {
         LineEnd::Cut(cut)
-    } else if let Some(error) = skipped.or_else(|| p.marked()) {
+    } else if let Some(error) = skipped.or_else(|| p.error_node_here()) {
         LineEnd::Error(error)
     } else {
         LineEnd::Clean
