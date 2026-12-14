@@ -3,7 +3,7 @@ use std::ops::Range;
 use trsh_lexer::TokenKind;
 
 use super::expr;
-use crate::parser::{CompletedMarker, ErrorId, Parser, Progress};
+use crate::parser::{CompletedMarker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Expected, NodeKind, ParseErrorKind};
 
@@ -89,58 +89,54 @@ fn command(p: &mut Parser) {
     }
     let env = p.consumed_since(start);
     let redirects = leading_redirects(p);
-    if p.at_set(WORD_START) {
+    let has_head = p.at_set(WORD_START);
+    report_misplaced(p, start, env, redirects, has_head);
+    if has_head {
         head(p);
-    } else {
-        match redirects {
-            LeadingRedirects::Reported(error) => only_redirects(p, start, error),
-            LeadingRedirects::None => no_head(p, env),
-        }
     }
     args(p);
     m.complete(p, NodeKind::Command);
 }
 
-/// Whether redirects came before a command's head.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum LeadingRedirects {
-    None,
-    /// They did, and were reported as this error.
-    Reported(ErrorId),
-}
-
-/// Redirects before the head: one error, at the first one, which says a redirect comes before
-/// the head. If no head follows, [`only_redirects`] revises it.
-fn leading_redirects(p: &mut Parser) -> LeadingRedirects {
+/// Redirects before a command's head, which is an error that [`command`] reports once it
+/// knows whether a head follows. Returns the first redirect's range, if there were any.
+fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
+    let start = p.position();
     if !p.at_set(REDIRECT) {
-        return LeadingRedirects::None;
+        return None;
     }
-    let range = p.current_range();
-    let error = p.error(range, ParseErrorKind::RedirectBeforeHead);
     redirect(p);
-    p.extend_error(error);
+    let first = p.range_since(start);
     let mut progress = Progress::default();
     while p.at_set(REDIRECT) {
         progress.advanced(p);
         redirect(p);
     }
-    LeadingRedirects::Reported(error)
+    Some(first)
 }
 
-/// A command of redirects, possibly after environment assignments, and no head: the error at
-/// its first redirect becomes one that there is no command, over the whole command so far.
-fn only_redirects(p: &mut Parser, start: usize, error: ErrorId) {
-    let range = p.range_since(start);
-    p.revise_error(error, range, ParseErrorKind::NoCommand);
-}
-
-/// A command with neither a head nor redirects.
-fn no_head(p: &mut Parser, env: Option<Range<u32>>) {
-    match env {
-        Some(range) => {
+/// The one error, if any, for what comes before a command's head: redirects before it, or
+/// no head at all. With no head, the error covers the whole command so far: its redirects
+/// and any assignments before them, or the assignments alone.
+fn report_misplaced(
+    p: &mut Parser,
+    start: usize,
+    env: Option<Range<u32>>,
+    redirects: Option<Range<u32>>,
+    has_head: bool,
+) {
+    match (redirects, env, has_head) {
+        (Some(first), _, true) => {
+            p.error(first, ParseErrorKind::RedirectBeforeHead);
+        }
+        (None, _, true) => {}
+        (Some(_), _, false) => {
+            p.error(p.range_since(start), ParseErrorKind::NoCommand);
+        }
+        (None, Some(range), false) => {
             p.error(range, ParseErrorKind::EnvWithoutCommand);
         }
-        None => {
+        (None, None, false) => {
             p.error_missing(Expected::Command);
         }
     }
