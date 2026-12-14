@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use proptest::prelude::*;
 use trsh_lexer::TokenKind;
-use trsh_parser::{MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
+use trsh_parser::{MAX_RECURSION, MAX_TREE_DEPTH, NodeKind, Sink, parse, replay};
 use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
 
 use crate::common;
@@ -286,7 +286,7 @@ proptest! {
     #[test]
     fn long_chains(
         chain in prop::sample::select(CHAINS.to_vec()),
-        count in prop_oneof![0..4 * MAX_TREE_DEPTH, 0..100_000usize],
+        count in prop_oneof![0..4 * MAX_RECURSION, 0..100_000usize],
         tail in syntax_heavy(),
     ) {
         let (head, unit) = chain;
@@ -342,6 +342,7 @@ fn found_by_properties() {
         " \\\n",
         "\\\n  \n  :",
         "\\\n\n  ;",
+        "<...\"==b${x=1+",
     ] {
         check_all(src);
     }

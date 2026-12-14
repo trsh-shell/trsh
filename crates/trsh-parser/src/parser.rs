@@ -59,9 +59,18 @@ pub(crate) struct Parser {
     mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
-    /// The nodes started and not yet completed, outermost first: the height of the tallest
-    /// node completed inside each so far. Its length is the depth of the next node started.
+    /// The nodes started and not yet completed, outermost first: the reach of each so far.
     open: Vec<usize>,
+    /// The recursion level the parser is at.
+    level: Level,
+}
+
+/// A recursion level: how deep it is, the top level being 1, and how many nodes were open
+/// when it was entered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Level {
+    depth: usize,
+    open_before: usize,
 }
 
 /// An error the parser reported, by its index in the list.
@@ -88,17 +97,33 @@ pub(crate) enum Marked {
     LexerToken,
 }
 
-/// The most nodes nested in a tree the parser emits, the root included: blocks, brackets,
-/// operator chains, prefix operators and `if` expressions all count. Deeper code is skipped,
-/// with one error, so every pass over the tree can recurse once per node.
-pub const MAX_TREE_DEPTH: usize = 1024;
+/// The recursion budget: the most levels the grammar nests, the top level included. A level
+/// is entered where the grammar recurses: at each block, command line and expression, so at
+/// each operand of an operator, prefix operators and `else if` included. Wrapping a node
+/// already parsed, as `a` in `a + b`, takes the wrapper one level past the deepest one in the
+/// node, so a left-nested chain counts one level per operator, as a right-nested one does.
+/// Deeper code is skipped, with one error.
+///
+/// Blocks nest only in blocks, which the lexer keeps within [`MAX_NESTING`], so a block never
+/// runs out of levels.
+pub const MAX_RECURSION: usize = 256;
 
-/// The most nodes the grammar starts, one inside another, between two checks of
-/// [`Parser::room_to_nest`]: from an expression or command line to the next, through a word,
-/// a string and a `${` or `$(`; or through a map entry, its key, a string and a `${`.
-/// Statements nest only in blocks, which the lexer keeps within `MAX_NESTING`, so they are
-/// far from the budget and aren't checked.
-const NODES_BETWEEN_CHECKS: usize = 8;
+const _: () = assert!(
+    MAX_NESTING < MAX_RECURSION,
+    "a block, at most MAX_NESTING deep under the top level, always has a level"
+);
+
+/// The most nodes the grammar starts one inside another in one level, as from a command line
+/// through its pipeline, command, head, spread, parts, string and `${`, to the next level or
+/// to an `Error` skipped before the `}`. The parser asserts it at every node it starts,
+/// whatever the depth.
+pub const MAX_NODES_PER_LEVEL: usize = 9;
+
+/// The most nodes nested in a tree the parser emits, the root included: at most
+/// [`MAX_NODES_PER_LEVEL`] in each of [`MAX_RECURSION`] levels, a wrapper taking a level of its
+/// own. So every pass over the tree can recurse once per node. The parser checks every tree
+/// it emits against it.
+pub const MAX_TREE_DEPTH: usize = MAX_RECURSION * MAX_NODES_PER_LEVEL;
 
 impl Parser {
     pub(crate) fn new(tokens: &[Token]) -> Parser {
@@ -130,6 +155,10 @@ impl Parser {
             mark: None,
             nesting: Vec::new(),
             open: Vec::new(),
+            level: Level {
+                depth: 1,
+                open_before: 0,
+            },
         }
     }
 
@@ -141,6 +170,7 @@ impl Parser {
         );
         assert!(self.nesting.is_empty(), "every block and bracket is left");
         assert!(self.open.is_empty(), "every node is completed");
+        assert_eq!(self.level.depth, 1, "every level is left");
         let events: Vec<Event> = self.events.into_iter().map(finish_event).collect();
         event::check_tree(&events, self.significant.len());
         let mut errors = self.errors;
@@ -229,12 +259,12 @@ impl Parser {
 
     pub(crate) fn start(&mut self) -> Marker {
         assert!(
-            self.open.len() < MAX_TREE_DEPTH,
-            "the grammar keeps the tree within MAX_TREE_DEPTH"
+            self.open.len() - self.level.open_before < MAX_NODES_PER_LEVEL,
+            "the grammar nests at most MAX_NODES_PER_LEVEL nodes in one level"
         );
         let index = self.events.len();
         self.events.push(RawEvent::Pending);
-        self.open.push(0);
+        self.open.push(self.level.depth);
         Marker {
             index,
             depth: self.open.len(),
@@ -246,10 +276,14 @@ impl Parser {
     /// Parses a block, from its `Indent`, one level deeper.
     pub(crate) fn in_block<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
         debug_assert!(self.at(TokenKind::Indent), "a block starts at an Indent");
-        self.nested(Nest::Block, parse)
+        assert!(
+            self.level.depth <= MAX_NESTING,
+            "blocks nest only in blocks, which the lexer keeps within MAX_NESTING"
+        );
+        self.nested(Nest::Block, |p| p.next_level(parse))
     }
 
-    /// Parses a bracketed construct closed by `closer`, from its opener, one level deeper.
+    /// Parses a bracketed construct closed by `closer`, from its opener, one bracket deeper.
     pub(crate) fn in_bracket<T>(
         &mut self,
         closer: TokenKind,
@@ -259,8 +293,8 @@ impl Parser {
         self.nested(Nest::Bracket(closer), parse)
     }
 
-    /// The lexer keeps blocks and brackets within [`MAX_NESTING`]. The tree budget,
-    /// [`MAX_TREE_DEPTH`], bounds everything else that nests.
+    /// The lexer keeps blocks and brackets within [`MAX_NESTING`]. The recursion budget,
+    /// [`MAX_RECURSION`], bounds everything else that nests.
     fn nested<T>(&mut self, nest: Nest, parse: impl FnOnce(&mut Parser) -> T) -> T {
         self.nesting.push(nest);
         debug_assert!(
@@ -272,36 +306,51 @@ impl Parser {
         parsed
     }
 
-    /// Whether a construct may start here and stay within [`MAX_TREE_DEPTH`] up to the next
-    /// check: an expression, a command line, a prefix operator or an `else if`.
-    pub(crate) fn room_to_nest(&self) -> bool {
-        self.open.len() + NODES_BETWEEN_CHECKS <= MAX_TREE_DEPTH
+    /// Parses a construct the grammar recurses into, one level deeper: a command line or an
+    /// expression. Past [`MAX_RECURSION`], skips the rest of it instead, with one error.
+    pub(crate) fn recurse(&mut self, parse: impl FnOnce(&mut Parser)) {
+        if self.level.depth < MAX_RECURSION {
+            self.next_level(parse);
+        } else {
+            self.skip_too_deep();
+        }
     }
 
-    /// Whether `node` may be wrapped in one more node here, within [`MAX_TREE_DEPTH`].
-    pub(crate) fn room_to_wrap(&self, node: CompletedMarker) -> bool {
-        self.open.len() + 1 + node.height <= MAX_TREE_DEPTH
+    fn next_level<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
+        assert!(self.level.depth < MAX_RECURSION, "a level is in the budget");
+        let next = Level {
+            depth: self.level.depth + 1,
+            open_before: self.open.len(),
+        };
+        let outer = std::mem::replace(&mut self.level, next);
+        let parsed = parse(self);
+        assert_eq!(self.level, next, "levels are left innermost first");
+        assert_eq!(
+            self.open.len(),
+            next.open_before,
+            "a level completes its nodes"
+        );
+        self.level = outer;
+        parsed
     }
 
-    /// Skips the rest of a construct with no room to nest, up to the end of the line or of
-    /// the enclosing bracket, in an `Error` node with one error. Everything around it then
+    /// Skips the rest of a construct past the recursion budget, up to the end of the line or
+    /// of the enclosing bracket, in an `Error` node with one error. Everything around it then
     /// ends at the same spot, where nothing more is reported, so a run too deep gives one
-    /// error. Returns the node, if there was anything to skip.
+    /// error.
     ///
     /// Like [`recover`](Parser::recover), reports nothing new if something was reported here:
     /// the skipped tokens extend a parser error here, and are part of an invalid token's.
-    pub(crate) fn skip_too_deep(&mut self) -> Option<CompletedMarker> {
+    pub(crate) fn skip_too_deep(&mut self) {
         let marked = self.marked();
-        let (node, range) = if self.at_set(CLOSERS) || self.at_cut() {
-            (None, self.current_range())
+        let range = if self.at_set(CLOSERS) || self.at_cut() {
+            self.current_range()
         } else {
             let start = self.pos;
             let m = self.start();
             self.bump_to_cut();
-            (
-                Some(m.complete(self, NodeKind::Error)),
-                self.range_since(start),
-            )
+            m.complete(self, NodeKind::Error);
+            self.range_since(start)
         };
         match marked {
             None => {
@@ -313,7 +362,6 @@ impl Parser {
             }
             Some(Marked::LexerToken) => self.mark_spot(Marked::LexerToken),
         }
-        node
     }
 
     // Errors
@@ -714,7 +762,7 @@ fn finish_event(event: RawEvent) -> Event {
 #[must_use = "a marker must be completed"]
 pub(crate) struct Marker {
     index: usize,
-    /// The node's depth while it is open: its place in [`Parser::open`].
+    /// The node's place in [`Parser::open`] while it is open.
     depth: usize,
 }
 
@@ -722,9 +770,9 @@ impl Marker {
     /// Completes the node, which is the innermost open one.
     pub(crate) fn complete(self, p: &mut Parser, kind: NodeKind) -> CompletedMarker {
         assert_eq!(p.open.len(), self.depth, "nodes complete innermost first");
-        let height = p.open.pop().expect("an open node") + 1;
+        let reach = p.open.pop().expect("an open node");
         if let Some(parent) = p.open.last_mut() {
-            *parent = (*parent).max(height);
+            *parent = (*parent).max(reach);
         }
         match p.events[self.index] {
             RawEvent::Pending => {
@@ -741,7 +789,7 @@ impl Marker {
         CompletedMarker {
             index: self.index,
             kind,
-            height,
+            reach,
         }
     }
 }
@@ -750,8 +798,9 @@ impl Marker {
 pub(crate) struct CompletedMarker {
     index: usize,
     kind: NodeKind,
-    /// The most nodes nested in it, itself included.
-    height: usize,
+    /// The deepest level of any node in it: the level it was started at, or the level past
+    /// the deepest one in the node it wraps, or the deepest level in a node inside it.
+    reach: usize,
 }
 
 impl CompletedMarker {
@@ -759,14 +808,21 @@ impl CompletedMarker {
         self.kind
     }
 
-    /// Starts a node that will wrap this one. The caller checks [`Parser::room_to_wrap`].
+    /// Whether this node may be wrapped in one more node: the wrapper takes the level past
+    /// the deepest one in it, which must be within [`MAX_RECURSION`].
+    pub(crate) fn room_to_wrap(self) -> bool {
+        self.reach < MAX_RECURSION
+    }
+
+    /// Starts a node that will wrap this one, one level past the deepest one in it. The caller
+    /// checks [`room_to_wrap`](CompletedMarker::room_to_wrap).
     pub(crate) fn precede(self, p: &mut Parser) -> Marker {
         assert!(
-            p.room_to_wrap(self),
-            "the grammar keeps the tree within MAX_TREE_DEPTH"
+            self.room_to_wrap(),
+            "the grammar keeps wrappers within MAX_RECURSION"
         );
         let parent = p.start();
-        *p.open.last_mut().expect("the wrapper is open") = self.height;
+        *p.open.last_mut().expect("the wrapper is open") = self.reach + 1;
         let distance = (parent.index - self.index) as u32;
         match &mut p.events[self.index] {
             RawEvent::Open { forward_parent, .. } => {

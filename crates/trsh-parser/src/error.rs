@@ -3,7 +3,7 @@ use std::ops::Range;
 
 use trsh_lexer::{StmtKeyword, TokenKind};
 
-use crate::parser::MAX_TREE_DEPTH;
+use crate::parser::MAX_RECURSION;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
@@ -36,7 +36,7 @@ pub enum ParseErrorKind {
     ExprArgNotWhole,
     /// `not` as the operand of a tighter operator, as in `a + not b`.
     MisplacedNot,
-    /// Code nested past [`MAX_TREE_DEPTH`] nodes, as in a chain of 100,000 `+`s; the rest of
+    /// Code nested past [`MAX_RECURSION`] levels, as in a chain of 100,000 `+`s; the rest of
     /// the construct is skipped.
     TooDeeplyNested,
     /// `else if` instead of `elif`.
@@ -180,7 +180,7 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::TooDeeplyNested => write!(
                 f,
-                "this nests too deeply: blocks, brackets and operators together must not nest more than {MAX_TREE_DEPTH} deep"
+                "this nests too deeply: blocks, brackets and operators together must not nest more than {MAX_RECURSION} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
             ParseErrorKind::EnvWithoutCommand => f.write_str(
