@@ -678,3 +678,180 @@ fn empty_source() {
     "]],
     );
 }
+
+#[test]
+fn keyword_followed_by_an_expression_start() {
+    check(
+        "if(x > 1)\n    echo big\nreturn$x\nif-up eth0\n",
+        &expect![[r#"
+            SourceFile
+              IfStmt
+                IfKw "if"
+                ParenExpr
+                  LParen "("
+                  BinaryExpr
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    Gt ">"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  RParen ")"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "big"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              ReturnStmt
+                ReturnKw "return"
+                VarRef
+                  Var "$x"
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "if-up"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "eth0"
+                      WordEnd ""
+                Newline "\n"
+            error 29..31: use a bare name here: write `name`, not `$name`
+        "#]],
+    );
+}
+
+#[test]
+fn nested_blocks_end_at_their_dedents() {
+    check(
+        "for x in xs\n    if a\n        # above\n        echo a\n    echo b\necho c\n",
+        &expect![[r##"
+            SourceFile
+              ForStmt
+                ForKw "for"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                InKw "in"
+                Whitespace " "
+                NameRef
+                  Ident "xs"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      Comment "# above"
+                      TriviaNewline "\n"
+                      Whitespace "        "
+                      CommandStmt
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "a"
+                              WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "c"
+                      WordEnd ""
+                Newline "\n"
+        "##]],
+    );
+}
+
+#[test]
+fn places() {
+    check(
+        "set a.b[c + 1].d = 1\nunset xs[0]\n",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "a"
+                  Dot "."
+                  Ident "b"
+                  LBracket "["
+                  BinaryExpr
+                    NameRef
+                      Ident "c"
+                    Whitespace " "
+                    Plus "+"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  RBracket "]"
+                  Dot "."
+                  Ident "d"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              UnsetStmt
+                UnsetKw "unset"
+                Whitespace " "
+                Place
+                  Ident "xs"
+                  LBracket "["
+                  Literal
+                    Int "0"
+                  RBracket "]"
+                Newline "\n"
+        "#]],
+    );
+}

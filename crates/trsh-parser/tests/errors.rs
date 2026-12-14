@@ -2270,3 +2270,805 @@ fn if_expressions_within_the_budget() {
     let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(depth));
     assert_eq!(diagnostics(&chain), Vec::<String>::new());
 }
+
+// Reserved keywords: one error per construct, which is skipped with its block.
+
+#[test]
+fn match_statement_is_not_supported() {
+    check(
+        "match $(grep -q TODO main.rs)\n    ok -> echo found\n    exit 1 -> echo none\necho next\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                MatchKw "match"
+                Whitespace " "
+                DollarParen "$("
+                WordText "grep"
+                WordEnd ""
+                Whitespace " "
+                WordText "-q"
+                WordEnd ""
+                Whitespace " "
+                WordText "TODO"
+                WordEnd ""
+                Whitespace " "
+                WordText "main.rs"
+                WordEnd ""
+                RParen ")"
+                Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "ok"
+                WordEnd ""
+                Whitespace " "
+                WordText "-"
+                WordEnd ""
+                RedirectOut ">"
+                Whitespace " "
+                WordText "echo"
+                WordEnd ""
+                Whitespace " "
+                WordText "found"
+                WordEnd ""
+                Newline "\n"
+                Whitespace "    "
+                WordText "exit"
+                WordEnd ""
+                Whitespace " "
+                WordText "1"
+                WordEnd ""
+                Whitespace " "
+                WordText "-"
+                WordEnd ""
+                RedirectOut ">"
+                Whitespace " "
+                WordText "echo"
+                WordEnd ""
+                Whitespace " "
+                WordText "none"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "next"
+                      WordEnd ""
+                Newline "\n"
+            error 0..5: `match` is not supported yet
+        "#]],
+    );
+}
+
+#[test]
+fn try_with_finally_is_one_error() {
+    check(
+        "try\n    git fetch\nwith\n    exit 1 -> fail \"x\"\nfinally\n    git stash pop\necho next\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                TryKw "try"
+                Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "git"
+                WordEnd ""
+                Whitespace " "
+                WordText "fetch"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+                WithKw "with"
+                Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "exit"
+                WordEnd ""
+                Whitespace " "
+                WordText "1"
+                WordEnd ""
+                Whitespace " "
+                WordText "-"
+                WordEnd ""
+                RedirectOut ">"
+                Whitespace " "
+                WordText "fail"
+                WordEnd ""
+                Whitespace " "
+                DoubleQuote "\""
+                StrText "x"
+                DoubleQuote "\""
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+                FinallyKw "finally"
+                Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "git"
+                WordEnd ""
+                Whitespace " "
+                WordText "stash"
+                WordEnd ""
+                Whitespace " "
+                WordText "pop"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "next"
+                      WordEnd ""
+                Newline "\n"
+            error 0..3: `try` is not supported yet
+        "#]],
+    );
+}
+
+#[test]
+fn with_and_finally_alone_are_not_supported() {
+    check(
+        "with\n    a\nfinally\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                WithKw "with"
+                Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "a"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+                FinallyKw "finally"
+                Newline "\n"
+            error 0..4: `with` is not supported yet
+        "#]],
+    );
+}
+
+#[test]
+fn reserved_keyword_in_an_expression() {
+    check(
+        "let branch = match $(git branch)\n    ok b -> b\nlet n = try num(input) with\n    error _ -> 0\nlet x = f(try y, 2)\nlet z = a with b\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Ident "branch"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
+                  Error
+                    MatchKw "match"
+                    Whitespace " "
+                    DollarParen "$("
+                    WordText "git"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "branch"
+                    WordEnd ""
+                    RParen ")"
+                  Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "ok"
+                WordEnd ""
+                Whitespace " "
+                WordText "b"
+                WordEnd ""
+                Whitespace " "
+                WordText "-"
+                WordEnd ""
+                RedirectOut ">"
+                Whitespace " "
+                WordText "b"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              Error
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Ident "n"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
+                  Error
+                    TryKw "try"
+                    Whitespace " "
+                    Ident "num"
+                    LParen "("
+                    Ident "input"
+                    RParen ")"
+                    Whitespace " "
+                    WithKw "with"
+                  Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "error"
+                WordEnd ""
+                Whitespace " "
+                WordText "_"
+                WordEnd ""
+                Whitespace " "
+                WordText "-"
+                WordEnd ""
+                RedirectOut ">"
+                Whitespace " "
+                WordText "0"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    Error
+                      TryKw "try"
+                      Whitespace " "
+                      Ident "y"
+                      Comma ","
+                      Whitespace " "
+                      Int "2"
+                    RParen ")"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "z"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                NameRef
+                  Ident "a"
+                Whitespace " "
+                Error
+                  WithKw "with"
+                  Whitespace " "
+                  Ident "b"
+                Newline "\n"
+            error 13..18: `match` is not supported yet
+            error 55..58: `try` is not supported yet
+            error 102..105: `try` is not supported yet
+            error 122..126: `with` is not supported yet
+        "#]],
+    );
+}
+
+// A block under a line that ended in an error is part of that error.
+
+#[test]
+fn block_under_an_error_line() {
+    check(
+        "let x = 1 2\n    echo a\necho b\n",
+        &expect![[r#"
+            SourceFile
+              Error
+                LetStmt
+                  LetKw "let"
+                  Whitespace " "
+                  Ident "x"
+                  Whitespace " "
+                  Eq "="
+                  Whitespace " "
+                  Literal
+                    Int "1"
+                  Whitespace " "
+                  Error
+                    Int "2"
+                  Newline "\n"
+                Indent ""
+                Whitespace "    "
+                WordText "echo"
+                WordEnd ""
+                Whitespace " "
+                WordText "a"
+                WordEnd ""
+                Newline "\n"
+                Dedent ""
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "b"
+                      WordEnd ""
+                Newline "\n"
+            error 10..11: expected the end of the line, found a number
+        "#]],
+    );
+}
+
+// Places.
+
+#[test]
+fn place_must_start_with_a_name() {
+    check(
+        "set [1][0] = 2\nset f(x).y = 1\nset = 1\nunset\nset $x.y = 1\n",
+        &expect![[r#"
+            SourceFile
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Error
+                    LBracket "["
+                    Int "1"
+                    RBracket "]"
+                    LBracket "["
+                    Int "0"
+                    RBracket "]"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "2"
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Ident "f"
+                  Error
+                    LParen "("
+                    Ident "x"
+                    RParen ")"
+                    Dot "."
+                    Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              UnsetStmt
+                UnsetKw "unset"
+                Place
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Var "$x"
+                  Dot "."
+                  Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+            error 4..10: the target must be a name, a field or an index
+            error 19..25: the target must be a name, a field or an index
+            error 33..33: expected a name, found `=`
+            error 43..43: expected a name, found the end of the line
+            error 48..50: use a bare name here: write `name`, not `$name`
+        "#]],
+    );
+}
+
+// Command heads.
+
+#[test]
+fn redirect_before_head() {
+    check(
+        "> out echo hi\n> out\nFOO=1 > out\nFOO=1\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    Redirect
+                      RedirectOut ">"
+                      Whitespace " "
+                      Word
+                        WordText "out"
+                        WordEnd ""
+                    Whitespace " "
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "hi"
+                      WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    Redirect
+                      RedirectOut ">"
+                      Whitespace " "
+                      Word
+                        WordText "out"
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    EnvAssign
+                      EnvName "FOO"
+                      Eq "="
+                      Word
+                        WordText "1"
+                      WordEnd ""
+                    Whitespace " "
+                    Redirect
+                      RedirectOut ">"
+                      Whitespace " "
+                      Word
+                        WordText "out"
+                        WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    EnvAssign
+                      EnvName "FOO"
+                      Eq "="
+                      Word
+                        WordText "1"
+                      WordEnd ""
+                Newline "\n"
+            error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
+            error 14..19: a command must start with its name: put redirects after it, as in `echo hi > out`
+            error 20..25: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+            error 32..37: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+        "#]],
+    );
+}
+
+// List recovery: one error per bad element, and the list goes on.
+
+#[test]
+fn bad_list_elements() {
+    check(
+        "f(a b)\nlet m = {a: 1 b: 2}\nlet l = [1 2, 3]\nf(a b(c, d), e)\n",
+        &expect![[r#"
+            SourceFile
+              ExprStmt
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Error
+                      Ident "b"
+                    RParen ")"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "m"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                MapExpr
+                  LBrace "{"
+                  MapEntry
+                    Ident "a"
+                    Colon ":"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                  Whitespace " "
+                  Error
+                    Ident "b"
+                    Colon ":"
+                    Whitespace " "
+                    Int "2"
+                  RBrace "}"
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "l"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  Literal
+                    Int "1"
+                  Whitespace " "
+                  Error
+                    Int "2"
+                  Comma ","
+                  Whitespace " "
+                  Literal
+                    Int "3"
+                  RBracket "]"
+                Newline "\n"
+              ExprStmt
+                CallExpr
+                  NameRef
+                    Ident "f"
+                  ArgList
+                    LParen "("
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Error
+                      Ident "b"
+                      LParen "("
+                      Ident "c"
+                      Comma ","
+                      Whitespace " "
+                      Ident "d"
+                      RParen ")"
+                    Comma ","
+                    Whitespace " "
+                    NameRef
+                      Ident "e"
+                    RParen ")"
+                Newline "\n"
+            error 4..5: expected `,`, found a name
+            error 21..25: expected `,`, found a name
+            error 38..39: expected `,`, found a number
+            error 48..55: expected `,`, found a name
+        "#]],
+    );
+}
+
+#[test]
+fn bad_param_keeps_its_close_paren() {
+    check(
+        "fn f(1, b)\n    return b\n",
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Error
+                      Int "1"
+                  Comma ","
+                  Whitespace " "
+                  Param
+                    Ident "b"
+                  RParen ")"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    Whitespace " "
+                    NameRef
+                      Ident "b"
+                    Newline "\n"
+                  Dedent ""
+            error 5..6: expected a name, found a number
+        "#]],
+    );
+}
+
+// A bracket the lexer cut is reported once, by the lexer.
+
+#[test]
+fn cut_command_substitution() {
+    check(
+        "echo $(\necho (\nlet x = [1 +\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      CommandSubst
+                        DollarParen "$("
+                        Pipeline
+                          Command
+                      WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    ExprArg
+                      LParen "("
+                      WordEnd ""
+                Newline "\n"
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                ListExpr
+                  LBracket "["
+                  BinaryExpr
+                    Literal
+                      Int "1"
+                    Whitespace " "
+                    Plus "+"
+                Newline "\n"
+            lex error 5..7: this `$(` must be closed with `)`
+            lex error 13..14: this `(` must be closed with `)`
+            lex error 23..24: this `[` must be closed with `]`
+        "#]],
+    );
+}
+
+#[test]
+fn var_where_a_name_belongs() {
+    check(
+        "let $x = 1\nfor $i in xs\n    echo\nlet y = $z\nset $w = 2\n",
+        &expect![[r#"
+            SourceFile
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Var "$x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
+              ForStmt
+                ForKw "for"
+                Whitespace " "
+                Var "$i"
+                Whitespace " "
+                InKw "in"
+                Whitespace " "
+                NameRef
+                  Ident "xs"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              LetStmt
+                LetKw "let"
+                Whitespace " "
+                Ident "y"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                VarRef
+                  Var "$z"
+                Newline "\n"
+              SetStmt
+                SetKw "set"
+                Whitespace " "
+                Place
+                  Var "$w"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "2"
+                Newline "\n"
+            error 4..6: use a bare name here: write `name`, not `$name`
+            error 15..17: use a bare name here: write `name`, not `$name`
+            error 41..43: use a bare name here: write `name`, not `$name`
+            error 48..50: use a bare name here: write `name`, not `$name`
+        "#]],
+    );
+}
+
+#[test]
+fn malformed_signature_words() {
+    check(
+        "cmd c --long/-s -v/-x 1bad ...2 --empty=\n    echo\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                SigName "c"
+                WordEnd ""
+                Whitespace " "
+                Signature
+                  SwitchParam
+                    LongFlag "--long"
+                    Error
+                      Slash "/"
+                      ShortFlag "-s"
+                    WordEnd ""
+                  Whitespace " "
+                  SwitchParam
+                    ShortFlag "-v"
+                    Slash "/"
+                    Error
+                      ShortFlag "-x"
+                    WordEnd ""
+                  Whitespace " "
+                  Error
+                    Error "1bad"
+                    WordEnd ""
+                  Whitespace " "
+                  RestParam
+                    DotDotDot "..."
+                    Error "2"
+                    WordEnd ""
+                  Whitespace " "
+                  OptionParam
+                    LongFlag "--empty"
+                    Eq "="
+                    WordEnd ""
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 12..15: expected the end of the word, found `/`
+            error 19..21: expected a long flag like `--verbose`, found a flag
+            error 40..40: expected a default value, found the end of the word
+            lex error 22..26: unexpected `1` in a signature: each word must be a name, `...name` or a flag
+            lex error 30..31: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}

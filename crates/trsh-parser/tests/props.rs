@@ -202,3 +202,20 @@ proptest! {
         check_all(&src);
     }
 }
+
+/// Inputs the properties once failed on.
+#[test]
+fn found_by_properties() {
+    for src in [
+        "()",
+        "let let and ",
+        "match \n    a",
+        "set cmd build\n    cd ./frontend\n",
+        "let x = (\"\n    (",
+        "let cfg = {h)ost: \"localhost\", port: 8080}\n",
+        "let names = adults(users,] min_age = 21)\n",
+        "let cfg = {hmatch and ost: \"localhost\"}\n",
+    ] {
+        check_all(src);
+    }
+}

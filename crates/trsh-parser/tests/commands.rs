@@ -638,3 +638,207 @@ fn multiline_string() {
         "#]],
     );
 }
+
+#[test]
+fn command_heads() {
+    check(
+        "$cmd a\n\"quoted cmd\" a\n(f(x)) a\n...$argv\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        Var "$cmd"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        DqString
+                          DoubleQuote "\""
+                          StrText "quoted cmd"
+                          DoubleQuote "\""
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      ExprArg
+                        LParen "("
+                        CallExpr
+                          NameRef
+                            Ident "f"
+                          ArgList
+                            LParen "("
+                            NameRef
+                              Ident "x"
+                            RParen ")"
+                        RParen ")"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a"
+                      WordEnd ""
+                Newline "\n"
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Spread
+                        DotDotDot "..."
+                        Word
+                          Var "$argv"
+                        WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn paren_inside_a_word_is_text() {
+    check(
+        "echo a(b) (x).txt\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "a(b)"
+                      WordEnd ""
+                    Whitespace " "
+                    ExprArg
+                      LParen "("
+                      NameRef
+                        Ident "x"
+                      RParen ")"
+                      Error
+                        WordText ".txt"
+                      WordEnd ""
+                Newline "\n"
+            error 13..17: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+        "#]],
+    );
+}
+
+#[test]
+fn trivia_inside_a_word() {
+    check(
+        "echo foo\\\nbar baz\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "foo"
+                      LineContinuation "\\\n"
+                      WordText "bar"
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      WordText "baz"
+                      WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn strings_are_never_split() {
+    check(
+        "echo \"a\\q b\" \"x\\\ny\" \"$ z\"\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        StrText "a"
+                        Escape "\\q"
+                        StrText " b"
+                        DoubleQuote "\""
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        StrText "x"
+                        Escape "\\\n"
+                        StrText "y"
+                        DoubleQuote "\""
+                      WordEnd ""
+                    Whitespace " "
+                    Word
+                      DqString
+                        DoubleQuote "\""
+                        Error "$"
+                        StrText " z"
+                        DoubleQuote "\""
+                      WordEnd ""
+                Newline "\n"
+            lex error 7..9: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            lex error 21..22: `$` must be followed by a name, `(` or `{`; write `\$` for a literal dollar sign
+        "#]],
+    );
+}
+
+#[test]
+fn command_substitution_has_a_pipeline() {
+    check(
+        "echo $(ls)\n",
+        &expect![[r#"
+            SourceFile
+              CommandStmt
+                Pipeline
+                  Command
+                    CommandHead
+                      Word
+                        WordText "echo"
+                        WordEnd ""
+                    Whitespace " "
+                    Word
+                      CommandSubst
+                        DollarParen "$("
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "ls"
+                                WordEnd ""
+                        RParen ")"
+                      WordEnd ""
+                Newline "\n"
+        "#]],
+    );
+}
