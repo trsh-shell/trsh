@@ -1,0 +1,19 @@
+[package]
+name = "trsh-syntax"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+syntree.workspace = true
+trsh-diag.workspace = true
+trsh-lexer.workspace = true
+trsh-parser.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+proptest.workspace = true
+trsh-test-support.workspace = true

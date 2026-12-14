@@ -1,0 +1,258 @@
+//! Handles to the tree's nodes and tokens.
+
+use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::ops::Range;
+
+use syntree::FlavorDefault;
+use trsh_lexer::{LexErrorId, TokenKind};
+use trsh_parser::{ErrorCause, NodeKind, SyntaxKind};
+
+use crate::build::Value;
+
+type Node<'a> = syntree::Node<'a, Value, FlavorDefault>;
+type Token<'a> = syntree::Token<'a, Value, FlavorDefault>;
+pub(crate) type Element<'a> = syntree::Element<'a, Value, FlavorDefault>;
+
+/// A node of a [`SyntaxTree`](crate::SyntaxTree): a kind, and children that are nodes and
+/// tokens. Copied freely; two handles are equal if they are to the same node of the same tree.
+#[derive(Clone, Copy)]
+pub struct SyntaxNode<'a> {
+    text: &'a str,
+    node: Node<'a>,
+}
+
+/// A token of a [`SyntaxTree`](crate::SyntaxTree): a kind and the text of its range, which is
+/// empty for a zero-width token such as `WordEnd`. Equal like [`SyntaxNode`].
+#[derive(Clone, Copy)]
+pub struct SyntaxToken<'a> {
+    text: &'a str,
+    token: Token<'a>,
+}
+
+/// A child of a node: a node or a token.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SyntaxElement<'a> {
+    Node(SyntaxNode<'a>),
+    Token(SyntaxToken<'a>),
+}
+
+impl<'a> SyntaxNode<'a> {
+    pub(crate) fn new(text: &'a str, node: Node<'a>) -> SyntaxNode<'a> {
+        SyntaxNode { text, node }
+    }
+
+    pub fn kind(self) -> NodeKind {
+        self.parser_node().kind()
+    }
+
+    /// The diagnostic an `Error` or `Missing` node stands for; `None` for any other node.
+    pub fn cause(self) -> Option<ErrorCause> {
+        self.parser_node().cause()
+    }
+
+    /// The node's range in the source: from where it opened to the end of its last token, its
+    /// trivia included. A `Missing` node is empty, right after the token before it.
+    pub fn range(self) -> Range<u32> {
+        let span = self.node.span();
+        span.start..span.end
+    }
+
+    /// The source text of [`range`](SyntaxNode::range).
+    pub fn text(self) -> &'a str {
+        slice(self.text, self.range())
+    }
+
+    /// The node this one is a child of; `None` for the root.
+    pub fn parent(self) -> Option<SyntaxNode<'a>> {
+        self.node
+            .parent()
+            .map(|node| SyntaxNode::new(self.text, node))
+    }
+
+    /// Every child, nodes and tokens, trivia included, in source order.
+    pub fn children(self) -> impl DoubleEndedIterator<Item = SyntaxElement<'a>> + Clone + 'a {
+        let text = self.text;
+        self.node
+            .children()
+            .with_trivia()
+            .map(move |element| SyntaxElement::new(text, element))
+    }
+
+    /// The children that aren't trivia, in source order: nodes, and tokens that are neither
+    /// whitespace, comments, line continuations nor `TriviaNewline`s.
+    pub fn significant_children(
+        self,
+    ) -> impl DoubleEndedIterator<Item = SyntaxElement<'a>> + Clone + 'a {
+        let text = self.text;
+        self.node
+            .children()
+            .map(move |element| SyntaxElement::new(text, element))
+    }
+
+    /// The first child token of `kind`.
+    pub fn first_child_token(self, kind: TokenKind) -> Option<SyntaxToken<'a>> {
+        self.children()
+            .filter_map(SyntaxElement::into_token)
+            .find(|token| token.kind() == kind)
+    }
+
+    fn parser_node(self) -> trsh_parser::Node {
+        match self.node.value() {
+            Value::Node(node) => node,
+            Value::Token { kind, .. } => panic!("a syntree node holds a node, not {kind:?}"),
+        }
+    }
+}
+
+impl<'a> SyntaxToken<'a> {
+    pub(crate) fn new(text: &'a str, token: Token<'a>) -> SyntaxToken<'a> {
+        SyntaxToken { text, token }
+    }
+
+    pub fn kind(self) -> TokenKind {
+        let (kind, _) = self.value();
+        kind
+    }
+
+    /// The lexer error an `Error`, `Cut` or `CutBlock` token stands for; `None` for any other
+    /// token.
+    pub fn cause(self) -> Option<LexErrorId> {
+        let (_, error) = self.value();
+        error
+    }
+
+    /// The token's range in the source, empty for a zero-width token.
+    pub fn range(self) -> Range<u32> {
+        let span = self.token.span();
+        span.start..span.end
+    }
+
+    /// The source text of [`range`](SyntaxToken::range).
+    pub fn text(self) -> &'a str {
+        slice(self.text, self.range())
+    }
+
+    /// The node this token is a child of. Every token has one, since the root covers them all.
+    pub fn parent(self) -> SyntaxNode<'a> {
+        let parent = self.token.parent().expect("every token is inside the root");
+        SyntaxNode::new(self.text, parent)
+    }
+
+    fn value(self) -> (TokenKind, Option<LexErrorId>) {
+        match self.token.value() {
+            Value::Token { kind, error } => (kind, error),
+            Value::Node(node) => panic!("a syntree token holds a token, not {:?}", node.kind()),
+        }
+    }
+}
+
+impl<'a> SyntaxElement<'a> {
+    pub(crate) fn new(text: &'a str, element: Element<'a>) -> SyntaxElement<'a> {
+        match element {
+            syntree::NodeOrToken::Node(node) => SyntaxElement::Node(SyntaxNode::new(text, node)),
+            syntree::NodeOrToken::Token(token) => {
+                SyntaxElement::Token(SyntaxToken::new(text, token))
+            }
+        }
+    }
+
+    pub fn kind(self) -> SyntaxKind {
+        match self {
+            SyntaxElement::Node(node) => node.kind().into(),
+            SyntaxElement::Token(token) => token.kind().into(),
+        }
+    }
+
+    pub fn range(self) -> Range<u32> {
+        match self {
+            SyntaxElement::Node(node) => node.range(),
+            SyntaxElement::Token(token) => token.range(),
+        }
+    }
+
+    pub fn text(self) -> &'a str {
+        match self {
+            SyntaxElement::Node(node) => node.text(),
+            SyntaxElement::Token(token) => token.text(),
+        }
+    }
+
+    /// The node this element is a child of; `None` for the root.
+    pub fn parent(self) -> Option<SyntaxNode<'a>> {
+        match self {
+            SyntaxElement::Node(node) => node.parent(),
+            SyntaxElement::Token(token) => Some(token.parent()),
+        }
+    }
+
+    pub fn into_node(self) -> Option<SyntaxNode<'a>> {
+        match self {
+            SyntaxElement::Node(node) => Some(node),
+            SyntaxElement::Token(_) => None,
+        }
+    }
+
+    pub fn into_token(self) -> Option<SyntaxToken<'a>> {
+        match self {
+            SyntaxElement::Node(_) => None,
+            SyntaxElement::Token(token) => Some(token),
+        }
+    }
+}
+
+/// `range` of `text`, which a node's or token's range always is in.
+fn slice(text: &str, range: Range<u32>) -> &str {
+    &text[range.start as usize..range.end as usize]
+}
+
+impl PartialEq for SyntaxNode<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.text, other.text) && self.node.id() == other.node.id()
+    }
+}
+
+impl Eq for SyntaxNode<'_> {}
+
+impl Hash for SyntaxNode<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.node.id().hash(state);
+    }
+}
+
+impl PartialEq for SyntaxToken<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self.text, other.text) && self.token.id() == other.token.id()
+    }
+}
+
+impl Eq for SyntaxToken<'_> {}
+
+impl Hash for SyntaxToken<'_> {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.token.id().hash(state);
+    }
+}
+
+impl fmt::Debug for SyntaxNode<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Range { start, end } = self.range();
+        write!(f, "{:?}@{start}..{end}", self.kind())
+    }
+}
+
+impl fmt::Debug for SyntaxToken<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Range { start, end } = self.range();
+        write!(f, "{:?}@{start}..{end} {:?}", self.kind(), self.text())
+    }
+}
+
+impl fmt::Debug for SyntaxElement<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SyntaxElement::Node(node) => node.fmt(f),
+            SyntaxElement::Token(token) => token.fmt(f),
+        }
+    }
+}
