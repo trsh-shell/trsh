@@ -4,9 +4,12 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use index_vec::IndexVec;
 use proptest::prelude::*;
-use trsh_lexer::TokenKind;
-use trsh_parser::{ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, Sink, parse, replay};
+use trsh_lexer::{LexErrorIdx, TokenKind};
+use trsh_parser::{
+    ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
+};
 use trsh_test_support::{doc_examples, insert_wrapped, proptest_config};
 
 use crate::common;
@@ -108,8 +111,8 @@ impl Sink for Recorder {
 struct Parsed {
     diagnostics: Vec<Range<u32>>,
     nodes: Vec<Recorded>,
-    lex_errors: Vec<Vec<Range<u32>>>,
-    parse_errors: Vec<Range<u32>>,
+    lex_errors: IndexVec<LexErrorIdx, Vec<Range<u32>>>,
+    parse_errors: IndexVec<ParseErrorIdx, Range<u32>>,
     solid: Vec<Range<u32>>,
 }
 
@@ -164,7 +167,7 @@ fn check_parse(src: &str) -> Parsed {
         .map(|error| error.range.clone())
         .chain(parsed.errors.iter().map(|error| error.range.clone()))
         .collect();
-    let mut lex_errors: Vec<Vec<Range<u32>>> = lexed
+    let mut lex_errors: IndexVec<LexErrorIdx, Vec<Range<u32>>> = lexed
         .errors
         .iter()
         .map(|error| vec![error.range.clone()])

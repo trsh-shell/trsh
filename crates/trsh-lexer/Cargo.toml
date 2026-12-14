@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+index_vec.workspace = true
 trsh-diag.workspace = true
 
 [dev-dependencies]

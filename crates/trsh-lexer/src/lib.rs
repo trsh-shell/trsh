@@ -80,15 +80,21 @@ pub enum LexErrorKind {
     UnmatchedCloser(Bracket),
 }
 
+index_vec::define_index_type! {
+    /// A lexer error's place in [`Lexed::errors`].
+    pub struct LexErrorIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
 /// A lexer error, by its index in [`Lexed::errors`].
-pub type LexErrorId = DiagId<LexError>;
+pub type LexErrorId = DiagId<LexErrorIdx>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lexed {
     pub tokens: Vec<Token>,
     /// In the order the lexer found them, so a [`LexErrorId`] indexes them;
     /// [`errors_in_source_order`](Lexed::errors_in_source_order) sorts them.
-    pub errors: Emitted<LexError>,
+    pub errors: Emitted<LexErrorIdx, LexError>,
     /// The tokens that stand for a lexer error, in order: every `Error`, `Cut` and `CutBlock`.
     pub reported: Vec<ReportedToken>,
 }
@@ -140,7 +146,7 @@ impl ReportedToken {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LexErrors {
     /// As in [`Lexed::errors`].
-    pub errors: Emitted<LexError>,
+    pub errors: Emitted<LexErrorIdx, LexError>,
     /// As in [`Lexed::reported`].
     pub reported: Vec<ReportedToken>,
 }
@@ -153,7 +159,7 @@ pub struct Lexer<'a> {
     queue: VecDeque<Token>,
     /// How many tokens have been queued so far: the index of the next one.
     queued: u32,
-    errors: Diagnostics<LexError>,
+    errors: Diagnostics<LexErrorIdx, LexError>,
     /// The tokens queued so far that stand for an error, as in [`Lexed::reported`].
     reported: Vec<ReportedToken>,
     /// The logical line being lexed. `None` between lines.

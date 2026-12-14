@@ -6,7 +6,7 @@ use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenKind};
 use crate::token_set::TokenSet;
 use crate::{
     ErrorCause, Event, Expected, Found, Node, NodeKind, Parse, ParseError, ParseErrorId,
-    ParseErrorKind, event,
+    ParseErrorIdx, ParseErrorKind, event,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -60,7 +60,7 @@ pub(crate) struct Parser {
     raw_kinds: Vec<TokenKind>,
     pos: usize,
     events: Vec<RawEvent>,
-    errors: Diagnostics<ParseError>,
+    errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
     mark: Option<Mark>,
     /// Open blocks and brackets, innermost last.

@@ -6,71 +6,34 @@
 //! panics. So every error built in a phase has a diagnostic in that phase's result, and code
 //! that finds an error already in place knows it was reported and reports nothing more.
 //!
-//! The collector is generic over the diagnostic type, so each phase keeps its own: the
-//! lexer's errors and the parser's are separate types, and an id of one can't stand for the
-//! other.
+//! The collector is generic over the diagnostic type and its index type, so each phase keeps
+//! its own: the lexer's errors and the parser's are separate types with separate index types,
+//! and an id of one can't stand for the other.
 
-use std::fmt;
-use std::hash::{Hash, Hasher};
-use std::marker::PhantomData;
+use index_vec::{Idx, IndexSlice, IndexVec};
 
 /// Proof that a diagnostic was emitted. Its field is private, and only [`Diagnostics::emit`]
 /// makes one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ErrorGuaranteed(());
 
-/// A diagnostic emitted into a [`Diagnostics<D>`], by its place there. Only emitting one makes
-/// an id, so an id is also proof that it was emitted.
-pub struct DiagId<D> {
-    index: u32,
+/// A diagnostic emitted into a [`Diagnostics<I, D>`], by its index `I` there. Only emitting
+/// one makes an id, so an id is also proof that it was emitted. An `I` alone can be made by
+/// anyone; a `DiagId` wraps one in a private field so that it can't.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DiagId<I> {
+    index: I,
     guaranteed: ErrorGuaranteed,
-    diagnostic: PhantomData<fn() -> D>,
 }
 
-impl<D> DiagId<D> {
+impl<I: Idx> DiagId<I> {
     /// The diagnostic's place in the list it was emitted into.
-    pub fn index(self) -> usize {
-        self.index as usize
+    pub fn index(self) -> I {
+        self.index
     }
 
     pub fn guaranteed(self) -> ErrorGuaranteed {
         self.guaranteed
-    }
-
-    fn at(index: u32, guaranteed: ErrorGuaranteed) -> Self {
-        DiagId {
-            index,
-            guaranteed,
-            diagnostic: PhantomData,
-        }
-    }
-}
-
-impl<D> Clone for DiagId<D> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<D> Copy for DiagId<D> {}
-
-impl<D> PartialEq for DiagId<D> {
-    fn eq(&self, other: &Self) -> bool {
-        self.index == other.index
-    }
-}
-
-impl<D> Eq for DiagId<D> {}
-
-impl<D> Hash for DiagId<D> {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.index.hash(state);
-    }
-}
-
-impl<D> fmt::Debug for DiagId<D> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "DiagId({})", self.index)
     }
 }
 
@@ -78,46 +41,45 @@ impl<D> fmt::Debug for DiagId<D> {
 /// anything, it must be [finished](Diagnostics::finish): dropping it panics, unless the thread
 /// is already panicking.
 #[derive(Debug)]
-pub struct Diagnostics<D> {
-    emitted: Vec<D>,
+pub struct Diagnostics<I: Idx, D> {
+    emitted: IndexVec<I, D>,
     /// The proof made by the first emit, which ids handed out later share.
     proof: Option<ErrorGuaranteed>,
 }
 
-impl<D> Default for Diagnostics<D> {
+impl<I: Idx, D> Default for Diagnostics<I, D> {
     fn default() -> Self {
         Diagnostics {
-            emitted: Vec::new(),
+            emitted: IndexVec::new(),
             proof: None,
         }
     }
 }
 
-impl<D> Diagnostics<D> {
+impl<I: Idx, D> Diagnostics<I, D> {
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Records `diagnostic`. The id it returns is the proof that it was emitted: this is the
     /// one place an [`ErrorGuaranteed`] is made.
-    pub fn emit(&mut self, diagnostic: D) -> DiagId<D> {
-        let index = u32::try_from(self.emitted.len()).expect("fewer than u32::MAX diagnostics");
-        self.emitted.push(diagnostic);
-        let proof = *self.proof.get_or_insert(ErrorGuaranteed(()));
-        DiagId::at(index, proof)
+    pub fn emit(&mut self, diagnostic: D) -> DiagId<I> {
+        let index = self.emitted.push(diagnostic);
+        let guaranteed = *self.proof.get_or_insert(ErrorGuaranteed(()));
+        DiagId { index, guaranteed }
     }
 
-    pub fn get(&self, id: DiagId<D>) -> &D {
-        &self.emitted[id.index()]
+    pub fn get(&self, id: DiagId<I>) -> &D {
+        &self.emitted[id.index]
     }
 
     /// The diagnostic, to change what it says once more is known, as how far it reaches.
-    pub fn get_mut(&mut self, id: DiagId<D>) -> &mut D {
-        &mut self.emitted[id.index()]
+    pub fn get_mut(&mut self, id: DiagId<I>) -> &mut D {
+        &mut self.emitted[id.index]
     }
 
     /// The diagnostics emitted, for the phase's result. Every id handed out stays valid in it.
-    pub fn finish(mut self) -> Emitted<D> {
+    pub fn finish(mut self) -> Emitted<I, D> {
         Emitted {
             emitted: std::mem::take(&mut self.emitted),
             proof: self.proof,
@@ -125,7 +87,7 @@ impl<D> Diagnostics<D> {
     }
 }
 
-impl<D> Drop for Diagnostics<D> {
+impl<I: Idx, D> Drop for Diagnostics<I, D> {
     fn drop(&mut self) {
         if !std::thread::panicking() {
             assert!(
@@ -140,37 +102,37 @@ impl<D> Drop for Diagnostics<D> {
 /// is an index into them. [`in_order_by_key`](Emitted::in_order_by_key) gives them in another
 /// order, as source order.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Emitted<D> {
-    emitted: Vec<D>,
+pub struct Emitted<I: Idx, D> {
+    emitted: IndexVec<I, D>,
     proof: Option<ErrorGuaranteed>,
 }
 
-impl<D> Emitted<D> {
-    pub fn get(&self, id: DiagId<D>) -> &D {
-        &self.emitted[id.index()]
+impl<I: Idx, D> Emitted<I, D> {
+    pub fn get(&self, id: DiagId<I>) -> &D {
+        &self.emitted[id.index]
     }
 
     /// Each diagnostic with its id, in the order they were emitted.
-    pub fn with_ids(&self) -> impl Iterator<Item = (DiagId<D>, &D)> {
-        self.emitted.iter().enumerate().map(|(index, diagnostic)| {
-            let proof = self.proof.expect("a diagnostic was emitted");
-            (DiagId::at(index as u32, proof), diagnostic)
+    pub fn with_ids(&self) -> impl Iterator<Item = (DiagId<I>, &D)> {
+        self.emitted.iter_enumerated().map(|(index, diagnostic)| {
+            let guaranteed = self.proof.expect("a diagnostic was emitted");
+            (DiagId { index, guaranteed }, diagnostic)
         })
     }
 
     /// Each diagnostic with its id, sorted by `key`; those with equal keys in the order they
     /// were emitted.
-    pub fn in_order_by_key<K: Ord>(&self, mut key: impl FnMut(&D) -> K) -> Vec<(DiagId<D>, &D)> {
+    pub fn in_order_by_key<K: Ord>(&self, mut key: impl FnMut(&D) -> K) -> Vec<(DiagId<I>, &D)> {
         let mut sorted: Vec<_> = self.with_ids().collect();
         sorted.sort_by_key(|&(_, diagnostic)| key(diagnostic));
         sorted
     }
 }
 
-impl<D> std::ops::Deref for Emitted<D> {
-    type Target = [D];
+impl<I: Idx, D> std::ops::Deref for Emitted<I, D> {
+    type Target = IndexSlice<I, [D]>;
 
-    fn deref(&self) -> &[D] {
+    fn deref(&self) -> &IndexSlice<I, [D]> {
         &self.emitted
     }
 }

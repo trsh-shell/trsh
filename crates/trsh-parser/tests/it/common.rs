@@ -8,9 +8,10 @@ use std::fmt::Write as _;
 use std::ops::Range;
 
 use expect_test::Expect;
-use trsh_lexer::{Lexed, Source, TokenKind};
+use index_vec::{Idx, IndexVec};
+use trsh_lexer::{LexErrorIdx, Lexed, Source, TokenKind};
 
-use trsh_parser::{ErrorCause, Node, Parse, Sink, parse, replay};
+use trsh_parser::{ErrorCause, Node, Parse, ParseErrorIdx, Sink, parse, replay};
 
 /// Lexes `src`, which tests keep small.
 pub fn lex(src: &str) -> Lexed {
@@ -92,8 +93,8 @@ fn print_tree(lexed: &Lexed, parsed: &Parse, src: &str, max_depth: usize) -> Str
 
 /// For each error, by its id's index, its place among the printed errors, given the indices
 /// in printed order.
-fn printed_order(printed: impl ExactSizeIterator<Item = usize>) -> Vec<usize> {
-    let mut place = vec![None; printed.len()];
+fn printed_order<I: Idx>(printed: impl ExactSizeIterator<Item = I>) -> IndexVec<I, usize> {
+    let mut place: IndexVec<I, Option<usize>> = index_vec::index_vec![None; printed.len()];
     for (at, index) in printed.enumerate() {
         place[index] = Some(at);
     }
@@ -109,8 +110,8 @@ struct Printer<'a> {
     depth: usize,
     max_depth: usize,
     /// Where each parser error, and each lexer error, by its id's index, is printed.
-    parse_order: Vec<usize>,
-    lex_order: Vec<usize>,
+    parse_order: IndexVec<ParseErrorIdx, usize>,
+    lex_order: IndexVec<LexErrorIdx, usize>,
 }
 
 impl Printer<'_> {

@@ -13,7 +13,9 @@ mod token_set;
 use trsh_diag::Emitted;
 use trsh_lexer::Lexed;
 
-pub use error::{Clause, Expected, Found, ParseError, ParseErrorId, ParseErrorKind, Reserved};
+pub use error::{
+    Clause, Expected, Found, ParseError, ParseErrorId, ParseErrorIdx, ParseErrorKind, Reserved,
+};
 pub use event::{ErrorCause, Event, Node, Sink, replay};
 pub use parser::{MAX_NODES_PER_LEVEL, MAX_RECURSION, MAX_TREE_DEPTH};
 pub use syntax_kind::{NodeKind, SyntaxKind};
@@ -24,7 +26,7 @@ pub struct Parse {
     pub events: Vec<Event>,
     /// In the order the parser found them, so a [`ParseErrorId`] indexes them;
     /// [`errors_in_source_order`](Parse::errors_in_source_order) sorts them.
-    pub errors: Emitted<ParseError>,
+    pub errors: Emitted<ParseErrorIdx, ParseError>,
 }
 
 impl Parse {

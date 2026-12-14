@@ -8,7 +8,13 @@ use crate::parser::MAX_RECURSION;
 
 /// A parser error, by its index in [`Parse::errors`](crate::Parse::errors), the order it was
 /// found in.
-pub type ParseErrorId = DiagId<ParseError>;
+pub type ParseErrorId = DiagId<ParseErrorIdx>;
+
+index_vec::define_index_type! {
+    /// A parser error's place in [`Parse::errors`](crate::Parse::errors).
+    pub struct ParseErrorIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
