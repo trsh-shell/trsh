@@ -356,13 +356,9 @@ echo next
             WordText "echo"
             Whitespace " "
             DoubleQuote "\""
-            StrText "abc"
-            Newline "\n"
-            WordText "echo"
-            Whitespace " "
-            WordText "next"
-            Newline "\n"
-            error 5..9: a string must end on the line it starts on
+            StrText "abc\necho next\n"
+            Newline
+            error 5..6: this string must be closed with a matching quote
         "#]],
     );
 }
@@ -376,13 +372,9 @@ echo next
         &expect![[r#"
             WordText "echo"
             Whitespace " "
-            SqString "'abc"
-            Newline "\n"
-            WordText "echo"
-            Whitespace " "
-            WordText "next"
-            Newline "\n"
-            error 5..9: a string must end on the line it starts on
+            SqString "'abc\necho next\n"
+            Newline
+            error 5..6: this string must be closed with a matching quote
         "#]],
     );
 }
@@ -397,7 +389,7 @@ fn unterminated_string_at_eof() {
             DoubleQuote "\""
             StrText "abc"
             Newline
-            error 5..9: a string must end on the line it starts on
+            error 5..6: this string must be closed with a matching quote
         "#]],
     );
 }
@@ -583,7 +575,7 @@ fn backslash_at_eof_in_string() {
             Error "\\"
             Newline
             error 7..8: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
-            error 5..8: a string must end on the line it starts on
+            error 5..6: this string must be closed with a matching quote
         "#]],
     );
 }
@@ -734,6 +726,99 @@ let y = (a]
             error 13..14: this `}` doesn't close any open bracket
             error 25..26: this `]` doesn't close any open bracket
             error 23..24: this `(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
+fn ampersand_and_semicolon_mid_word() {
+    check(
+        r"echo a&b c;d e&&f
+",
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            WordText "a"
+            Error "&"
+            WordText "b"
+            Whitespace " "
+            WordText "c"
+            Error ";"
+            WordText "d"
+            Whitespace " "
+            WordText "e"
+            Error "&&"
+            WordText "f"
+            Newline "\n"
+            error 6..7: `&` isn't supported: trsh has no background jobs
+            error 10..11: `;` isn't supported: put each statement on its own line
+            error 14..16: `&&` isn't supported: a failing command already stops the script, so put the next command on its own line
+        "#]],
+    );
+}
+
+#[test]
+fn unterminated_multi_line_string() {
+    check(
+        r#"if a
+    echo "abc
+    echo b
+echo c
+"#,
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              DoubleQuote "\""
+              StrText "abc\n    echo b\necho c\n"
+              Newline
+            Dedent
+            error 14..15: this string must be closed with a matching quote
+        "#]],
+    );
+}
+
+#[test]
+fn unterminated_sq_string_at_eof() {
+    check(
+        r"echo 'abc
+def",
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            SqString "'abc\ndef"
+            Newline
+            error 5..6: this string must be closed with a matching quote
+        "#]],
+    );
+}
+
+#[test]
+fn unclosed_capture_at_eof() {
+    check(
+        r"echo $(ls
+    | grep x
+",
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            DollarParen "$("
+            WordText "ls"
+            TriviaNewline "\n"
+            Whitespace "    "
+            Pipe "|"
+            Whitespace " "
+            WordText "grep"
+            Whitespace " "
+            WordText "x"
+            TriviaNewline "\n"
+            Newline
+            error 5..7: this `$(` must be closed with `)`
         "#]],
     );
 }

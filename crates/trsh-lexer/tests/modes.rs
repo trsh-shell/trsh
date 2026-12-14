@@ -229,7 +229,9 @@ fn cmd_redirects() {
             Whitespace " "
             FdDup ">&2"
             Whitespace " "
-            WordText "a>b"
+            WordText "a"
+            RedirectOut ">"
+            WordText "b"
             Newline "\n"
         "#]],
     );
@@ -1048,6 +1050,343 @@ fn blocks_inside_arms_are_statements() {
                 Dedent
               Dedent
             Dedent
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_operators_split_words() {
+    check(
+        r"ls|grep x>out a>>b c<in d<<<$x e&>f
+",
+        &expect![[r#"
+            WordText "ls"
+            Pipe "|"
+            WordText "grep"
+            Whitespace " "
+            WordText "x"
+            RedirectOut ">"
+            WordText "out"
+            Whitespace " "
+            WordText "a"
+            RedirectAppend ">>"
+            WordText "b"
+            Whitespace " "
+            WordText "c"
+            RedirectIn "<"
+            WordText "in"
+            Whitespace " "
+            WordText "d"
+            HereString "<<<"
+            Var "$x"
+            Whitespace " "
+            WordText "e"
+            RedirectAll "&>"
+            WordText "f"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_fd_redirect_only_at_word_start() {
+    check(
+        r"echo a2>b 2>&1x a2>&1
+",
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            WordText "a2"
+            RedirectOut ">"
+            WordText "b"
+            Whitespace " "
+            FdDup "2>&1"
+            WordText "x"
+            Whitespace " "
+            WordText "a2"
+            FdDup ">&1"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_operators_after_word_parts() {
+    check(
+        r#"echo $x|tr a b "q">out $(ls)|wc
+"#,
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            Var "$x"
+            Pipe "|"
+            WordText "tr"
+            Whitespace " "
+            WordText "a"
+            Whitespace " "
+            WordText "b"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "q"
+            DoubleQuote "\""
+            RedirectOut ">"
+            WordText "out"
+            Whitespace " "
+            DollarParen "$("
+            WordText "ls"
+            RParen ")"
+            Pipe "|"
+            WordText "wc"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_operators_inside_quotes_are_literal() {
+    check(
+        r#"echo "a|b>c&d;e" 'f|g<h'
+"#,
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "a|b>c&d;e"
+            DoubleQuote "\""
+            Whitespace " "
+            SqString "'f|g<h'"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn capture_spans_lines() {
+    check(
+        r"let x = $(git log --oneline
+    | grep fix   # only fixes
+    | head -n 5)
+echo after
+",
+        &expect![[r##"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            DollarParen "$("
+            WordText "git"
+            Whitespace " "
+            WordText "log"
+            Whitespace " "
+            WordText "--oneline"
+            TriviaNewline "\n"
+            Whitespace "    "
+            Pipe "|"
+            Whitespace " "
+            WordText "grep"
+            Whitespace " "
+            WordText "fix"
+            Whitespace "   "
+            Comment "# only fixes"
+            TriviaNewline "\n"
+            Whitespace "    "
+            Pipe "|"
+            Whitespace " "
+            WordText "head"
+            Whitespace " "
+            WordText "-n"
+            Whitespace " "
+            WordText "5"
+            RParen ")"
+            Newline "\n"
+            WordText "echo"
+            Whitespace " "
+            WordText "after"
+            Newline "\n"
+        "##]],
+    );
+}
+
+#[test]
+fn capture_spans_lines_inside_block() {
+    check(
+        r#"if a
+    echo $(ls
+        "dir"
+      | sort) done
+    echo next
+echo out
+"#,
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              DollarParen "$("
+              WordText "ls"
+              TriviaNewline "\n"
+              Whitespace "        "
+              DoubleQuote "\""
+              StrText "dir"
+              DoubleQuote "\""
+              TriviaNewline "\n"
+              Whitespace "      "
+              Pipe "|"
+              Whitespace " "
+              WordText "sort"
+              RParen ")"
+              Whitespace " "
+              WordText "done"
+              Newline "\n"
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              WordText "next"
+              Newline "\n"
+            Dedent
+            WordText "echo"
+            Whitespace " "
+            WordText "out"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn capture_nested_frames_across_lines() {
+    check(
+        r#"let x = $(echo (1 +
+    2) "a
+b" $(ls
+    -a))
+"#,
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            DollarParen "$("
+            WordText "echo"
+            Whitespace " "
+            LParen "("
+            Int "1"
+            Whitespace " "
+            Plus "+"
+            TriviaNewline "\n"
+            Whitespace "    "
+            Int "2"
+            RParen ")"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "a\nb"
+            DoubleQuote "\""
+            Whitespace " "
+            DollarParen "$("
+            WordText "ls"
+            TriviaNewline "\n"
+            Whitespace "    "
+            WordText "-a"
+            RParen ")"
+            RParen ")"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn dq_string_spans_lines() {
+    check(
+        r#"echo "one
+  two $x
+three"
+"#,
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "one\n  two "
+            Var "$x"
+            StrText "\nthree"
+            DoubleQuote "\""
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn sq_string_spans_lines() {
+    check(
+        r"echo 'one
+  two'
+",
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            SqString "'one\n  two'"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn multi_line_string_in_block_then_dedent() {
+    check(
+        r#"if a
+    echo "one
+two"
+    echo next
+echo out
+"#,
+        &expect![[r#"
+            IfKw "if"
+            Whitespace " "
+            Ident "a"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              DoubleQuote "\""
+              StrText "one\ntwo"
+              DoubleQuote "\""
+              Newline "\n"
+              Whitespace "    "
+              WordText "echo"
+              Whitespace " "
+              WordText "next"
+              Newline "\n"
+            Dedent
+            WordText "echo"
+            Whitespace " "
+            WordText "out"
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn dq_line_continuation_still_joins() {
+    check(
+        r#"echo "a \
+    b"
+"#,
+        &expect![[r#"
+            WordText "echo"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "a "
+            LineContinuation "\\\n"
+            StrText "    b"
+            DoubleQuote "\""
+            Newline "\n"
         "#]],
     );
 }

@@ -4,6 +4,7 @@ use std::convert::Infallible;
 use std::ops::ControlFlow;
 
 use crate::cursor::is_blank;
+use crate::frames::FrameMode;
 use crate::{LexError, LexErrorKind, Lexer, Token, TokenKind};
 
 /// Why a run stopped at a line break or the end of input.
@@ -25,7 +26,7 @@ pub(crate) enum LineStop<B> {
 /// How a nested frame ended.
 pub(crate) enum FrameEnd {
     Closed,
-    /// It reached the end of the line or input still open.
+    /// It reached the end of input still open.
     Open,
 }
 
@@ -132,7 +133,7 @@ impl Lexer<'_> {
         }
     }
 
-    /// Runs `step` inside a nested frame until `closer` closes it or the line ends.
+    /// Runs `step` inside a nested frame until `closer` closes it or input ends.
     pub(crate) fn run_frame(
         &mut self,
         closer: Closer,
@@ -155,8 +156,9 @@ impl Lexer<'_> {
         }
     }
 
-    /// Lexes line continuations, and line breaks that the open frames join, as trivia. Then
-    /// returns the next byte, or the boundary that ends the run.
+    /// Lexes line continuations, and line breaks inside brackets and `$(`, as trivia. Then
+    /// returns the next byte, or the boundary that ends the run. A line break ends the logical
+    /// line only outside every frame; inside a string it is text, so it is returned as a byte.
     fn next_byte(&mut self) -> Result<u8, Boundary> {
         loop {
             if let Some(len) = self.cursor.line_cont_len() {
@@ -164,11 +166,14 @@ impl Lexer<'_> {
                 continue;
             }
             if let Some(len) = self.cursor.newline_len() {
-                if !self.modes.joins_lines() {
-                    return Err(Boundary::Newline(len));
+                match self.modes.innermost() {
+                    None => return Err(Boundary::Newline(len)),
+                    Some(FrameMode::String) => {}
+                    Some(FrameMode::Cmd | FrameMode::Expr | FrameMode::Pattern) => {
+                        self.bump(TokenKind::TriviaNewline, len);
+                        continue;
+                    }
                 }
-                self.bump(TokenKind::TriviaNewline, len);
-                continue;
             }
             return self.cursor.peek().ok_or(Boundary::Eof);
         }
