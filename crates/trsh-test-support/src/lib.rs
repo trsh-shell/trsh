@@ -51,12 +51,18 @@ impl DocExample {
     /// The example as a script: lines of a `cmd` body, as the design doc's examples are unless
     /// they define `cmd main`, go in one.
     pub fn script(self) -> String {
-        if self.src.lines().any(|line| line.starts_with("cmd main")) {
+        if self.src.lines().any(defines_main) {
             self.src.to_owned()
         } else {
             in_main(self.src)
         }
     }
+}
+
+/// Whether `line` starts `cmd main`: `cmd`, then the name `main` as a whole word.
+fn defines_main(line: &str) -> bool {
+    line.strip_prefix("cmd main")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
 }
 
 /// `body`, lines of a `cmd` body, as a script: in `cmd main`, each line indented one level.

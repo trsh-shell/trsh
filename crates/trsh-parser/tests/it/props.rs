@@ -382,9 +382,11 @@ proptest! {
         check_all(&src);
     }
 
+    /// Text at the top level, where statements are reported, and in `cmd main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 
     #[test]
