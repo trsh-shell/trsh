@@ -204,7 +204,7 @@ fn check_parse(src: &str) -> Parsed {
     }
 }
 
-/// Every `Error` and `Missing` node, and no other, stands for an error, and is where that
+/// Every `Error`, `Missing` and `VarRef` node, and no other, stands for an error, and is where that
 /// error is: it touches the error's range, or for a lexer error a token that stands for it, as
 /// a `Cut` does for its `Unclosed` error, or another node that stands for it, as the nodes of
 /// the tokens skipped after an invalid token do. Ranges touch with only trivia and line ends
@@ -214,11 +214,10 @@ fn check_parse(src: &str) -> Parsed {
 fn check_error_nodes(src: &str, parsed: &Parsed) {
     let mut by_cause: HashMap<ErrorCause, Vec<Range<u32>>> = HashMap::new();
     for node in &parsed.nodes {
-        let stands_for_error = matches!(node.kind, NodeKind::Error | NodeKind::Missing);
         assert_eq!(
             node.cause.is_some(),
-            stands_for_error,
-            "exactly the Error and Missing nodes stand for an error: {:?} at {:?}, in {src:?}",
+            node.kind.stands_for_error(),
+            "exactly the nodes of a kind that stands for an error do: {:?} at {:?}, in {src:?}",
             node.kind,
             node.range
         );

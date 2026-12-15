@@ -12,7 +12,7 @@
 //! A [`SyntaxTree`] is `Send` but not `Sync`: syntree keeps each value in a `Cell`, so a tree
 //! can move to another thread but not be shared between threads.
 //!
-//! An `Error` or `Missing` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
+//! An `Error`, `Missing` or `VarRef` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
 //! diagnostic, which its `cause` names: [`SyntaxTree::diagnostic`] gets it, and its
 //! [`ErrorCause::guaranteed`] is the proof it was emitted.
 
@@ -152,7 +152,7 @@ impl SyntaxTree {
         all
     }
 
-    /// The diagnostic `cause` names, as an `Error` or `Missing` node's does.
+    /// The diagnostic `cause` names, as an `Error`, `Missing` or `VarRef` node's does.
     pub fn diagnostic(&self, cause: ErrorCause) -> Diagnostic<'_> {
         match cause {
             ErrorCause::Lex(id) => Diagnostic::Lex {

@@ -419,7 +419,8 @@ ast! {
     }
 
     /// `$name` in an expression, which is reported: names are bare there. Kept so that what
-    /// it names is still known.
+    /// it names is still known; it stands for its error, which
+    /// [`guaranteed`](VarRef::guaranteed) gives.
     struct VarRef {
         name: token(Var),
     }

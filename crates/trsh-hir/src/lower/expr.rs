@@ -1,5 +1,6 @@
 //! Lowering expressions and strings.
 
+use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
@@ -17,9 +18,11 @@ impl<'t> Lowerer<'t, '_> {
             }
             ast::Expr::Name(name) => {
                 let token = name.name();
-                l.lower_name(ustr(token.text()), name.syntax())
+                l.lower_name(ustr(token.text()), name.syntax(), None)
             }
-            ast::Expr::Var(var) => l.lower_name(var_name(var.name()), var.syntax()),
+            ast::Expr::Var(var) => {
+                l.lower_name(var_name(var.name()), var.syntax(), Some(var.guaranteed()))
+            }
             ast::Expr::DqString(string) => l.lower_dq_string(string),
             ast::Expr::SqString(string) => l.lower_sq_string(string),
             ast::Expr::Subst(subst) => l.lower_subst(subst),
@@ -37,23 +40,25 @@ impl<'t> Lowerer<'t, '_> {
         })
     }
 
-    /// A name read in an expression, a word or a string, resolved among values.
+    /// A name read in an expression, a word or a string, resolved among values. `reported` is
+    /// the error already in place there, if there is one.
     pub(super) fn lower_name<'a>(
         &mut self,
         name: Ustr,
         from: impl Into<SyntaxElement<'a>>,
+        reported: Option<ErrorGuaranteed>,
     ) -> ExprId {
         let from = from.into();
-        let expr = match self.resolve_value(name, from.range()) {
+        let expr = match self.resolve_value(name) {
             Ok(res) => Expr::Name(res),
-            Err(guaranteed) => Expr::Err(guaranteed),
+            Err(unresolved) => Expr::Err(self.unresolved(unresolved, from.range(), reported)),
         };
         self.alloc_expr(expr, from)
     }
 
     /// `$name` in a word or a string.
     pub(super) fn lower_var(&mut self, token: SyntaxToken<'t>) -> ExprId {
-        self.lower_name(var_name(token), token)
+        self.lower_name(var_name(token), token, None)
     }
 
     fn lower_list(&mut self, list: ast::ListExpr<'t>) -> ExprId {

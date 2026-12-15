@@ -10,7 +10,7 @@ use crate::{Diagnostic, SyntaxElement, SyntaxTree};
 
 impl SyntaxTree {
     /// The tree, one node or token per line, each indented two spaces deeper than its parent:
-    /// a node's kind, and a token's kind and text. An `Error` or `Missing` node, and an `Error`,
+    /// a node's kind, and a token's kind and text. An `Error`, `Missing` or `VarRef` node, and an `Error`,
     /// `Cut` or `CutBlock` token, names the diagnostic it stands for by its place among the
     /// lines of its phase in [`debug_diagnostics`](SyntaxTree::debug_diagnostics):
     /// `Missing -> parse error 1` for the second `error` line, `Cut "" -> lex error 0` for the

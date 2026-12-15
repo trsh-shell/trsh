@@ -64,7 +64,7 @@ fn check_ranges(src: &str, tree: &SyntaxTree) {
     }
 }
 
-/// Exactly the `Error` and `Missing` nodes and the `Error`, `Cut` and `CutBlock` tokens have a
+/// Exactly the `Error`, `Missing` and `VarRef` nodes and the `Error`, `Cut` and `CutBlock` tokens have a
 /// cause, and each cause names one of the tree's diagnostics. A `Missing` node is empty.
 fn check_causes(src: &str, tree: &SyntaxTree) {
     let diagnostics = tree.diagnostics();
@@ -83,10 +83,7 @@ fn check_causes(src: &str, tree: &SyntaxTree) {
     );
     for element in tree.root().descendants() {
         let (cause, stands_for_error) = match element {
-            SyntaxElement::Node(node) => (
-                node.cause(),
-                matches!(node.kind(), NodeKind::Error | NodeKind::Missing),
-            ),
+            SyntaxElement::Node(node) => (node.cause(), node.kind().stands_for_error()),
             SyntaxElement::Token(token) => (token.cause(), token.kind().stands_for_error()),
         };
         assert_eq!(cause.is_some(), stands_for_error, "{element:?} in {src:?}");

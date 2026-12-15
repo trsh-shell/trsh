@@ -150,7 +150,6 @@ fn set_and_unset_of_undefined_names() {
             error 28..33: use a bare name here: write `name`, not `$name`
             lower error 4..8: `nope` is not defined here: a name must be declared before it is used
             lower error 19..23: `nope` is not defined here: a name must be declared before it is used
-            lower error 28..33: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -421,6 +420,36 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                     set <error> = 1
             lower error 43..44: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
               related 14..15
+        "]],
+    );
+}
+
+/// A `$name` in an expression or a place is already reported, so resolving it reports
+/// nothing more, whatever it finds.
+#[test]
+fn a_var_where_a_name_belongs_is_reported_once() {
+    check(
+        indoc! {"
+            let y = $nope
+            set $nope = 1
+            fn f()
+                return 1
+            set $f = 2
+            let x = 1
+            let z = $x
+        "},
+        &expect![[r"
+            let y#0 = <error>
+            set <error> = 1
+            fn f@d0()
+                return 1
+            set <error> = 2
+            let x#1 = 1
+            let z#2 = x#1
+            error 8..13: use a bare name here: write `name`, not `$name`
+            error 18..23: use a bare name here: write `name`, not `$name`
+            error 52..54: use a bare name here: write `name`, not `$name`
+            error 77..79: use a bare name here: write `name`, not `$name`
         "]],
     );
 }

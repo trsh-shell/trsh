@@ -305,8 +305,9 @@ fn name(p: &mut Parser, stop: TokenSet) {
 }
 
 /// `$name` where a bare name belongs: reported, and consumed.
-fn var_in_expression(p: &mut Parser) {
+fn var_in_expression(p: &mut Parser) -> ParseErrorId {
     let range = p.current_range();
-    p.error(range, ParseErrorKind::VarInExpression);
+    let error = p.error(range, ParseErrorKind::VarInExpression);
     p.bump();
+    error
 }

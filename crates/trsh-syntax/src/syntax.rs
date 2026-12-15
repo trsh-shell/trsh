@@ -77,7 +77,8 @@ impl<'a> SyntaxNode<'a> {
         self.parser_node().kind()
     }
 
-    /// The diagnostic an `Error` or `Missing` node stands for; `None` for any other node.
+    /// The diagnostic an `Error`, `Missing` or `VarRef` node stands for; `None` for any other
+    /// node.
     pub fn cause(self) -> Option<ErrorCause> {
         self.parser_node().cause()
     }

@@ -7,9 +7,26 @@ use ustr::Ustr;
 
 use super::Lowerer;
 use crate::Prelude;
-use crate::error::LowerErrorKind;
+use trsh_diag::ErrorGuaranteed;
+
+use crate::error::{LowerErrorKind, Mutation};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, Settable, ValueRes};
 use crate::ids::{BindingId, DefId};
+
+/// Why a name couldn't be resolved: what to report, unless an error is already in place.
+pub(super) struct Unresolved {
+    kind: LowerErrorKind,
+    related: Option<Range<u32>>,
+}
+
+impl Unresolved {
+    fn new(kind: LowerErrorKind) -> Unresolved {
+        Unresolved {
+            kind,
+            related: None,
+        }
+    }
+}
 
 /// The names a block, a definition's parameters, a loop or a comprehension declares.
 #[derive(Debug, Default)]
@@ -79,41 +96,35 @@ impl Lowerer<'_, '_> {
             .map_or(CommandRes::External(name), CommandRes::Def)
     }
 
-    /// What `name`, read at `range`, is; an error if nothing in scope has it.
-    pub(super) fn resolve_value(
-        &mut self,
-        name: Ustr,
-        range: Range<u32>,
-    ) -> Result<ValueRes, trsh_diag::ErrorGuaranteed> {
+    /// What `name` is, read here.
+    pub(super) fn resolve_value(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
             Some(ValueRes::Local(binding)) => {
                 self.note_capture(binding, Access::Read);
                 Ok(ValueRes::Local(binding))
             }
             Some(res @ ValueRes::Def(_)) => Ok(res),
-            None => Err(self.undefined(name, range)),
+            None => Err(Unresolved::new(LowerErrorKind::Undefined(name))),
         }
     }
 
-    /// What `set` or `unset` of `name` at `range` changes: a variable, or a settable global
-    /// of the prelude.
+    /// What `set` or `unset` of `name` here changes: a variable, or a settable global of the
+    /// prelude.
     pub(super) fn resolve_settable(
         &mut self,
         name: Ustr,
-        range: Range<u32>,
-        mutation: crate::error::Mutation,
-    ) -> Result<ValueRes, trsh_diag::ErrorGuaranteed> {
+        mutation: Mutation,
+    ) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
-            None => Err(self.undefined(name, range)),
+            None => Err(Unresolved::new(LowerErrorKind::Undefined(name))),
             Some(ValueRes::Def(def)) if self.is_settable(def) => Ok(ValueRes::Def(def)),
-            Some(ValueRes::Def(_)) => {
-                Err(self.report(LowerErrorKind::NotAVariable(name, mutation), range, None))
-            }
-            Some(ValueRes::Local(binding)) if self.sets_outside_fn(binding) => {
-                let declared = self.source_map.bindings[binding].range();
-                let kind = LowerErrorKind::SetOutsideFn(name, mutation);
-                Err(self.report(kind, range, Some(declared)))
-            }
+            Some(ValueRes::Def(_)) => Err(Unresolved::new(LowerErrorKind::NotAVariable(
+                name, mutation,
+            ))),
+            Some(ValueRes::Local(binding)) if self.sets_outside_fn(binding) => Err(Unresolved {
+                kind: LowerErrorKind::SetOutsideFn(name, mutation),
+                related: Some(self.source_map.bindings[binding].range()),
+            }),
             Some(ValueRes::Local(binding)) => {
                 self.note_capture(binding, Access::Set);
                 Ok(ValueRes::Local(binding))
@@ -121,8 +132,18 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    fn undefined(&mut self, name: Ustr, range: Range<u32>) -> trsh_diag::ErrorGuaranteed {
-        self.report(LowerErrorKind::Undefined(name), range, None)
+    /// The error for a name at `range` that couldn't be resolved: `reported`, if an error is
+    /// already in place there, else the one `unresolved` says, reported now.
+    pub(super) fn unresolved(
+        &mut self,
+        unresolved: Unresolved,
+        range: Range<u32>,
+        reported: Option<ErrorGuaranteed>,
+    ) -> ErrorGuaranteed {
+        match reported {
+            Some(reported) => reported,
+            None => self.report(unresolved.kind, range, unresolved.related),
+        }
     }
 
     fn is_settable(&self, def: DefId) -> bool {

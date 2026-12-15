@@ -12,7 +12,7 @@ use trsh_parser::{Event, Node, Parse, Sink, replay};
 pub(crate) type Tree = syntree::Tree<Value, FlavorDefault>;
 
 /// What the tree stores for each node and token: its kind, and the diagnostic it stands for,
-/// if it is an `Error` or `Missing` node or an `Error`, `Cut` or `CutBlock` token.
+/// if it is an `Error`, `Missing` or `VarRef` node or an `Error`, `Cut` or `CutBlock` token.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Value {
     /// The parser's node, which holds its kind and its cause.

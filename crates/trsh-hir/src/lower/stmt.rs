@@ -2,6 +2,7 @@
 
 use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
+use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
@@ -135,10 +136,11 @@ impl<'t> Lowerer<'t, '_> {
         self.nested(|l| match target {
             ast::PlaceTarget::Name(name) => {
                 let text = ustr(name.name().text());
-                l.lower_place_root(text, name.syntax(), mutation)
+                l.lower_place_root(text, name.syntax(), mutation, None)
             }
             ast::PlaceTarget::Var(var) => {
-                l.lower_place_root(var_name(var.name()), var.syntax(), mutation)
+                let reported = Some(var.guaranteed());
+                l.lower_place_root(var_name(var.name()), var.syntax(), mutation, reported)
             }
             ast::PlaceTarget::Field(field) => {
                 let base = l.lower_place_target(field.base(), mutation);
@@ -159,16 +161,19 @@ impl<'t> Lowerer<'t, '_> {
         })
     }
 
+    /// The variable a place changes. `reported` is the error already in place there, if there
+    /// is one.
     fn lower_place_root(
         &mut self,
         name: Ustr,
-        node: trsh_syntax::SyntaxNode<'t>,
+        node: SyntaxNode<'t>,
         mutation: Mutation,
+        reported: Option<ErrorGuaranteed>,
     ) -> PlaceId {
-        let root = match self.resolve_settable(name, node.range(), mutation) {
+        let root = match self.resolve_settable(name, mutation) {
             Ok(ValueRes::Local(binding)) => PlaceRoot::Local(binding),
             Ok(ValueRes::Def(def)) => PlaceRoot::Global(def),
-            Err(guaranteed) => PlaceRoot::Err(guaranteed),
+            Err(unresolved) => PlaceRoot::Err(self.unresolved(unresolved, node.range(), reported)),
         };
         self.alloc_place(Place::Root(root), node)
     }
@@ -177,7 +182,7 @@ impl<'t> Lowerer<'t, '_> {
 /// The name a `Name` binds: its `Ident`, or the name of its `$name`, which is reported.
 pub(super) fn name_text(name: ast::Name<'_>) -> Ustr {
     let token = name.name();
-    if token.kind() == trsh_syntax::TokenKind::Var {
+    if token.kind() == TokenKind::Var {
         var_name(token)
     } else {
         ustr(token.text())
@@ -185,7 +190,7 @@ pub(super) fn name_text(name: ast::Name<'_>) -> Ustr {
 }
 
 /// The name of a `Var` token, `$name`.
-pub(super) fn var_name(token: trsh_syntax::SyntaxToken<'_>) -> Ustr {
+pub(super) fn var_name(token: SyntaxToken<'_>) -> Ustr {
     let name = token
         .text()
         .strip_prefix('$')
@@ -194,9 +199,7 @@ pub(super) fn var_name(token: trsh_syntax::SyntaxToken<'_>) -> Ustr {
 }
 
 /// The text of an `Ident` piece, if it is there.
-pub(super) fn ident(
-    piece: Required<'_, trsh_syntax::SyntaxToken<'_>>,
-) -> Result<Ustr, ErrorGuaranteed> {
+pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorGuaranteed> {
     piece
         .into_result()
         .map(|token| ustr(token.text()))

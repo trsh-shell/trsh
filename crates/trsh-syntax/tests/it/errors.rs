@@ -892,7 +892,7 @@ fn var_in_expression() {
                 Eq "="
                 Whitespace " "
                 BinaryExpr
-                  VarRef
+                  VarRef -> parse error 0
                     Var "$y"
                   Whitespace " "
                   Plus "+"
@@ -903,7 +903,7 @@ fn var_in_expression() {
               IfStmt
                 IfKw "if"
                 Whitespace " "
-                VarRef
+                VarRef -> parse error 1
                   Var "$ok"
                 Newline "\n"
                 Block
@@ -943,7 +943,7 @@ fn var_in_interpolation() {
                       Word
                         Interp
                           DollarBrace "${"
-                          VarRef
+                          VarRef -> parse error 0
                             Var "$x"
                           RBrace "}"
                         WordEnd ""
@@ -5852,7 +5852,7 @@ fn place_must_start_with_a_name() {
                 Whitespace " "
                 Place
                   FieldPlace
-                    VarRef
+                    VarRef -> parse error 4
                       Var "$x"
                     Dot "."
                     Ident "y"
@@ -6346,14 +6346,14 @@ fn var_where_a_name_belongs() {
                 Whitespace " "
                 Eq "="
                 Whitespace " "
-                VarRef
+                VarRef -> parse error 2
                   Var "$z"
                 Newline "\n"
               SetStmt
                 SetKw "set"
                 Whitespace " "
                 Place
-                  VarRef
+                  VarRef -> parse error 3
                     Var "$w"
                 Whitespace " "
                 Eq "="
