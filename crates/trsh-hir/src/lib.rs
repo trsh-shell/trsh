@@ -30,7 +30,7 @@
 //! - a `"…"` string's text and escapes are one run of decoded text, and its `$name`, `$(…)`
 //!   and `${…}` are expressions; a `'…'` string is one run of text;
 //! - a string in a word is one `WordPart::String`, with the string's parts;
-//! - a map's bare key is a string;
+//! - a map's key is a string's parts, a bare key one run of text;
 //! - `>`, `>>` and `>&M` name file descriptor 1.
 
 mod debug;

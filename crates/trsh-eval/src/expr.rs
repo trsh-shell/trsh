@@ -6,7 +6,7 @@ use trsh_hir::{Expr, ExprId, Literal, MapEntry, StringPart, ValueRes};
 
 use crate::error::RuntimeError;
 use crate::format::TextError;
-use crate::run::{BodyCx, Interp, no_error};
+use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::value::{Num, Value};
 
 /// The future of an expression's value, boxed so that expressions can nest.
@@ -87,13 +87,11 @@ impl<'hir> Interp<'hir> {
         entries: &'hir [MapEntry],
     ) -> Result<Value, RuntimeError> {
         let mut map = IndexMap::with_capacity(entries.len());
-        for &MapEntry { key, value } in entries {
-            let Expr::String(parts) = &cx.body.exprs[key] else {
-                panic!("a map's key is a string");
-            };
+        for MapEntry { key, value } in entries {
             let mut text = String::new();
-            self.push_string(cx, parts, &mut text).await?;
-            let value = self.eval_expr(cx, value).await?;
+            self.push_string(cx, valid(key.as_deref()), &mut text)
+                .await?;
+            let value = self.eval_expr(cx, *value).await?;
             map.insert(Rc::from(text), value);
         }
         Ok(Value::Map(Rc::new(map)))

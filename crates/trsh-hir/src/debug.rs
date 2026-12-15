@@ -727,7 +727,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn map(&mut self, cx: Cx<'hir>, entries: &'hir [MapEntry]) -> Flow {
         out!(self, "{{");
         self.separated(entries, ", ", |v, entry| {
-            v.visit_expr(cx, entry.key)?;
+            match &entry.key {
+                Ok(parts) => v.string(cx, parts)?,
+                Err(error) => v.visit_error(cx, *error)?,
+            }
             out!(v, ": ");
             v.visit_expr(cx, entry.value)
         })?;
