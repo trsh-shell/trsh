@@ -15,7 +15,8 @@ impl<'t> Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: ast::Expr<'t>) -> ExprId {
         self.nested(|l| match expr {
             ast::Expr::Literal(literal) => {
-                l.alloc_expr(Expr::Literal(lower_literal(literal)), literal.syntax())
+                let lowered = l.lower_literal(literal);
+                l.alloc_expr(lowered, literal.syntax())
             }
             ast::Expr::Name(name) => {
                 let token = name.name();
@@ -257,6 +258,25 @@ impl<'t> Lowerer<'_> {
         self.alloc_expr(Expr::String(parts), string.syntax())
     }
 
+    fn lower_literal(&mut self, literal: ast::Literal<'t>) -> Expr {
+        let token = literal.token();
+        match token.kind() {
+            LiteralKind::Int => self.lower_int(token.text(), token.range().start),
+            LiteralKind::Float => Expr::Literal(Literal::Float(token.text().into())),
+            LiteralKind::True => Expr::Literal(Literal::Bool(true)),
+            LiteralKind::False => Expr::Literal(Literal::Bool(false)),
+            LiteralKind::Null => Expr::Literal(Literal::Null),
+        }
+    }
+
+    /// The int literal `digits`, at `start`; reported if it is too large.
+    fn lower_int(&mut self, digits: &str, start: u32) -> Expr {
+        match self.lower_digits(digits, start, LowerErrorKind::IntTooLarge) {
+            Ok(int) => Expr::Literal(Literal::Int(int)),
+            Err(error) => Expr::Err(error),
+        }
+    }
+
     /// A `"…"` string's parts, its text and escapes joined into runs of text.
     pub(super) fn lower_string_parts(
         &mut self,
@@ -280,17 +300,6 @@ impl<'t> Lowerer<'_> {
             }
         }
         lowered.finish()
-    }
-}
-
-fn lower_literal(literal: ast::Literal<'_>) -> Literal {
-    let token = literal.token();
-    match token.kind() {
-        LiteralKind::Int => Literal::Int(token.text().into()),
-        LiteralKind::Float => Literal::Float(token.text().into()),
-        LiteralKind::True => Literal::Bool(true),
-        LiteralKind::False => Literal::Bool(false),
-        LiteralKind::Null => Literal::Null,
     }
 }
 

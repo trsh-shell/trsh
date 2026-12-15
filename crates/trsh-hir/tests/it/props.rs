@@ -48,15 +48,22 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
 }
 
 /// What an expression of each kind is lowered from.
-fn expr_kinds(expr: &Expr) -> Vec<SyntaxKind> {
+fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind> {
     let uses = [
         node(NodeKind::NameRef),
         node(NodeKind::VarRef),
         token(TokenKind::Var),
     ];
     match expr {
-        // A missing expression, or a name that is undefined.
-        Expr::Err(_) => [node(NodeKind::Missing)].into_iter().chain(uses).collect(),
+        // A missing expression, a name that is undefined, or an int literal outside `i64`.
+        Expr::Err(_) => {
+            let literal = is_int_outside_i64(tree, ptr).then_some(node(NodeKind::Literal));
+            [node(NodeKind::Missing)]
+                .into_iter()
+                .chain(uses)
+                .chain(literal)
+                .collect()
+        }
         Expr::Name(_) => uses.to_vec(),
         Expr::Literal(_) => vec![node(NodeKind::Literal)],
         Expr::String(_) => vec![
@@ -76,6 +83,19 @@ fn expr_kinds(expr: &Expr) -> Vec<SyntaxKind> {
         Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
         Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
     }
+}
+
+/// Whether `ptr` is a `Literal` node whose token is an int that does not fit in `i64`.
+fn is_int_outside_i64(tree: &SyntaxTree, ptr: SyntaxPtr) -> bool {
+    let Some(literal) = ptr.resolve(tree).and_then(SyntaxElement::into_node) else {
+        return false;
+    };
+    let tokens: Vec<_> = literal
+        .significant_children()
+        .filter_map(SyntaxElement::into_token)
+        .collect();
+    literal.kind() == NodeKind::Literal
+        && matches!(tokens[..], [token] if token.kind() == TokenKind::Int && token.text().parse::<i64>().is_err())
 }
 
 fn arg_kind(arg: &Arg) -> NodeKind {
@@ -109,7 +129,13 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
         check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
     }
     for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {
-        check_ptr(src, tree, ptr, &expr_kinds(expr), "an expression");
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &expr_kinds(tree, expr, ptr),
+            "an expression",
+        );
     }
     for &ptr in &map.commands {
         check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");

@@ -22,7 +22,9 @@ mod scope;
 mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
+use std::num::{IntErrorKind, ParseIntError};
 use std::ops::Range;
+use std::str::FromStr;
 
 use index_vec::{Idx, IndexVec};
 use trsh_diag::{Diagnostics, ErrorEmitted};
@@ -367,6 +369,32 @@ impl<'t, 'p> Lowerer<'p> {
         match expr {
             Required::Present(expr) => self.lower_expr(expr),
             Required::Missing(missing) => self.missing_expr(missing),
+        }
+    }
+
+    /// The number `digits`, at `start`, writes, or `too_large` reported on it if it does not
+    /// fit in `T`.
+    fn lower_digits<T: FromStr<Err = ParseIntError>>(
+        &mut self,
+        digits: &str,
+        start: u32,
+        too_large: LowerErrorKind,
+    ) -> Result<T, ErrorEmitted> {
+        assert!(
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
+            "a number is digits: {digits:?}"
+        );
+        match digits.parse() {
+            Ok(number) => Ok(number),
+            Err(error) => {
+                assert_eq!(
+                    *error.kind(),
+                    IntErrorKind::PosOverflow,
+                    "digits only fail to parse by overflowing"
+                );
+                let range = start..start + digits.len() as u32;
+                Err(self.report(too_large, range, None))
+            }
         }
     }
 
