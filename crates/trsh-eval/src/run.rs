@@ -1,0 +1,148 @@
+use tokio::io::AsyncWrite;
+use trsh_diag::ErrorEmitted;
+use trsh_hir::{
+    Binding, BindingId, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
+    DefKind, ExprId, File, FileId, SourceMap,
+};
+use trsh_syntax::SyntaxPtr;
+
+use crate::builtin::Builtins;
+use crate::error::{RuntimeError, Span};
+use crate::frame::Frame;
+use crate::validate::Valid;
+
+/// Where a script's output goes.
+pub struct Io<'io> {
+    pub stdout: &'io mut (dyn AsyncWrite + Unpin),
+}
+
+/// Runs `script`'s `cmd main`, which takes no arguments, writing its output to `io`. It runs
+/// on a single-threaded runtime of its own.
+pub fn run(script: Valid<'_>, mut io: Io<'_>) -> Result<(), RuntimeError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("a runtime with no I/O or time driver builds");
+    let interp = Interp {
+        script,
+        builtins: Builtins::new(script.lowered()),
+    };
+    runtime.block_on(interp.run_main(&mut io))
+}
+
+/// What a script runs with.
+pub(crate) struct Interp<'hir> {
+    script: Valid<'hir>,
+    pub(crate) builtins: Builtins,
+}
+
+/// A body as it runs: its arenas, where they came from, and the frame of the call it runs in.
+#[derive(Clone, Copy)]
+pub(crate) struct BodyCx<'a, 'hir> {
+    pub(crate) body: &'hir Body,
+    pub(crate) file: FileId,
+    source: &'hir BodySourceMap,
+    pub(crate) frame: &'a Frame,
+}
+
+impl BodyCx<'_, '_> {
+    pub(crate) fn expr_span(self, expr: ExprId) -> Span {
+        self.span(self.source.exprs[expr])
+    }
+
+    pub(crate) fn command_span(self, command: CommandId) -> Span {
+        self.span(self.source.commands[command])
+    }
+
+    fn span(self, ptr: SyntaxPtr) -> Span {
+        Span {
+            file: self.file,
+            range: ptr.range(),
+        }
+    }
+}
+
+impl<'hir> Interp<'hir> {
+    async fn run_main(&self, io: &mut Io<'_>) -> Result<(), RuntimeError> {
+        let main = self.script.main();
+        let DefKind::Cmd(signature) = &self.def(main).kind else {
+            panic!("`main` is a `cmd`");
+        };
+        if !signature.params.is_empty() {
+            todo!("`cmd main` with parameters");
+        }
+        let frame = Frame::new(main);
+        self.run_def_block(main, &frame, io).await
+    }
+
+    /// Runs the block of `def`, a `cmd` or `fn` defined in its file, in `frame`.
+    async fn run_def_block(
+        &self,
+        def: DefId,
+        frame: &Frame,
+        io: &mut Io<'_>,
+    ) -> Result<(), RuntimeError> {
+        let cx = self.body_cx(def.file, self.def(def).body, frame);
+        match self.code(def) {
+            Code::Block(block) => self.exec_block(cx, valid(block.as_ref()), io).await,
+            Code::Extern(_) => panic!("an `extern` declaration has no block to run"),
+        }
+    }
+
+    fn body_cx<'a>(&self, file: FileId, body: BodyId, frame: &'a Frame) -> BodyCx<'a, 'hir> {
+        BodyCx {
+            body: &self.hir(file).bodies[body],
+            file,
+            source: &self.source_map(file).bodies[body],
+            frame,
+        }
+    }
+
+    fn hir(&self, file: FileId) -> &'hir File {
+        &self.script.lowered().files[file].file
+    }
+
+    fn source_map(&self, file: FileId) -> &'hir SourceMap {
+        &self.script.lowered().files[file].source_map
+    }
+
+    pub(crate) fn def(&self, def: DefId) -> &'hir Def {
+        &self.hir(def.file).defs[def.local]
+    }
+
+    /// What `def` runs: its block, or what implements it.
+    pub(crate) fn code(&self, def: DefId) -> &'hir Code {
+        code(self.hir(def.file), self.def(def))
+    }
+
+    pub(crate) fn binding(&self, file: FileId, binding: BindingId) -> &'hir Binding {
+        &self.hir(file).bindings[binding]
+    }
+
+    /// The frame that holds `binding`, a variable of the code `cx` runs.
+    pub(crate) fn frame_of<'a>(&self, cx: BodyCx<'a, 'hir>, binding: BindingId) -> &'a Frame {
+        assert_eq!(
+            self.binding(cx.file, binding).def,
+            cx.frame.def(),
+            "a variable is one of the running definition's own, until calls of nested ones"
+        );
+        cx.frame
+    }
+}
+
+/// What `def`, a definition of `file`, runs.
+pub(crate) fn code<'hir>(file: &'hir File, def: &Def) -> &'hir Code {
+    match &file.bodies[def.body].kind {
+        BodyKind::Def { code, .. } => code,
+        BodyKind::Default { .. } => panic!("a definition's body is not a `default` block"),
+    }
+}
+
+/// What a [`Valid`] script's HIR holds where a phase could have put an error.
+pub(crate) fn valid<T>(result: Result<T, &ErrorEmitted>) -> T {
+    result.unwrap_or_else(|error| no_error(*error))
+}
+
+/// An error value in a [`Valid`] script's HIR, which has none.
+pub(crate) fn no_error(_: ErrorEmitted) -> ! {
+    panic!("a valid script's HIR holds no error value")
+}

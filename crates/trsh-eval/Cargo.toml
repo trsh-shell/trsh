@@ -12,6 +12,8 @@ indexmap.workspace = true
 trsh-diag.workspace = true
 trsh-hir.workspace = true
 trsh-lexer.workspace = true
+trsh-syntax.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
 expect-test.workspace = true
