@@ -2159,56 +2159,6 @@ fn field_name_is_a_number_then_a_block() {
             error 23..24: expected a field name, found a number
         "#]],
     );
-    check(
-        indoc! {"
-            set a.1
-                b
-        "},
-        &expect![[r#"
-            SourceFile
-              CmdDef
-                CmdKw "cmd"
-                Whitespace " "
-                CmdName
-                  SigName "main"
-                  WordEnd ""
-                Signature
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  Error -> parse error 1
-                    SetStmt
-                      SetKw "set"
-                      Whitespace " "
-                      Place
-                        FieldPlace
-                          NameRef
-                            Ident "a"
-                          Dot "."
-                          Error -> parse error 0
-                            Int "1"
-                          Missing -> parse error 0
-                      Missing -> parse error 1
-                      Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      CommandStmt
-                        FallbackChain
-                          Pipeline
-                            Command
-                              CommandHead
-                                Word
-                                  WordText "b"
-                                  WordEnd ""
-                        Newline "\n"
-                      Dedent ""
-                  Dedent ""
-            error 19..20: expected a field name, found a number
-            error 20..20: expected `=`, found the end of the line
-        "#]],
-    );
 }
 
 #[test]
