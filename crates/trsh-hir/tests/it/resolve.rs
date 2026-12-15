@@ -515,3 +515,25 @@ fn a_fn_must_not_set_env() {
         "]],
     );
 }
+
+/// A `cmd` nested in a `fn` is inside the `fn`, so it must not set `env` either.
+#[test]
+fn a_cmd_in_a_fn_must_not_set_env() {
+    check(
+        indoc! {"
+            fn f()
+                cmd c
+                    set env.A = 1
+                c
+                return 1
+        "},
+        &expect![[r"
+            fn f@d0()
+                cmd c@d1
+                    set <error>.A = 1
+                c@d1
+                return 1
+            lower error 29..32: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+        "]],
+    );
+}
