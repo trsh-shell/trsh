@@ -126,7 +126,6 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         match &cx.body().stmts[id] {
             Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
             Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
-            Stmt::Unset { place } => self.line(|v| v.unset_stmt(cx, *place)),
             Stmt::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
             Stmt::Command(line) => self.line(|v| v.command_line(cx, line)),
             Stmt::If {
@@ -463,11 +462,6 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.place_or_err(cx, place)?;
         out!(self, " = ");
         self.visit_expr(cx, value)
-    }
-
-    fn unset_stmt(&mut self, cx: Cx<'hir>, place: Result<PlaceId, ErrorEmitted>) -> Flow {
-        out!(self, "unset ");
-        self.place_or_err(cx, place)
     }
 
     /// `if`, then each `elif` and the `else`, each followed by its block.

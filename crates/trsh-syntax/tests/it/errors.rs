@@ -1948,7 +1948,6 @@ fn set_missing_eq() {
         indoc! {"
             set x 1
             set x.y 2
-            unset x 1
         "},
         &expect![[r#"
             SourceFile
@@ -1987,21 +1986,9 @@ fn set_missing_eq() {
                     Literal
                       Int "2"
                     Newline "\n"
-                  Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
-                    Whitespace " "
-                    Place
-                      NameRef
-                        Ident "x"
-                    Whitespace " "
-                    Error -> parse error 2
-                      Int "1"
-                    Newline "\n"
                   Dedent ""
             error 18..18: expected `=`, found a number
             error 32..32: expected `=`, found a number
-            error 47..48: expected the end of the line, found a number
         "#]],
     );
 }
@@ -2042,37 +2029,6 @@ fn set_field_name_is_a_number() {
                     Newline ""
                   Dedent ""
             error 19..20: expected a field name, found a number
-        "#]],
-    );
-    check(
-        "unset a.1",
-        &expect![[r#"
-            SourceFile
-              CmdDef
-                CmdKw "cmd"
-                Whitespace " "
-                CmdName
-                  SigName "main"
-                  WordEnd ""
-                Signature
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
-                    Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Error -> parse error 0
-                          Int "1"
-                        Missing -> parse error 0
-                    Newline ""
-                  Dedent ""
-            error 21..22: expected a field name, found a number
         "#]],
     );
 }
@@ -2201,54 +2157,6 @@ fn field_name_is_a_number_then_a_block() {
                       Dedent ""
                   Dedent ""
             error 23..24: expected a field name, found a number
-        "#]],
-    );
-    check(
-        indoc! {"
-            unset a.1
-                b
-        "},
-        &expect![[r#"
-            SourceFile
-              CmdDef
-                CmdKw "cmd"
-                Whitespace " "
-                CmdName
-                  SigName "main"
-                  WordEnd ""
-                Signature
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  Error -> parse error 0
-                    UnsetStmt
-                      UnsetKw "unset"
-                      Whitespace " "
-                      Place
-                        FieldPlace
-                          NameRef
-                            Ident "a"
-                          Dot "."
-                          Error -> parse error 0
-                            Int "1"
-                          Missing -> parse error 0
-                      Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      CommandStmt
-                        FallbackChain
-                          Pipeline
-                            Command
-                              CommandHead
-                                Word
-                                  WordText "b"
-                                  WordEnd ""
-                        Newline "\n"
-                      Dedent ""
-                  Dedent ""
-            error 21..22: expected a field name, found a number
         "#]],
     );
 }
@@ -2512,7 +2420,7 @@ fn junk_at_a_marked_spot_joins_its_error() {
         "#]],
     );
     check(
-        "unset a. == x",
+        "set a. == x",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -2526,8 +2434,8 @@ fn junk_at_a_marked_spot_joins_its_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
+                  SetStmt
+                    SetKw "set"
                     Whitespace " "
                     Place
                       FieldPlace
@@ -2540,9 +2448,10 @@ fn junk_at_a_marked_spot_joins_its_error() {
                       EqEq "=="
                       Whitespace " "
                       Ident "x"
+                    Missing -> parse error 0
                     Newline ""
                   Dedent ""
-            error 21..26: expected a field name, found `==`
+            error 19..24: expected a field name, found `==`
         "#]],
     );
 }
@@ -2640,7 +2549,7 @@ fn invalid_assign_target() {
         indoc! {"
             set f(x) = 1
             set a + b = 2
-            unset 3
+            set 3
         "},
         &expect![[r#"
             SourceFile
@@ -2690,17 +2599,18 @@ fn invalid_assign_target() {
                     Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
+                  SetStmt
+                    SetKw "set"
                     Whitespace " "
                     Error -> parse error 2
                       Int "3"
+                    Missing -> parse error 2
                     Missing -> parse error 2
                     Newline "\n"
                   Dedent ""
             error 17..21: the target must be a name, a field or an index
             error 35..43: expected `=`, found `+`
-            error 54..55: the target must be a name, a field or an index
+            error 52..53: the target must be a name, a field or an index
         "#]],
     );
 }
@@ -7238,7 +7148,7 @@ fn place_must_start_with_a_name() {
             set [1][0] = 2
             set f(x).y = 1
             set = 1
-            unset
+            set
             set $x.y = 1
         "},
         &expect![[r#"
@@ -7301,8 +7211,9 @@ fn place_must_start_with_a_name() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
+                  SetStmt
+                    SetKw "set"
+                    Missing -> parse error 3
                     Missing -> parse error 3
                     Newline "\n"
                   Whitespace "    "
@@ -7325,8 +7236,8 @@ fn place_must_start_with_a_name() {
             error 17..23: the target must be a name, a field or an index
             error 36..42: the target must be a name, a field or an index
             error 54..54: expected a name, found `=`
-            error 68..68: expected a name, found the end of the line
-            error 77..79: use a bare name here: write `name`, not `$name`
+            error 66..66: expected a name, found the end of the line
+            error 75..77: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }

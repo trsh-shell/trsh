@@ -191,7 +191,6 @@ fn keyword_line(keyword: StmtKeyword) -> Line {
         StmtKeyword::Cmd | StmtKeyword::Fn | StmtKeyword::Extern => Line::Definition,
         StmtKeyword::Let
         | StmtKeyword::Set
-        | StmtKeyword::Unset
         | StmtKeyword::If
         | StmtKeyword::For
         | StmtKeyword::While
@@ -248,7 +247,6 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
     match keyword {
         StmtKeyword::Let => let_stmt(p),
         StmtKeyword::Set => set_stmt(p),
-        StmtKeyword::Unset => unset_stmt(p),
         StmtKeyword::If => if_stmt(p),
         StmtKeyword::Elif => orphan(p, Clause::Elif),
         StmtKeyword::Else => orphan(p, Clause::Else),
@@ -325,14 +323,6 @@ fn set_stmt(p: &mut Parser) -> Stmt {
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
     simple_stmt_end(p, m, NodeKind::SetStmt)
-}
-
-/// `unset place`
-fn unset_stmt(p: &mut Parser) -> Stmt {
-    let m = p.start();
-    p.bump();
-    expr::place(p, TokenSet::EMPTY);
-    simple_stmt_end(p, m, NodeKind::UnsetStmt)
 }
 
 /// A line starting with `name(`.

@@ -99,7 +99,7 @@ fn set_field_and_index() {
 }
 
 #[test]
-fn unset_stmt() {
+fn unset_is_a_command() {
     check(
         "unset env.RUST_LOG\n",
         &expect![[r#"
@@ -115,15 +115,18 @@ fn unset_stmt() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
-                    Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "env"
-                        Dot "."
-                        Ident "RUST_LOG"
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "unset"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "env.RUST_LOG"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
         "#]],
@@ -1094,7 +1097,7 @@ fn places() {
     check(
         indoc! {"
             set a.b[c + 1].d = 1
-            unset xs[0]
+            set xs[0] = 2
         "},
         &expect![[r#"
             SourceFile
@@ -1139,8 +1142,8 @@ fn places() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
+                  SetStmt
+                    SetKw "set"
                     Whitespace " "
                     Place
                       IndexPlace
@@ -1150,6 +1153,11 @@ fn places() {
                         Literal
                           Int "0"
                         RBracket "]"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "2"
                     Newline "\n"
                   Dedent ""
         "#]],

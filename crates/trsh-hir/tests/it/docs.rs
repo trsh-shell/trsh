@@ -47,7 +47,6 @@ fn environment() {
                 echo@prelude ${env@prelude.HOME}
                 let editor#0 = (env@prelude.EDITOR || "vi")
                 set env@prelude.RUST_LOG = "debug"
-                unset env@prelude.RUST_LOG
                 RUST_LOG=debug cargo@path run
         "#]],
     );

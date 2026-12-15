@@ -193,9 +193,6 @@ fn environment() {
                       field: "RUST_LOG"
                     value: DqString
                       Text "debug"
-                  UnsetStmt place: Place target: FieldPlace
-                    base: NameRef "env"
-                    field: "RUST_LOG"
                   CommandStmt chain: FallbackChain
                     Pipeline
                       Command
@@ -984,8 +981,8 @@ fn set_invalid_place() {
 fn place_steps() {
     check(
         "set a.b[c + 1].d = 1
-unset a.
-unset a[]
+set a. = 1
+set a[] = 2
 ",
         &expect![[r#"
             SourceFile
@@ -1005,12 +1002,16 @@ unset a[]
                           rhs: Literal Int "1"
                       field: "d"
                     value: Literal Int "1"
-                  UnsetStmt place: Place target: FieldPlace
-                    base: NameRef "a"
-                    field: Missing <- error 46..46: expected a field name, found the end of the line
-                  UnsetStmt place: Place target: IndexPlace
-                    base: NameRef "a"
-                    index: Missing <- error 59..59: expected an expression, found `]`
+                  SetStmt
+                    place: Place target: FieldPlace
+                      base: NameRef "a"
+                      field: Missing <- error 44..44: expected a field name, found `=`
+                    value: Literal Int "1"
+                  SetStmt
+                    place: Place target: IndexPlace
+                      base: NameRef "a"
+                      index: Missing <- error 59..59: expected an expression, found `]`
+                    value: Literal Int "2"
         "#]],
     );
 }

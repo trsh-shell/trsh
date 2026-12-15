@@ -295,7 +295,6 @@ fn every_kind_of_node_walks_cleanly() {
             let xs = [y for y in [1, 2] if y > 1]
             let m = {a: 1, "b": $xs}
             set m.a = (if true then 1 else 2)
-            unset m.b
             while false
                 return
             echo $(echo hi || echo no) ...$xs

@@ -45,10 +45,10 @@ pub enum LowerErrorKind {
     },
     /// A signature or parameter list that binds a name twice, as `--dry-run` and `dry_run`.
     BoundTwice(Ustr),
-    /// `set` or `unset` of something that isn't a variable.
-    NotAVariable(Ustr, Mutation),
-    /// `set` or `unset` in a `fn` of a variable declared outside it.
-    SetOutsideFn(Ustr, Mutation),
+    /// `set` of something that isn't a variable.
+    NotAVariable(Ustr),
+    /// `set` in a `fn` of a variable declared outside it.
+    SetOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
@@ -95,13 +95,6 @@ pub enum DefPlace {
     Cmd,
 }
 
-/// Which statement changes a place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Mutation {
-    Set,
-    Unset,
-}
-
 impl fmt::Display for LowerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.kind.fmt(f)
@@ -121,8 +114,8 @@ impl fmt::Display for LowerErrorKind {
             Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
-            Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
-            Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
+            Self::NotAVariable(name) => not_a_variable(name),
+            Self::SetOutsideFn(name) => set_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
@@ -189,17 +182,13 @@ fn bound_twice(name: Ustr) -> String {
     format!("`{name}` is already a parameter here: each parameter must bind a name of its own")
 }
 
-fn not_a_variable(name: Ustr, mutation: Mutation) -> String {
-    format!(
-        "`{}` must change a variable, and `{name}` is not one",
-        keyword(mutation)
-    )
+fn not_a_variable(name: Ustr) -> String {
+    format!("`set` must change a variable, and `{name}` is not one")
 }
 
-fn set_outside_fn(name: Ustr, mutation: Mutation) -> String {
+fn set_outside_fn(name: Ustr) -> String {
     format!(
-        "a `fn` must not `{}` `{name}`, a variable declared outside it: return the new value, or use a `cmd`",
-        keyword(mutation)
+        "a `fn` must not `set` `{name}`, a variable declared outside it: return the new value, or use a `cmd`"
     )
 }
 
@@ -250,12 +239,5 @@ fn def_what(what: DefWhat) -> &'static str {
         DefWhat::Cmd => "a `cmd`",
         DefWhat::Fn => "a `fn`",
         DefWhat::Global => "a `let` global",
-    }
-}
-
-fn keyword(mutation: Mutation) -> &'static str {
-    match mutation {
-        Mutation::Set => "set",
-        Mutation::Unset => "unset",
     }
 }

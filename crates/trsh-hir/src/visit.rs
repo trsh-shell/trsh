@@ -364,7 +364,6 @@ impl<'hir> Visit<'hir> for Stmt {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Unset { place } => place.visit_with(cx, v),
             Stmt::Expr(expr) => expr.visit_with(cx, v),
             Stmt::Command(line) => line.visit_with(cx, v),
             Stmt::If {

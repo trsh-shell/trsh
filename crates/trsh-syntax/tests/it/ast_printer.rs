@@ -104,7 +104,6 @@ impl<'t> Printer<'t> {
             NodeKind::Block => self.block(view(node)),
             NodeKind::LetStmt
             | NodeKind::SetStmt
-            | NodeKind::UnsetStmt
             | NodeKind::ExprStmt
             | NodeKind::CommandStmt
             | NodeKind::IfStmt
@@ -337,9 +336,6 @@ impl<'t> Printer<'t> {
             ast::Stmt::Set(stmt) => self.node(stmt, "SetStmt", |p| {
                 p.required("place", stmt.place(), Self::place);
                 p.required("value", stmt.value(), Self::expr);
-            }),
-            ast::Stmt::Unset(stmt) => self.inline(stmt, "UnsetStmt", |p| {
-                p.required("place", stmt.place(), Self::place);
             }),
             ast::Stmt::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
                 p.part("expr", stmt.expr(), Self::expr);

@@ -435,17 +435,6 @@ fn environment() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  UnsetStmt
-                    UnsetKw "unset"
-                    Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "env"
-                        Dot "."
-                        Ident "RUST_LOG"
-                    Newline "\n"
-                  Whitespace "    "
                   CommandStmt
                     FallbackChain
                       Pipeline

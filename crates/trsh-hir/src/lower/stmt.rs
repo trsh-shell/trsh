@@ -7,7 +7,6 @@ use ustr::{Ustr, ustr};
 
 use super::Lowerer;
 use super::def::def_ids;
-use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, PlaceId, StmtId};
 
@@ -53,9 +52,6 @@ impl<'t> Lowerer<'_> {
             let lowered = match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
-                ast::Stmt::Unset(stmt) => Stmt::Unset {
-                    place: l.lower_place(stmt.place(), Mutation::Unset),
-                },
                 ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
                 ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
@@ -92,7 +88,7 @@ impl<'t> Lowerer<'_> {
 
     fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> Stmt {
         let value = self.lower_required_expr(stmt.value());
-        let place = self.lower_place(stmt.place(), Mutation::Set);
+        let place = self.lower_place(stmt.place());
         Stmt::Set { place, value }
     }
 
@@ -154,24 +150,23 @@ impl<'t> Lowerer<'_> {
     fn lower_place(
         &mut self,
         place: Required<'t, ast::Place<'t>>,
-        mutation: Mutation,
     ) -> Result<PlaceId, ErrorEmitted> {
         let place = place.into_result().map_err(MissingPiece::emitted)?;
-        Ok(self.lower_place_target(place.target(), mutation))
+        Ok(self.lower_place_target(place.target()))
     }
 
-    fn lower_place_target(&mut self, target: ast::PlaceTarget<'t>, mutation: Mutation) -> PlaceId {
+    fn lower_place_target(&mut self, target: ast::PlaceTarget<'t>) -> PlaceId {
         self.nested(|l| match target {
             ast::PlaceTarget::Name(name) => {
                 let text = ustr(name.name().text());
-                l.lower_place_root(text, name.syntax(), mutation, None)
+                l.lower_place_root(text, name.syntax(), None)
             }
             ast::PlaceTarget::Var(var) => {
                 let reported = Some(var.emitted());
-                l.lower_place_root(var_name(var.name()), var.syntax(), mutation, reported)
+                l.lower_place_root(var_name(var.name()), var.syntax(), reported)
             }
             ast::PlaceTarget::Field(field) => {
-                let base = l.lower_place_target(field.base(), mutation);
+                let base = l.lower_place_target(field.base());
                 let place = Place::Field {
                     base,
                     field: ident(field.field()),
@@ -179,7 +174,7 @@ impl<'t> Lowerer<'_> {
                 l.alloc_place(place, field.syntax())
             }
             ast::PlaceTarget::Index(index) => {
-                let base = l.lower_place_target(index.base(), mutation);
+                let base = l.lower_place_target(index.base());
                 let place = Place::Index {
                     base,
                     index: l.lower_required_expr(index.index()),
@@ -195,10 +190,9 @@ impl<'t> Lowerer<'_> {
         &mut self,
         name: Ustr,
         node: SyntaxNode<'t>,
-        mutation: Mutation,
         reported: Option<ErrorEmitted>,
     ) -> PlaceId {
-        let root = match self.resolve_settable(name, mutation) {
+        let root = match self.resolve_settable(name) {
             Ok(ValueRes::Local(binding)) => PlaceRoot::Local(binding),
             Ok(ValueRes::Def(def)) => PlaceRoot::Global(def),
             Err(unresolved) => PlaceRoot::Err(self.unresolved(unresolved, node.range(), reported)),
@@ -244,7 +238,6 @@ fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
         ast::Stmt::ExternLet(decl) => Some(ast::Item::ExternLet(decl)),
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
-        | ast::Stmt::Unset(_)
         | ast::Stmt::Expr(_)
         | ast::Stmt::Command(_)
         | ast::Stmt::If(_)

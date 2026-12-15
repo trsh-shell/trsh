@@ -303,14 +303,12 @@ fn a_cmd_sets_an_outer_variable() {
             let count = 0
             cmd bump
                 set count = count + 1
-                unset count
         "},
         &expect![[r"
             cmd main@d0
                 let count#0 = 0
                 cmd bump@d1  [captures count#0, set count#0]
                     set count#0 = (count#0 + 1)
-                    unset count#0
         "]],
     );
 }

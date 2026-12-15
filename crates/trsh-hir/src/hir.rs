@@ -75,8 +75,8 @@ pub enum DefKind {
     Cmd(Signature),
     /// A `fn`: its parameters, whose defaults are in its body.
     Fn(Result<Box<[Param]>, ErrorEmitted>),
-    /// A variable declared `extern … let`, as the prelude's `env`, which `set` and `unset`
-    /// can change outside a `fn`.
+    /// A variable declared `extern … let`, as the prelude's `env`, which `set` can change
+    /// outside a `fn`.
     Global,
 }
 
@@ -115,7 +115,7 @@ pub struct Capture {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Access {
     Read,
-    /// By `set` or `unset`, which only a `cmd` may do.
+    /// By `set`, which only a `cmd` may do.
     Set,
 }
 
@@ -180,9 +180,6 @@ pub enum Stmt {
     Set {
         place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
-    },
-    Unset {
-        place: Result<PlaceId, ErrorEmitted>,
     },
     Expr(ExprId),
     Command(CommandLine),
@@ -255,7 +252,7 @@ pub struct Param {
     pub default: Option<ExprId>,
 }
 
-/// What `set` and `unset` change.
+/// What `set` changes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// A variable, or a settable global of the prelude.

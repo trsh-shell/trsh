@@ -403,7 +403,6 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
         NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
-        NodeKind::UnsetStmt => &[T::UnsetKw, T::Newline],
         NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
         NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
@@ -595,8 +594,6 @@ const SHAPES: &[&str] = &[
 ",
     r"set
 ",
-    r"unset
-",
     r"if
 ",
     r"if a
@@ -706,7 +703,7 @@ else
 ",
     r"set a.b. = 1
 ",
-    r"unset a[]
+    r"set a[] = 1
 ",
     r"let $x = 1
 ",

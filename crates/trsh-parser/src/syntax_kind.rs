@@ -35,7 +35,6 @@ pub enum NodeKind {
     // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
     LetStmt,
     SetStmt,
-    UnsetStmt,
     ExprStmt,
     CommandStmt,
     IfStmt,
@@ -44,7 +43,7 @@ pub enum NodeKind {
     ForStmt,
     WhileStmt,
     ReturnStmt,
-    /// The target of `set` or `unset`: a `NameRef`, `VarRef`, `FieldPlace` or `IndexPlace`.
+    /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace` or `IndexPlace`.
     Place,
     /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace` or
     /// `IndexPlace`.

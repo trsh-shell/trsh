@@ -33,7 +33,7 @@ pub enum ParseErrorKind {
     ChainedComparison,
     /// A bool as the left operand of `||`, as in `a == b || c`.
     BooleanFallback,
-    /// `set`/`unset` of something other than a name, field or index.
+    /// `set` of something other than a name, field or index.
     InvalidAssignTarget,
     /// `elif`/`else` with no statement to attach to.
     OrphanClause { clause: Clause },
@@ -135,7 +135,6 @@ impl Reserved {
             StmtKeyword::Finally => Some(Reserved::Finally),
             StmtKeyword::Let
             | StmtKeyword::Set
-            | StmtKeyword::Unset
             | StmtKeyword::If
             | StmtKeyword::Elif
             | StmtKeyword::Else

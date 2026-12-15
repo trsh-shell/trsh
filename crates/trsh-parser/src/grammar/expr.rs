@@ -343,7 +343,7 @@ fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     }
 }
 
-/// The target of `set` or `unset`: a name, a `NameRef`, then `.name` and `[expr]` steps, each
+/// The target of `set`: a name, a `NameRef`, then `.name` and `[expr]` steps, each
 /// a `FieldPlace` or `IndexPlace` around the place before it, inside a `Place`. A target
 /// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
 /// the end of the line: it is an `Error` node, then a `Missing` one, with no `Place`. So a
