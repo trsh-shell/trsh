@@ -1,8 +1,9 @@
-if fast
-    let mode = "quick"
-echo $mode                          # error: `mode` isn't declared here
+cmd main ...files --fast
+    if fast
+        let mode = "quick"
+    echo $mode                          # error: `mode` isn't declared here
 
-let mode = if fast then "quick" else "full"   # if is an expression
+    let mode = if fast then "quick" else "full"   # if is an expression
 
-let path = argv[0]
-let path = expand(path)             # shadowing: step-by-step transforms
+    let path = files[0]
+    let path = expand(path)             # shadowing: step-by-step transforms

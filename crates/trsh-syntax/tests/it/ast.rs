@@ -222,6 +222,9 @@ fn scoping() {
               CmdDef
                 name: CmdName "main"
                 signature: Signature
+                  RestParam name: "files"
+                  SwitchParam
+                    long: "--fast"
                 block: Block
                   IfStmt
                     condition: NameRef "fast"
@@ -249,7 +252,7 @@ fn scoping() {
                   LetStmt
                     name: Name "path"
                     value: IndexExpr
-                      base: NameRef "argv"
+                      base: NameRef "files"
                       index: Literal Int "0"
                   LetStmt
                     name: Name "path"

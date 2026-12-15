@@ -485,7 +485,16 @@ fn scoping() {
                 CmdName
                   SigName "main"
                   WordEnd ""
+                Whitespace " "
                 Signature
+                  RestParam
+                    DotDotDot "..."
+                    SigName "files"
+                    WordEnd ""
+                  Whitespace " "
+                  SwitchParam
+                    LongFlag "--fast"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
@@ -575,7 +584,7 @@ fn scoping() {
                     Whitespace " "
                     IndexExpr
                       NameRef
-                        Ident "argv"
+                        Ident "files"
                       LBracket "["
                       Literal
                         Int "0"

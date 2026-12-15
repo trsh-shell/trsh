@@ -58,18 +58,15 @@ fn scoping() {
     check_file(
         &DocExample::SCOPING.script(),
         &expect![[r#"
-            cmd main@d0
-                if <error>
-                    let mode#0 = "quick"
+            cmd main@d0 ...files#0 --fast:fast#1
+                if fast#1
+                    let mode#2 = "quick"
                 echo@prelude ${<error>}
-                let mode#1 = (if <error> then "quick" else "full")
-                let path#2 = <error>[0]
-                let path#3 = <error>(path#2)
-            lower error 16..20: `fast` is not defined here: a name must be declared before it is used
-            lower error 57..62: `mode` is not defined here: a name must be declared before it is used
-            lower error 143..147: `fast` is not defined here: a name must be declared before it is used
-            lower error 213..217: `argv` is not defined here: a name must be declared before it is used
-            lower error 236..242: `expand` is not defined here: a name must be declared before it is used
+                let mode#3 = (if fast#1 then "quick" else "full")
+                let path#4 = files#0[0]
+                let path#5 = <error>(path#4)
+            lower error 73..78: `mode` is not defined here: a name must be declared before it is used
+            lower error 253..259: `expand` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
