@@ -5,7 +5,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
-use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
+use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
 use ustr::{Ustr, ustr};
 
@@ -41,33 +41,23 @@ pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
 }
 
 impl<'t> Lowerer<'_> {
-    /// Defines the `cmd`s and `fn`s of a block's statements in its scope, the innermost, for
-    /// [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
+    /// Defines a block's or the file's `cmd`s and `fn`s, `defs`, in its scope, the innermost,
+    /// for [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
     /// take in order.
-    pub(super) fn hoist(&mut self, stmts: Many<'t, ast::Stmt<'t>>) {
+    pub(super) fn hoist(&mut self, defs: impl Iterator<Item = ast::Item<'t>>) {
         let start = self.defs.next_idx();
-        for stmt in stmts {
-            match stmt {
-                ast::Stmt::Cmd(def) => {
+        for def in defs {
+            match def {
+                ast::Item::Cmd(def) => {
                     let name = def
                         .name()
                         .map(|name| (ustr(name.name().text()), name.syntax()));
                     self.hoist_def(def.syntax(), Namespace::Command, name);
                 }
-                ast::Stmt::Fn(def) => {
+                ast::Item::Fn(def) => {
                     let name = def.name().map(|name| (name_text(name), name.syntax()));
                     self.hoist_def(def.syntax(), Namespace::Value, name);
                 }
-                ast::Stmt::Let(_)
-                | ast::Stmt::Set(_)
-                | ast::Stmt::Unset(_)
-                | ast::Stmt::Expr(_)
-                | ast::Stmt::Command(_)
-                | ast::Stmt::If(_)
-                | ast::Stmt::For(_)
-                | ast::Stmt::While(_)
-                | ast::Stmt::Return(_)
-                | ast::Stmt::Default(_) => {}
             }
         }
         let end = self.defs.next_idx();

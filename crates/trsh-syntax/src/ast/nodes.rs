@@ -12,9 +12,15 @@ use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 ast! {
     // Files, blocks and statements.
 
-    /// A script: its statements.
+    /// A script: its definitions.
     struct SourceFile {
-        statements: Many<Stmt>,
+        items: Many<Item>,
+    }
+
+    /// A definition at the top level.
+    enum Item {
+        Cmd(CmdDef),
+        Fn(FnDef),
     }
 
     /// An indented block, a scope: its statements.

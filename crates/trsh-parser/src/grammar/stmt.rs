@@ -1,6 +1,8 @@
 use trsh_lexer::{StmtKeyword, TokenKind};
 
-use super::{Outcome, Stmt, block, block_after_header, command, def, expr, name, simple_stmt_end};
+use super::{
+    Body, Outcome, Stmt, block, block_after_header, command, def, expr, name, simple_stmt_end,
+};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
@@ -16,25 +18,60 @@ pub(super) const RESERVED: TokenSet = TokenSet::new(&[
 /// Lines that continue a reserved construct: the parts of `try … with … finally`.
 const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, TokenKind::FinallyKw]);
 
-/// Statements. A `CutBlock` first stands for the block of a first line indented with a tab,
-/// which the lexer reported.
+/// Definitions: any other statement is parsed, and reported in an `Error` node. A `CutBlock`
+/// first stands for the block of a first line indented with a tab, which the lexer reported.
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
     p.eat(TokenKind::CutBlock);
-    statements(p, Parser::at_eof);
+    statements(p, Body::File, Parser::at_eof);
     m.complete(p, NodeKind::SourceFile);
 }
 
-/// Statements up to `end`, each with any stray block under it. The outcome of the statement
-/// before is kept here, in the block it belongs to, so a split header's block is only looked
-/// for under the next statement of the same block.
-pub(super) fn statements(p: &mut Parser, end: impl Fn(&Parser) -> bool) {
+/// Statements up to `end`, as `body` allows, each with any stray block under it. The outcome
+/// of the statement before is kept here, in the block it belongs to, so a split header's block
+/// is only looked for under the next statement of the same block.
+pub(super) fn statements(p: &mut Parser, body: Body, end: impl Fn(&Parser) -> bool) {
     let mut before = Outcome::Clean;
     let mut progress = Progress::default();
     while !end(p) {
         progress.advanced(p);
-        before = stmt_and_stray_block(p, before);
+        before = match misplaced(body, line_kind(p)) {
+            None => stmt_and_stray_block(p, before),
+            Some(misplaced) => misplaced_run(p, body, misplaced, &end, before),
+        };
     }
+}
+
+/// Lines `body` doesn't allow, and any reported anyway among them, up to one it allows or
+/// `end`: parsed anyway, in one `Error` node
+/// that stands for the error reported at the first one's first token, or for the invalid token
+/// it starts with. So a mistake that moves many lines out of their block, as a dedent that
+/// ends `cmd main` early, is one error.
+fn misplaced_run(
+    p: &mut Parser,
+    body: Body,
+    first: Misplaced,
+    end: &impl Fn(&Parser) -> bool,
+    mut before: Outcome,
+) -> Outcome {
+    let error = match first {
+        Misplaced::New(kind) => {
+            let range = p.current_range();
+            ErrorCause::Parse(p.error(range, kind))
+        }
+        Misplaced::Reported(cause) => cause,
+    };
+    let m = p.start();
+    let mut progress = Progress::default();
+    loop {
+        progress.advanced(p);
+        before = stmt_and_stray_block(p, before);
+        if end(p) || ends_run(body, line_kind(p)) {
+            break;
+        }
+    }
+    m.complete_error(p, error);
+    before
 }
 
 /// A statement, and an indented block under it that no header opened, if the block is part
@@ -64,12 +101,88 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
     } else {
         p.start()
     };
-    block(p);
+    block(p, Body::InError);
     m.complete_error(p, cause);
     if let Some(error) = split_header {
         p.extend_error(error);
     }
     Outcome::Clean
+}
+
+/// What a line is, by its first token, for where it may be.
+#[derive(Debug, Clone, Copy)]
+enum Line {
+    /// A `cmd` or `fn`.
+    Definition,
+    /// Any other statement.
+    Statement,
+    /// A statement led by an invalid token, which stands for this lexer error.
+    Invalid(ErrorCause),
+    /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
+    /// reserved keyword, an unexpected indent, or a token that starts no statement.
+    Reported,
+}
+
+/// Why a block doesn't allow a line.
+#[derive(Debug, Clone, Copy)]
+enum Misplaced {
+    /// A line to report.
+    New(ParseErrorKind),
+    /// A line already reported, as this error.
+    Reported(ErrorCause),
+}
+
+fn line_kind(p: &Parser) -> Line {
+    let Some(first) = p.current() else {
+        return Line::Reported;
+    };
+    match first.stmt_keyword() {
+        Some(keyword) => keyword_line(keyword),
+        None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
+        None if p.at_set(command::COMMAND_START) || p.at(TokenKind::Ident) => Line::Statement,
+        None => Line::Reported,
+    }
+}
+
+fn keyword_line(keyword: StmtKeyword) -> Line {
+    match keyword {
+        StmtKeyword::Cmd | StmtKeyword::Fn => Line::Definition,
+        StmtKeyword::Let
+        | StmtKeyword::Set
+        | StmtKeyword::Unset
+        | StmtKeyword::If
+        | StmtKeyword::For
+        | StmtKeyword::While
+        | StmtKeyword::Return
+        | StmtKeyword::Default => Line::Statement,
+        StmtKeyword::Elif
+        | StmtKeyword::Else
+        | StmtKeyword::Match
+        | StmtKeyword::Try
+        | StmtKeyword::With
+        | StmtKeyword::Finally => Line::Reported,
+    }
+}
+
+/// Why `body` doesn't allow a line, if it doesn't.
+fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
+    match (body, line) {
+        (Body::File, Line::Statement) => Some(Misplaced::New(ParseErrorKind::StatementAtTopLevel)),
+        (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
+        (Body::Other, Line::Definition) => Some(Misplaced::New(ParseErrorKind::DefinitionInBlock)),
+        (Body::File, Line::Definition | Line::Reported)
+        | (Body::Cmd | Body::InError, _)
+        | (Body::Other, Line::Statement | Line::Invalid(_) | Line::Reported) => None,
+    }
+}
+
+/// Whether a line ends a run of lines `body` doesn't allow: it is one `body` allows, and
+/// not one reported whatever block it is in, which the run takes in.
+fn ends_run(body: Body, line: Line) -> bool {
+    match line {
+        Line::Reported => false,
+        Line::Definition | Line::Statement | Line::Invalid(_) => misplaced(body, line).is_none(),
+    }
 }
 
 /// One statement. Always consumes at least one token.
@@ -174,27 +287,29 @@ fn if_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    let mut outcome = block_after_header(p);
+    let mut outcome = block_after_header(p, Body::Other);
     let mut progress = Progress::default();
     while p.at(TokenKind::ElifKw) {
         progress.advanced(p);
-        outcome = elif_clause(p).outcome;
+        outcome = elif_clause(p, Body::Other).outcome;
     }
     if p.at(TokenKind::ElseKw) {
-        outcome = else_clause(p).outcome;
+        outcome = else_clause(p, Body::Other).outcome;
     }
     Stmt::new(p, m, NodeKind::IfStmt, outcome)
 }
 
-fn elif_clause(p: &mut Parser) -> Stmt {
+/// An `elif` clause, its block as `body` allows.
+fn elif_clause(p: &mut Parser, body: Body) -> Stmt {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, body);
     Stmt::new(p, m, NodeKind::ElifClause, outcome)
 }
 
-fn else_clause(p: &mut Parser) -> Stmt {
+/// An `else` clause, its block as `body` allows.
+fn else_clause(p: &mut Parser, body: Body) -> Stmt {
     let m = p.start();
     p.bump();
     if p.at(TokenKind::IfKw) {
@@ -202,7 +317,7 @@ fn else_clause(p: &mut Parser) -> Stmt {
             ErrorCause::Parse(p.error(range, ParseErrorKind::ElseIf))
         });
     }
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, body);
     Stmt::new(p, m, NodeKind::ElseClause, outcome)
 }
 
@@ -213,7 +328,7 @@ fn for_stmt(p: &mut Parser) -> Stmt {
     name(p, TokenSet::new(&[TokenKind::InKw]));
     p.expect(TokenKind::InKw, Expected::In);
     expr::expr(p);
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::ForStmt, outcome)
 }
 
@@ -221,7 +336,7 @@ fn while_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::WhileStmt, outcome)
 }
 
@@ -266,8 +381,8 @@ fn orphan(p: &mut Parser, clause: Clause) -> Stmt {
     let error = p.error(range, ParseErrorKind::OrphanClause { clause });
     let m = p.start();
     let outcome = match clause {
-        Clause::Elif => elif_clause(p),
-        Clause::Else => else_clause(p),
+        Clause::Elif => elif_clause(p, Body::InError),
+        Clause::Else => else_clause(p, Body::InError),
     }
     .outcome;
     let marker = m.complete_error(p, ErrorCause::Parse(error));
@@ -280,7 +395,7 @@ fn unexpected_indent(p: &mut Parser) -> Stmt {
     let range = p.indentation_before(1);
     let error = p.error(range, ParseErrorKind::UnexpectedIndent);
     let m = p.start();
-    block(p);
+    block(p, Body::InError);
     Stmt {
         marker: m.complete_error(p, ErrorCause::Parse(error)),
         outcome: Outcome::Clean,

@@ -40,9 +40,7 @@ use scope::Scope;
 pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
     let root = ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile");
     let mut lowerer = Lowerer::new(prelude);
-    let root = lowerer.with_body(BodyOwner::Script, |l| {
-        Ok(l.lower_statements(root.statements()))
-    });
+    let root = lowerer.with_body(BodyOwner::Script, |l| Ok(l.lower_items(root.items())));
     lowerer.finish(root)
 }
 

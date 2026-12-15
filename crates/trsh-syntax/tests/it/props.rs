@@ -12,7 +12,7 @@ use trsh_syntax::{
     TokenKind,
 };
 use trsh_test_support::{
-    doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
+    doc_example_with_inserted_text, doc_examples, in_main, proptest_config, syntax_heavy,
 };
 
 use crate::{ast_printer, common};
@@ -555,6 +555,7 @@ proptest! {
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 
     #[test]
@@ -578,7 +579,7 @@ proptest! {
 #[test]
 fn every_doc_example() {
     for example in doc_examples() {
-        check_all(example.src);
+        check_all(&example.script());
     }
 }
 

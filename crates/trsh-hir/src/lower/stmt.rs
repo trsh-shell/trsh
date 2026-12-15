@@ -11,10 +11,33 @@ use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, 
 use crate::ids::{BindingId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
+    /// The file's definitions, in a scope of their own that they are hoisted into.
+    pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) -> Block {
+        self.with_scope(|l| {
+            l.hoist(items.clone());
+            let stmts = items.map(|item| l.lower_item(item)).collect();
+            assert!(
+                l.top_scope().hoisted_all_reached(),
+                "every hoisted definition is lowered"
+            );
+            Block { stmts }
+        })
+    }
+
+    fn lower_item(&mut self, item: ast::Item<'t>) -> StmtId {
+        self.nested(|l| {
+            let (lowered, node) = match item {
+                ast::Item::Cmd(def) => (l.lower_cmd_def(def), def.syntax()),
+                ast::Item::Fn(def) => (l.lower_fn_def(def), def.syntax()),
+            };
+            l.alloc_stmt(lowered, node)
+        })
+    }
+
     /// A block's statements, in a scope of their own that its definitions are hoisted into.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            l.hoist(stmts.clone());
+            l.hoist(stmts.clone().filter_map(stmt_item));
             let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
             assert!(
                 l.top_scope().hoisted_all_reached(),
@@ -206,4 +229,22 @@ pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorG
         .into_result()
         .map(|token| ustr(token.text()))
         .map_err(MissingPiece::guaranteed)
+}
+
+/// The definition a statement is, if it is one.
+fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
+    match stmt {
+        ast::Stmt::Cmd(def) => Some(ast::Item::Cmd(def)),
+        ast::Stmt::Fn(def) => Some(ast::Item::Fn(def)),
+        ast::Stmt::Let(_)
+        | ast::Stmt::Set(_)
+        | ast::Stmt::Unset(_)
+        | ast::Stmt::Expr(_)
+        | ast::Stmt::Command(_)
+        | ast::Stmt::If(_)
+        | ast::Stmt::For(_)
+        | ast::Stmt::While(_)
+        | ast::Stmt::Return(_)
+        | ast::Stmt::Default(_) => None,
+    }
 }

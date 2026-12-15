@@ -2,7 +2,7 @@
 //! named after it.
 //!
 //! ```text
-//! source_file  = CutBlock? stmt*                   (a first line indented with a tab)
+//! source_file  = CutBlock? (cmd | fn)*             (a first line indented with a tab)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
 //! stmt         = let | set | unset | if | for | while | return | cmd | fn | default
 //!              | expr_stmt | command_stmt
@@ -124,6 +124,12 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
+//! **Where definitions go.** The file holds definitions, a `cmd`'s block holds definitions and
+//! statements, and any other block statements. A line a place doesn't allow, told by its
+//! first token, is parsed anyway, in an `Error` node standing for the error reported at that
+//! token, so its code is still there for the tools. A block that is part of an error allows
+//! anything.
+//!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.
@@ -154,6 +160,20 @@ enum Outcome {
     MissingBlock(ParseErrorId),
 }
 
+/// What a block is the body of, which decides whether it may hold definitions.
+#[derive(Debug, Clone, Copy)]
+enum Body {
+    /// The file: definitions only.
+    File,
+    /// A `cmd`'s block: definitions and statements.
+    Cmd,
+    /// The block of any other header: statements only.
+    Other,
+    /// A block that is part of an error, under an orphan clause or a line that ended in one:
+    /// anything, as nothing more is reported there.
+    InError,
+}
+
 /// A parsed statement: its node, and how it ended.
 struct Stmt {
     marker: CompletedMarker,
@@ -174,10 +194,10 @@ impl Stmt {
 /// after a line the lexer cut, which may have taken the block into the cut bracket. A block
 /// missing after any other error on the line is reported. A missing block has a `Missing` node
 /// in its place, after the `CutBlock` if there is one.
-fn block_after_header(p: &mut Parser) -> Outcome {
+fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     let line = line_end(p);
     if p.at(TokenKind::Indent) {
-        block(p);
+        block(p, body);
         return Outcome::Clean;
     }
     if p.at(TokenKind::CutBlock) {
@@ -200,12 +220,12 @@ fn block_after_header(p: &mut Parser) -> Outcome {
     }
 }
 
-/// `Indent` statements `Dedent`.
-fn block(p: &mut Parser) -> CompletedMarker {
+/// `Indent` statements `Dedent`, the statements as `body` allows.
+fn block(p: &mut Parser, body: Body) -> CompletedMarker {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        stmt::statements(p, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        stmt::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"

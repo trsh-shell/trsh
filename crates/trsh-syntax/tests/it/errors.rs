@@ -6,7 +6,7 @@ use indoc::{formatdoc, indoc};
 use trsh_lexer::MAX_NESTING;
 use trsh_parser::MAX_RECURSION;
 
-use common::{check, check_outline, diagnostics};
+use common::{check, check_file, check_outline, diagnostics};
 
 // Missing pieces still produce the node.
 
@@ -19,29 +19,42 @@ fn let_missing_value() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 7..7: expected an expression, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Missing -> parse error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 20..20: expected an expression, found the end of the line
         "#]],
     );
 }
@@ -52,16 +65,28 @@ fn let_missing_name() {
         "let = 1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
-                Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 3..3: expected a name, found `=`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 16..16: expected a name, found `=`
         "#]],
     );
 }
@@ -72,16 +97,28 @@ fn let_missing_eq() {
         "let x 1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 5..5: expected `=`, found a number
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 18..18: expected `=`, found a number
         "#]],
     );
 }
@@ -92,18 +129,30 @@ fn let_dollar_name() {
         "let $x = 1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Var "$x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 4..6: use a bare name here: write `name`, not `$name`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Var "$x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 17..19: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }
@@ -117,36 +166,49 @@ fn trailing_junk_after_expression() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Whitespace " "
-                Error -> parse error 0
-                  Int "2"
-                  Whitespace " "
-                  Int "3"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Whitespace " "
+                    Error -> parse error 0
+                      Int "2"
                       Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 10..13: expected the end of the line, found a number
+                      Int "3"
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 23..26: expected the end of the line, found a number
         "#]],
     );
 }
@@ -157,22 +219,34 @@ fn binary_missing_rhs() {
         "let x = a +\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  Plus "+"
-                  Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 11..11: expected an expression, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      Plus "+"
+                      Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 24..24: expected an expression, found the end of the line
         "#]],
     );
 }
@@ -183,19 +257,31 @@ fn unary_missing_operand() {
         "let x = not\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                PrefixExpr
-                  NotKw "not"
-                  Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 11..11: expected an expression, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    PrefixExpr
+                      NotKw "not"
+                      Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 24..24: expected an expression, found the end of the line
         "#]],
     );
 }
@@ -206,21 +292,33 @@ fn field_missing_name() {
         "let x = a.\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "a"
-                  Dot "."
-                  Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 10..10: expected a field name, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 23..23: expected a field name, found the end of the line
         "#]],
     );
 }
@@ -231,23 +329,35 @@ fn field_name_is_a_number() {
         "let x = a.1",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "a"
-                  Dot "."
-                  Error -> parse error 0
-                    Int "1"
-                  Missing -> parse error 0
-                Newline ""
-            error 10..11: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
+                    Newline ""
+                  Dedent ""
+            error 23..24: expected a field name, found a number
         "#]],
     );
 }
@@ -258,55 +368,79 @@ fn field_name_is_a_number_then_more() {
         "let x = a.1.2",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "a"
-                  Dot "."
-                  Error -> parse error 0
-                    Float "1.2"
-                  Missing -> parse error 0
-                Newline ""
-            error 10..13: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Float "1.2"
+                      Missing -> parse error 0
+                    Newline ""
+                  Dedent ""
+            error 23..26: expected a field name, found a number
         "#]],
     );
     check(
         "let x = a.b.1 + 2",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  FieldExpr
-                    FieldExpr
-                      NameRef
-                        Ident "a"
-                      Dot "."
-                      Ident "b"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  Literal
-                    Int "2"
-                Newline ""
-            error 12..13: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      FieldExpr
+                        FieldExpr
+                          NameRef
+                            Ident "a"
+                          Dot "."
+                          Ident "b"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      Literal
+                        Int "2"
+                    Newline ""
+                  Dedent ""
+            error 25..26: expected a field name, found a number
         "#]],
     );
 }
@@ -317,55 +451,79 @@ fn field_name_is_a_number_in_brackets() {
         "let x = f(a.1)",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    FieldExpr
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
                       NameRef
-                        Ident "a"
-                      Dot "."
-                      Error -> parse error 0
-                        Int "1"
-                      Missing -> parse error 0
-                    RParen ")"
-                Newline ""
-            error 12..13: expected a field name, found a number
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        FieldExpr
+                          NameRef
+                            Ident "a"
+                          Dot "."
+                          Error -> parse error 0
+                            Int "1"
+                          Missing -> parse error 0
+                        RParen ")"
+                    Newline ""
+                  Dedent ""
+            error 25..26: expected a field name, found a number
         "#]],
     );
     check(
         "let x = [a.1]",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  FieldExpr
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  RBracket "]"
-                Newline ""
-            error 11..12: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      FieldExpr
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      RBracket "]"
+                    Newline ""
+                  Dedent ""
+            error 24..25: expected a field name, found a number
         "#]],
     );
 }
@@ -376,48 +534,72 @@ fn field_name_is_a_keyword_or_string() {
         "let x = a.if",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "a"
-                  Dot "."
-                  Missing -> parse error 0
-                Error -> parse error 0
-                  IfKw "if"
-                Newline ""
-            error 10..12: expected a field name, found `if`
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Error -> parse error 0
+                      IfKw "if"
+                    Newline ""
+                  Dedent ""
+            error 23..25: expected a field name, found `if`
         "#]],
     );
     check(
         r#"let x = a."s""#,
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FieldExpr
-                  NameRef
-                    Ident "a"
-                  Dot "."
-                  Missing -> parse error 0
-                Error -> parse error 0
-                  DoubleQuote "\""
-                  StrText "s"
-                  DoubleQuote "\""
-                Newline ""
-            error 10..13: expected a field name, found a `"` string
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Error -> parse error 0
+                      DoubleQuote "\""
+                      StrText "s"
+                      DoubleQuote "\""
+                    Newline ""
+                  Dedent ""
+            error 23..26: expected a field name, found a `"` string
         "#]],
     );
 }
@@ -428,27 +610,39 @@ fn field_name_is_a_paren() {
         "let x = a.(b)",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  FieldExpr
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Missing -> parse error 0
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "b"
-                    RParen ")"
-                Newline ""
-            error 10..10: expected a field name, found `(`
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      FieldExpr
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Missing -> parse error 0
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "b"
+                        RParen ")"
+                    Newline ""
+                  Dedent ""
+            error 23..23: expected a field name, found `(`
         "#]],
     );
 }
@@ -462,41 +656,54 @@ fn unclosed_call() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "a"
-                    Comma ","
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    NameRef
-                      Ident "b"
-                    Cut "" -> lex error 0
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 9..10: this `(` must be closed with `)`
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "a"
+                        Comma ","
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Cut "" -> lex error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 22..23: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -507,23 +714,35 @@ fn unclosed_index() {
         "let x = a[1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                IndexExpr
-                  NameRef
-                    Ident "a"
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 9..10: this `[` must be closed with `]`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    IndexExpr
+                      NameRef
+                        Ident "a"
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                  Dedent ""
+            lex error 22..23: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -537,38 +756,51 @@ fn unclosed_list() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Comma ","
-                  Whitespace " "
-                  Literal
-                    Int "2"
-                  Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Comma ","
                       Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 8..9: this `[` must be closed with `]`
+                      Literal
+                        Int "2"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 21..22: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -579,26 +811,38 @@ fn unclosed_map() {
         "let x = {a: 1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    MapKey
-                      Ident "a"
-                    Colon ":"
-                    Whitespace " "
-                    Literal
-                      Int "1"
-                  Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 8..9: this `{` must be closed with `}`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        MapKey
+                          Ident "a"
+                        Colon ":"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                  Dedent ""
+            lex error 21..22: this `{` must be closed with `}`
         "#]],
     );
 }
@@ -609,26 +853,38 @@ fn map_missing_colon() {
         "let x = {a 1}\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    MapKey
-                      Ident "a"
-                    Whitespace " "
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  RBrace "}"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 11..12: expected `:`, found a number
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        MapKey
+                          Ident "a"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      RBrace "}"
+                    Newline "\n"
+                  Dedent ""
+            error 24..25: expected `:`, found a number
         "#]],
     );
 }
@@ -639,27 +895,39 @@ fn map_bad_key() {
         "let x = {1: 2}\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                    Colon ":"
-                    Whitespace " "
-                    Literal
-                      Int "2"
-                  RBrace "}"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 9..10: expected a map key (a name or a string), found a number
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                        Colon ":"
+                        Whitespace " "
+                        Literal
+                          Int "2"
+                      RBrace "}"
+                    Newline "\n"
+                  Dedent ""
+            error 22..23: expected a map key (a name or a string), found a number
         "#]],
     );
 }
@@ -670,28 +938,40 @@ fn missing_expression_in_list() {
         "let x = [1, , 3]\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Comma ","
-                  Missing -> parse error 0
-                  Whitespace " "
-                  Comma ","
-                  Whitespace " "
-                  Literal
-                    Int "3"
-                  RBracket "]"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 11..11: expected an expression, found `,`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Comma ","
+                      Missing -> parse error 0
+                      Whitespace " "
+                      Comma ","
+                      Whitespace " "
+                      Literal
+                        Int "3"
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
+            error 24..24: expected an expression, found `,`
         "#]],
     );
 }
@@ -705,36 +985,49 @@ fn unexpected_token_in_expression() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Error -> lex error 0
-                  Error ")" -> lex error 0
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  Int "1"
-                Missing -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Error -> lex error 0
+                      Error ")" -> lex error 0
                       Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 8..9: this `)` doesn't close any open bracket
+                      Plus "+"
+                      Whitespace " "
+                      Int "1"
+                    Missing -> lex error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 21..22: this `)` doesn't close any open bracket
         "#]],
     );
 }
@@ -745,31 +1038,43 @@ fn if_expr_missing_then() {
         "let x = if a b else c\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                IfExpr
-                  IfKw "if"
-                  Whitespace " "
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  ThenBranch
-                    NameRef
-                      Ident "b"
-                  Whitespace " "
-                  ElseBranch
-                    ElseKw "else"
-                    Whitespace " "
-                    NameRef
-                      Ident "c"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 12..12: expected `then`, found a name
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      ThenBranch
+                        NameRef
+                          Ident "b"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        NameRef
+                          Ident "c"
+                    Newline "\n"
+                  Dedent ""
+            error 25..25: expected `then`, found a name
         "#]],
     );
 }
@@ -780,28 +1085,40 @@ fn if_expr_missing_else() {
         "let x = if a then b\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                IfExpr
-                  IfKw "if"
-                  Whitespace " "
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  ThenBranch
-                    ThenKw "then"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
-                  Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                      Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 32..32: expected `else` (an `if` expression must have both branches), found the end of the line
         "#]],
     );
 }
@@ -812,30 +1129,42 @@ fn comprehension_missing_in() {
         "let x = [a for a xs]\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListComp
-                  LBracket "["
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  CompFor
-                    ForKw "for"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
                     Name
-                      Ident "a"
+                      Ident "x"
                     Whitespace " "
-                    NameRef
-                      Ident "xs"
-                  RBracket "]"
-                Newline "\n"
-            error 16..16: expected `in`, found a name
+                    Eq "="
+                    Whitespace " "
+                    ListComp
+                      LBracket "["
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      CompFor
+                        ForKw "for"
+                        Whitespace " "
+                        Name
+                          Ident "a"
+                        Whitespace " "
+                        NameRef
+                          Ident "xs"
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
+            error 29..29: expected `in`, found a name
         "#]],
     );
 }
@@ -846,27 +1175,39 @@ fn unclosed_paren_expr() {
         "let x = (a + b\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ParenExpr
-                  LParen "("
-                  BinaryExpr
-                    NameRef
-                      Ident "a"
-                    Whitespace " "
-                    Plus "+"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
-                  Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 8..9: this `(` must be closed with `)`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ParenExpr
+                      LParen "("
+                      BinaryExpr
+                        NameRef
+                          Ident "a"
+                        Whitespace " "
+                        Plus "+"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                  Dedent ""
+            lex error 21..22: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -883,28 +1224,74 @@ fn var_in_expression() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  VarRef -> parse error 0
-                    Var "$y"
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  Literal
-                    Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              IfStmt
-                IfKw "if"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      VarRef -> parse error 0
+                        Var "$y"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    VarRef -> parse error 1
+                      Var "$ok"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            error 21..23: use a bare name here: write `name`, not `$name`
+            error 35..38: use a bare name here: write `name`, not `$name`
+        "#]],
+    );
+}
+
+#[test]
+fn var_in_interpolation() {
+    check(
+        "echo ${$x}\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                VarRef -> parse error 1
-                  Var "$ok"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -917,38 +1304,17 @@ fn var_in_expression() {
                             Word
                               WordText "echo"
                               WordEnd ""
+                          Whitespace " "
+                          Word
+                            Interp
+                              DollarBrace "${"
+                              VarRef -> parse error 0
+                                Var "$x"
+                              RBrace "}"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
-            error 8..10: use a bare name here: write `name`, not `$name`
-            error 18..21: use a bare name here: write `name`, not `$name`
-        "#]],
-    );
-}
-
-#[test]
-fn var_in_interpolation() {
-    check(
-        "echo ${$x}\n",
-        &expect![[r#"
-            SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        Interp
-                          DollarBrace "${"
-                          VarRef -> parse error 0
-                            Var "$x"
-                          RBrace "}"
-                        WordEnd ""
-                Newline "\n"
-            error 7..9: use a bare name here: write `name`, not `$name`
+            error 20..22: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }
@@ -967,172 +1333,190 @@ fn boolean_left_of_a_fallback() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "a"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    EqEq "=="
-                    Whitespace " "
-                    NameRef
-                      Ident "y"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "z"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "b"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  PrefixExpr
-                    NotKw "not"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    NameRef
-                      Ident "x"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "y"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "c"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
+                    Name
+                      Ident "a"
                     Whitespace " "
-                    AndKw "and"
+                    Eq "="
                     Whitespace " "
-                    NameRef
-                      Ident "y"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "z"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "d"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    OrKw "or"
-                    Whitespace " "
-                    NameRef
-                      Ident "y"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "z"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "e"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    InKw "in"
-                    Whitespace " "
-                    NameRef
-                      Ident "xs"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "y"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "f"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  ParenExpr
-                    LParen "("
-                    BinaryExpr
-                      NameRef
-                        Ident "x"
+                    FallbackExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        EqEq "=="
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
                       Whitespace " "
-                      EqEq "=="
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "z"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "b"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      PrefixExpr
+                        NotKw "not"
+                        Whitespace " "
+                        NameRef
+                          Ident "x"
+                      Whitespace " "
+                      PipePipe "||"
                       Whitespace " "
                       NameRef
                         Ident "y"
-                    RParen ")"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  NameRef
-                    Ident "z"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "g"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  NameRef
-                    Ident "x"
-                  Whitespace " "
-                  PipePipe "||"
-                  Whitespace " "
-                  BinaryExpr
-                    NameRef
-                      Ident "y"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    OrKw "or"
+                    Name
+                      Ident "c"
                     Whitespace " "
-                    NameRef
-                      Ident "z"
-                Newline "\n"
-            error 15..17: `||` is a failure fallback: use `or` for booleans
-            error 34..36: `||` is a failure fallback: use `or` for booleans
-            error 55..57: `||` is a failure fallback: use `or` for booleans
-            error 75..77: `||` is a failure fallback: use `or` for booleans
-            error 96..98: `||` is a failure fallback: use `or` for booleans
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        AndKw "and"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "z"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "d"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        OrKw "or"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "z"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "e"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        InKw "in"
+                        Whitespace " "
+                        NameRef
+                          Ident "xs"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "y"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "f"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      ParenExpr
+                        LParen "("
+                        BinaryExpr
+                          NameRef
+                            Ident "x"
+                          Whitespace " "
+                          EqEq "=="
+                          Whitespace " "
+                          NameRef
+                            Ident "y"
+                        RParen ")"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      NameRef
+                        Ident "z"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "g"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      BinaryExpr
+                        NameRef
+                          Ident "y"
+                        Whitespace " "
+                        OrKw "or"
+                        Whitespace " "
+                        NameRef
+                          Ident "z"
+                    Newline "\n"
+                  Dedent ""
+            error 28..30: `||` is a failure fallback: use `or` for booleans
+            error 51..53: `||` is a failure fallback: use `or` for booleans
+            error 76..78: `||` is a failure fallback: use `or` for booleans
+            error 100..102: `||` is a failure fallback: use `or` for booleans
+            error 125..127: `||` is a failure fallback: use `or` for booleans
         "#]],
     );
 }
@@ -1143,25 +1527,37 @@ fn not_in_after_an_operand() {
         "let a = x not in xs\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "a"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                NameRef
-                  Ident "x"
-                Whitespace " "
-                Error -> parse error 0
-                  NotKw "not"
-                  Whitespace " "
-                  InKw "in"
-                  Whitespace " "
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 10..19: expected the end of the line, found `not`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "a"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    Error -> parse error 0
+                      NotKw "not"
+                      Whitespace " "
+                      InKw "in"
+                      Whitespace " "
+                      Ident "xs"
+                    Newline "\n"
+                  Dedent ""
+            error 23..32: expected the end of the line, found `not`
         "#]],
     );
 }
@@ -1172,26 +1568,38 @@ fn not_before_a_membership_test() {
         "let a = not x in xs\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "a"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                PrefixExpr
-                  NotKw "not"
-                  Whitespace " "
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    InKw "in"
-                    Whitespace " "
-                    NameRef
-                      Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "a"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    PrefixExpr
+                      NotKw "not"
+                      Whitespace " "
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        InKw "in"
+                        Whitespace " "
+                        NameRef
+                          Ident "xs"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -1205,18 +1613,66 @@ fn not_in_in_an_if_condition() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "x"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                    Whitespace " "
+                    Error -> parse error 0
+                      NotKw "not"
+                      Whitespace " "
+                      InKw "in"
+                      Whitespace " "
+                      Ident "xs"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "y"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            error 18..27: expected the end of the line, found `not`
+        "#]],
+    );
+}
+
+#[test]
+fn not_in_in_an_expression_argument() {
+    check(
+        "echo (x not in xs)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Error -> parse error 0
-                  NotKw "not"
-                  Whitespace " "
-                  InKw "in"
-                  Whitespace " "
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -1230,47 +1686,23 @@ fn not_in_in_an_if_condition() {
                               WordText "echo"
                               WordEnd ""
                           Whitespace " "
-                          Word
-                            WordText "y"
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "x"
+                              Whitespace " "
+                              Error -> parse error 0
+                                NotKw "not"
+                                Whitespace " "
+                                InKw "in"
+                                Whitespace " "
+                                Ident "xs"
+                              RParen ")"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-            error 5..14: expected the end of the line, found `not`
-        "#]],
-    );
-}
-
-#[test]
-fn not_in_in_an_expression_argument() {
-    check(
-        "echo (x not in xs)\n",
-        &expect![[r#"
-            SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          NameRef
-                            Ident "x"
-                          Whitespace " "
-                          Error -> parse error 0
-                            NotKw "not"
-                            Whitespace " "
-                            InKw "in"
-                            Whitespace " "
-                            Ident "xs"
-                          RParen ")"
-                        WordEnd ""
-                Newline "\n"
-            error 8..17: expected `)`, found `not`
+            error 21..30: expected `)`, found `not`
         "#]],
     );
 }
@@ -1284,31 +1716,43 @@ fn and_and_in_an_expression() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
-                Whitespace " "
-                Error -> lex error 0
-                  Error "&&" -> lex error 0
-                  Whitespace " "
-                  Ident "b"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Error -> lex error 0
+                      Error "&&" -> lex error 0
+                      Whitespace " "
+                      Ident "b"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            lex error 5..7: `&&` isn't supported: use `and` for booleans
+            lex error 18..20: `&&` isn't supported: use `and` for booleans
         "#]],
     );
 }
@@ -1323,51 +1767,65 @@ fn fallback_missing_command() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "a"
-                          WordEnd ""
-                  Whitespace " "
-                  PipePipe "||"
-                  Pipeline
-                    Command
-                      Missing -> parse error 0
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "a"
-                          WordEnd ""
-                  Whitespace " "
-                  PipePipe "||"
-                  Pipeline
-                    Command
-                      Missing -> parse error 1
-                    Whitespace " "
-                    Pipe "|"
-                    Whitespace " "
-                    Command
-                      CommandHead
-                        Word
-                          WordText "b"
-                          WordEnd ""
-                Newline "\n"
-              Error -> parse error 2
-                PipePipe "||"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                WordText "a"
-                WordEnd ""
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 4..4: expected a command, found the end of the line
-            error 9..9: expected a command, found `|`
-            error 14..18: expected a statement, found `||`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "a"
+                              WordEnd ""
+                      Whitespace " "
+                      PipePipe "||"
+                      Pipeline
+                        Command
+                          Missing -> parse error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "a"
+                              WordEnd ""
+                      Whitespace " "
+                      PipePipe "||"
+                      Pipeline
+                        Command
+                          Missing -> parse error 1
+                        Whitespace " "
+                        Pipe "|"
+                        Whitespace " "
+                        Command
+                          CommandHead
+                            Word
+                              WordText "b"
+                              WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  Error -> parse error 2
+                    PipePipe "||"
+                    Whitespace " "
+                    WordText "a"
+                    WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 17..17: expected a command, found the end of the line
+            error 26..26: expected a command, found `|`
+            error 35..39: expected a statement, found `||`
         "#]],
     );
 }
@@ -1378,22 +1836,34 @@ fn fallback_missing_operand() {
         "let x = a ||\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                FallbackExpr
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  PipePipe "||"
-                  Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 12..12: expected an expression, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      PipePipe "||"
+                      Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 25..25: expected an expression, found the end of the line
         "#]],
     );
 }
@@ -1407,54 +1877,67 @@ fn chained_comparison() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "a"
-                    Whitespace " "
-                    Lt "<"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
-                  Whitespace " "
-                  Lt "<"
-                  Whitespace " "
-                  NameRef
-                    Ident "c"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "y"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "a"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    EqEq "=="
+                    Name
+                      Ident "x"
                     Whitespace " "
-                    NameRef
-                      Ident "b"
-                  Whitespace " "
-                  InKw "in"
-                  Whitespace " "
-                  NameRef
-                    Ident "c"
-                Newline "\n"
-            error 14..15: comparisons must not be chained: combine them with `and`
-            error 33..35: comparisons must not be chained: combine them with `and`
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "a"
+                        Whitespace " "
+                        Lt "<"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                      Whitespace " "
+                      Lt "<"
+                      Whitespace " "
+                      NameRef
+                        Ident "c"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "a"
+                        Whitespace " "
+                        EqEq "=="
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                      Whitespace " "
+                      InKw "in"
+                      Whitespace " "
+                      NameRef
+                        Ident "c"
+                    Newline "\n"
+                  Dedent ""
+            error 27..28: comparisons must not be chained: combine them with `and`
+            error 50..52: comparisons must not be chained: combine them with `and`
         "#]],
     );
 }
@@ -1469,42 +1952,56 @@ fn set_missing_eq() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  NameRef
-                    Ident "x"
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "x"
-                    Dot "."
-                    Ident "y"
-                Whitespace " "
-                Literal
-                  Int "2"
-                Newline "\n"
-              UnsetStmt
-                UnsetKw "unset"
-                Whitespace " "
-                Place
-                  NameRef
-                    Ident "x"
-                Whitespace " "
-                Error -> parse error 2
-                  Int "1"
-                Newline "\n"
-            error 5..5: expected `=`, found a number
-            error 15..15: expected `=`, found a number
-            error 26..27: expected the end of the line, found a number
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      NameRef
+                        Ident "x"
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "x"
+                        Dot "."
+                        Ident "y"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                    Newline "\n"
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Place
+                      NameRef
+                        Ident "x"
+                    Whitespace " "
+                    Error -> parse error 2
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 18..18: expected `=`, found a number
+            error 32..32: expected `=`, found a number
+            error 47..48: expected the end of the line, found a number
         "#]],
     );
 }
@@ -1515,43 +2012,67 @@ fn set_field_name_is_a_number() {
         "set a.1 = 1",
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
                       Int "1"
-                    Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline ""
-            error 6..7: expected a field name, found a number
+                    Newline ""
+                  Dedent ""
+            error 19..20: expected a field name, found a number
         "#]],
     );
     check(
         "unset a.1",
         &expect![[r#"
             SourceFile
-              UnsetStmt
-                UnsetKw "unset"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                Newline ""
-            error 8..9: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                    Newline ""
+                  Dedent ""
+            error 21..22: expected a field name, found a number
         "#]],
     );
 }
@@ -1562,44 +2083,68 @@ fn set_field_name_is_a_number_and_missing_eq() {
         "set a.1 2",
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                Whitespace " "
-                Literal
-                  Int "2"
-                Newline ""
-            error 6..7: expected a field name, found a number
-            error 7..7: expected `=`, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                    Newline ""
+                  Dedent ""
+            error 19..20: expected a field name, found a number
+            error 20..20: expected `=`, found a number
         "#]],
     );
     check(
         "set a.1",
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                Missing -> parse error 1
-                Newline ""
-            error 6..7: expected a field name, found a number
-            error 7..7: expected `=`, found the end of the line
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                    Missing -> parse error 1
+                    Newline ""
+                  Dedent ""
+            error 19..20: expected a field name, found a number
+            error 20..20: expected `=`, found the end of the line
         "#]],
     );
 }
@@ -1613,37 +2158,49 @@ fn field_name_is_a_number_then_a_block() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                LetStmt
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "x"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  FieldExpr
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "b"
-                              WordEnd ""
-                    Newline "\n"
+                  Error -> parse error 0
+                    LetStmt
+                      LetKw "let"
+                      Whitespace " "
+                      Name
+                        Ident "x"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      FieldExpr
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 10..11: expected a field name, found a number
+            error 23..24: expected a field name, found a number
         "#]],
     );
     check(
@@ -1653,33 +2210,45 @@ fn field_name_is_a_number_then_a_block() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                UnsetStmt
-                  UnsetKw "unset"
-                  Whitespace " "
-                  Place
-                    FieldPlace
-                      NameRef
-                        Ident "a"
-                      Dot "."
-                      Error -> parse error 0
-                        Int "1"
-                      Missing -> parse error 0
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "b"
-                              WordEnd ""
-                    Newline "\n"
+                  Error -> parse error 0
+                    UnsetStmt
+                      UnsetKw "unset"
+                      Whitespace " "
+                      Place
+                        FieldPlace
+                          NameRef
+                            Ident "a"
+                          Dot "."
+                          Error -> parse error 0
+                            Int "1"
+                          Missing -> parse error 0
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 8..9: expected a field name, found a number
+            error 21..22: expected a field name, found a number
         "#]],
     );
 }
@@ -1693,39 +2262,51 @@ fn set_field_name_is_a_number_then_a_block() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              Error -> parse error 1
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "b"
-                              WordEnd ""
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
                     Newline "\n"
+                  Error -> parse error 1
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 6..7: expected a field name, found a number
-            error 12..16: unexpected indent: only a block header like `if` or `for` opens a block
+            error 19..20: expected a field name, found a number
+            error 25..33: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -1739,44 +2320,56 @@ fn block_under_a_line_ending_in_an_error_node() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                CommandStmt
-                  FallbackChain
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
-                        Whitespace " "
-                        ExprArg
-                          ParenExpr
-                            LParen "("
-                            Literal
-                              Int "1"
-                            RParen ")"
-                          Error -> parse error 0
-                            WordText "x"
-                          WordEnd ""
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
+                  Error -> parse error 0
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            ExprArg
+                              ParenExpr
+                                LParen "("
+                                Literal
+                                  Int "1"
+                                RParen ")"
+                              Error -> parse error 0
+                                WordText "x"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "hi"
-                            WordEnd ""
-                    Newline "\n"
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "hi"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            error 21..22: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
         "#]],
     );
     check(
@@ -1786,31 +2379,43 @@ fn block_under_a_line_ending_in_an_error_node() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                LetStmt
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "x"
-                  Whitespace " "
-                  Error -> parse error 0
-                    MatchKw "match"
-                  Missing -> parse error 0
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                    Newline "\n"
+                  Error -> parse error 0
+                    LetStmt
+                      LetKw "let"
+                      Whitespace " "
+                      Name
+                        Ident "x"
+                      Whitespace " "
+                      Error -> parse error 0
+                        MatchKw "match"
+                      Missing -> parse error 0
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 5..11: expected `=`, found `match`
+            error 18..24: expected `=`, found `match`
         "#]],
     );
 }
@@ -1824,37 +2429,49 @@ fn wrong_field_name_in_a_cut_bracket_then_a_block() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          FieldExpr
-                            NameRef
-                              Ident "a"
-                            Dot "."
-                            Error -> parse error 0
-                              Int "0"
-                            Missing -> parse error 0
-                          TriviaNewline "\n"
-                          Whitespace "    "
-                          Error -> parse error 1
-                            Ident "echo"
-                            Whitespace " "
-                            Ident "hi"
-                          Cut "" -> lex error 0
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 5..6: this `(` must be closed with `)`
-            error 8..9: expected a field name, found a number
-            error 14..21: expected `)`, found a name
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              FieldExpr
+                                NameRef
+                                  Ident "a"
+                                Dot "."
+                                Error -> parse error 0
+                                  Int "0"
+                                Missing -> parse error 0
+                              TriviaNewline "\n"
+                              Whitespace "        "
+                              Error -> parse error 1
+                                Ident "echo"
+                                Whitespace " "
+                                Ident "hi"
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..19: this `(` must be closed with `)`
+            error 21..22: expected a field name, found a number
+            error 31..38: expected `)`, found a name
         "#]],
     );
 }
@@ -1865,43 +2482,67 @@ fn junk_at_a_marked_spot_joins_its_error() {
         "fn while --f",
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "while"
-                Missing -> parse error 0
-                Whitespace " "
-                Error -> parse error 0
-                  Minus "-"
-                  Minus "-"
-                  Ident "f"
-                Newline ""
-                Missing -> parse error 1
-            error 8..12: expected a parameter list `(…)`, found `-`
-            error 12..12: expected an indented block, found the end of the file
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  FnDef
+                    FnKw "fn"
+                    Whitespace " "
+                    Name
+                      Ident "while"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Error -> parse error 0
+                      Minus "-"
+                      Minus "-"
+                      Ident "f"
+                    Newline ""
+                    Missing -> parse error 1
+                  Dedent ""
+            error 21..25: expected a parameter list `(…)`, found `-`
+            error 25..25: expected an indented block, found the end of the block
         "#]],
     );
     check(
         "unset a. == x",
         &expect![[r#"
             SourceFile
-              UnsetStmt
-                UnsetKw "unset"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Missing -> parse error 0
-                Whitespace " "
-                Error -> parse error 0
-                  EqEq "=="
-                  Whitespace " "
-                  Ident "x"
-                Newline ""
-            error 8..13: expected a field name, found `==`
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Missing -> parse error 0
+                    Whitespace " "
+                    Error -> parse error 0
+                      EqEq "=="
+                      Whitespace " "
+                      Ident "x"
+                    Newline ""
+                  Dedent ""
+            error 21..26: expected a field name, found `==`
         "#]],
     );
 }
@@ -1912,59 +2553,83 @@ fn field_name_is_a_number_then_separate_mistakes() {
         "let x = a.1 + b.2",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  FieldExpr
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  FieldExpr
-                    NameRef
-                      Ident "b"
-                    Dot "."
-                    Error -> parse error 1
-                      Int "2"
-                    Missing -> parse error 1
-                Newline ""
-            error 10..11: expected a field name, found a number
-            error 16..17: expected a field name, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      FieldExpr
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      FieldExpr
+                        NameRef
+                          Ident "b"
+                        Dot "."
+                        Error -> parse error 1
+                          Int "2"
+                        Missing -> parse error 1
+                    Newline ""
+                  Dedent ""
+            error 23..24: expected a field name, found a number
+            error 29..30: expected a field name, found a number
         "#]],
     );
     check(
         "set a.b 2 3",
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "a"
-                    Dot "."
-                    Ident "b"
-                Whitespace " "
-                Literal
-                  Int "2"
-                Whitespace " "
-                Error -> parse error 1
-                  Int "3"
-                Newline ""
-            error 7..7: expected `=`, found a number
-            error 10..11: expected the end of the line, found a number
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "a"
+                        Dot "."
+                        Ident "b"
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                    Whitespace " "
+                    Error -> parse error 1
+                      Int "3"
+                    Newline ""
+                  Dedent ""
+            error 20..20: expected `=`, found a number
+            error 23..24: expected the end of the line, found a number
         "#]],
     );
 }
@@ -1979,49 +2644,63 @@ fn invalid_assign_target() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Error -> parse error 0
-                  NameRef
-                    Ident "f"
-                  LParen "("
-                  Ident "x"
-                  RParen ")"
-                Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Place
-                  NameRef
-                    Ident "a"
-                Whitespace " "
-                Error -> parse error 1
-                  Plus "+"
-                  Whitespace " "
-                  Ident "b"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Int "2"
-                Missing -> parse error 1
-                Newline "\n"
-              UnsetStmt
-                UnsetKw "unset"
-                Whitespace " "
-                Error -> parse error 2
-                  Int "3"
-                Missing -> parse error 2
-                Newline "\n"
-            error 4..8: the target must be a name, a field or an index
-            error 18..26: expected `=`, found `+`
-            error 33..34: the target must be a name, a field or an index
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Error -> parse error 0
+                      NameRef
+                        Ident "f"
+                      LParen "("
+                      Ident "x"
+                      RParen ")"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      NameRef
+                        Ident "a"
+                    Whitespace " "
+                    Error -> parse error 1
+                      Plus "+"
+                      Whitespace " "
+                      Ident "b"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Int "2"
+                    Missing -> parse error 1
+                    Newline "\n"
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Error -> parse error 2
+                      Int "3"
+                    Missing -> parse error 2
+                    Newline "\n"
+                  Dedent ""
+            error 17..21: the target must be a name, a field or an index
+            error 35..43: expected `=`, found `+`
+            error 54..55: the target must be a name, a field or an index
         "#]],
     );
 }
@@ -2036,41 +2715,54 @@ fn orphan_else() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              Error -> parse error 0
-                ElseClause
-                  ElseKw "else"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                            Whitespace " "
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
                             Word
-                              WordText "b"
+                              WordText "echo"
                               WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  Error -> parse error 0
+                    ElseClause
+                      ElseKw "else"
                       Newline "\n"
-                    Dedent ""
-            error 7..11: `else` must follow an `if` or `elif` block
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                  Dedent ""
+            error 24..28: `else` must follow an `if` or `elif` block
         "#]],
     );
 }
@@ -2084,31 +2776,43 @@ fn orphan_elif() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                ElifClause
-                  ElifKw "elif"
-                  Whitespace " "
-                  NameRef
-                    Ident "x"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "b"
-                              WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    ElifClause
+                      ElifKw "elif"
+                      Whitespace " "
+                      NameRef
+                        Ident "x"
                       Newline "\n"
-                    Dedent ""
-            error 0..4: `elif` must follow an `if` or `elif` block
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                  Dedent ""
+            error 13..17: `elif` must follow an `if` or `elif` block
         "#]],
     );
 }
@@ -2126,59 +2830,73 @@ fn else_after_else() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                    Whitespace "    "
+                    ElseClause
+                      ElseKw "else"
+                      Newline "\n"
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    ElseClause
+                      ElseKw "else"
+                      Newline "\n"
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                          Newline "\n"
+                        Dedent ""
                   Dedent ""
-                ElseClause
-                  ElseKw "else"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                      Newline "\n"
-                    Dedent ""
-              Error -> parse error 0
-                ElseClause
-                  ElseKw "else"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                      Newline "\n"
-                    Dedent ""
-            error 28..32: `else` must follow an `if` or `elif` block
+            error 57..61: `else` must follow an `if` or `elif` block
         "#]],
     );
 }
@@ -2194,47 +2912,60 @@ fn else_if_instead_of_elif() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-                ElseClause
-                  ElseKw "else"
-                  Whitespace " "
-                  Error -> parse error 0
+                  IfStmt
                     IfKw "if"
                     Whitespace " "
-                    Ident "b"
-                  Newline "\n"
-                  Block
-                    Indent ""
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                     Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
+                    ElseClause
+                      ElseKw "else"
+                      Whitespace " "
+                      Error -> parse error 0
+                        IfKw "if"
+                        Whitespace " "
+                        Ident "b"
                       Newline "\n"
-                    Dedent ""
-            error 19..23: use `elif` here, not `else if`
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                  Dedent ""
+            error 40..44: use `elif` here, not `else if`
         "#]],
     );
 }
@@ -2249,20 +2980,14 @@ fn unexpected_indent() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              Error -> parse error 0
                 Block
                   Indent ""
                   Whitespace "    "
@@ -2276,24 +3001,43 @@ fn unexpected_indent() {
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "b"
+                            WordText "a"
+                            WordEnd ""
+                    Newline "\n"
+                  Error -> parse error 0
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "b"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "c"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "c"
-                        WordEnd ""
-                Newline "\n"
-            error 7..11: unexpected indent: only a block header like `if` or `for` opens a block
+            error 20..28: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -2313,23 +3057,50 @@ fn line_break_in_a_header() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "prod"
+                  SigName "main"
                   WordEnd ""
                 Signature
                 Newline "\n"
-                Missing -> parse error 0
-              Error -> parse error 0
-                CommandStmt
-                  FallbackChain
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            WordText "--dry"
-                            WordEnd ""
-                  Newline "\n"
                 Block
                   Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "prod"
+                      WordEnd ""
+                    Signature
+                    Newline "\n"
+                    Missing -> parse error 0
+                  Whitespace "    "
+                  Error -> parse error 0
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "--dry"
+                                WordEnd ""
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "rsync"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "a"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
@@ -2337,28 +3108,15 @@ fn line_break_in_a_header() {
                         Command
                           CommandHead
                             Word
-                              WordText "rsync"
+                              WordText "echo"
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "a"
+                            WordText "next"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 9..27: expected an indented block, found a word
+            error 22..48: expected an indented block, found a word
         "#]],
     );
 }
@@ -2383,7 +3141,7 @@ fn line_break_in_a_subcommand_header() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "deploy"
+                  SigName "main"
                   WordEnd ""
                 Signature
                 Newline "\n"
@@ -2394,61 +3152,95 @@ fn line_break_in_a_subcommand_header() {
                     CmdKw "cmd"
                     Whitespace " "
                     CmdName
-                      SigName "prod"
+                      SigName "deploy"
                       WordEnd ""
                     Signature
                     Newline "\n"
-                    Missing -> parse error 0
-                  Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "--dry"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CmdDef
+                        CmdKw "cmd"
+                        Whitespace " "
+                        CmdName
+                          SigName "prod"
                           WordEnd ""
-                Newline "\n"
-              Error -> parse error 1
-                Block
-                  Indent ""
-                  Whitespace "        "
+                        Signature
+                        Newline "\n"
+                        Missing -> parse error 0
+                      Dedent ""
+                  Whitespace "    "
                   CommandStmt
                     FallbackChain
                       Pipeline
                         Command
                           CommandHead
                             Word
-                              WordText "rsync"
+                              WordText "--dry"
                               WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "a"
-                            WordEnd ""
                     Newline "\n"
-                  CutBlock "" -> lex error 0
-                  Dedent ""
-              Whitespace "    "
-              CmdDef
-                CmdKw "cmd"
-                Whitespace " "
-                CmdName
-                  SigName "rollback"
-                  WordEnd ""
-                Whitespace " "
-                Signature
-                  PositionalParam
-                    SigName "version"
-                    WordEnd ""
-                Newline "\n"
-                Block
-                  Indent ""
+                  Error -> parse error 1
+                    Block
+                      Indent ""
+                      Whitespace "            "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "rsync"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "a"
+                                WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
                   Whitespace "        "
-                  IfStmt
-                    IfKw "if"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    NameRef
-                      Ident "verbose"
+                    CmdName
+                      SigName "rollback"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "version"
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "            "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "verbose"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "                "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
+                                  Word
+                                    WordText "hi"
+                                    WordEnd ""
+                            Newline "\n"
+                          Dedent ""
+                      Dedent ""
+                  Whitespace "        "
+                  DefaultBlock
+                    DefaultKw "default"
                     Newline "\n"
                     Block
                       Indent ""
@@ -2463,35 +3255,14 @@ fn line_break_in_a_subcommand_header() {
                                   WordEnd ""
                               Whitespace " "
                               Word
-                                WordText "hi"
+                                WordText "usage"
                                 WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Dedent ""
-              Whitespace "    "
-              DefaultBlock
-                DefaultKw "default"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "        "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "usage"
-                            WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-            error 24..24: expected an indented block, found the end of the block
-            error 30..38: unexpected indent: only a block header like `if` or `for` opens a block
-            lex error 46..50: this line's indentation must match an enclosing block
+            error 41..41: expected an indented block, found the end of the block
+            error 51..63: unexpected indent: only a block header like `if` or `for` opens a block
+            lex error 71..79: this line's indentation must match an enclosing block
         "#]],
     );
 }
@@ -2507,50 +3278,63 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
         "},
         &expect![[r#"
             SourceFile
-              WhileStmt
-                WhileKw "while"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
-                    IfKw "if"
+                  WhileStmt
+                    WhileKw "while"
                     Whitespace " "
                     NameRef
-                      Ident "b"
+                      Ident "a"
                     Newline "\n"
-                    Missing -> parse error 0
-                  Dedent ""
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "y"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-              Error -> parse error 1
-                Block
-                  Indent ""
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Newline "\n"
+                        Missing -> parse error 0
+                      Dedent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
                     Newline "\n"
+                  Error -> parse error 1
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 17..17: expected an indented block, found the end of the block
-            error 27..31: unexpected indent: only a block header like `if` or `for` opens a block
+            error 34..34: expected an indented block, found the end of the block
+            error 48..56: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -2567,11 +3351,13 @@ fn misaligned_header_gets_no_missing_block_error() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -2580,35 +3366,21 @@ fn misaligned_header_gets_no_missing_block_error() {
                     IfKw "if"
                     Whitespace " "
                     NameRef
-                      Ident "b"
+                      Ident "a"
                     Newline "\n"
-                    CutBlock "" -> lex error 0
-                    Missing -> lex error 0
-                  Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "1"
-                        WordEnd ""
-                Newline "\n"
-              Whitespace "  "
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "c"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Newline "\n"
+                        CutBlock "" -> lex error 0
+                        Missing -> lex error 0
+                      Dedent ""
+                  Whitespace "      "
                   CommandStmt
                     FallbackChain
                       Pipeline
@@ -2619,18 +3391,42 @@ fn misaligned_header_gets_no_missing_block_error() {
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "2"
+                            WordText "1"
                             WordEnd ""
                     Newline "\n"
+                  Whitespace "      "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "2"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            lex error 14..16: this line's indentation must match an enclosing block
+            lex error 31..37: this line's indentation must match an enclosing block
         "#]],
     );
 }
 
 #[test]
 fn a_line_continuation_on_an_empty_line_is_trivia() {
-    check(
+    check_file(
         " \\\n",
         &expect![[r#"
             SourceFile
@@ -2638,7 +3434,7 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
               LineContinuation "\\\n"
         "#]],
     );
-    check(
+    check_file(
         "\\\n  \n  :",
         &expect![[r#"
             SourceFile
@@ -2662,7 +3458,7 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
             error 5..7: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
-    check(
+    check_file(
         "\\\n\n  ;",
         &expect![[r#"
             SourceFile
@@ -2694,25 +3490,48 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
         "if a\n    x\n\\\n    y\nz\n",
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
                     Newline "\n"
-                  LineContinuation "\\\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      Whitespace "    "
+                      LineContinuation "\\\n"
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "y"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
@@ -2720,19 +3539,10 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                         Command
                           CommandHead
                             Word
-                              WordText "y"
+                              WordText "z"
                               WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "z"
-                          WordEnd ""
-                Newline "\n"
         "#]],
     );
 }
@@ -2749,169 +3559,13 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
-                    Newline "\n"
-                  CutBlock "" -> lex error 0
-                  Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "y"
-                          WordEnd ""
-                Newline "\n"
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "b"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "  "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "z"
-                              WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-            lex error 11..13: this line's indentation must match an enclosing block
-        "#]],
-    );
-}
-
-#[test]
-fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
-    check(
-        indoc! {"
-            if a
-                x
-              y
-            echo
-            echo
-            for i in l
-              z
-        "},
-        &expect![[r#"
-            SourceFile
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "a"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
-                    Newline "\n"
-                  CutBlock "" -> lex error 0
-                  Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "y"
-                          WordEnd ""
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                Newline "\n"
-              ForStmt
-                ForKw "for"
-                Whitespace " "
-                Name
-                  Ident "i"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "l"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "  "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "z"
-                              WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-            lex error 11..13: this line's indentation must match an enclosing block
-        "#]],
-    );
-}
-
-#[test]
-fn a_nested_misaligned_line_ends_at_its_blocks_column() {
-    check(
-        indoc! {"
-            if a
-                if b
-                    x
-                  y
-                if c
-                  z
-        "},
-        &expect![[r#"
-            SourceFile
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -2920,7 +3574,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                     IfKw "if"
                     Whitespace " "
                     NameRef
-                      Ident "b"
+                      Ident "a"
                     Newline "\n"
                     Block
                       Indent ""
@@ -2951,7 +3605,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                     IfKw "if"
                     Whitespace " "
                     NameRef
-                      Ident "c"
+                      Ident "b"
                     Newline "\n"
                     Block
                       Indent ""
@@ -2967,7 +3621,203 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                         Newline "\n"
                       Dedent ""
                   Dedent ""
-            lex error 24..30: this line's indentation must match an enclosing block
+            lex error 28..34: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
+    check(
+        indoc! {"
+            if a
+                x
+              y
+            echo
+            echo
+            for i in l
+              z
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
+                  Whitespace "      "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "y"
+                              WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "i"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "l"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "      "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "z"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            lex error 28..34: this line's indentation must match an enclosing block
+        "#]],
+    );
+}
+
+#[test]
+fn a_nested_misaligned_line_ends_at_its_blocks_column() {
+    check(
+        indoc! {"
+            if a
+                if b
+                    x
+                  y
+                if c
+                  z
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "x"
+                                      WordEnd ""
+                            Newline "\n"
+                          CutBlock "" -> lex error 0
+                          Dedent ""
+                      Whitespace "          "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "y"
+                                  WordEnd ""
+                        Newline "\n"
+                      Whitespace "        "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "c"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "          "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "z"
+                                      WordEnd ""
+                            Newline "\n"
+                          Dedent ""
+                      Dedent ""
+                  Dedent ""
+            lex error 45..55: this line's indentation must match an enclosing block
         "#]],
     );
 }
@@ -2989,45 +3839,37 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
                     Newline "\n"
-                  CutBlock "" -> lex error 0
-                  Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "y"
-                          WordEnd ""
-                Newline "\n"
-              Whitespace "  "
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "b"
-                Newline "\n"
-                Block
-                  Indent ""
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
                   Whitespace "      "
                   CommandStmt
                     FallbackChain
@@ -3035,60 +3877,81 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                         Command
                           CommandHead
                             Word
-                              WordText "z"
+                              WordText "y"
                               WordEnd ""
                     Newline "\n"
-                  Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "w"
-                          WordEnd ""
-                Newline "\n"
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "c"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "  "
+                  Whitespace "      "
                   IfStmt
                     IfKw "if"
                     Whitespace " "
                     NameRef
-                      Ident "d"
+                      Ident "b"
                     Newline "\n"
                     Block
                       Indent ""
-                      Whitespace "    "
+                      Whitespace "          "
                       CommandStmt
                         FallbackChain
                           Pipeline
                             Command
                               CommandHead
                                 Word
-                                  WordText "v"
+                                  WordText "z"
                                   WordEnd ""
                         Newline "\n"
                       Dedent ""
-                  Whitespace "  "
+                  Whitespace "      "
                   CommandStmt
                     FallbackChain
                       Pipeline
                         Command
                           CommandHead
                             Word
-                              WordText "u"
+                              WordText "w"
                               WordEnd ""
                     Newline "\n"
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "c"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "      "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "d"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "        "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "v"
+                                      WordEnd ""
+                            Newline "\n"
+                          Dedent ""
+                      Whitespace "      "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "u"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            lex error 11..13: this line's indentation must match an enclosing block
+            lex error 28..34: this line's indentation must match an enclosing block
         "#]],
     );
 }
@@ -3104,14 +3967,48 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "          "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
+                  Whitespace "        "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "y"
+                              WordEnd ""
+                    Newline "\n"
+                  CutBlock "" -> lex error 1
                   Whitespace "      "
                   CommandStmt
                     FallbackChain
@@ -3119,34 +4016,12 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                         Command
                           CommandHead
                             Word
-                              WordText "x"
+                              WordText "z"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock "" -> lex error 0
                   Dedent ""
-              Whitespace "    "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "y"
-                          WordEnd ""
-                Newline "\n"
-              CutBlock "" -> lex error 1
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "z"
-                          WordEnd ""
-                Newline "\n"
-            lex error 13..17: this line's indentation must match an enclosing block
-            lex error 19..21: this line's indentation must match an enclosing block
+            lex error 30..38: this line's indentation must match an enclosing block
+            lex error 40..46: this line's indentation must match an enclosing block
         "#]],
     );
 }
@@ -3162,52 +4037,64 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
+                  Whitespace "      "
                   CommandStmt
                     FallbackChain
                       Pipeline
                         Command
                           CommandHead
                             Word
-                              WordText "x"
+                              WordText "y"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock "" -> lex error 0
+                  Error -> parse error 0
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "w"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-              Whitespace "  "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "y"
-                          WordEnd ""
-                Newline "\n"
-              Error -> parse error 0
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "w"
-                              WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-            lex error 11..13: this line's indentation must match an enclosing block
-            error 15..19: unexpected indent: only a block header like `if` or `for` opens a block
+            lex error 28..34: this line's indentation must match an enclosing block
+            error 36..44: unexpected indent: only a block header like `if` or `for` opens a block
         "#]],
     );
 }
@@ -3224,59 +4111,71 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
                     Newline "\n"
-                  CutBlock "" -> lex error 0
-                  Dedent ""
-              Whitespace "  "
-              IfStmt
-                IfKw "if"
-                Whitespace " "
-                NameRef
-                  Ident "y"
-                Newline "\n"
-                Block
-                  Indent ""
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 0
+                      Dedent ""
                   Whitespace "      "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "y"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "          "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "w"
+                                  WordEnd ""
+                        Newline "\n"
+                      CutBlock "" -> lex error 1
+                      Dedent ""
+                  Whitespace "        "
                   CommandStmt
                     FallbackChain
                       Pipeline
                         Command
                           CommandHead
                             Word
-                              WordText "w"
+                              WordText "v"
                               WordEnd ""
                     Newline "\n"
-                  CutBlock "" -> lex error 1
                   Dedent ""
-              Whitespace "    "
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "v"
-                          WordEnd ""
-                Newline "\n"
-            lex error 11..13: this line's indentation must match an enclosing block
-            lex error 26..30: this line's indentation must match an enclosing block
+            lex error 28..34: this line's indentation must match an enclosing block
+            lex error 51..59: this line's indentation must match an enclosing block
         "#]],
     );
 }
@@ -3290,44 +4189,56 @@ fn block_under_a_line_with_an_unclosed_string() {
         "#},
         &expect![[r#"
             SourceFile
-              Error -> lex error 0
-                CommandStmt
-                  FallbackChain
-                    Pipeline
-                      Command
-                        CommandHead
-                          Word
-                            DqString
-                              DoubleQuote "\""
-                              StrText "if a"
-                              Cut "" -> lex error 0
-                            WordEnd ""
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "1"
-                            WordEnd ""
-                    Newline "\n"
+                  Error -> lex error 0
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                DqString
+                                  DoubleQuote "\""
+                                  StrText "if a"
+                                  Cut "" -> lex error 0
+                                WordEnd ""
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "1"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            lex error 0..1: this string must be closed with a matching quote on the same line
+            lex error 13..14: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
 
 #[test]
 fn indented_first_line() {
-    check(
+    check_file(
         indoc! {"
               echo a
             echo b
@@ -3352,20 +4263,22 @@ fn indented_first_line() {
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
+              Error -> parse error 1
+                CommandStmt
+                  FallbackChain
+                    Pipeline
+                      Command
+                        CommandHead
+                          Word
+                            WordText "echo"
+                            WordEnd ""
+                        Whitespace " "
                         Word
-                          WordText "echo"
+                          WordText "b"
                           WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
-                Newline "\n"
+                  Newline "\n"
             error 0..2: unexpected indent: only a block header like `if` or `for` opens a block
+            error 9..13: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
 }
@@ -3383,33 +4296,45 @@ fn short_flag_without_long() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  SwitchParam
-                    ShortFlag "-v"
-                    Missing -> parse error 0
-                    WordEnd ""
-                  Whitespace " "
-                  SwitchParam
-                    LongFlag "--ok"
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      SwitchParam
+                        ShortFlag "-v"
+                        Missing -> parse error 0
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        LongFlag "--ok"
+                        WordEnd ""
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 6..8: a short flag must have a long name, as in `-v/--verbose`
+            error 19..21: a short flag must have a long name, as in `-v/--verbose`
         "#]],
     );
 }
@@ -3427,30 +4352,42 @@ fn short_flag_missing_long_after_slash() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  SwitchParam
-                    ShortFlag "-v"
-                    Slash "/"
-                    Missing -> parse error 0
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      SwitchParam
+                        ShortFlag "-v"
+                        Slash "/"
+                        Missing -> parse error 0
+                        WordEnd ""
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 9..9: expected a long flag like `--verbose`, found the end of the word
+            error 22..22: expected a long flag like `--verbose`, found the end of the word
         "#]],
     );
 }
@@ -3468,13 +4405,110 @@ fn rest_param_missing_name() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  Error -> lex error 0
-                    Error "..." -> lex error 0
-                    WordEnd ""
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      Error -> lex error 0
+                        Error "..." -> lex error 0
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            lex error 19..22: `...` must be directly followed by what it spreads, as in `...hosts`
+        "#]],
+    );
+}
+
+#[test]
+fn positional_after_named() {
+    check(
+        "f(a = 1, b, c = 2)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NamedArg
+                          ParamRef
+                            Ident "a"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                        Comma ","
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Comma ","
+                        Whitespace " "
+                        NamedArg
+                          ParamRef
+                            Ident "c"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          Literal
+                            Int "2"
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+            error 22..23: positional arguments must come before named arguments
+        "#]],
+    );
+}
+
+#[test]
+fn expr_arg_not_whole() {
+    check(
+        "echo (a)b x(c) (d)(e)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -3487,97 +4521,36 @@ fn rest_param_missing_name() {
                             Word
                               WordText "echo"
                               WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "a"
+                              RParen ")"
+                            Error -> parse error 0
+                              WordText "b"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "x"
+                            Error "(c)" -> lex error 0
+                            WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "d"
+                              RParen ")"
+                            Error -> lex error 1
+                              Error "(e)" -> lex error 1
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
-            lex error 6..9: `...` must be directly followed by what it spreads, as in `...hosts`
-        "#]],
-    );
-}
-
-#[test]
-fn positional_after_named() {
-    check(
-        "f(a = 1, b, c = 2)\n",
-        &expect![[r#"
-        SourceFile
-          ExprStmt
-            CallExpr
-              NameRef
-                Ident "f"
-              ArgList
-                LParen "("
-                NamedArg
-                  ParamRef
-                    Ident "a"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Literal
-                    Int "1"
-                Comma ","
-                Whitespace " "
-                NameRef
-                  Ident "b"
-                Comma ","
-                Whitespace " "
-                NamedArg
-                  ParamRef
-                    Ident "c"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Literal
-                    Int "2"
-                RParen ")"
-            Newline "\n"
-        error 9..10: positional arguments must come before named arguments
-    "#]],
-    );
-}
-
-#[test]
-fn expr_arg_not_whole() {
-    check(
-        "echo (a)b x(c) (d)(e)\n",
-        &expect![[r#"
-            SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          NameRef
-                            Ident "a"
-                          RParen ")"
-                        Error -> parse error 0
-                          WordText "b"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "x"
-                        Error "(c)" -> lex error 0
-                        WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          NameRef
-                            Ident "d"
-                          RParen ")"
-                        Error -> lex error 1
-                          Error "(e)" -> lex error 1
-                        WordEnd ""
-                Newline "\n"
-            error 8..9: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
-            lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
-            lex error 18..21: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            error 21..22: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            lex error 31..34: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
         "#]],
     );
 }
@@ -3591,51 +4564,64 @@ fn env_without_command() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      EnvAssign
-                        EnvName "FOO"
-                        Eq "="
-                        WordParts
-                          WordText "bar"
-                        WordEnd ""
-                      Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      EnvAssign
-                        EnvName "A"
-                        Eq "="
-                        WordParts
-                          WordText "1"
-                        WordEnd ""
-                      Whitespace " "
-                      EnvAssign
-                        EnvName "B"
-                        Eq "="
-                        WordParts
-                          WordText "2"
-                        WordEnd ""
-                      Missing -> parse error 1
-                    Whitespace " "
-                    Pipe "|"
-                    Whitespace " "
-                    Command
-                      CommandHead
-                        Word
-                          WordText "grep"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "x"
-                        WordEnd ""
-                Newline "\n"
-            error 0..7: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
-            error 8..15: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          EnvAssign
+                            EnvName "FOO"
+                            Eq "="
+                            WordParts
+                              WordText "bar"
+                            WordEnd ""
+                          Missing -> parse error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          EnvAssign
+                            EnvName "A"
+                            Eq "="
+                            WordParts
+                              WordText "1"
+                            WordEnd ""
+                          Whitespace " "
+                          EnvAssign
+                            EnvName "B"
+                            Eq "="
+                            WordParts
+                              WordText "2"
+                            WordEnd ""
+                          Missing -> parse error 1
+                        Whitespace " "
+                        Pipe "|"
+                        Whitespace " "
+                        Command
+                          CommandHead
+                            Word
+                              WordText "grep"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "x"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 13..20: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+            error 25..32: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
         "#]],
     );
 }
@@ -3651,27 +4637,40 @@ fn if_missing_block() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Missing -> parse error 0
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
-                Newline "\n"
-            error 5..5: expected an indented block, found a word
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Newline "\n"
+                    Missing -> parse error 0
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 18..18: expected an indented block, found a word
         "#]],
     );
 }
@@ -3685,24 +4684,36 @@ fn if_missing_condition() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
-                Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Missing -> parse error 0
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 2..2: expected an expression, found the end of the line
+            error 15..15: expected an expression, found the end of the line
         "#]],
     );
 }
@@ -3716,29 +4727,41 @@ fn for_missing_in() {
         "},
         &expect![[r#"
             SourceFile
-              ForStmt
-                ForKw "for"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 5..5: expected `in`, found a name
+            error 18..18: expected `in`, found a name
         "#]],
     );
 }
@@ -3752,29 +4775,41 @@ fn for_missing_name() {
         "},
         &expect![[r#"
             SourceFile
-              ForStmt
-                ForKw "for"
-                Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  ForStmt
+                    ForKw "for"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 3..3: expected a name, found `in`
+            error 16..16: expected a name, found `in`
         "#]],
     );
 }
@@ -3790,23 +4825,35 @@ fn cmd_missing_name() {
             SourceFile
               CmdDef
                 CmdKw "cmd"
-                Missing -> parse error 0
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
                 Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Missing -> parse error 0
+                    Signature
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 3..3: expected a name, found the end of the line
+            error 16..16: expected a name, found the end of the line
         "#]],
     );
 }
@@ -3824,21 +4871,34 @@ fn cmd_missing_body() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
                 Signature
                 Newline "\n"
-                Missing -> parse error 0
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                Newline "\n"
-            error 6..6: expected an indented block, found a word
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Signature
+                    Newline "\n"
+                    Missing -> parse error 0
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 19..19: expected an indented block, found a word
         "#]],
     );
 }
@@ -3852,24 +4912,36 @@ fn fn_missing_params() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                Missing -> parse error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    Literal
-                      Int "1"
+                    Name
+                      Ident "f"
+                    Missing -> parse error 0
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 4..4: expected a parameter list `(…)`, found the end of the line
+            error 17..17: expected a parameter list `(…)`, found the end of the line
         "#]],
     );
 }
@@ -3883,32 +4955,44 @@ fn fn_unclosed_params() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  Param
-                    Name
-                      Ident "a"
-                  Comma ","
-                  Whitespace " "
-                  Param
-                    Name
-                      Ident "b"
-                  TriviaNewline "\n"
-                  Whitespace "    "
-                  Error -> parse error 0
-                    Ident "return"
-                    Whitespace " "
-                    Int "1"
-                  Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Missing -> lex error 0
-            lex error 4..5: this `(` must be closed with `)`
-            error 14..22: expected `,`, found a name
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  FnDef
+                    FnKw "fn"
+                    Whitespace " "
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      Param
+                        Name
+                          Ident "a"
+                      Comma ","
+                      Whitespace " "
+                      Param
+                        Name
+                          Ident "b"
+                      TriviaNewline "\n"
+                      Whitespace "        "
+                      Error -> parse error 0
+                        Ident "return"
+                        Whitespace " "
+                        Int "1"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                    Missing -> lex error 0
+                  Dedent ""
+            lex error 17..18: this `(` must be closed with `)`
+            error 31..39: expected `,`, found a name
         "#]],
     );
 }
@@ -3922,30 +5006,42 @@ fn fn_bad_param() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  Param
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    Literal
-                      Int "1"
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      Param
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      RParen ")"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 5..6: expected a name, found a number
+            error 18..19: expected a name, found a number
         "#]],
     );
 }
@@ -3964,34 +5060,46 @@ fn default_with_junk() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
                 Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  DefaultBlock
-                    DefaultKw "default"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    Error -> parse error 0
-                      Ident "x"
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
-                        FallbackChain
-                          Pipeline
-                            Command
-                              CommandHead
-                                Word
-                                  WordText "echo"
-                                  WordEnd ""
+                      DefaultBlock
+                        DefaultKw "default"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Ident "x"
                         Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                            Newline "\n"
+                          Dedent ""
                       Dedent ""
                   Dedent ""
-            error 18..19: expected the end of the line, found a name
+            error 35..36: expected the end of the line, found a name
         "#]],
     );
 }
@@ -4007,33 +5115,46 @@ fn pipe_missing_command() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "a"
-                          WordEnd ""
-                    Whitespace " "
-                    Pipe "|"
-                    Command
-                      Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 3..3: expected a command, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "a"
+                              WordEnd ""
+                        Whitespace " "
+                        Pipe "|"
+                        Command
+                          Missing -> parse error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 16..16: expected a command, found the end of the line
         "#]],
     );
 }
@@ -4044,20 +5165,32 @@ fn redirect_missing_target() {
         "echo >\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Redirect
-                        RedirectOut ">"
-                        Missing -> parse error 0
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 6..6: expected a redirect target, found the end of the line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Redirect
+                            RedirectOut ">"
+                            Missing -> parse error 0
+                    Newline "\n"
+                  Dedent ""
+            error 19..19: expected a redirect target, found the end of the line
         "#]],
     );
 }
@@ -4068,24 +5201,36 @@ fn spread_missing_operand() {
         "echo ... x\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        Error "..." -> lex error 0
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "x"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 5..8: `...` must be directly followed by what it spreads, as in `...$files`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            Error "..." -> lex error 0
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "x"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..21: `...` must be directly followed by what it spreads, as in `...$files`
         "#]],
     );
 }
@@ -4096,26 +5241,38 @@ fn empty_command_substitution() {
         "echo $()\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        CommandSubst
-                          DollarParen "$("
-                          FallbackChain
-                            Pipeline
-                              Command
-                                Missing -> parse error 0
-                          RParen ")"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 7..7: expected a command, found `)`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
+                                Pipeline
+                                  Command
+                                    Missing -> parse error 0
+                              RParen ")"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 20..20: expected a command, found `)`
         "#]],
     );
 }
@@ -4129,42 +5286,55 @@ fn unclosed_command_substitution() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        CommandSubst
-                          DollarParen "$("
-                          FallbackChain
-                            Pipeline
-                              Command
-                                CommandHead
-                                  Word
-                                    WordText "ls"
-                                    WordEnd ""
-                          Cut "" -> lex error 0
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 5..7: this `$(` must be closed with `)`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
+                                Pipeline
+                                  Command
+                                    CommandHead
+                                      Word
+                                        WordText "ls"
+                                        WordEnd ""
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..20: this `$(` must be closed with `)`
         "#]],
     );
 }
@@ -4175,24 +5345,36 @@ fn unclosed_interpolation() {
         "echo ${a\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        Interp
-                          DollarBrace "${"
-                          NameRef
-                            Ident "a"
-                          Cut "" -> lex error 0
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 5..7: this `${` must be closed with `}`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            Interp
+                              DollarBrace "${"
+                              NameRef
+                                Ident "a"
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..20: this `${` must be closed with `}`
         "#]],
     );
 }
@@ -4206,24 +5388,36 @@ fn text_after_a_cut_string_is_not_string_text() {
         "#},
         &expect![[r#"
             SourceFile
-              ExprStmt
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    DqString
-                      DoubleQuote "\""
-                      StrText "a"
-                      Cut "" -> lex error 0
-                    TriviaNewline "\n"
-                    Whitespace "  "
-                    Error -> parse error 0
-                      Var "$x"
-                    RParen ")"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 2..3: this string must be closed with a matching quote on the same line
-            error 7..9: expected `,`, found a `$` variable
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        DqString
+                          DoubleQuote "\""
+                          StrText "a"
+                          Cut "" -> lex error 0
+                        TriviaNewline "\n"
+                        Whitespace "      "
+                        Error -> parse error 0
+                          Var "$x"
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+            lex error 15..16: this string must be closed with a matching quote on the same line
+            error 24..26: expected `,`, found a `$` variable
         "#]],
     );
 }
@@ -4234,29 +5428,41 @@ fn cut_bracket_inside_a_skipped_run() {
         "let x = [1 2 (3]\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Whitespace " "
-                  Error -> parse error 0
-                    Int "2"
-                    Whitespace " "
-                    LParen "("
-                    Int "3"
-                    Cut "" -> lex error 0
-                  RBracket "]"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            error 11..15: expected `,`, found a number
-            lex error 13..14: this `(` must be closed with `)`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Whitespace " "
+                      Error -> parse error 0
+                        Int "2"
+                        Whitespace " "
+                        LParen "("
+                        Int "3"
+                        Cut "" -> lex error 0
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
+            error 24..28: expected `,`, found a number
+            lex error 26..27: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -4270,33 +5476,46 @@ fn cut_header_gets_no_missing_block_error() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "a"
-                    Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Missing -> lex error 0
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 4..5: this `(` must be closed with `)`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "a"
+                        Cut "" -> lex error 0
+                    Newline "\n"
+                    Missing -> lex error 0
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 17..18: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -4310,36 +5529,49 @@ fn unterminated_string() {
         "#},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          StrText "abc"
-                          Cut "" -> lex error 0
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 5..6: this string must be closed with a matching quote on the same line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            DqString
+                              DoubleQuote "\""
+                              StrText "abc"
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..19: this string must be closed with a matching quote on the same line
         "#]],
     );
 }
@@ -4353,44 +5585,57 @@ fn close_paren_in_a_command_is_an_error() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        Error ")" -> lex error 0
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        Error ")" -> lex error 1
-                        WordText "c"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 7..8: this `)` doesn't close any open bracket
-            lex error 10..11: this `)` doesn't close any open bracket
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            Error ")" -> lex error 0
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            Error ")" -> lex error 1
+                            WordText "c"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 20..21: this `)` doesn't close any open bracket
+            lex error 23..24: this `)` doesn't close any open bracket
         "#]],
     );
 }
@@ -4404,32 +5649,45 @@ fn operator_character_starts_a_command_word() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "+"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "1"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "+"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "1"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -4440,42 +5698,54 @@ fn rejected_operators_are_words() {
         "echo a;b > ; c&\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                      Word
-                        Error ";" -> lex error 0
-                        WordEnd ""
-                      Word
-                        WordText "b"
-                        WordEnd ""
-                      Whitespace " "
-                      Redirect
-                        RedirectOut ">"
-                        Whitespace " "
-                        Word
-                          Error ";" -> lex error 1
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "c"
-                        WordEnd ""
-                      Word
-                        Error "&" -> lex error 2
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 6..7: `;` isn't supported: put each statement on its own line
-            lex error 11..12: `;` isn't supported: put each statement on its own line
-            lex error 14..15: `&` isn't supported: trsh has no background jobs
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                          Word
+                            Error ";" -> lex error 0
+                            WordEnd ""
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                          Whitespace " "
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              Error ";" -> lex error 1
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "c"
+                            WordEnd ""
+                          Word
+                            Error "&" -> lex error 2
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 19..20: `;` isn't supported: put each statement on its own line
+            lex error 24..25: `;` isn't supported: put each statement on its own line
+            lex error 27..28: `&` isn't supported: trsh has no background jobs
         "#]],
     );
 }
@@ -4486,26 +5756,38 @@ fn lexer_error_inside_a_word_stays_in_it() {
         "echo a\\x b\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        Error "\\" -> lex error 0
-                        WordText "x"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-            lex error 6..7: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            Error "\\" -> lex error 0
+                            WordText "x"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 19..20: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
         "#]],
     );
 }
@@ -4519,49 +5801,62 @@ fn lexer_error_token() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        Error "&&" -> lex error 0
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "c"
-                        WordEnd ""
-                      Word
-                        Error ";" -> lex error 1
-                        WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "d"
-                        WordEnd ""
-                Newline "\n"
-            lex error 7..9: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
-            lex error 18..19: `;` isn't supported: put each statement on its own line
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            Error "&&" -> lex error 0
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "c"
+                            WordEnd ""
+                          Word
+                            Error ";" -> lex error 1
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "d"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 20..22: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
+            lex error 35..36: `;` isn't supported: put each statement on its own line
         "#]],
     );
 }
@@ -4580,88 +5875,104 @@ echo ok
 ",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
-                Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Missing -> parse error 1
-                Newline "\n"
-              IfStmt
-                IfKw "if"
-                Missing -> parse error 2
-                Newline "\n"
-                Missing -> parse error 3
-              ForStmt
-                ForKw "for"
-                Whitespace " "
-                Name
-                  Ident "x"
-                Missing -> parse error 4
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  SetStmt
-                    SetKw "set"
-                    Missing -> parse error 5
-                    Whitespace " "
-                    Eq "="
-                    Missing -> parse error 6
-                    Newline "\n"
-                  Whitespace "    "
-                  Error -> parse error 7
-                    MatchKw "match"
-                    Newline "\n"
-                  Dedent ""
               CmdDef
                 CmdKw "cmd"
-                Missing -> parse error 8
                 Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
                 Signature
-                  SwitchParam
-                    ShortFlag "-v"
-                    Missing -> parse error 9
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  FnDef
-                    FnKw "fn"
-                    Missing -> parse error 10
+                  LetStmt
+                    LetKw "let"
+                    Missing -> parse error 0
                     Whitespace " "
-                    ParamList
-                      LParen "("
-                      Cut "" -> lex error 0
+                    Eq "="
+                    Missing -> parse error 1
                     Newline "\n"
-                    Missing -> lex error 0
-                  Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "ok"
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Missing -> parse error 2
+                    Newline "\n"
+                    Missing -> parse error 3
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Missing -> parse error 4
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      SetStmt
+                        SetKw "set"
+                        Missing -> parse error 5
+                        Whitespace " "
+                        Eq "="
+                        Missing -> parse error 6
+                        Newline "\n"
+                      Whitespace "        "
+                      Error -> parse error 7
+                        MatchKw "match"
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Missing -> parse error 8
+                    Whitespace " "
+                    Signature
+                      SwitchParam
+                        ShortFlag "-v"
+                        Missing -> parse error 9
                         WordEnd ""
-                Newline "\n"
-            error 3..3: expected a name, found `=`
-            error 5..5: expected an expression, found the end of the line
-            error 8..8: expected an expression, found the end of the line
-            error 9..9: expected an indented block, found `for`
-            error 14..14: expected `in`, found the end of the line
-            error 22..22: expected a name, found `=`
-            error 24..24: expected an expression, found the end of the line
-            error 29..34: `match` is not supported yet
-            error 38..38: expected a name, found a flag
-            error 39..41: a short flag must have a long name, as in `-v/--verbose`
-            error 48..48: expected a name, found `(`
-            lex error 49..50: this `(` must be closed with `)`
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      FnDef
+                        FnKw "fn"
+                        Missing -> parse error 10
+                        Whitespace " "
+                        ParamList
+                          LParen "("
+                          Cut "" -> lex error 0
+                        Newline "\n"
+                        Missing -> lex error 0
+                      Dedent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "ok"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 16..16: expected a name, found `=`
+            error 18..18: expected an expression, found the end of the line
+            error 25..25: expected an expression, found the end of the line
+            error 26..26: expected an indented block, found `for`
+            error 35..35: expected `in`, found the end of the line
+            error 47..47: expected a name, found `=`
+            error 49..49: expected an expression, found the end of the line
+            error 58..63: `match` is not supported yet
+            error 71..71: expected a name, found a flag
+            error 72..74: a short flag must have a long name, as in `-v/--verbose`
+            error 85..85: expected a name, found `(`
+            lex error 86..87: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -4679,136 +5990,153 @@ fn misplaced_not() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "a"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "x"
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  PrefixExpr
-                    NotKw "not"
-                    Whitespace " "
-                    NameRef
-                      Ident "y"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "b"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "x"
-                  Whitespace " "
-                  EqEq "=="
-                  Whitespace " "
-                  PrefixExpr
-                    NotKw "not"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    NameRef
-                      Ident "y"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "c"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                PrefixExpr
-                  Minus "-"
-                  PrefixExpr
-                    NotKw "not"
+                    Name
+                      Ident "a"
                     Whitespace " "
-                    NameRef
-                      Ident "y"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "d"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
+                    Eq "="
                     Whitespace " "
-                    AndKw "and"
+                    BinaryExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      PrefixExpr
+                        NotKw "not"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "b"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      EqEq "=="
+                      Whitespace " "
+                      PrefixExpr
+                        NotKw "not"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "c"
+                    Whitespace " "
+                    Eq "="
                     Whitespace " "
                     PrefixExpr
-                      NotKw "not"
-                      Whitespace " "
-                      NameRef
-                        Ident "y"
-                  Whitespace " "
-                  OrKw "or"
-                  Whitespace " "
-                  PrefixExpr
-                    NotKw "not"
+                      Minus "-"
+                      PrefixExpr
+                        NotKw "not"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    NameRef
-                      Ident "z"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "e"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "x"
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  ParenExpr
-                    LParen "("
-                    PrefixExpr
-                      NotKw "not"
+                    Name
+                      Ident "d"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        AndKw "and"
+                        Whitespace " "
+                        PrefixExpr
+                          NotKw "not"
+                          Whitespace " "
+                          NameRef
+                            Ident "y"
                       Whitespace " "
+                      OrKw "or"
+                      Whitespace " "
+                      PrefixExpr
+                        NotKw "not"
+                        Whitespace " "
+                        NameRef
+                          Ident "z"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "e"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
                       NameRef
-                        Ident "y"
-                    RParen ")"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "f"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "x"
-                  Whitespace " "
-                  Plus "+"
-                  Whitespace " "
-                  PrefixExpr
-                    Minus "-"
-                    NameRef
-                      Ident "y"
-                Newline "\n"
-            error 12..15: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
-            error 31..34: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
-            error 46..49: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+                        Ident "x"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      ParenExpr
+                        LParen "("
+                        PrefixExpr
+                          NotKw "not"
+                          Whitespace " "
+                          NameRef
+                            Ident "y"
+                        RParen ")"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "f"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    BinaryExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      Plus "+"
+                      Whitespace " "
+                      PrefixExpr
+                        Minus "-"
+                        NameRef
+                          Ident "y"
+                    Newline "\n"
+                  Dedent ""
+            error 25..28: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            error 48..51: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            error 67..70: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
         "#]],
     );
 }
@@ -4829,7 +6157,7 @@ fn nested_ifs(depth: usize) -> String {
 fn deep_blocks_get_one_lexer_error() {
     expect![[r#"
         [
-            "lex error 8901..9030: blocks and brackets must not nest more than 128 deep",
+            "lex error 9289..9421: blocks and brackets must not nest more than 128 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&nested_ifs(1000)));
@@ -4842,7 +6170,7 @@ fn over_deep_block_under_a_command_gets_one_lexer_error() {
     src.push_str("echo deeper\n");
     expect![[r#"
         [
-            "lex error 8901..9030: blocks and brackets must not nest more than 128 deep",
+            "lex error 9289..9421: blocks and brackets must not nest more than 128 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&src));
@@ -4920,27 +6248,21 @@ fn stray_block_under_a_statement_too_tall_to_wrap() {
         3,
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                BinaryExpr
-                Whitespace " "
-                Error -> parse error 0
+                CmdName
+                Signature
                 Newline "\n"
-              Error -> parse error 0
                 Block
-            error 1026..8009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep
+            error 1035..8022: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep
         "#]],
     );
 }
 
-/// A `let` is at the top level and its expression one level deeper, so a chain of
-/// `MAX_RECURSION - 2` operators after it, each one level deeper, uses up the budget. One more
-/// is one error.
+/// A `let` in `cmd main`'s block is one level deep, the block's statements one more and its
+/// expression one more, so a chain of `MAX_RECURSION - 3` operators after it, each one level
+/// deeper, uses up the budget. One more is one error.
 #[test]
 fn chains_up_to_the_recursion_budget() {
     for (head, unit, tail) in [
@@ -4949,9 +6271,9 @@ fn chains_up_to_the_recursion_budget() {
         ("let x = a", ".b", ""),
         ("let x = ", "if a then 1 else ", "3"),
     ] {
-        let within = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 2));
+        let within = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 3));
         assert_eq!(diagnostics(&within), Vec::<String>::new(), "{unit:?}");
-        let past = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 1));
+        let past = format!("{head}{}{tail}\n", unit.repeat(MAX_RECURSION - 2));
         let found = diagnostics(&past);
         assert_eq!(found.len(), 1, "{unit:?}: {found:?}");
     }
@@ -4960,7 +6282,7 @@ fn chains_up_to_the_recursion_budget() {
 /// Prefix operators and the operators after them share the budget.
 #[test]
 fn mixed_chains_within_the_recursion_budget() {
-    let half = MAX_RECURSION / 2 - 1;
+    let half = (MAX_RECURSION - 1) / 2 - 1;
     let src = format!("let x = {}a{}\n", "-".repeat(half), " + a".repeat(half));
     assert_eq!(diagnostics(&src), Vec::<String>::new());
 }
@@ -4973,7 +6295,7 @@ fn deep_if_expressions_get_one_error() {
     ", "if a then ".repeat(1000)};
     expect![[r#"
         [
-            "error 2551..10016: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
+            "error 2554..10029: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&thens));
@@ -4984,7 +6306,7 @@ fn deep_if_expressions_get_one_error() {
     );
     expect![[r#"
         [
-            "error 773..34009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
+            "error 783..34022: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(&conditions));
@@ -4992,7 +6314,7 @@ fn deep_if_expressions_get_one_error() {
 
 #[test]
 fn if_expressions_within_the_budget() {
-    let depth = MAX_RECURSION - 2;
+    let depth = MAX_RECURSION - 3;
     let thens = format!(
         "let x = {}1{}\n",
         "if a then ".repeat(depth),
@@ -5033,54 +6355,66 @@ fn a_long_else_if_chain_is_one_error() {
     let chain = format!("let x = {}3\n", "if a then 1 else ".repeat(10_000));
     expect![[r#"
         [
-            "error 4329..170009: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
+            "error 4325..170022: this nests too deeply: blocks, brackets and operators together must not nest more than 256 deep",
         ]
     "#]].assert_debug_eq(&diagnostics(&chain));
     check(
         "let x = if a then 1 else if b then 2 else 3\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                IfExpr
-                  IfKw "if"
-                  Whitespace " "
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  ThenBranch
-                    ThenKw "then"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    Literal
-                      Int "1"
-                  Whitespace " "
-                  ElseBranch
-                    ElseKw "else"
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
                     Whitespace " "
                     IfExpr
                       IfKw "if"
                       Whitespace " "
                       NameRef
-                        Ident "b"
+                        Ident "a"
                       Whitespace " "
                       ThenBranch
                         ThenKw "then"
                         Whitespace " "
                         Literal
-                          Int "2"
+                          Int "1"
                       Whitespace " "
                       ElseBranch
                         ElseKw "else"
                         Whitespace " "
-                        Literal
-                          Int "3"
-                Newline "\n"
+                        IfExpr
+                          IfKw "if"
+                          Whitespace " "
+                          NameRef
+                            Ident "b"
+                          Whitespace " "
+                          ThenBranch
+                            ThenKw "then"
+                            Whitespace " "
+                            Literal
+                              Int "2"
+                          Whitespace " "
+                          ElseBranch
+                            ElseKw "else"
+                            Whitespace " "
+                            Literal
+                              Int "3"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -5098,70 +6432,83 @@ fn match_statement_is_not_supported() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                MatchKw "match"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                DollarParen "$("
-                WordText "grep"
-                WordEnd ""
-                Whitespace " "
-                WordText "-q"
-                WordEnd ""
-                Whitespace " "
-                WordText "TODO"
-                WordEnd ""
-                Whitespace " "
-                WordText "main.rs"
-                WordEnd ""
-                RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "ok"
-                WordEnd ""
-                Whitespace " "
-                WordText "-"
-                WordEnd ""
-                RedirectOut ">"
-                Whitespace " "
-                WordText "echo"
-                WordEnd ""
-                Whitespace " "
-                WordText "found"
-                WordEnd ""
-                Newline "\n"
-                Whitespace "    "
-                WordText "exit"
-                WordEnd ""
-                Whitespace " "
-                WordText "1"
-                WordEnd ""
-                Whitespace " "
-                WordText "-"
-                WordEnd ""
-                RedirectOut ">"
-                Whitespace " "
-                WordText "echo"
-                WordEnd ""
-                Whitespace " "
-                WordText "none"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 0..5: `match` is not supported yet
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    MatchKw "match"
+                    Whitespace " "
+                    DollarParen "$("
+                    WordText "grep"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "-q"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "TODO"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "main.rs"
+                    WordEnd ""
+                    RParen ")"
+                    Newline "\n"
+                    Indent ""
+                    Whitespace "        "
+                    WordText "ok"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "-"
+                    WordEnd ""
+                    RedirectOut ">"
+                    Whitespace " "
+                    WordText "echo"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "found"
+                    WordEnd ""
+                    Newline "\n"
+                    Whitespace "        "
+                    WordText "exit"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "1"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "-"
+                    WordEnd ""
+                    RedirectOut ">"
+                    Whitespace " "
+                    WordText "echo"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "none"
+                    WordEnd ""
+                    Newline "\n"
+                    Dedent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 13..18: `match` is not supported yet
         "#]],
     );
 }
@@ -5180,69 +6527,84 @@ fn try_with_finally_is_one_error() {
         "#},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                TryKw "try"
-                Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "git"
-                WordEnd ""
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                WordText "fetch"
-                WordEnd ""
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Dedent ""
-                WithKw "with"
-                Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "exit"
-                WordEnd ""
-                Whitespace " "
-                WordText "1"
-                WordEnd ""
-                Whitespace " "
-                WordText "-"
-                WordEnd ""
-                RedirectOut ">"
-                Whitespace " "
-                WordText "fail"
-                WordEnd ""
-                Whitespace " "
-                DoubleQuote "\""
-                StrText "x"
-                DoubleQuote "\""
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
-                FinallyKw "finally"
-                Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "git"
-                WordEnd ""
-                Whitespace " "
-                WordText "stash"
-                WordEnd ""
-                Whitespace " "
-                WordText "pop"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            error 0..3: `try` is not supported yet
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    TryKw "try"
+                    Newline "\n"
+                    Indent ""
+                    Whitespace "        "
+                    WordText "git"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "fetch"
+                    WordEnd ""
+                    Newline "\n"
+                    Dedent ""
+                    Whitespace "    "
+                    WithKw "with"
+                    Newline "\n"
+                    Indent ""
+                    Whitespace "        "
+                    WordText "exit"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "1"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "-"
+                    WordEnd ""
+                    RedirectOut ">"
+                    Whitespace " "
+                    WordText "fail"
+                    WordEnd ""
+                    Whitespace " "
+                    DoubleQuote "\""
+                    StrText "x"
+                    DoubleQuote "\""
+                    WordEnd ""
+                    Newline "\n"
+                    Dedent ""
+                    Whitespace "    "
+                    FinallyKw "finally"
+                    Newline "\n"
+                    Indent ""
+                    Whitespace "        "
+                    WordText "git"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "stash"
+                    WordEnd ""
+                    Whitespace " "
+                    WordText "pop"
+                    WordEnd ""
+                    Newline "\n"
+                    Dedent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 13..16: `try` is not supported yet
         "#]],
     );
 }
@@ -5257,18 +6619,31 @@ fn with_and_finally_alone_are_not_supported() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                WithKw "with"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-                Indent ""
-                Whitespace "    "
-                WordText "a"
-                WordEnd ""
-                Newline "\n"
-                Dedent ""
-                FinallyKw "finally"
-                Newline "\n"
-            error 0..4: `with` is not supported yet
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    WithKw "with"
+                    Newline "\n"
+                    Indent ""
+                    Whitespace "        "
+                    WordText "a"
+                    WordEnd ""
+                    Newline "\n"
+                    Dedent ""
+                    Whitespace "    "
+                    FinallyKw "finally"
+                    Newline "\n"
+                  Dedent ""
+            error 13..17: `with` is not supported yet
         "#]],
     );
 }
@@ -5286,144 +6661,159 @@ fn reserved_keyword_in_an_expression() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                LetStmt
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "branch"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
                   Error -> parse error 0
-                    MatchKw "match"
-                    Whitespace " "
-                    DollarParen "$("
-                    WordText "git"
-                    WordEnd ""
-                    Whitespace " "
-                    WordText "branch"
-                    WordEnd ""
-                    RParen ")"
-                  Missing -> parse error 0
-                  Newline "\n"
-                Block
-                  Indent ""
+                    LetStmt
+                      LetKw "let"
+                      Whitespace " "
+                      Name
+                        Ident "branch"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Error -> parse error 0
+                        MatchKw "match"
+                        Whitespace " "
+                        DollarParen "$("
+                        WordText "git"
+                        WordEnd ""
+                        Whitespace " "
+                        WordText "branch"
+                        WordEnd ""
+                        RParen ")"
+                      Missing -> parse error 0
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "ok"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "b"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "-"
+                                WordEnd ""
+                              Redirect
+                                RedirectOut ">"
+                                Whitespace " "
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "ok"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "b"
-                            WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "-"
-                            WordEnd ""
-                          Redirect
-                            RedirectOut ">"
-                            Whitespace " "
-                            Word
-                              WordText "b"
-                              WordEnd ""
-                    Newline "\n"
-                  Dedent ""
-              Error -> parse error 1
-                LetStmt
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "n"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
                   Error -> parse error 1
-                    TryKw "try"
-                    Whitespace " "
-                    Ident "num"
-                    LParen "("
-                    Ident "input"
-                    RParen ")"
-                    Whitespace " "
-                    WithKw "with"
-                  Missing -> parse error 1
-                  Newline "\n"
-                Block
-                  Indent ""
+                    LetStmt
+                      LetKw "let"
+                      Whitespace " "
+                      Name
+                        Ident "n"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Error -> parse error 1
+                        TryKw "try"
+                        Whitespace " "
+                        Ident "num"
+                        LParen "("
+                        Ident "input"
+                        RParen ")"
+                        Whitespace " "
+                        WithKw "with"
+                      Missing -> parse error 1
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "error"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "_"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "-"
+                                WordEnd ""
+                              Redirect
+                                RedirectOut ">"
+                                Whitespace " "
+                                Word
+                                  WordText "0"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "error"
-                              WordEnd ""
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        Error -> parse error 2
+                          TryKw "try"
                           Whitespace " "
-                          Word
-                            WordText "_"
-                            WordEnd ""
+                          Ident "y"
+                          Comma ","
                           Whitespace " "
-                          Word
-                            WordText "-"
-                            WordEnd ""
-                          Redirect
-                            RedirectOut ">"
-                            Whitespace " "
-                            Word
-                              WordText "0"
-                              WordEnd ""
+                          Int "2"
+                        Missing -> parse error 2
+                        RParen ")"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "z"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Error -> parse error 3
+                      WithKw "with"
+                      Whitespace " "
+                      Ident "b"
                     Newline "\n"
                   Dedent ""
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    Error -> parse error 2
-                      TryKw "try"
-                      Whitespace " "
-                      Ident "y"
-                      Comma ","
-                      Whitespace " "
-                      Int "2"
-                    Missing -> parse error 2
-                    RParen ")"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "z"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                NameRef
-                  Ident "a"
-                Whitespace " "
-                Error -> parse error 3
-                  WithKw "with"
-                  Whitespace " "
-                  Ident "b"
-                Newline "\n"
-            error 13..18: `match` is not supported yet
-            error 55..58: `try` is not supported yet
-            error 102..105: `try` is not supported yet
-            error 122..126: `with` is not supported yet
+            error 26..31: `match` is not supported yet
+            error 76..79: `try` is not supported yet
+            error 131..134: `try` is not supported yet
+            error 155..159: `with` is not supported yet
         "#]],
     );
 }
@@ -5437,40 +6827,53 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    SqString
-                      SingleQuote "'"
-                      StrText "abc"
-                      Cut "" -> lex error 0
-                    Cut "" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "next"
-                        WordEnd ""
-                Newline "\n"
-            lex error 9..10: this `(` must be closed with `)`
-              related 10..11
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        SqString
+                          SingleQuote "'"
+                          StrText "abc"
+                          Cut "" -> lex error 0
+                        Cut "" -> lex error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 22..23: this `(` must be closed with `)`
+              related 23..24
         "#]],
     );
 }
@@ -5479,8 +6882,8 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
 fn a_run_of_stray_closers_is_one_error() {
     expect![[r#"
         [
-            "lex error 9..12: this `)` doesn't close any open bracket",
-            "lex error 19..22: this `)` doesn't close any open bracket",
+            "lex error 22..25: this `)` doesn't close any open bracket",
+            "lex error 36..39: this `)` doesn't close any open bracket",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5491,26 +6894,28 @@ fn a_run_of_stray_closers_is_one_error() {
 
 #[test]
 fn a_tab_in_indentation_causes_no_layout_errors() {
-    check(
-        "\tif x\n",
+    check_file(
+        "\tcmd x\n",
         &expect![[r#"
             SourceFile
               CutBlock "" -> lex error 0
               Whitespace "\t"
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "x"
+                CmdName
+                  SigName "x"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Missing -> parse error 0
             lex error 0..1: indentation must use spaces, not tabs
-            error 6..6: expected an indented block, found the end of the file
+            error 7..7: expected an indented block, found the end of the file
         "#]],
     );
     expect![[r#"
         [
-            "lex error 5..6: indentation must use spaces, not tabs",
+            "lex error 18..23: indentation must use spaces, not tabs",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5519,7 +6924,7 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
     "}));
     expect![[r#"
         [
-            "lex error 16..17: indentation must use spaces, not tabs",
+            "lex error 33..38: indentation must use spaces, not tabs",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5534,8 +6939,8 @@ fn a_tab_in_indentation_causes_no_layout_errors() {
 fn a_header_with_an_error_still_reports_its_missing_block() {
     expect![[r#"
         [
-            "error 5..6: expected the end of the line, found a name",
-            "error 7..7: expected an indented block, found a word",
+            "error 18..19: expected the end of the line, found a name",
+            "error 20..20: expected an indented block, found a word",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5544,8 +6949,8 @@ fn a_header_with_an_error_still_reports_its_missing_block() {
     "}));
     expect![[r#"
         [
-            "error 7..7: expected an expression, found the end of the line",
-            "error 8..8: expected an indented block, found a word",
+            "error 20..20: expected an expression, found the end of the line",
+            "error 21..21: expected an indented block, found a word",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5558,7 +6963,7 @@ fn a_header_with_an_error_still_reports_its_missing_block() {
 fn a_header_cut_by_the_lexer_reports_no_missing_block() {
     expect![[r#"
         [
-            "lex error 4..5: this `(` must be closed with `)`",
+            "lex error 17..18: this `(` must be closed with `)`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5567,8 +6972,8 @@ fn a_header_cut_by_the_lexer_reports_no_missing_block() {
     "}));
     expect![[r#"
         [
-            "lex error 4..5: this `(` must be closed with `)`",
-            "error 17..21: expected `,`, found a name",
+            "lex error 17..18: this `(` must be closed with `)`",
+            "error 34..38: expected `,`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5581,8 +6986,8 @@ fn a_header_cut_by_the_lexer_reports_no_missing_block() {
 fn an_error_mark_does_not_leak_into_the_next_line() {
     expect![[r#"
         [
-            "error 10..11: expected the end of the line, found a number",
-            "error 15..15: expected a name, found `=`",
+            "error 23..24: expected the end of the line, found a number",
+            "error 32..32: expected a name, found `=`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -5595,15 +7000,15 @@ fn an_error_mark_does_not_leak_into_the_next_line() {
 fn errors_come_in_source_order() {
     expect![[r#"
         [
-            "error 0..4: `elif` must follow an `if` or `elif` block",
-            "error 7..8: expected the end of the line, found a name",
-            "error 9..9: expected an indented block, found a name",
-            "error 18..19: positional arguments must come before named arguments",
-            "error 20..21: expected `,`, found a name",
-            "error 31..39: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
-            "error 36..37: expected `}`, found a name",
-            "error 40..47: a command must start with its name: put redirects after it, as in `echo hi > out`",
-            "error 45..46: expected `)`, found a name",
+            "error 13..17: `elif` must follow an `if` or `elif` block",
+            "error 20..21: expected the end of the line, found a name",
+            "error 22..22: expected an indented block, found a name",
+            "error 35..36: positional arguments must come before named arguments",
+            "error 37..38: expected `,`, found a name",
+            "error 52..60: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
+            "error 57..58: expected `}`, found a name",
+            "error 65..72: a command must start with its name: put redirects after it, as in `echo hi > out`",
+            "error 70..71: expected `)`, found a name",
         ]
     "#]].assert_debug_eq(&diagnostics(
         indoc! {r#"
@@ -5624,60 +7029,73 @@ fn a_missing_piece_does_not_shift_the_others() {
         "#},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                IfExpr
-                  IfKw "if"
-                  Whitespace " "
-                  NameRef
-                    Ident "a"
-                  Whitespace " "
-                  ThenBranch
-                    ThenKw "then"
-                    Missing -> parse error 0
-                  Whitespace " "
-                  ElseBranch
-                    ElseKw "else"
-                    Whitespace " "
-                    NameRef
-                      Ident "b"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "m"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    Missing -> parse error 1
-                    Colon ":"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    Literal
-                      Int "1"
-                  Comma ","
-                  Whitespace " "
-                  MapEntry
-                    MapKey
-                      DqString
-                        DoubleQuote "\""
-                        StrText "a"
-                        DoubleQuote "\""
-                    Missing -> parse error 2
-                  RBrace "}"
-                Newline "\n"
-            error 17..17: expected an expression, found `else`
-            error 34..34: expected a map key (a name or a string), found `:`
-            error 42..42: expected `:`, found `}`
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "a"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Missing -> parse error 0
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "m"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        Missing -> parse error 1
+                        Colon ":"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      Comma ","
+                      Whitespace " "
+                      MapEntry
+                        MapKey
+                          DqString
+                            DoubleQuote "\""
+                            StrText "a"
+                            DoubleQuote "\""
+                        Missing -> parse error 2
+                      RBrace "}"
+                    Newline "\n"
+                  Dedent ""
+            error 30..30: expected an expression, found `else`
+            error 51..51: expected a map key (a name or a string), found `:`
+            error 59..59: expected `:`, found `}`
         "#]],
     );
 }
@@ -5691,34 +7109,47 @@ fn finally_is_reserved_in_expressions() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Error -> parse error 0
-                  FinallyKw "finally"
-                Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                NameRef
-                  Ident "a"
-                Whitespace " "
-                Error -> parse error 1
-                  FinallyKw "finally"
-                Newline "\n"
-            error 4..11: expected a name, found `finally`
-            error 26..33: `finally` is not supported yet
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Error -> parse error 0
+                      FinallyKw "finally"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Whitespace " "
+                    Error -> parse error 1
+                      FinallyKw "finally"
+                    Newline "\n"
+                  Dedent ""
+            error 17..24: expected a name, found `finally`
+            error 43..50: `finally` is not supported yet
         "#]],
     );
 }
@@ -5735,23 +7166,49 @@ fn block_under_an_error_line() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                LetStmt
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "x"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Literal
-                    Int "1"
-                  Whitespace " "
-                  Error -> parse error 0
-                    Int "2"
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    LetStmt
+                      LetKw "let"
+                      Whitespace " "
+                      Name
+                        Ident "x"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                      Whitespace " "
+                      Error -> parse error 0
+                        Int "2"
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "a"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
@@ -5763,24 +7220,11 @@ fn block_under_an_error_line() {
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "a"
+                            WordText "b"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
-                Newline "\n"
-            error 10..11: expected the end of the line, found a number
+            error 23..24: expected the end of the line, found a number
         "#]],
     );
 }
@@ -5799,74 +7243,90 @@ fn place_must_start_with_a_name() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Error -> parse error 0
-                  LBracket "["
-                  Int "1"
-                  RBracket "]"
-                  LBracket "["
-                  Int "0"
-                  RBracket "]"
-                Missing -> parse error 0
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "2"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Error -> parse error 1
-                  NameRef
-                    Ident "f"
-                  LParen "("
-                  Ident "x"
-                  RParen ")"
-                  Dot "."
-                  Ident "y"
-                Missing -> parse error 1
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-              SetStmt
-                SetKw "set"
-                Missing -> parse error 2
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-              UnsetStmt
-                UnsetKw "unset"
-                Missing -> parse error 3
-                Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Place
-                  FieldPlace
-                    VarRef -> parse error 4
-                      Var "$x"
-                    Dot "."
-                    Ident "y"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-            error 4..10: the target must be a name, a field or an index
-            error 19..25: the target must be a name, a field or an index
-            error 33..33: expected a name, found `=`
-            error 43..43: expected a name, found the end of the line
-            error 48..50: use a bare name here: write `name`, not `$name`
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Error -> parse error 0
+                      LBracket "["
+                      Int "1"
+                      RBracket "]"
+                      LBracket "["
+                      Int "0"
+                      RBracket "]"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "2"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Error -> parse error 1
+                      NameRef
+                        Ident "f"
+                      LParen "("
+                      Ident "x"
+                      RParen ")"
+                      Dot "."
+                      Ident "y"
+                    Missing -> parse error 1
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Missing -> parse error 2
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Missing -> parse error 3
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        VarRef -> parse error 4
+                          Var "$x"
+                        Dot "."
+                        Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
+            error 17..23: the target must be a name, a field or an index
+            error 36..42: the target must be a name, a field or an index
+            error 54..54: expected a name, found `=`
+            error 68..68: expected a name, found the end of the line
+            error 77..79: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }
@@ -5884,73 +7344,88 @@ fn redirect_before_head() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      Redirect
-                        RedirectOut ">"
-                        Whitespace " "
-                        Word
-                          WordText "out"
-                          WordEnd ""
-                      Whitespace " "
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "hi"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      Redirect
-                        RedirectOut ">"
-                        Whitespace " "
-                        Word
-                          WordText "out"
-                          WordEnd ""
-                      Missing -> parse error 1
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      EnvAssign
-                        EnvName "FOO"
-                        Eq "="
-                        WordParts
-                          WordText "1"
-                        WordEnd ""
-                      Whitespace " "
-                      Redirect
-                        RedirectOut ">"
-                        Whitespace " "
-                        Word
-                          WordText "out"
-                          WordEnd ""
-                      Missing -> parse error 2
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      EnvAssign
-                        EnvName "FOO"
-                        Eq "="
-                        WordParts
-                          WordText "1"
-                        WordEnd ""
-                      Missing -> parse error 3
-                Newline "\n"
-            error 0..5: a command must start with its name: put redirects after it, as in `echo hi > out`
-            error 14..19: there is no command to run: redirects must follow one, as in `echo hi > out`
-            error 20..31: there is no command to run: redirects must follow one, as in `echo hi > out`
-            error 32..37: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "out"
+                              WordEnd ""
+                          Whitespace " "
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "hi"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "out"
+                              WordEnd ""
+                          Missing -> parse error 1
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          EnvAssign
+                            EnvName "FOO"
+                            Eq "="
+                            WordParts
+                              WordText "1"
+                            WordEnd ""
+                          Whitespace " "
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "out"
+                              WordEnd ""
+                          Missing -> parse error 2
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          EnvAssign
+                            EnvName "FOO"
+                            Eq "="
+                            WordParts
+                              WordText "1"
+                            WordEnd ""
+                          Missing -> parse error 3
+                    Newline "\n"
+                  Dedent ""
+            error 13..18: a command must start with its name: put redirects after it, as in `echo hi > out`
+            error 31..36: there is no command to run: redirects must follow one, as in `echo hi > out`
+            error 41..52: there is no command to run: redirects must follow one, as in `echo hi > out`
+            error 57..62: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
         "#]],
     );
 }
@@ -5968,92 +7443,107 @@ fn bad_list_elements() {
         "},
         &expect![[r#"
             SourceFile
-              ExprStmt
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "a"
-                    Whitespace " "
-                    Error -> parse error 0
-                      Ident "b"
-                    RParen ")"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "m"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    MapKey
-                      Ident "a"
-                    Colon ":"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "a"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Ident "b"
+                        RParen ")"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    Literal
-                      Int "1"
-                  Whitespace " "
-                  Error -> parse error 1
-                    Ident "b"
-                    Colon ":"
+                    Name
+                      Ident "m"
                     Whitespace " "
-                    Int "2"
-                  RBrace "}"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "l"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Whitespace " "
-                  Error -> parse error 2
-                    Int "2"
-                  Comma ","
-                  Whitespace " "
-                  Literal
-                    Int "3"
-                  RBracket "]"
-                Newline "\n"
-              ExprStmt
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "a"
+                    Eq "="
                     Whitespace " "
-                    Error -> parse error 3
-                      Ident "b"
-                      LParen "("
-                      Ident "c"
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        MapKey
+                          Ident "a"
+                        Colon ":"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      Whitespace " "
+                      Error -> parse error 1
+                        Ident "b"
+                        Colon ":"
+                        Whitespace " "
+                        Int "2"
+                      RBrace "}"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "l"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Whitespace " "
+                      Error -> parse error 2
+                        Int "2"
                       Comma ","
                       Whitespace " "
-                      Ident "d"
-                      RParen ")"
-                    Comma ","
-                    Whitespace " "
-                    NameRef
-                      Ident "e"
-                    RParen ")"
-                Newline "\n"
-            error 4..5: expected `,`, found a name
-            error 21..25: expected `,`, found a name
-            error 38..39: expected `,`, found a number
-            error 48..55: expected `,`, found a name
+                      Literal
+                        Int "3"
+                      RBracket "]"
+                    Newline "\n"
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "a"
+                        Whitespace " "
+                        Error -> parse error 3
+                          Ident "b"
+                          LParen "("
+                          Ident "c"
+                          Comma ","
+                          Whitespace " "
+                          Ident "d"
+                          RParen ")"
+                        Comma ","
+                        Whitespace " "
+                        NameRef
+                          Ident "e"
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+            error 17..18: expected `,`, found a name
+            error 38..42: expected `,`, found a name
+            error 59..60: expected `,`, found a number
+            error 73..80: expected `,`, found a name
         "#]],
     );
 }
@@ -6068,111 +7558,125 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "a"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Comma ","
-                  Whitespace " "
-                  Error -> lex error 0
-                    Error "@" -> lex error 0
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "a"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
-                    Int "2"
-                  Missing -> lex error 0
-                  Comma ","
-                  Whitespace " "
-                  Literal
-                    Int "3"
-                  RBracket "]"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "b"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "x"
-                    Comma ","
-                    Error -> lex error 1
-                      Error "]" -> lex error 1
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Comma ","
                       Whitespace " "
-                      Ident "y"
-                      Whitespace " "
-                      Eq "="
-                      Whitespace " "
-                      Int "1"
-                    Missing -> lex error 1
-                    RParen ")"
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "c"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                MapExpr
-                  LBrace "{"
-                  MapEntry
-                    MapKey
-                      Ident "k"
-                    Colon ":"
-                    Whitespace " "
-                    IfExpr
-                      IfKw "if"
-                      Whitespace " "
-                      NameRef
-                        Ident "a"
-                      Whitespace " "
-                      ThenBranch
-                        ThenKw "then"
+                      Error -> lex error 0
+                        Error "@" -> lex error 0
                         Whitespace " "
-                        Error -> lex error 2
-                          Error "@" -> lex error 2
+                        Eq "="
+                        Whitespace " "
+                        Int "2"
+                      Missing -> lex error 0
+                      Comma ","
+                      Whitespace " "
+                      Literal
+                        Int "3"
+                      RBracket "]"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "b"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "x"
+                        Comma ","
+                        Error -> lex error 1
+                          Error "]" -> lex error 1
+                          Whitespace " "
+                          Ident "y"
                           Whitespace " "
                           Eq "="
                           Whitespace " "
                           Int "1"
-                        Missing -> lex error 2
+                        Missing -> lex error 1
+                        RParen ")"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "c"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    MapExpr
+                      LBrace "{"
+                      MapEntry
+                        MapKey
+                          Ident "k"
+                        Colon ":"
+                        Whitespace " "
+                        IfExpr
+                          IfKw "if"
+                          Whitespace " "
+                          NameRef
+                            Ident "a"
+                          Whitespace " "
+                          ThenBranch
+                            ThenKw "then"
+                            Whitespace " "
+                            Error -> lex error 2
+                              Error "@" -> lex error 2
+                              Whitespace " "
+                              Eq "="
+                              Whitespace " "
+                              Int "1"
+                            Missing -> lex error 2
+                          Whitespace " "
+                          ElseBranch
+                            ElseKw "else"
+                            Whitespace " "
+                            Literal
+                              Int "2"
+                      Comma ","
                       Whitespace " "
-                      ElseBranch
-                        ElseKw "else"
+                      MapEntry
+                        MapKey
+                          Ident "j"
+                        Colon ":"
                         Whitespace " "
                         Literal
-                          Int "2"
-                  Comma ","
-                  Whitespace " "
-                  MapEntry
-                    MapKey
-                      Ident "j"
-                    Colon ":"
-                    Whitespace " "
-                    Literal
-                      Int "3"
-                  RBrace "}"
-                Newline "\n"
-            lex error 12..13: unexpected character `@`
-            lex error 34..35: this `]` doesn't close any open bracket
-            lex error 65..66: unexpected character `@`
+                          Int "3"
+                      RBrace "}"
+                    Newline "\n"
+                  Dedent ""
+            lex error 25..26: unexpected character `@`
+            lex error 51..52: this `]` doesn't close any open bracket
+            lex error 86..87: unexpected character `@`
         "#]],
     );
 }
@@ -6186,35 +7690,47 @@ fn bad_param_keeps_its_close_paren() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  Param
-                    Error -> parse error 0
-                      Int "1"
-                    Missing -> parse error 0
-                  Comma ","
-                  Whitespace " "
-                  Param
-                    Name
-                      Ident "b"
-                  RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    NameRef
-                      Ident "b"
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      Param
+                        Error -> parse error 0
+                          Int "1"
+                        Missing -> parse error 0
+                      Comma ","
+                      Whitespace " "
+                      Param
+                        Name
+                          Ident "b"
+                      RParen ")"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        NameRef
+                          Ident "b"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 5..6: expected a name, found a number
+            error 18..19: expected a name, found a number
         "#]],
     );
 }
@@ -6231,62 +7747,76 @@ fn cut_command_substitution() {
         "},
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        CommandSubst
-                          DollarParen "$("
-                          FallbackChain
-                            Pipeline
-                              Command
-                                Missing -> lex error 0
-                          Cut "" -> lex error 0
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          Missing -> lex error 1
-                          Cut "" -> lex error 1
-                        WordEnd ""
-                Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  BinaryExpr
-                    Literal
-                      Int "1"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
+                                Pipeline
+                                  Command
+                                    Missing -> lex error 0
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              Missing -> lex error 1
+                              Cut "" -> lex error 1
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
                     Whitespace " "
-                    Plus "+"
-                    Missing -> lex error 2
-                  Cut "" -> lex error 2
-                Newline "\n"
-            lex error 5..7: this `$(` must be closed with `)`
-            lex error 13..14: this `(` must be closed with `)`
-            lex error 23..24: this `[` must be closed with `]`
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      BinaryExpr
+                        Literal
+                          Int "1"
+                        Whitespace " "
+                        Plus "+"
+                        Missing -> lex error 2
+                      Cut "" -> lex error 2
+                    Newline "\n"
+                  Dedent ""
+            lex error 18..20: this `$(` must be closed with `)`
+            lex error 30..31: this `(` must be closed with `)`
+            lex error 44..45: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -6303,68 +7833,83 @@ fn var_where_a_name_belongs() {
         "},
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Var "$x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-              ForStmt
-                ForKw "for"
-                Whitespace " "
-                Name
-                  Var "$i"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Var "$x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Var "$i"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    VarRef -> parse error 2
+                      Var "$z"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      VarRef -> parse error 3
+                        Var "$w"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "2"
                     Newline "\n"
                   Dedent ""
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "y"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                VarRef -> parse error 2
-                  Var "$z"
-                Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Place
-                  VarRef -> parse error 3
-                    Var "$w"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "2"
-                Newline "\n"
-            error 4..6: use a bare name here: write `name`, not `$name`
-            error 15..17: use a bare name here: write `name`, not `$name`
-            error 41..43: use a bare name here: write `name`, not `$name`
-            error 48..50: use a bare name here: write `name`, not `$name`
+            error 17..19: use a bare name here: write `name`, not `$name`
+            error 32..34: use a bare name here: write `name`, not `$name`
+            error 66..68: use a bare name here: write `name`, not `$name`
+            error 77..79: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }
@@ -6382,57 +7927,69 @@ fn malformed_signature_words() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  SwitchParam
-                    LongFlag "--long"
-                    Error -> parse error 0
-                      Slash "/"
-                      ShortFlag "-s"
-                    WordEnd ""
-                  Whitespace " "
-                  SwitchParam
-                    ShortFlag "-v"
-                    Slash "/"
-                    Missing -> parse error 1
-                    Error -> parse error 1
-                      ShortFlag "-x"
-                    WordEnd ""
-                  Whitespace " "
-                  Error -> lex error 0
-                    Error "1bad" -> lex error 0
-                    WordEnd ""
-                  Whitespace " "
-                  RestParam
-                    DotDotDot "..."
-                    Missing -> lex error 1
-                    Error "2" -> lex error 1
-                    WordEnd ""
-                  Whitespace " "
-                  OptionParam
-                    LongFlag "--empty"
-                    Eq "="
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      SwitchParam
+                        LongFlag "--long"
+                        Error -> parse error 0
+                          Slash "/"
+                          ShortFlag "-s"
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        ShortFlag "-v"
+                        Slash "/"
+                        Missing -> parse error 1
+                        Error -> parse error 1
+                          ShortFlag "-x"
+                        WordEnd ""
+                      Whitespace " "
+                      Error -> lex error 0
+                        Error "1bad" -> lex error 0
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        Missing -> lex error 1
+                        Error "2" -> lex error 1
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--empty"
+                        Eq "="
+                        WordEnd ""
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 12..15: expected the end of the word, found `/`
-            error 19..21: expected a long flag like `--verbose`, found a flag
-            lex error 22..26: unexpected `1` in a signature: each word must be a name, `...name` or a flag
-            lex error 30..31: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+            error 25..28: expected the end of the word, found `/`
+            error 32..34: expected a long flag like `--verbose`, found a flag
+            lex error 35..39: unexpected `1` in a signature: each word must be a name, `...name` or a flag
+            lex error 43..44: unexpected `2` in a signature: each word must be a name, `...name` or a flag
         "#]],
     );
 }
@@ -6459,21 +8016,21 @@ fn reserved_keywords_are_statement_keywords() {
 fn positional_after_named_only_where_an_operand_starts() {
     expect![[r#"
         [
-            "error 8..8: expected an expression, found `,`",
-            "error 11..12: positional arguments must come before named arguments",
+            "error 21..21: expected an expression, found `,`",
+            "error 24..25: positional arguments must come before named arguments",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("f(a = 1, , b)\n"));
     expect![[r#"
         [
-            "lex error 9..10: this `]` doesn't close any open bracket",
+            "lex error 22..23: this `]` doesn't close any open bracket",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("f(a = 1, ])\n"));
     expect![[r#"
         [
-            "error 9..11: positional arguments must come before named arguments",
-            "error 13..18: positional arguments must come before named arguments",
+            "error 22..24: positional arguments must come before named arguments",
+            "error 26..31: positional arguments must come before named arguments",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("f(a = 1, -b, not c)\n"));
@@ -6483,16 +8040,16 @@ fn positional_after_named_only_where_an_operand_starts() {
 fn an_error_just_before_a_cut_is_not_repeated_after_it() {
     expect![[r#"
         [
-            "lex error 9..10: this `(` must be closed with `)`",
-            "error 12..13: expected `)`, found a name",
-            "error 15..16: expected the end of the line, found a name",
+            "lex error 22..23: this `(` must be closed with `)`",
+            "error 25..26: expected `)`, found a name",
+            "error 28..29: expected the end of the line, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = [(a b] c\n"));
     expect![[r#"
         [
-            "lex error 3..4: this `(` must be closed with `)`",
-            "error 6..19: expected `)`, found a name",
+            "lex error 16..17: this `(` must be closed with `)`",
+            "error 19..36: expected `)`, found a name",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
@@ -6501,8 +8058,8 @@ fn an_error_just_before_a_cut_is_not_repeated_after_it() {
     "}));
     expect![[r#"
         [
-            "error 8..17: expected an expression, found `${`",
-            "lex error 10..11: this `(` must be closed with `)`",
+            "error 21..30: expected an expression, found `${`",
+            "lex error 23..24: this `(` must be closed with `)`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = ${(a b} c\n"));
@@ -6512,13 +8069,13 @@ fn an_error_just_before_a_cut_is_not_repeated_after_it() {
 fn one_error_at_a_reserved_field_name() {
     expect![[r#"
         [
-            "error 10..17: expected a field name, found `finally`",
+            "error 23..30: expected a field name, found `finally`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("let x = a.finally\n"));
     expect![[r#"
         [
-            "error 6..15: expected a field name, found `match`",
+            "error 19..28: expected a field name, found `match`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.match = 1\n"));
@@ -6528,20 +8085,20 @@ fn one_error_at_a_reserved_field_name() {
 fn one_error_for_a_call_in_a_place() {
     expect![[r#"
         [
-            "error 4..9: the target must be a name, a field or an index",
+            "error 17..22: the target must be a name, a field or an index",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.(b) = 1\n"));
     expect![[r#"
         [
-            "error 4..6: use a bare name here: write `name`, not `$name`",
-            "error 4..9: the target must be a name, a field or an index",
+            "error 17..19: use a bare name here: write `name`, not `$name`",
+            "error 17..22: the target must be a name, a field or an index",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set $x(1) = 2\n"));
     expect![[r#"
         [
-            "error 6..6: expected a field name, found `=`",
+            "error 19..19: expected a field name, found `=`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a. = 1\n"));
@@ -6551,18 +8108,18 @@ fn one_error_for_a_call_in_a_place() {
 fn redirects_without_a_command() {
     expect![[r#"
         [
-            "error 10..20: there is no command to run: redirects must follow one, as in `echo hi > out`",
+            "error 23..33: there is no command to run: redirects must follow one, as in `echo hi > out`",
         ]
     "#]].assert_debug_eq(&diagnostics("echo hi | > out 2>&1\n"));
     expect![[r#"
         [
-            "error 7..12: there is no command to run: redirects must follow one, as in `echo hi > out`",
+            "error 20..25: there is no command to run: redirects must follow one, as in `echo hi > out`",
         ]
     "#]].assert_debug_eq(&diagnostics("echo $(> out)\n"));
     expect![[r#"
         [
-            "error 0..1: there is no command to run: redirects must follow one, as in `echo hi > out`",
-            "error 1..1: expected a redirect target, found the end of the line",
+            "error 13..14: there is no command to run: redirects must follow one, as in `echo hi > out`",
+            "error 14..14: expected a redirect target, found the end of the line",
         ]
     "#]].assert_debug_eq(&diagnostics(">\n"));
 }
@@ -6576,33 +8133,45 @@ fn block_under_a_redirect_only_line() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                CommandStmt
-                  FallbackChain
-                    Pipeline
-                      Command
-                        Redirect
-                          RedirectOut ">"
-                          Whitespace " "
-                          Word
-                            WordText "f"
-                            WordEnd ""
-                        Missing -> parse error 0
-                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
                 Block
                   Indent ""
-                  Whitespace "  "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "x"
-                              WordEnd ""
-                    Newline "\n"
+                  Whitespace "    "
+                  Error -> parse error 0
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            Redirect
+                              RedirectOut ">"
+                              Whitespace " "
+                              Word
+                                WordText "f"
+                                WordEnd ""
+                            Missing -> parse error 0
+                      Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "      "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "x"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
-            error 0..3: there is no command to run: redirects must follow one, as in `echo hi > out`
+            error 13..16: there is no command to run: redirects must follow one, as in `echo hi > out`
         "#]],
     );
 }
@@ -6624,37 +8193,37 @@ fn a_var_ref_doesnt_take_the_block_after_it() {
             (
                 "let y = $x\n    echo hi\n",
                 [
-                    "error 8..10: use a bare name here: write `name`, not `$name`",
-                    "error 11..15: unexpected indent: only a block header like `if` or `for` opens a block",
+                    "error 21..23: use a bare name here: write `name`, not `$name`",
+                    "error 24..32: unexpected indent: only a block header like `if` or `for` opens a block",
                 ],
             ),
             (
                 "let y = 1 + $x\n    echo hi\n",
                 [
-                    "error 12..14: use a bare name here: write `name`, not `$name`",
-                    "error 15..19: unexpected indent: only a block header like `if` or `for` opens a block",
+                    "error 25..27: use a bare name here: write `name`, not `$name`",
+                    "error 28..36: unexpected indent: only a block header like `if` or `for` opens a block",
                 ],
             ),
             (
                 "let y = -$x\n    echo hi\n",
                 [
-                    "error 9..11: use a bare name here: write `name`, not `$name`",
-                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                    "error 22..24: use a bare name here: write `name`, not `$name`",
+                    "error 25..33: unexpected indent: only a block header like `if` or `for` opens a block",
                 ],
             ),
             (
                 "set $x = $y\n    echo hi\n",
                 [
-                    "error 4..6: use a bare name here: write `name`, not `$name`",
-                    "error 9..11: use a bare name here: write `name`, not `$name`",
-                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                    "error 17..19: use a bare name here: write `name`, not `$name`",
+                    "error 22..24: use a bare name here: write `name`, not `$name`",
+                    "error 25..33: unexpected indent: only a block header like `if` or `for` opens a block",
                 ],
             ),
             (
                 "let y = $x\n\n    echo hi\n",
                 [
-                    "error 8..10: use a bare name here: write `name`, not `$name`",
-                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                    "error 21..23: use a bare name here: write `name`, not `$name`",
+                    "error 25..33: unexpected indent: only a block header like `if` or `for` opens a block",
                 ],
             ),
         ]

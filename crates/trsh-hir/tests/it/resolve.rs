@@ -17,21 +17,22 @@ fn undefined_names() {
             let m = q.r[s]
         "},
         &expect![[r#"
-            echo@prelude ${<error>}
-            let y#0 = <error>
-            let z#1 = <error>(<error>)
-            <error>(1)
-            echo@prelude ${<error>}" "${<error>}
-            let m#2 = <error>.r[<error>]
-            lower error 5..7: `x` is not defined here: a name must be declared before it is used
-            lower error 16..17: `y` is not defined here: a name must be declared before it is used
-            lower error 26..27: `f` is not defined here: a name must be declared before it is used
-            lower error 28..29: `w` is not defined here: a name must be declared before it is used
-            lower error 31..32: `g` is not defined here: a name must be declared before it is used
-            lower error 42..44: `u` is not defined here: a name must be declared before it is used
-            lower error 47..48: `v` is not defined here: a name must be declared before it is used
-            lower error 59..60: `q` is not defined here: a name must be declared before it is used
-            lower error 63..64: `s` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                echo@prelude ${<error>}
+                let y#0 = <error>
+                let z#1 = <error>(<error>)
+                <error>(1)
+                echo@prelude ${<error>}" "${<error>}
+                let m#2 = <error>.r[<error>]
+            lower error 18..20: `x` is not defined here: a name must be declared before it is used
+            lower error 33..34: `y` is not defined here: a name must be declared before it is used
+            lower error 47..48: `f` is not defined here: a name must be declared before it is used
+            lower error 49..50: `w` is not defined here: a name must be declared before it is used
+            lower error 56..57: `g` is not defined here: a name must be declared before it is used
+            lower error 71..73: `u` is not defined here: a name must be declared before it is used
+            lower error 76..77: `v` is not defined here: a name must be declared before it is used
+            lower error 92..93: `q` is not defined here: a name must be declared before it is used
+            lower error 96..97: `s` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -50,17 +51,18 @@ fn undefined_after_its_block() {
             echo $j
         "},
         &expect![[r"
-            if true
-                let y#0 = 1
-            echo@prelude ${<error>}
-            for i#1 in [1]
-                echo@prelude ${i#1}
-            echo@prelude ${<error>}
-            let c#3 = [j#2 for j#2 in [1]]
-            echo@prelude ${<error>}
-            lower error 27..29: `y` is not defined here: a name must be declared before it is used
-            lower error 60..62: `i` is not defined here: a name must be declared before it is used
-            lower error 93..95: `j` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                if true
+                    let y#0 = 1
+                echo@prelude ${<error>}
+                for i#1 in [1]
+                    echo@prelude ${i#1}
+                echo@prelude ${<error>}
+                let c#3 = [j#2 for j#2 in [1]]
+                echo@prelude ${<error>}
+            lower error 48..50: `y` is not defined here: a name must be declared before it is used
+            lower error 93..95: `i` is not defined here: a name must be declared before it is used
+            lower error 134..136: `j` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -74,10 +76,11 @@ fn a_param_is_undefined_outside_its_fn() {
             echo $p
         "},
         &expect![[r"
-            fn f@d0(p#0)
-                return p#0
-            echo@prelude ${<error>}
-            lower error 26..28: `p` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                fn f@d1(p#0)
+                    return p#0
+                echo@prelude ${<error>}
+            lower error 47..49: `p` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -92,12 +95,13 @@ fn a_cmd_is_not_a_value() {
             echo $deploy
         "},
         &expect![[r"
-            cmd deploy@d0
-                echo@prelude
-            let d#0 = <error>
-            echo@prelude ${<error>}
-            lower error 28..34: `deploy` is not defined here: a name must be declared before it is used
-            lower error 40..47: `deploy` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                cmd deploy@d1
+                    echo@prelude
+                let d#0 = <error>
+                echo@prelude ${<error>}
+            lower error 49..55: `deploy` is not defined here: a name must be declared before it is used
+            lower error 65..72: `deploy` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -111,9 +115,10 @@ fn a_fn_is_not_a_command() {
             f
         "},
         &expect![[r"
-            fn f@d0()
-                return 1
-            f@path
+            cmd main@d0
+                fn f@d1()
+                    return 1
+                f@path
         "]],
     );
 }
@@ -127,10 +132,11 @@ fn a_variable_declared_below_a_fn_is_not_in_its_scope() {
             let later = 1
         "},
         &expect![[r"
-            fn f@d0()
-                return <error>
-            let later#0 = 1
-            lower error 18..23: `later` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                fn f@d1()
+                    return <error>
+                let later#0 = 1
+            lower error 35..40: `later` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -144,12 +150,13 @@ fn set_and_unset_of_undefined_names() {
             set $nope.x = 1
         "},
         &expect![[r"
-            set <error> = 1
-            unset <error>
-            set <error>.x = 1
-            error 28..33: use a bare name here: write `name`, not `$name`
-            lower error 4..8: `nope` is not defined here: a name must be declared before it is used
-            lower error 19..23: `nope` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                set <error> = 1
+                unset <error>
+                set <error>.x = 1
+            error 49..54: use a bare name here: write `name`, not `$name`
+            lower error 17..21: `nope` is not defined here: a name must be declared before it is used
+            lower error 36..40: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -172,24 +179,25 @@ fn defined_twice() {
             c
         "},
         &expect![[r"
-            fn f@d0()
-                return 1
-            fn f@d1()
-                return 2
-            fn f@d2()
-                return 3
-            cmd c@d3
-                echo@prelude
-            cmd c@d4
-                echo@prelude
-            f@d0()
-            c@d3
-            lower error 23..24: this block already defines a `fn` named `f`: names must be unique in a block
-              related 3..4
-            lower error 43..44: this block already defines a `fn` named `f`: names must be unique in a block
-              related 3..4
-            lower error 79..80: this block already defines a `cmd` named `c`: names must be unique in a block
-              related 64..65
+            cmd main@d0
+                fn f@d1()
+                    return 1
+                fn f@d2()
+                    return 2
+                fn f@d3()
+                    return 3
+                cmd c@d4
+                    echo@prelude
+                cmd c@d5
+                    echo@prelude
+                f@d1()
+                c@d4
+            lower error 44..45: this block already defines a `fn` named `f`: names must be unique in a block
+              related 16..17
+            lower error 72..73: this block already defines a `fn` named `f`: names must be unique in a block
+              related 16..17
+            lower error 124..125: this block already defines a `cmd` named `c`: names must be unique in a block
+              related 101..102
         "]],
     );
 }
@@ -205,37 +213,40 @@ fn defined_twice_among_subcommands() {
                     echo
         "},
         &expect![[r"
-            cmd tool@d0
-                cmd a@d1
-                    echo@prelude
-                cmd a@d2
-                    echo@prelude
-            lower error 40..41: this block already defines a `cmd` named `a`: names must be unique in a block
-              related 17..18
+            cmd main@d0
+                cmd tool@d1
+                    cmd a@d2
+                        echo@prelude
+                    cmd a@d3
+                        echo@prelude
+            lower error 65..66: this block already defines a `cmd` named `a`: names must be unique in a block
+              related 34..35
         "]],
     );
 }
 
+/// A definition in a subcommand shadows one of the same name around it.
 #[test]
-fn defined_again_in_an_inner_block_shadows() {
+fn defined_again_in_a_subcommand_shadows() {
     check(
         indoc! {"
             fn f()
                 return 1
-            if true
+            cmd c
                 fn f()
                     return 2
                 f()
             f()
         "},
         &expect![[r"
-            fn f@d0()
-                return 1
-            if true
+            cmd main@d0
                 fn f@d1()
-                    return 2
+                    return 1
+                cmd c@d2
+                    fn f@d3()
+                        return 2
+                    f@d3()
                 f@d1()
-            f@d0()
         "]],
     );
 }
@@ -254,28 +265,29 @@ fn bound_twice() {
                 echo
         "},
         &expect![[r"
-            fn f@d0(a#0, a#1, b#2 = 1, b#3)
-                return a#1
-            cmd c@d1 x#4 x#5 --x:x#6
-                echo@prelude ${x#6}
-            cmd d@d2 --dry-run:dry_run#7 --dry_run:dry_run#8 -v/--verbose:verbose#9 --verbose:verbose#10=1
-                echo@prelude
-            cmd e@d3 s#11 ...s#12
-                echo@prelude
-            lower error 8..9: `a` is already a parameter here: each parameter must bind a name of its own
-              related 5..6
-            lower error 18..19: `b` is already a parameter here: each parameter must bind a name of its own
-              related 11..12
-            lower error 42..43: `x` is already a parameter here: each parameter must bind a name of its own
-              related 40..41
-            lower error 44..47: `x` is already a parameter here: each parameter must bind a name of its own
-              related 40..41
-            lower error 76..85: `dry_run` is already a parameter here: each parameter must bind a name of its own
-              related 66..75
-            lower error 99..108: `verbose` is already a parameter here: each parameter must bind a name of its own
-              related 89..98
-            lower error 131..132: `s` is already a parameter here: each parameter must bind a name of its own
-              related 126..127
+            cmd main@d0
+                fn f@d1(a#0, a#1, b#2 = 1, b#3)
+                    return a#1
+                cmd c@d2 x#4 x#5 --x:x#6
+                    echo@prelude ${x#6}
+                cmd d@d3 --dry-run:dry_run#7 --dry_run:dry_run#8 -v/--verbose:verbose#9 --verbose:verbose#10=1
+                    echo@prelude
+                cmd e@d4 s#11 ...s#12
+                    echo@prelude
+            lower error 21..22: `a` is already a parameter here: each parameter must bind a name of its own
+              related 18..19
+            lower error 31..32: `b` is already a parameter here: each parameter must bind a name of its own
+              related 24..25
+            lower error 63..64: `x` is already a parameter here: each parameter must bind a name of its own
+              related 61..62
+            lower error 65..68: `x` is already a parameter here: each parameter must bind a name of its own
+              related 61..62
+            lower error 105..114: `dry_run` is already a parameter here: each parameter must bind a name of its own
+              related 95..104
+            lower error 128..137: `verbose` is already a parameter here: each parameter must bind a name of its own
+              related 118..127
+            lower error 168..169: `s` is already a parameter here: each parameter must bind a name of its own
+              related 163..164
         "]],
     );
 }
@@ -294,20 +306,21 @@ fn set_of_what_is_not_a_variable() {
             unset to_json
         "},
         &expect![[r"
-            fn f@d0()
-                return 1
-            set <error> = 1
-            unset <error>
-            set <error> = 1
-            set <error>.x[0] = 1
-            set <error>.x = 1
-            unset <error>
-            lower error 24..25: `set` must change a variable, and `f` is not one
-            lower error 36..37: `unset` must change a variable, and `f` is not one
-            lower error 42..45: `set` must change a variable, and `len` is not one
-            lower error 54..57: `set` must change a variable, and `len` is not one
-            lower error 71..75: `set` must change a variable, and `trim` is not one
-            lower error 88..95: `unset` must change a variable, and `to_json` is not one
+            cmd main@d0
+                fn f@d1()
+                    return 1
+                set <error> = 1
+                unset <error>
+                set <error> = 1
+                set <error>.x[0] = 1
+                set <error>.x = 1
+                unset <error>
+            lower error 45..46: `set` must change a variable, and `f` is not one
+            lower error 61..62: `unset` must change a variable, and `f` is not one
+            lower error 71..74: `set` must change a variable, and `len` is not one
+            lower error 87..90: `set` must change a variable, and `len` is not one
+            lower error 108..112: `set` must change a variable, and `trim` is not one
+            lower error 129..136: `unset` must change a variable, and `to_json` is not one
         "]],
     );
 }
@@ -321,9 +334,10 @@ fn set_of_a_settable_global() {
             set env = {}
         "},
         &expect![[r#"
-            set env@prelude.A = "1"
-            unset env@prelude.A
-            set env@prelude = {}
+            cmd main@d0
+                set env@prelude.A = "1"
+                unset env@prelude.A
+                set env@prelude = {}
         "#]],
     );
 }
@@ -340,18 +354,19 @@ fn a_fn_must_not_set_an_outer_variable() {
                 unset count
         "},
         &expect![[r#"
-            let count#0 = 0
-            let cfg#1 = {"a": 1}
-            fn f@d0()
-                set <error> = 1
-                set <error>.a = 2
-                unset <error>
-            lower error 46..51: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
-              related 4..9
-            lower error 64..67: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
-              related 18..21
-            lower error 84..89: a `fn` must not `unset` `count`, a variable declared outside it: return the new value, or use a `cmd`
-              related 4..9
+            cmd main@d0
+                let count#0 = 0
+                let cfg#1 = {"a": 1}
+                fn f@d1()
+                    set <error> = 1
+                    set <error>.a = 2
+                    unset <error>
+            lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
+              related 17..22
+            lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
+              related 35..38
+            lower error 117..122: a `fn` must not `unset` `count`, a variable declared outside it: return the new value, or use a `cmd`
+              related 17..22
         "#]],
     );
 }
@@ -369,39 +384,14 @@ fn a_fn_may_set_its_own_variables_and_params() {
                 return x
         "},
         &expect![[r"
-            fn f@d0(p#0)
-                let x#1 = 1
-                set x#1 = 2
-                set p#0 = 3
-                for i#2 in [1]
-                    set i#2 = 2
-                return x#1
-        "]],
-    );
-}
-
-#[test]
-fn a_cmd_inside_a_fn_must_not_set_what_is_outside_the_fn() {
-    check(
-        indoc! {"
-            let count = 0
-            fn f()
-                let mine = 1
-                cmd c
-                    set mine = 2
-                    set count = 1
-                c
-        "},
-        &expect![[r"
-            let count#0 = 0
-            fn f@d0()
-                let mine#1 = 1
-                cmd c@d1  [captures set mine#1]
-                    set mine#1 = 2
-                    set <error> = 1
-                c@d1
-            lower error 81..86: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
-              related 4..9
+            cmd main@d0
+                fn f@d1(p#0)
+                    let x#1 = 1
+                    set x#1 = 2
+                    set p#0 = 3
+                    for i#2 in [1]
+                        set i#2 = 2
+                    return x#1
         "]],
     );
 }
@@ -416,12 +406,13 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                     set n = 1
         "},
         &expect![[r"
-            cmd c@d0
-                let n#0 = 0
-                fn f@d1()
-                    set <error> = 1
-            lower error 43..44: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
-              related 14..15
+            cmd main@d0
+                cmd c@d1
+                    let n#0 = 0
+                    fn f@d2()
+                        set <error> = 1
+            lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
+              related 31..32
         "]],
     );
 }
@@ -441,17 +432,18 @@ fn a_var_where_a_name_belongs_is_reported_once() {
             let z = $x
         "},
         &expect![[r"
-            let y#0 = <error>
-            set <error> = 1
-            fn f@d0()
-                return 1
-            set <error> = 2
-            let x#1 = 1
-            let z#2 = x#1
-            error 8..13: use a bare name here: write `name`, not `$name`
-            error 18..23: use a bare name here: write `name`, not `$name`
-            error 52..54: use a bare name here: write `name`, not `$name`
-            error 77..79: use a bare name here: write `name`, not `$name`
+            cmd main@d0
+                let y#0 = <error>
+                set <error> = 1
+                fn f@d1()
+                    return 1
+                set <error> = 2
+                let x#1 = 1
+                let z#2 = x#1
+            error 21..26: use a bare name here: write `name`, not `$name`
+            error 35..40: use a bare name here: write `name`, not `$name`
+            error 81..83: use a bare name here: write `name`, not `$name`
+            error 114..116: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
@@ -464,30 +456,23 @@ fn a_subcommand_must_not_redefine_a_parent_flag() {
                 cmd sub --verbose -v/--quiet
                     cmd leaf --region=us
                         echo
-                fn helper()
-                    cmd inner --verbose
-                        echo
-                    return 1
             cmd other --verbose
                 echo
         "},
         &expect![[r"
-            cmd tool@d0 -v/--verbose:verbose#0 --region:region#1=eu
-                cmd sub@d2 --verbose:verbose#2 -v/--quiet:quiet#3
-                    cmd leaf@d4 --region:region#4=us
-                        echo@prelude
-                fn helper@d3()
-                    cmd inner@d5 --verbose:verbose#5
-                        echo@prelude
-                    return 1
-            cmd other@d1 --verbose:verbose#6
-                echo@prelude
-            lower error 46..55: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
-              related 12..21
-            lower error 56..66: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
-              related 9..11
-            lower error 84..95: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
-              related 22..30
+            cmd main@d0
+                cmd tool@d1 -v/--verbose:verbose#0 --region:region#1=eu
+                    cmd sub@d3 --verbose:verbose#2 -v/--quiet:quiet#3
+                        cmd leaf@d4 --region:region#4=us
+                            echo@prelude
+                cmd other@d2 --verbose:verbose#5
+                    echo@prelude
+            lower error 63..72: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+              related 25..34
+            lower error 73..83: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 22..24
+            lower error 105..116: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
+              related 35..43
         "]],
     );
 }
@@ -505,37 +490,16 @@ fn a_fn_must_not_set_env() {
                 set env.E = 3
         "},
         &expect![[r"
-            set env@prelude.A = 1
-            fn f@d0()
-                set <error>.B = 2
-                unset <error>.C
-                return env@prelude.D
-            cmd c@d1
-                set env@prelude.E = 3
-            lower error 29..32: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
-            lower error 49..52: a `fn` must not `unset` `env`, a variable declared outside it: return the new value, or use a `cmd`
-        "]],
-    );
-}
-
-/// A `cmd` nested in a `fn` is inside the `fn`, so it must not set `env` either.
-#[test]
-fn a_cmd_in_a_fn_must_not_set_env() {
-    check(
-        indoc! {"
-            fn f()
-                cmd c
-                    set env.A = 1
-                c
-                return 1
-        "},
-        &expect![[r"
-            fn f@d0()
-                cmd c@d1
-                    set <error>.A = 1
-                c@d1
-                return 1
-            lower error 29..32: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            cmd main@d0
+                set env@prelude.A = 1
+                fn f@d1()
+                    set <error>.B = 2
+                    unset <error>.C
+                    return env@prelude.D
+                cmd c@d2
+                    set env@prelude.E = 3
+            lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error 74..77: a `fn` must not `unset` `env`, a variable declared outside it: return the new value, or use a `cmd`
         "]],
     );
 }
@@ -554,23 +518,24 @@ fn a_flag_parameter_is_reported_once() {
                     echo
         "},
         &expect![[r"
-            cmd a@d0 -v/--verbose:verbose#0
-                cmd b@d1 -v/--x:x#1 -v/--y:y#2
-                    echo@prelude
-                cmd c@d2 -v/--verbose:verbose#3
-                    echo@prelude
-                cmd d@d3 --q:q#4 --q:q#5 -w/--w1:w1#6 -w/--verbose:verbose#7
-                    echo@prelude
-            lower error 29..35: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
-              related 6..8
-            lower error 36..42: `-v` is already a short flag here: each short flag must name one parameter
-              related 29..31
-            lower error 66..78: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
-              related 6..8
-            lower error 106..109: `q` is already a parameter here: each parameter must bind a name of its own
-              related 102..105
-            lower error 118..130: `-w` is already a short flag here: each short flag must name one parameter
-              related 110..112
+            cmd main@d0
+                cmd a@d1 -v/--verbose:verbose#0
+                    cmd b@d2 -v/--x:x#1 -v/--y:y#2
+                        echo@prelude
+                    cmd c@d3 -v/--verbose:verbose#3
+                        echo@prelude
+                    cmd d@d4 --q:q#4 --q:q#5 -w/--w1:w1#6 -w/--verbose:verbose#7
+                        echo@prelude
+            lower error 46..52: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 19..21
+            lower error 53..59: `-v` is already a short flag here: each short flag must name one parameter
+              related 46..48
+            lower error 91..103: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 19..21
+            lower error 139..142: `q` is already a parameter here: each parameter must bind a name of its own
+              related 135..138
+            lower error 151..163: `-w` is already a short flag here: each short flag must name one parameter
+              related 143..145
         "]],
     );
 }

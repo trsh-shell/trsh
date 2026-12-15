@@ -1,11 +1,11 @@
-//! `cmd`, `fn` and `default`.
+//! `cmd`, `fn` and `default`, and where definitions may be.
 
 use expect_test::expect;
 use indoc::indoc;
 
 use crate::common;
 
-use common::check;
+use common::{check, check_file, diagnostics, file_diagnostics};
 
 #[test]
 fn cmd_signature_parts() {
@@ -20,67 +20,79 @@ fn cmd_signature_parts() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  PositionalParam
-                    SigName "pos"
-                    WordEnd ""
-                  Whitespace " "
-                  RestParam
-                    DotDotDot "..."
-                    SigName "rest"
-                    WordEnd ""
-                  Whitespace " "
-                  SwitchParam
-                    LongFlag "--switch"
-                    WordEnd ""
-                  Whitespace " "
-                  SwitchParam
-                    ShortFlag "-s"
-                    Slash "/"
-                    LongFlag "--short"
-                    WordEnd ""
-                  Whitespace " "
-                  OptionParam
-                    LongFlag "--opt"
-                    Eq "="
-                    WordParts
-                      WordText "default"
-                    WordEnd ""
-                  Whitespace " "
-                  OptionParam
-                    ShortFlag "-o"
-                    Slash "/"
-                    LongFlag "--other"
-                    Eq "="
-                    WordParts
-                      SqString
-                        SingleQuote "'"
-                        StrText "quoted x"
-                        SingleQuote "'"
-                    WordEnd ""
-                  Whitespace " "
-                  OptionParam
-                    LongFlag "--n"
-                    Eq "="
-                    WordParts
-                      WordText "3"
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "pos"
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        SigName "rest"
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        LongFlag "--switch"
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        ShortFlag "-s"
+                        Slash "/"
+                        LongFlag "--short"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--opt"
+                        Eq "="
+                        WordParts
+                          WordText "default"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        ShortFlag "-o"
+                        Slash "/"
+                        LongFlag "--other"
+                        Eq "="
+                        WordParts
+                          SqString
+                            SingleQuote "'"
+                            StrText "quoted x"
+                            SingleQuote "'"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--n"
+                        Eq "="
+                        WordParts
+                          WordText "3"
+                        WordEnd ""
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -99,26 +111,38 @@ fn cmd_without_signature() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "hello"
+                  SigName "main"
                   WordEnd ""
                 Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "hi"
-                            WordEnd ""
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "hello"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "hi"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -140,13 +164,9 @@ fn nested_subcommands_and_default() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "outer"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  SwitchParam
-                    LongFlag "--flag"
-                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""
@@ -155,12 +175,12 @@ fn nested_subcommands_and_default() {
                     CmdKw "cmd"
                     Whitespace " "
                     CmdName
-                      SigName "inner"
+                      SigName "outer"
                       WordEnd ""
                     Whitespace " "
                     Signature
-                      PositionalParam
-                        SigName "a"
+                      SwitchParam
+                        LongFlag "--flag"
                         WordEnd ""
                     Newline "\n"
                     Block
@@ -170,9 +190,46 @@ fn nested_subcommands_and_default() {
                         CmdKw "cmd"
                         Whitespace " "
                         CmdName
-                          SigName "innermost"
+                          SigName "inner"
                           WordEnd ""
+                        Whitespace " "
                         Signature
+                          PositionalParam
+                            SigName "a"
+                            WordEnd ""
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          CmdDef
+                            CmdKw "cmd"
+                            Whitespace " "
+                            CmdName
+                              SigName "innermost"
+                              WordEnd ""
+                            Signature
+                            Newline "\n"
+                            Block
+                              Indent ""
+                              Whitespace "                "
+                              CommandStmt
+                                FallbackChain
+                                  Pipeline
+                                    Command
+                                      CommandHead
+                                        Word
+                                          WordText "echo"
+                                          WordEnd ""
+                                      Whitespace " "
+                                      Word
+                                        WordText "deep"
+                                        WordEnd ""
+                                Newline "\n"
+                              Dedent ""
+                          Dedent ""
+                      Whitespace "        "
+                      DefaultBlock
+                        DefaultKw "default"
                         Newline "\n"
                         Block
                           Indent ""
@@ -187,31 +244,10 @@ fn nested_subcommands_and_default() {
                                       WordEnd ""
                                   Whitespace " "
                                   Word
-                                    WordText "deep"
+                                    WordText "default"
                                     WordEnd ""
                             Newline "\n"
                           Dedent ""
-                      Dedent ""
-                  Whitespace "    "
-                  DefaultBlock
-                    DefaultKw "default"
-                    Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      CommandStmt
-                        FallbackChain
-                          Pipeline
-                            Command
-                              CommandHead
-                                Word
-                                  WordText "echo"
-                                  WordEnd ""
-                              Whitespace " "
-                              Word
-                                WordText "default"
-                                WordEnd ""
-                        Newline "\n"
                       Dedent ""
                   Dedent ""
         "#]],
@@ -227,55 +263,67 @@ fn fn_params_and_defaults() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  Param
-                    Name
-                      Ident "a"
-                  Comma ","
-                  Whitespace " "
-                  Param
-                    Name
-                      Ident "b"
-                    Whitespace " "
-                    Eq "="
-                    Whitespace " "
-                    Literal
-                      Int "1"
-                  Comma ","
-                  Whitespace " "
-                  Param
-                    Name
-                      Ident "c"
-                    Whitespace " "
-                    Eq "="
-                    Whitespace " "
-                    ListExpr
-                      LBracket "["
-                      Literal
-                        Int "1"
-                      Comma ","
-                      Whitespace " "
-                      Literal
-                        Int "2"
-                      RBracket "]"
-                  Comma ","
-                  RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    NameRef
-                      Ident "a"
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      Param
+                        Name
+                          Ident "a"
+                      Comma ","
+                      Whitespace " "
+                      Param
+                        Name
+                          Ident "b"
+                        Whitespace " "
+                        Eq "="
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      Comma ","
+                      Whitespace " "
+                      Param
+                        Name
+                          Ident "c"
+                        Whitespace " "
+                        Eq "="
+                        Whitespace " "
+                        ListExpr
+                          LBracket "["
+                          Literal
+                            Int "1"
+                          Comma ","
+                          Whitespace " "
+                          Literal
+                            Int "2"
+                          RBracket "]"
+                      Comma ","
+                      RParen ")"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        NameRef
+                          Ident "a"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -290,24 +338,36 @@ fn fn_no_params() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    Literal
-                      Int "1"
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      RParen ")"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -326,30 +386,95 @@ fn option_with_an_empty_default() {
                 CmdKw "cmd"
                 Whitespace " "
                 CmdName
-                  SigName "c"
+                  SigName "main"
                   WordEnd ""
-                Whitespace " "
                 Signature
-                  OptionParam
-                    LongFlag "--sep"
-                    Eq "="
-                    WordEnd ""
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      OptionParam
+                        LongFlag "--sep"
+                        Eq "="
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--level"
+                        Eq "="
+                        WordParts
+                          DqString
+                            DoubleQuote "\""
+                            DoubleQuote "\""
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        ShortFlag "-v"
+                        Slash "/"
+                        LongFlag "--verbose"
+                        Eq "="
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+        "#]],
+    );
+}
+
+/// A statement at the top level is parsed, in an `Error` node reported at its first token,
+/// with the statements right after it.
+#[test]
+fn a_statement_at_the_top_level() {
+    check_file(
+        indoc! {"
+            let x = 1
+            cmd main
+                echo $x
+            if x
+                echo
+            default
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                LetStmt
+                  LetKw "let"
                   Whitespace " "
-                  OptionParam
-                    LongFlag "--level"
-                    Eq "="
-                    WordParts
-                      DqString
-                        DoubleQuote "\""
-                        DoubleQuote "\""
-                    WordEnd ""
+                  Name
+                    Ident "x"
                   Whitespace " "
-                  OptionParam
-                    ShortFlag "-v"
-                    Slash "/"
-                    LongFlag "--verbose"
-                    Eq "="
-                    WordEnd ""
+                  Eq "="
+                  Whitespace " "
+                  Literal
+                    Int "1"
+                  Newline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
@@ -362,8 +487,188 @@ fn option_with_an_empty_default() {
                             Word
                               WordText "echo"
                               WordEnd ""
+                          Whitespace " "
+                          Word
+                            Var "$x"
+                            WordEnd ""
                     Newline "\n"
                   Dedent ""
+              Error -> parse error 1
+                IfStmt
+                  IfKw "if"
+                  Whitespace " "
+                  NameRef
+                    Ident "x"
+                  Newline "\n"
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                      Newline "\n"
+                    Dedent ""
+                DefaultBlock
+                  DefaultKw "default"
+                  Newline "\n"
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                      Newline "\n"
+                    Dedent ""
+            error 0..3: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 31..33: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
+}
+
+/// A run of top-level statements is one error, at its first: a mistake that moves a whole
+/// body out of its `cmd` is one error. Lines that are errors anyway, as an orphan `else` or a
+/// line led by an invalid token, are in the run without a report of their own.
+#[test]
+fn a_run_of_top_level_statements_is_one_error() {
+    expect![[r#"
+        [
+            "error 0..4: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "error 19..23: `else` must follow an `if` or `elif` block",
+            "lex error 33..34: this `)` doesn't close any open bracket",
+        ]
+    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+        echo a
+        echo b
+        f(x)
+        else
+            echo
+        ) junk
+        fn f()
+            return 1
+    "}));
+}
+
+/// A definition goes at the top level or directly in a `cmd`: in any other block it is
+/// parsed, in an `Error` node reported at its keyword.
+#[test]
+fn a_definition_in_a_block_other_than_a_cmd() {
+    check(
+        indoc! {"
+            if x
+                fn f()
+                    return 1
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      Error -> parse error 0
+                        FnDef
+                          FnKw "fn"
+                          Whitespace " "
+                          Name
+                            Ident "f"
+                          ParamList
+                            LParen "("
+                            RParen ")"
+                          Newline "\n"
+                          Block
+                            Indent ""
+                            Whitespace "            "
+                            ReturnStmt
+                              ReturnKw "return"
+                              Whitespace " "
+                              Literal
+                                Int "1"
+                              Newline "\n"
+                            Dedent ""
+                      Dedent ""
+                  Dedent ""
+            error 26..28: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block
+        "#]],
+    );
+    expect![[r#"
+        [
+            "error 50..53: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            "error 90..93: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            "error 137..139: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            "error 185..188: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            "error 227..229: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            "error 292..294: a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+        ]
+    "#]].assert_debug_eq(&diagnostics(indoc! {"
+        if x
+            echo
+        elif y
+            cmd a
+                echo
+        else
+            cmd b
+                echo
+        for i in xs
+            fn c()
+                return 1
+        while x
+            cmd d
+                echo
+        fn e()
+            fn g()
+                return 1
+            return 1
+        default
+            fn h()
+                return 1
+        cmd sub
+            fn ok()
+                return 1
+            cmd ok
+                echo
+    "}));
+}
+
+/// A block that is part of an error reports no misplaced definitions in it.
+#[test]
+fn a_definition_in_a_block_under_an_error_is_not_reported_again() {
+    expect![[r#"
+        [
+            "error 13..17: `else` must follow an `if` or `elif` block",
+            "error 63..71: unexpected indent: only a block header like `if` or `for` opens a block",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics(indoc! {"
+        else
+            fn f()
+                return 1
+        echo
+            cmd c
+                echo
+    "}));
 }

@@ -14,9 +14,10 @@ fn let_and_shadowing() {
             echo $x
         "},
         &expect![[r"
-            let x#0 = 1
-            let x#1 = (x#0 + 1)
-            echo@prelude ${x#1}
+            cmd main@d0
+                let x#0 = 1
+                let x#1 = (x#0 + 1)
+                echo@prelude ${x#1}
         "]],
     );
 }
@@ -32,11 +33,12 @@ fn set_and_unset_places() {
             unset cfg
         "},
         &expect![[r#"
-            let cfg#0 = {"a": [1, 2]}
-            set cfg#0.a[0] = 3
-            unset cfg#0.a
-            set cfg#0 = {}
-            unset cfg#0
+            cmd main@d0
+                let cfg#0 = {"a": [1, 2]}
+                set cfg#0.a[0] = 3
+                unset cfg#0.a
+                set cfg#0 = {}
+                unset cfg#0
         "#]],
     );
 }
@@ -55,15 +57,16 @@ fn if_elif_else_each_block_a_scope() {
             echo $x
         "},
         &expect![[r"
-            let a#0 = true
-            if a#0
-                let x#1 = 1
-            elif (not a#0)
-                let x#2 = 2
-            else
-                let x#3 = 3
-            echo@prelude ${<error>}
-            lower error 81..83: `x` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let a#0 = true
+                if a#0
+                    let x#1 = 1
+                elif (not a#0)
+                    let x#2 = 2
+                else
+                    let x#3 = 3
+                echo@prelude ${<error>}
+            lower error 122..124: `x` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -78,11 +81,12 @@ fn for_variable_is_local_to_the_loop() {
             echo $x
         "},
         &expect![[r"
-            let xs#0 = [1]
-            for x#1 in xs#0
-                echo@prelude ${x#1}
-            echo@prelude ${<error>}
-            lower error 42..44: `x` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let xs#0 = [1]
+                for x#1 in xs#0
+                    echo@prelude ${x#1}
+                echo@prelude ${<error>}
+            lower error 67..69: `x` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -96,9 +100,10 @@ fn for_iterable_sees_the_outer_name() {
                 echo $x
         "},
         &expect![[r"
-            let x#0 = [1]
-            for x#1 in x#0
-                echo@prelude ${x#1}
+            cmd main@d0
+                let x#0 = [1]
+                for x#1 in x#0
+                    echo@prelude ${x#1}
         "]],
     );
 }
@@ -114,11 +119,12 @@ fn while_and_return() {
                 return n
         "},
         &expect![[r"
-            fn f@d0(n#0)
-                while (n#0 > 0)
-                    set n#0 = (n#0 - 1)
-                return
-                return n#0
+            cmd main@d0
+                fn f@d1(n#0)
+                    while (n#0 > 0)
+                        set n#0 = (n#0 - 1)
+                    return
+                    return n#0
         "]],
     );
 }
@@ -134,12 +140,13 @@ fn default_at_the_top_level() {
             echo $y
         "},
         &expect![[r"
-            let x#0 = 1
-            default
-                echo@prelude ${x#0}
-                let y#1 = 2
-            echo@prelude ${<error>}
-            lower error 49..51: `y` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let x#0 = 1
+                default
+                    echo@prelude ${x#0}
+                    let y#1 = 2
+                echo@prelude ${<error>}
+            lower error 78..80: `y` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -152,8 +159,9 @@ fn expr_stmt() {
             len(xs)
         "},
         &expect![[r"
-            let xs#0 = [1]
-            len@prelude(xs#0)
+            cmd main@d0
+                let xs#0 = [1]
+                len@prelude(xs#0)
         "]],
     );
 }
@@ -171,27 +179,28 @@ fn missing_pieces() {
             return )
         "},
         &expect![[r"
-            let <error> = <error>
-            set <error> = <error>
-            unset <error>
-            if <error>
-                <error>
-            for <error> in <error>
-                <error>
-            while <error>
-                <error>
-            return <error>
-            error 3..3: expected a name, found the end of the line
-            error 7..7: expected a name, found the end of the line
-            error 13..13: expected a name, found the end of the line
-            error 16..16: expected an expression, found the end of the line
-            error 17..17: expected an indented block, found `for`
-            error 20..20: expected a name, found `in`
-            error 23..23: expected an expression, found the end of the line
-            error 24..24: expected an indented block, found `while`
-            error 29..29: expected an expression, found the end of the line
-            error 30..30: expected an indented block, found `return`
-            lex error 37..38: this `)` doesn't close any open bracket
+            cmd main@d0
+                let <error> = <error>
+                set <error> = <error>
+                unset <error>
+                if <error>
+                    <error>
+                for <error> in <error>
+                    <error>
+                while <error>
+                    <error>
+                return <error>
+            error 16..16: expected a name, found the end of the line
+            error 24..24: expected a name, found the end of the line
+            error 34..34: expected a name, found the end of the line
+            error 41..41: expected an expression, found the end of the line
+            error 42..42: expected an indented block, found `for`
+            error 49..49: expected a name, found `in`
+            error 52..52: expected an expression, found the end of the line
+            error 53..53: expected an indented block, found `while`
+            error 62..62: expected an expression, found the end of the line
+            error 63..63: expected an indented block, found `return`
+            lex error 74..75: this `)` doesn't close any open bracket
         "]],
     );
 }
@@ -207,21 +216,22 @@ fn missing_blocks() {
             while true
         "},
         &expect![[r"
-            if true
-                <error>
-            elif false
-                <error>
-            else
-                <error>
-            for x#0 in [1]
-                <error>
-            while true
-                <error>
-            error 8..8: expected an indented block, found `elif`
-            error 19..19: expected an indented block, found `else`
-            error 24..24: expected an indented block, found `for`
-            error 37..37: expected an indented block, found `while`
-            error 48..48: expected an indented block, found the end of the file
+            cmd main@d0
+                if true
+                    <error>
+                elif false
+                    <error>
+                else
+                    <error>
+                for x#0 in [1]
+                    <error>
+                while true
+                    <error>
+            error 21..21: expected an indented block, found `elif`
+            error 36..36: expected an indented block, found `else`
+            error 45..45: expected an indented block, found `for`
+            error 62..62: expected an indented block, found `while`
+            error 77..77: expected an indented block, found the end of the block
         "]],
     );
 }
@@ -236,13 +246,14 @@ fn error_nodes_in_places() {
             unset a[]
         "},
         &expect![[r"
-            let a#0 = 1
-            set <error> = 1
-            set a#0.b.<error> = 1
-            unset a#0[<error>]
-            error 14..17: the target must be a name, a field or an index
-            error 30..30: expected a field name, found `=`
-            error 43..43: expected an expression, found `]`
+            cmd main@d0
+                let a#0 = 1
+                set <error> = 1
+                set a#0.b.<error> = 1
+                unset a#0[<error>]
+            error 31..34: the target must be a name, a field or an index
+            error 51..51: expected a field name, found `=`
+            error 68..68: expected an expression, found `]`
         "]],
     );
 }
@@ -256,12 +267,13 @@ fn var_in_place_and_binding() {
             set $x.y = 3
         "},
         &expect![[r"
-            let x#0 = 1
-            set x#0 = 2
-            set x#0.y = 3
-            error 4..6: use a bare name here: write `name`, not `$name`
-            error 15..17: use a bare name here: write `name`, not `$name`
-            error 26..28: use a bare name here: write `name`, not `$name`
+            cmd main@d0
+                let x#0 = 1
+                set x#0 = 2
+                set x#0.y = 3
+            error 17..19: use a bare name here: write `name`, not `$name`
+            error 32..34: use a bare name here: write `name`, not `$name`
+            error 47..49: use a bare name here: write `name`, not `$name`
         "]],
     );
 }

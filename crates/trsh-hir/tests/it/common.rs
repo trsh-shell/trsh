@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use expect_test::Expect;
 use trsh_hir::{Lowered, Prelude};
 use trsh_syntax::SyntaxTree;
+use trsh_test_support::in_main;
 
 /// Parses `src`, which tests keep small.
 pub fn parse(src: &str) -> SyntaxTree {
@@ -33,7 +34,13 @@ pub fn print(src: &str) -> String {
     out
 }
 
-/// Lowers `src`, and compares what [`print`] gives with `expect`.
-pub fn check(src: &str, expect: &Expect) {
+/// Lowers `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what
+/// [`print`] gives with `expect`.
+pub fn check(body: &str, expect: &Expect) {
+    check_file(&in_main(body), expect);
+}
+
+/// Lowers `src`, a whole file, and compares what [`print`] gives with `expect`.
+pub fn check_file(src: &str, expect: &Expect) {
     expect.assert_eq(&print(src));
 }

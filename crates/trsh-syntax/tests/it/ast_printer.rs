@@ -307,8 +307,15 @@ impl<'t> Printer<'t> {
 
     fn source_file(&mut self, file: ast::SourceFile<'t>) {
         self.node(file, "SourceFile", |p| {
-            p.items(file.statements(), Self::stmt);
+            p.items(file.items(), Self::item);
         });
+    }
+
+    fn item(&mut self, item: ast::Item<'t>) {
+        match item {
+            ast::Item::Cmd(def) => self.cmd_def(def),
+            ast::Item::Fn(def) => self.fn_def(def),
+        }
     }
 
     fn block(&mut self, block: ast::Block<'t>) {

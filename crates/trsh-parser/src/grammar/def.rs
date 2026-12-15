@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
-use super::{Stmt, block_after_header, comma_list, expr, name};
+use super::{Body, Stmt, block_after_header, comma_list, expr, name};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
@@ -19,7 +19,7 @@ pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
         p.missing_piece(Expected::Name);
     }
     signature(p);
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, Body::Cmd);
     Stmt::new(p, m, NodeKind::CmdDef, outcome)
 }
 
@@ -33,7 +33,7 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     } else {
         p.missing_piece(Expected::ParamList);
     }
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::FnDef, outcome)
 }
 
@@ -41,7 +41,7 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
 pub(super) fn default_block(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    let outcome = block_after_header(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 
