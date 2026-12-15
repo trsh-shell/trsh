@@ -43,7 +43,7 @@ impl<'t> Lowerer<'_> {
             .head()
             .into_result()
             .map(|head| self.lower_head(head.arg()))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted);
         let mut args = Vec::new();
         for arg in command.args() {
             match arg {
@@ -128,7 +128,7 @@ impl<'t> Lowerer<'_> {
                     ast::RedirectTarget::Word(word) => self.lower_word_arg(word),
                     ast::RedirectTarget::Expr(expr) => self.lower_expr_arg(expr),
                 })
-                .map_err(MissingPiece::guaranteed)
+                .map_err(MissingPiece::emitted)
         });
         Redirect { op, target }
     }
@@ -199,7 +199,7 @@ impl<'t> Lowerer<'_> {
                 ast::WordPart::Interp(interp) => {
                     lowered.push(WordPart::Expr(self.lower_required_expr(interp.expr())));
                 }
-                ast::WordPart::Invalid(token) => lowered.push(WordPart::Err(token.guaranteed())),
+                ast::WordPart::Invalid(token) => lowered.push(WordPart::Err(token.emitted())),
             }
         }
         Word {
@@ -216,7 +216,7 @@ impl<'t> Lowerer<'_> {
         word.extend(parts.into_iter().map(|part| match part {
             StringPart::Text(text) => WordPart::Quoted(text),
             StringPart::Expr(expr) => WordPart::Expr(expr),
-            StringPart::Err(guaranteed) => WordPart::Err(guaranteed),
+            StringPart::Err(emitted) => WordPart::Err(emitted),
         }));
     }
 }

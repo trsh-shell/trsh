@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use super::{Lowerer, Role, SlotKind};
@@ -207,8 +207,8 @@ impl Lowerer<'_> {
         &mut self,
         unresolved: Unresolved,
         range: Range<u32>,
-        reported: Option<ErrorGuaranteed>,
-    ) -> ErrorGuaranteed {
+        reported: Option<ErrorEmitted>,
+    ) -> ErrorEmitted {
         match reported {
             Some(reported) => reported,
             None => self.report(unresolved.kind, range, unresolved.related),

@@ -14,7 +14,7 @@
 //!
 //! An `Error`, `Missing` or `VarRef` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
 //! diagnostic, which its `cause` names: [`SyntaxTree::diagnostic`] gets it, and its
-//! [`ErrorCause::guaranteed`] is the proof it was emitted.
+//! [`ErrorCause::emitted`] is the proof it was emitted.
 
 pub mod ast;
 mod build;
@@ -34,7 +34,7 @@ use trsh_parser::{Parse, ParseErrorIdx};
 pub use diagnostic::Diagnostic;
 pub use ptr::SyntaxPtr;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
-pub use trsh_diag::ErrorGuaranteed;
+pub use trsh_diag::ErrorEmitted;
 pub use trsh_lexer::{ESCAPES, LexError, LexErrorId, SourceTooLarge, TokenKind, quote, unescape};
 pub use trsh_parser::{ErrorCause, MAX_TREE_DEPTH, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
@@ -70,6 +70,13 @@ impl SyntaxTree {
             lex_errors,
             parse_errors,
         })
+    }
+
+    /// An error if the lexer or the parser reported one.
+    pub fn tainted_by_errors(&self) -> Option<ErrorEmitted> {
+        self.lex_errors
+            .tainted_by_errors()
+            .or(self.parse_errors.tainted_by_errors())
     }
 
     /// The source.

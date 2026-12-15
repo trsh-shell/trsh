@@ -161,7 +161,7 @@ fn a_missing_node_leads_to_its_diagnostic() {
         panic!("a missing expression is the parser's error");
     };
     expect!["expected an expression, found the end of the line"].assert_eq(&error.to_string());
-    let _: trsh_diag::ErrorGuaranteed = cause.guaranteed();
+    let _: trsh_diag::ErrorEmitted = cause.emitted();
 }
 
 #[test]
@@ -381,4 +381,13 @@ fn a_pointer_into_another_text_resolves_to_nothing() {
     let ptr = SyntaxPtr::new(find(tree.root(), NodeKind::Literal));
     assert_eq!(ptr.resolve(&parse("let x = [1]\n")), None);
     assert_eq!(ptr.resolve(&parse("")), None);
+}
+
+#[test]
+fn a_tree_is_tainted_by_the_lexer_s_or_the_parser_s_errors() {
+    assert_eq!(parse(&in_main("echo hi\n")).tainted_by_errors(), None);
+    let lexer = parse(&in_main("echo (1\n"));
+    assert!(lexer.tainted_by_errors().is_some(), "a lexer error");
+    let parser = parse(&in_main("let x = [1 2]\n"));
+    assert!(parser.tainted_by_errors().is_some(), "a parser error");
 }

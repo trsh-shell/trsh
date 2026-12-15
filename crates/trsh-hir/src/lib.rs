@@ -19,7 +19,7 @@
 //! back to the node or token it came from.
 //!
 //! A missing piece or an invalid token lowers to an error value made from the syntax tree's
-//! [`ErrorGuaranteed`](trsh_diag::ErrorGuaranteed), with no diagnostic of its own; lowering
+//! [`ErrorEmitted`](trsh_diag::ErrorEmitted), with no diagnostic of its own; lowering
 //! reports only the mistakes it finds, in [`Lowered::errors`].
 //!
 //! Lowering also simplifies, keeping a source for every id:
@@ -40,7 +40,7 @@ mod lower;
 mod prelude;
 mod source_map;
 
-use trsh_diag::{Emitted, ErrorGuaranteed};
+use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, Mutation};
 pub use hir::*;
@@ -52,7 +52,8 @@ pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
 
 /// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
-/// from, and what lowering reported.
+/// from, and what lowering reported. Unlike [`Lowered`], it has no `tainted_by_errors`:
+/// [`Prelude::new`] asserts that the prelude has no diagnostics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoweredFile {
     pub file: File,
@@ -65,7 +66,10 @@ pub struct LoweredFile {
 pub struct Lowered {
     pub script: File,
     /// The script's `cmd main`, which runs it; an error if it has none.
-    pub main: Result<DefId, ErrorGuaranteed>,
+    pub main: Result<DefId, ErrorEmitted>,
     pub source_map: SourceMap,
     pub errors: Emitted<LowerErrorIdx, LowerError>,
+    /// An error if the lexer, the parser or lowering reported one. The script's HIR holds an
+    /// error value only if this is `Some`.
+    pub tainted_by_errors: Option<ErrorEmitted>,
 }

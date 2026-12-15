@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
@@ -26,8 +26,8 @@ type FirstDefs = HashMap<(Namespace, Ustr), LocalDefId>;
 
 /// A switch's or an option's flags, lowered.
 struct Flags {
-    short: Option<Ustr>,
-    long: Result<SigName, ErrorGuaranteed>,
+    short: Option<Result<Ustr, ErrorEmitted>>,
+    long: Result<SigName, ErrorEmitted>,
 }
 
 /// A signature being lowered: the `cmd` it is of, the names it has bound so far, and its short
@@ -85,7 +85,7 @@ impl<'t> Lowerer<'_> {
     /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
     /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
     /// start, the first place a reader looks.
-    pub(super) fn main(&mut self) -> Result<DefId, ErrorGuaranteed> {
+    pub(super) fn main(&mut self) -> Result<DefId, ErrorEmitted> {
         let main = ustr("main");
         let mut unnamed_cmd = None;
         let mut fn_main = None;
@@ -119,7 +119,7 @@ impl<'t> Lowerer<'_> {
     ) -> LocalDefId {
         let (name, name_range) = match name {
             Required::Present((name, node)) => (Ok(name), node.range()),
-            Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
+            Required::Missing(missing) => (Err(missing.emitted()), missing.node().range()),
         };
         if let Some(parent) = self.def {
             assert!(
@@ -248,7 +248,7 @@ impl<'t> Lowerer<'_> {
         let params = params
             .into_result()
             .map(|params| self.lower_params(params))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted);
         DefKind::Fn(params)
     }
 
@@ -284,7 +284,7 @@ impl<'t> Lowerer<'_> {
         &mut self,
         node: SyntaxNode<'t>,
         abi: Option<ast::Abi<'t>>,
-    ) -> Result<Abi, ErrorGuaranteed> {
+    ) -> Result<Abi, ErrorEmitted> {
         let Some(abi) = abi else {
             let range = node
                 .first_child_token(TokenKind::ExternKw)
@@ -329,15 +329,12 @@ impl<'t> Lowerer<'_> {
                 param
                     .name()
                     .into_result()
-                    .map(|name| self.bind_sig_name(name, &mut sig.bound))
-                    .map_err(MissingPiece::guaranteed),
+                    .map_err(MissingPiece::emitted)
+                    .and_then(|name| self.bind_sig_name(name, &mut sig.bound)),
             ),
             ast::SigParam::Switch(param) => {
-                let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
-                SigParam::Switch {
-                    short: flags.short,
-                    long: flags.long,
-                }
+                let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
+                SigParam::Switch { short, long }
             }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
         }
@@ -349,72 +346,75 @@ impl<'t> Lowerer<'_> {
         sig: &mut SigLowering,
     ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
-        let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
+        let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
         SigParam::Option {
-            short: flags.short,
-            long: flags.long,
+            short,
+            long,
             default,
         }
     }
 
-    /// A switch's or an option's flags, its long flag bound. A flag its signature or an
-    /// enclosing `cmd` already has is reported once for the parameter, at `param`.
+    /// A switch's or an option's flags, each recorded as the `cmd`'s, and its long flag bound.
     fn lower_flags(
         &mut self,
-        param: SyntaxNode<'t>,
         short: Option<SyntaxToken<'t>>,
         long: Required<'t, SyntaxToken<'t>>,
         sig: &mut SigLowering,
     ) -> Flags {
-        let short = short.map(|token| (ustr(token.text()), token.range()));
-        let long = long.into_result().map_err(MissingPiece::guaranteed);
-        let flags = short
-            .iter()
-            .cloned()
-            .chain(long.iter().map(|token| (ustr(token.text()), token.range())));
-        let flags: Vec<(Ustr, Range<u32>)> = flags.collect();
-        if let Some((kind, related)) = self.flag_conflict(short.as_ref(), &long, &flags, sig) {
-            self.report(kind, param.range(), Some(related));
-        }
-        if let Some((flag, range)) = &short {
-            sig.shorts.entry(*flag).or_insert(range.clone());
-        }
-        let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[sig.cmd.local].kind else {
-            panic!("only a `cmd` has flags");
+        let short = short.map(|token| self.lower_short_flag(token, sig));
+        let long = long
+            .into_result()
+            .map_err(MissingPiece::emitted)
+            .and_then(|token| self.lower_long_flag(token, sig));
+        Flags { short, long }
+    }
+
+    /// A short flag, reported if its signature or an enclosing `cmd` already has it.
+    fn lower_short_flag(
+        &mut self,
+        token: SyntaxToken<'t>,
+        sig: &mut SigLowering,
+    ) -> Result<Ustr, ErrorEmitted> {
+        let flag = ustr(token.text());
+        let clash = match sig.shorts.get(&flag) {
+            Some(first) => Some((LowerErrorKind::ShortFlagTwice(flag), first.clone())),
+            None => self
+                .parent_flag(sig.cmd, flag)
+                .map(|parent| (LowerErrorKind::FlagRedefined(flag), parent)),
         };
-        for (flag, range) in flags {
-            cmd_flags.entry(flag).or_insert(range);
-        }
-        Flags {
-            short: short.map(|(flag, _)| flag),
-            long: long.map(|token| self.bind_sig_name(token, &mut sig.bound)),
+        sig.shorts.entry(flag).or_insert(token.range());
+        self.record_flag(sig.cmd, flag, token.range());
+        match clash {
+            Some((kind, related)) => Err(self.report(kind, token.range(), Some(related))),
+            None => Ok(flag),
         }
     }
 
-    /// What is wrong with a parameter's flags, if anything, and the flag it clashes with: its
-    /// short flag is already in its signature, or a flag is an enclosing `cmd`'s. A long flag
-    /// already bound is left to [`bind_param`](Self::bind_param).
-    fn flag_conflict(
-        &self,
-        short: Option<&(Ustr, Range<u32>)>,
-        long: &Result<SyntaxToken<'t>, ErrorGuaranteed>,
-        flags: &[(Ustr, Range<u32>)],
-        sig: &SigLowering,
-    ) -> Option<(LowerErrorKind, Range<u32>)> {
-        if let Ok(long) = long
-            && sig.bound.contains_key(&sig_binding_name(long.text()))
+    /// A long flag, bound. One an enclosing `cmd` already has is reported and binds nothing,
+    /// so uses of its name resolve to the enclosing `cmd`'s; one whose name its signature
+    /// already binds is left to [`bind_param`](Self::bind_param).
+    fn lower_long_flag(
+        &mut self,
+        token: SyntaxToken<'t>,
+        sig: &mut SigLowering,
+    ) -> Result<SigName, ErrorEmitted> {
+        let flag = ustr(token.text());
+        self.record_flag(sig.cmd, flag, token.range());
+        if !sig.bound.contains_key(&sig_binding_name(&flag))
+            && let Some(parent) = self.parent_flag(sig.cmd, flag)
         {
-            return None;
+            let kind = LowerErrorKind::FlagRedefined(flag);
+            return Err(self.report(kind, token.range(), Some(parent)));
         }
-        if let Some((flag, _)) = short
-            && let Some(first) = sig.shorts.get(flag)
-        {
-            return Some((LowerErrorKind::ShortFlagTwice(*flag), first.clone()));
-        }
-        flags.iter().find_map(|(flag, _)| {
-            self.parent_flag(sig.cmd, *flag)
-                .map(|parent| (LowerErrorKind::FlagRedefined(*flag), parent))
-        })
+        self.bind_sig_name(token, &mut sig.bound)
+    }
+
+    /// Records `flag` as `cmd`'s, for its subcommands to check theirs against.
+    fn record_flag(&mut self, cmd: DefId, flag: Ustr, range: Range<u32>) {
+        let SlotKind::Cmd { flags } = &mut self.defs[cmd.local].kind else {
+            panic!("only a `cmd` has flags");
+        };
+        flags.entry(flag).or_insert(range);
     }
 
     /// Where the nearest `cmd` that `def` is a subcommand of, directly or not, declares
@@ -438,11 +438,15 @@ impl<'t> Lowerer<'_> {
         None
     }
 
-    fn bind_sig_name(&mut self, token: SyntaxToken<'t>, bound: &mut Bound) -> SigName {
+    fn bind_sig_name(
+        &mut self,
+        token: SyntaxToken<'t>,
+        bound: &mut Bound,
+    ) -> Result<SigName, ErrorEmitted> {
         let spelling = ustr(token.text());
         let name = sig_binding_name(&spelling);
-        let binding = self.bind_param(name, BindingKind::SigParam, token, bound);
-        SigName { spelling, binding }
+        let binding = self.bind_param(name, BindingKind::SigParam, token, bound)?;
+        Ok(SigName { spelling, binding })
     }
 
     fn lower_params(&mut self, params: ast::ParamList<'t>) -> Box<[Param]> {
@@ -460,35 +464,34 @@ impl<'t> Lowerer<'_> {
         let binding = param
             .name()
             .into_result()
-            .map(|name| self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted)
+            .and_then(|name| {
+                self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound)
+            });
         Param { binding, default }
     }
 
-    /// Declares a parameter, reporting it if its signature or parameter list already has one
-    /// of its name.
+    /// Declares a parameter. One whose name its signature or parameter list already binds is
+    /// reported and declares nothing, so uses of the name resolve to the first.
     fn bind_param<'a>(
         &mut self,
         name: Ustr,
         kind: BindingKind,
         from: impl Into<SyntaxElement<'a>>,
         bound: &mut Bound,
-    ) -> BindingId {
+    ) -> Result<BindingId, ErrorEmitted> {
         let from = from.into();
         match bound.entry(name) {
             Entry::Occupied(first) => {
                 let related = first.get().clone();
-                self.report(
-                    LowerErrorKind::BoundTwice(name),
-                    from.range(),
-                    Some(related),
-                );
+                let kind = LowerErrorKind::BoundTwice(name);
+                Err(self.report(kind, from.range(), Some(related)))
             }
             Entry::Vacant(entry) => {
                 entry.insert(from.range());
+                Ok(self.declare(name, kind, from))
             }
         }
-        self.declare(name, kind, from)
     }
 }
 
@@ -522,7 +525,7 @@ enum AbiText {
     /// Code, as `$abi` or `${…}`, which an ABI must not be.
     Code,
     /// An invalid token, which this error reports.
-    Invalid(ErrorGuaranteed),
+    Invalid(ErrorEmitted),
 }
 
 fn abi_text(abi: ast::Abi<'_>) -> AbiText {
@@ -540,7 +543,7 @@ fn abi_text(abi: ast::Abi<'_>) -> AbiText {
             ast::StringPart::Var(_) | ast::StringPart::Subst(_) | ast::StringPart::Interp(_) => {
                 return AbiText::Code;
             }
-            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.guaranteed()),
+            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.emitted()),
         }
     }
     AbiText::Text(text)

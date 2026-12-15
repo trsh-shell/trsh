@@ -17,7 +17,7 @@
 //!   operand.
 //! - [`Required<T>`]: there, or [`Missing`](Required::Missing) in its place, as the value of
 //!   `let x =`. The [`MissingPiece`] names the diagnostic that says so, and its
-//!   [`ErrorGuaranteed`] is what a later phase builds its own error value from, without
+//!   [`ErrorEmitted`] is what a later phase builds its own error value from, without
 //!   reporting anything.
 //! - `Option<T>`: there or not, both fine, as the `else` clause of an `if`.
 //! - `Option<Required<T>>`: optional, but required once begun. `None` if it wasn't begun, as
@@ -47,7 +47,7 @@ mod tokens;
 use std::fmt;
 use std::marker::PhantomData;
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_parser::{ErrorCause, NodeKind, SyntaxKind};
 
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
@@ -146,18 +146,18 @@ impl<'a> MissingPiece<'a> {
     }
 
     /// Proof that the diagnostic was emitted, for a later phase to build its error value from.
-    pub fn guaranteed(self) -> ErrorGuaranteed {
-        self.cause().guaranteed()
+    pub fn emitted(self) -> ErrorEmitted {
+        self.cause().emitted()
     }
 }
 
 impl VarRef<'_> {
     /// Proof that its error was emitted, for a later phase to build its error value from.
-    pub fn guaranteed(self) -> ErrorGuaranteed {
+    pub fn emitted(self) -> ErrorEmitted {
         self.syntax()
             .cause()
             .expect("a VarRef stands for its error")
-            .guaranteed()
+            .emitted()
     }
 }
 
@@ -183,8 +183,8 @@ impl<'a> InvalidToken<'a> {
     }
 
     /// Proof that the diagnostic was emitted, for a later phase to build its error value from.
-    pub fn guaranteed(self) -> ErrorGuaranteed {
-        self.cause().guaranteed()
+    pub fn emitted(self) -> ErrorEmitted {
+        self.cause().emitted()
     }
 }
 

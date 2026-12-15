@@ -327,20 +327,20 @@ fn a_short_flag_twice_in_a_signature() {
         "},
         &expect![[r"
             cmd main@d0
-                cmd main@d1 -q/--quiet:quiet#0 -q/--quick:quick#1
+                cmd main@d1 -q/--quiet:quiet#0 <error>/--quick:quick#1
                     echo@prelude
-                cmd tool@d2 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
-                    cmd sub@d3 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
+                cmd tool@d2 -v/--verbose:verbose#2 <error>/--version:version#3 --n:n#4=1 <error>/--very:very#5=2
+                    cmd sub@d3 <error>/--other:other#6 -w/--w1:w1#7 <error>/--w2:w2#8
                         echo@prelude
-            lower error 33..43: `-q` is already a short flag here: each short flag must name one parameter
+            lower error 33..35: `-q` is already a short flag here: each short flag must name one parameter
               related 22..24
-            lower error 83..95: `-v` is already a short flag here: each short flag must name one parameter
+            lower error 83..85: `-v` is already a short flag here: each short flag must name one parameter
               related 70..72
-            lower error 102..113: `-v` is already a short flag here: each short flag must name one parameter
+            lower error 102..104: `-v` is already a short flag here: each short flag must name one parameter
               related 70..72
-            lower error 130..140: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 130..132: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 70..72
-            lower error 149..156: `-w` is already a short flag here: each short flag must name one parameter
+            lower error 149..151: `-w` is already a short flag here: each short flag must name one parameter
               related 141..143
         "]],
     );
@@ -424,7 +424,7 @@ fn main_must_be_a_cmd() {
         &expect![[r"
             fn main@d0()
                 return 1
-            fn main@d1()
+            fn main@d1() <duplicate>
                 return 2
             lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
             lower error 26..30: the script already defines a `fn` named `main`: names must be unique at the top level
@@ -445,7 +445,7 @@ fn main_defined_twice() {
         &expect![[r"
             cmd main@d0
                 echo@prelude 1
-            cmd main@d1
+            cmd main@d1 <duplicate>
                 echo@prelude 2
             lower error 24..28: the script already defines a `cmd` named `main`: names must be unique at the top level
               related 4..8

@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
@@ -190,7 +190,8 @@ impl<'a> Printer<'a> {
             DefKind::Fn(params) => format!("fn {}({})", s.def_name(id), s.params(params)),
             DefKind::Global => format!("let {}", s.def_name(id)),
         };
-        let header = header + &s.captures(def);
+        let duplicate = def.duplicate.map_or_default(|_| " <duplicate>".to_owned());
+        let header = header + &s.captures(def) + &duplicate;
         match code {
             Code::Block(block) => {
                 self.line(&header);
@@ -220,7 +221,7 @@ impl Show<'_> {
         format!("{}#{}", self.file.bindings[id].name, id.index())
     }
 
-    fn binding_or_err(&self, binding: Result<BindingId, ErrorGuaranteed>) -> String {
+    fn binding_or_err(&self, binding: Result<BindingId, ErrorEmitted>) -> String {
         binding.map_or_else(|_| "<error>".to_owned(), |id| self.binding(id))
     }
 
@@ -277,10 +278,10 @@ impl Show<'_> {
 
     fn sig_param(&self, param: &SigParam) -> String {
         match param {
-            SigParam::Positional(name) => self.sig_name(*name),
+            SigParam::Positional(name) => self.sig_name_or_err(*name),
             SigParam::Rest(name) => format!("...{}", self.sig_name_or_err(*name)),
             SigParam::Switch { short, long } => {
-                let short = short.map_or_default(|short| format!("{short}/"));
+                let short = short_flag(*short);
                 format!("{short}{}", self.sig_name_or_err(*long))
             }
             SigParam::Option {
@@ -288,7 +289,7 @@ impl Show<'_> {
                 long,
                 default,
             } => {
-                let short = short.map_or_default(|short| format!("{short}/"));
+                let short = short_flag(*short);
                 let default = default.as_ref().map_or_default(|word| self.word(word));
                 format!("{short}{}={default}", self.sig_name_or_err(*long))
             }
@@ -305,11 +306,11 @@ impl Show<'_> {
         }
     }
 
-    fn sig_name_or_err(&self, name: Result<SigName, ErrorGuaranteed>) -> String {
+    fn sig_name_or_err(&self, name: Result<SigName, ErrorEmitted>) -> String {
         name.map_or_else(|_| "<error>".to_owned(), |name| self.sig_name(name))
     }
 
-    fn params(&self, params: &Result<Box<[Param]>, ErrorGuaranteed>) -> String {
+    fn params(&self, params: &Result<Box<[Param]>, ErrorEmitted>) -> String {
         let Ok(params) = params else {
             return "<error>".to_owned();
         };
@@ -328,7 +329,7 @@ impl Show<'_> {
 
     // Places.
 
-    fn place_or_err(&self, place: Result<PlaceId, ErrorGuaranteed>) -> String {
+    fn place_or_err(&self, place: Result<PlaceId, ErrorEmitted>) -> String {
         place.map_or_else(|_| "<error>".to_owned(), |place| self.place(place))
     }
 
@@ -524,7 +525,7 @@ impl Show<'_> {
     }
 }
 
-fn field_text(field: Result<Ustr, ErrorGuaranteed>) -> String {
+fn field_text(field: Result<Ustr, ErrorEmitted>) -> String {
     field.map_or_else(|_| "<error>".to_owned(), |field| field.to_string())
 }
 
@@ -560,5 +561,14 @@ fn binary_op_text(op: BinaryOpKind) -> &'static str {
         BinaryOpKind::Div => "/",
         BinaryOpKind::FloorDiv => "//",
         BinaryOpKind::Rem => "%",
+    }
+}
+
+/// A short flag and its slash, or nothing for none.
+fn short_flag(short: Option<Result<Ustr, ErrorEmitted>>) -> String {
+    match short {
+        Some(Ok(short)) => format!("{short}/"),
+        Some(Err(_)) => "<error>/".to_owned(),
+        None => String::new(),
     }
 }

@@ -3,6 +3,7 @@
 use std::fmt::Write as _;
 
 use expect_test::expect;
+use indoc::indoc;
 use trsh_hir::{Abi, BodyKind, Code, DefKind, FileId, Prelude};
 use trsh_test_support::{DocExample, in_main};
 
@@ -48,6 +49,34 @@ fn definitions_record_their_parent_children_and_body() {
         main: Ok(DefId { file: Script, local: 0 })
     "]]
     .assert_eq(&out);
+}
+
+#[test]
+fn a_script_is_tainted_by_any_phase_s_errors() {
+    let tainted = |src: &str| lower(&parse(&in_main(src))).tainted_by_errors.is_some();
+    assert!(!tainted("echo hi\n"));
+    assert!(tainted("echo (1\n"), "a lexer error");
+    assert!(tainted("let x = [1 2]\n"), "a parser error");
+    assert!(tainted("echo $nope\n"), "a lowering error");
+}
+
+#[test]
+fn a_duplicate_definition_keeps_its_error() {
+    let lowered = lower(&parse(indoc! {"
+        cmd main
+            echo hi
+        fn f()
+            return 1
+        fn f()
+            return 2
+    "}));
+    let duplicates: Vec<bool> = lowered
+        .script
+        .defs
+        .iter()
+        .map(|def| def.duplicate.is_some())
+        .collect();
+    assert_eq!(duplicates, [false, false, true]);
 }
 
 #[test]

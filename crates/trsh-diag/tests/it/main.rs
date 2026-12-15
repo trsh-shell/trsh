@@ -18,8 +18,21 @@ fn ids_name_what_was_emitted() {
     assert_eq!(*diagnostics.get(first), "first");
     *diagnostics.get_mut(second) = "changed";
     assert_eq!(*diagnostics.get(second), "changed");
-    assert_eq!(first.guaranteed(), second.guaranteed());
+    assert_eq!(first.emitted(), second.emitted());
     diagnostics.finish();
+}
+
+#[test]
+fn the_first_emit_taints_the_collector() {
+    assert_eq!(collector::<&str>().finish().tainted_by_errors(), None);
+    let mut diagnostics = collector();
+    let first = diagnostics.emit("first");
+    let second = diagnostics.emit("second");
+    assert_eq!(first.emitted(), second.emitted());
+    assert_eq!(
+        diagnostics.finish().tainted_by_errors(),
+        Some(first.emitted())
+    );
 }
 
 #[test]

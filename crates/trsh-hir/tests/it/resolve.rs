@@ -183,13 +183,13 @@ fn defined_twice() {
             cmd main@d0
                 fn f@d1()
                     return 1
-                fn f@d2()
+                fn f@d2() <duplicate>
                     return 2
-                fn f@d3()
+                fn f@d3() <duplicate>
                     return 3
                 cmd c@d4
                     echo@prelude
-                cmd c@d5
+                cmd c@d5 <duplicate>
                     echo@prelude
                 f@d1()
                 c@d4
@@ -218,7 +218,7 @@ fn defined_twice_among_subcommands() {
                 cmd tool@d1
                     cmd a@d2
                         echo@prelude
-                    cmd a@d3
+                    cmd a@d3 <duplicate>
                         echo@prelude
             lower error 65..66: this `cmd` already defines a `cmd` named `a`: names must be unique in a `cmd`
               related 34..35
@@ -267,13 +267,13 @@ fn bound_twice() {
         "},
         &expect![[r"
             cmd main@d0
-                fn f@d1(a#0, a#1, b#2 = 1, b#3)
-                    return a#1
-                cmd c@d2 x#4 x#5 --x:x#6
-                    echo@prelude ${x#6}
-                cmd d@d3 --dry-run:dry_run#7 --dry_run:dry_run#8 -v/--verbose:verbose#9 --verbose:verbose#10=1
+                fn f@d1(a#0, <error>, b#1 = 1, <error>)
+                    return a#0
+                cmd c@d2 x#2 <error> <error>
+                    echo@prelude ${x#2}
+                cmd d@d3 --dry-run:dry_run#3 <error> -v/--verbose:verbose#4 <error>=1
                     echo@prelude
-                cmd e@d4 s#11 ...s#12
+                cmd e@d4 s#5 ...<error>
                     echo@prelude
             lower error 21..22: `a` is already a parameter here: each parameter must bind a name of its own
               related 18..19
@@ -463,17 +463,36 @@ fn a_subcommand_must_not_redefine_a_parent_flag() {
         &expect![[r"
             cmd main@d0
                 cmd tool@d1 -v/--verbose:verbose#0 --region:region#1=eu
-                    cmd sub@d3 --verbose:verbose#2 -v/--quiet:quiet#3
-                        cmd leaf@d4 --region:region#4=us
+                    cmd sub@d3 <error> <error>/--quiet:quiet#2
+                        cmd leaf@d4 <error>=us
                             echo@prelude
-                cmd other@d2 --verbose:verbose#5
+                cmd other@d2 --verbose:verbose#3
                     echo@prelude
             lower error 63..72: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 25..34
-            lower error 73..83: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 73..75: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 22..24
-            lower error 105..116: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
+            lower error 105..113: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
               related 35..43
+        "]],
+    );
+}
+
+#[test]
+fn a_redefined_flag_s_uses_resolve_to_the_parent_s() {
+    check(
+        indoc! {"
+            cmd tool --verbose
+                cmd sub --verbose
+                    echo $verbose
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd tool@d1 --verbose:verbose#0
+                    cmd sub@d2 <error>  [captures verbose#0]
+                        echo@prelude ${verbose#0}
+            lower error 48..57: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+              related 22..31
         "]],
     );
 }
@@ -505,9 +524,9 @@ fn a_fn_must_not_set_env() {
     );
 }
 
-/// A parameter whose flags clash in more than one way is reported once, at the parameter.
+/// Each flag that clashes is reported, at the flag.
 #[test]
-fn a_flag_parameter_is_reported_once() {
+fn each_clashing_flag_is_reported() {
     check(
         indoc! {"
             cmd a -v/--verbose
@@ -521,22 +540,26 @@ fn a_flag_parameter_is_reported_once() {
         &expect![[r"
             cmd main@d0
                 cmd a@d1 -v/--verbose:verbose#0
-                    cmd b@d2 -v/--x:x#1 -v/--y:y#2
+                    cmd b@d2 <error>/--x:x#1 <error>/--y:y#2
                         echo@prelude
-                    cmd c@d3 -v/--verbose:verbose#3
+                    cmd c@d3 <error>/<error>
                         echo@prelude
-                    cmd d@d4 --q:q#4 --q:q#5 -w/--w1:w1#6 -w/--verbose:verbose#7
+                    cmd d@d4 --q:q#3 <error> -w/--w1:w1#4 <error>/<error>
                         echo@prelude
-            lower error 46..52: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 46..48: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 19..21
-            lower error 53..59: `-v` is already a short flag here: each short flag must name one parameter
+            lower error 53..55: `-v` is already a short flag here: each short flag must name one parameter
               related 46..48
-            lower error 91..103: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 91..93: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 19..21
+            lower error 94..103: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+              related 22..31
             lower error 139..142: `q` is already a parameter here: each parameter must bind a name of its own
               related 135..138
-            lower error 151..163: `-w` is already a short flag here: each short flag must name one parameter
+            lower error 151..153: `-w` is already a short flag here: each short flag must name one parameter
               related 143..145
+            lower error 154..163: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+              related 22..31
         "]],
     );
 }
