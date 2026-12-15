@@ -28,6 +28,10 @@ impl Unresolved {
     }
 }
 
+fn undefined(name: Ustr) -> Unresolved {
+    Unresolved::new(LowerErrorKind::Undefined(name))
+}
+
 /// The names a block, a definition's parameters, a loop or a comprehension declares.
 #[derive(Debug, Default)]
 pub(super) struct Scope {
@@ -130,10 +134,12 @@ impl Lowerer<'_> {
             .iter()
             .rev()
             .find_map(|scope| scope.commands.get(&name).copied());
-        match (def, self.defined_below(Namespace::Command, name)) {
-            (Some(def), _) => Ok(CommandRes::Def(def)),
-            (None, Some(below)) => Err(below),
-            (None, None) => Ok(CommandRes::External(name)),
+        if let Some(def) = def {
+            return Ok(CommandRes::Def(def));
+        }
+        match self.defined_below(Namespace::Command, name) {
+            Some(below) => Err(below),
+            None => Ok(CommandRes::External(name)),
         }
     }
 
@@ -145,7 +151,9 @@ impl Lowerer<'_> {
                 Ok(ValueRes::Local(binding))
             }
             Some(res @ ValueRes::Def(_)) => Ok(res),
-            None => Err(self.undefined_value(name)),
+            None => Err(self
+                .defined_below(Namespace::Value, name)
+                .unwrap_or_else(|| undefined(name))),
         }
     }
 
@@ -157,7 +165,8 @@ impl Lowerer<'_> {
         mutation: Mutation,
     ) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
-            None => Err(self.undefined_value(name)),
+            // A `fn` defined below isn't settable either, so it isn't mentioned.
+            None => Err(undefined(name)),
             Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
                 LowerErrorKind::NotAVariable(name, mutation),
             )),
@@ -179,13 +188,6 @@ impl Lowerer<'_> {
                 Ok(ValueRes::Local(binding))
             }
         }
-    }
-
-    /// Why the value `name`, in no scope, is undefined: a `fn` of its name may be defined
-    /// below.
-    fn undefined_value(&self, name: Ustr) -> Unresolved {
-        self.defined_below(Namespace::Value, name)
-            .unwrap_or_else(|| Unresolved::new(LowerErrorKind::Undefined(name)))
     }
 
     /// The error for a use of `name` in `namespace` above its definition in an enclosing
