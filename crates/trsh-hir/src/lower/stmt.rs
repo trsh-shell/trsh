@@ -6,16 +6,36 @@ use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
-use super::def::SigOwner;
 use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, PlaceId, StmtId};
+use crate::ids::{BindingId, DefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
+    /// The file's definitions, in a scope of their own that they are hoisted into.
+    pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
+        self.with_scope(|l| {
+            l.hoist(items.clone());
+            for item in items {
+                l.lower_item(item);
+            }
+            assert!(
+                l.top_scope().hoisted_all_reached(),
+                "every hoisted definition is lowered"
+            );
+        });
+    }
+
+    fn lower_item(&mut self, item: ast::Item<'t>) -> DefId {
+        self.nested(|l| match item {
+            ast::Item::Cmd(def) => l.lower_cmd_def(def),
+            ast::Item::Fn(def) => l.lower_fn_def(def),
+        })
+    }
+
     /// A block's statements, in a scope of their own that its definitions are hoisted into.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            l.hoist(stmts.clone());
+            l.hoist(stmts.clone().filter_map(stmt_item));
             let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
             assert!(
                 l.top_scope().hoisted_all_reached(),
@@ -54,11 +74,8 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Cmd(def) => l.lower_cmd_def(def),
-                ast::Stmt::Fn(def) => l.lower_fn_def(def),
-                ast::Stmt::Args(decl) => {
-                    Stmt::Args(l.lower_signature(decl.signature(), SigOwner::Args))
-                }
+                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_cmd_def(def)),
+                ast::Stmt::Fn(def) => Stmt::Def(l.lower_fn_def(def)),
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())
@@ -113,7 +130,9 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
-        let owner = BodyOwner::Default { def: self.def };
+        let owner = BodyOwner::Default {
+            def: self.def_lowered(),
+        };
         Stmt::Default(self.with_body(owner, |l| l.lower_block(block.block())))
     }
 
@@ -210,4 +229,22 @@ pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorG
         .into_result()
         .map(|token| ustr(token.text()))
         .map_err(MissingPiece::guaranteed)
+}
+
+/// The definition a statement is, if it is one.
+fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
+    match stmt {
+        ast::Stmt::Cmd(def) => Some(ast::Item::Cmd(def)),
+        ast::Stmt::Fn(def) => Some(ast::Item::Fn(def)),
+        ast::Stmt::Let(_)
+        | ast::Stmt::Set(_)
+        | ast::Stmt::Unset(_)
+        | ast::Stmt::Expr(_)
+        | ast::Stmt::Command(_)
+        | ast::Stmt::If(_)
+        | ast::Stmt::For(_)
+        | ast::Stmt::While(_)
+        | ast::Stmt::Return(_)
+        | ast::Stmt::Default(_) => None,
+    }
 }

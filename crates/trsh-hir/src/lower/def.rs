@@ -5,29 +5,20 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
-use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
+use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, SlotKind, script_def};
-use crate::error::LowerErrorKind;
+use super::{DefSlot, Lowerer, SlotKind};
+use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
-    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature, Stmt,
+    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
 use crate::ids::{BindingId, DefId};
 
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
-
-/// Whose flags a signature declares.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum SigOwner {
-    /// A `cmd`'s, which its subcommands must not redefine.
-    Cmd(DefId),
-    /// An `args` line's.
-    Args,
-}
 
 /// A switch's or an option's flags, lowered.
 struct Flags {
@@ -35,10 +26,10 @@ struct Flags {
     long: Result<SigName, ErrorGuaranteed>,
 }
 
-/// A signature being lowered: whose it is, the names it has bound so far, and its short
+/// A signature being lowered: the `cmd` it is of, the names it has bound so far, and its short
 /// flags so far, and where.
 struct SigLowering {
-    owner: SigOwner,
+    cmd: DefId,
     bound: Bound,
     shorts: HashMap<Ustr, Range<u32>>,
 }
@@ -50,38 +41,57 @@ pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
 }
 
 impl<'t> Lowerer<'_> {
-    /// Defines the `cmd`s and `fn`s of a block's statements in its scope, the innermost, for
-    /// [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
+    /// Defines a block's or the file's `cmd`s and `fn`s, `defs`, in its scope, the innermost,
+    /// for [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
     /// take in order.
-    pub(super) fn hoist(&mut self, stmts: Many<'t, ast::Stmt<'t>>) {
+    pub(super) fn hoist(&mut self, defs: impl Iterator<Item = ast::Item<'t>>) {
         let start = self.defs.next_idx();
-        for stmt in stmts {
-            match stmt {
-                ast::Stmt::Cmd(def) => {
+        for def in defs {
+            match def {
+                ast::Item::Cmd(def) => {
                     let name = def
                         .name()
                         .map(|name| (ustr(name.name().text()), name.syntax()));
                     self.hoist_def(def.syntax(), Namespace::Command, name);
                 }
-                ast::Stmt::Fn(def) => {
+                ast::Item::Fn(def) => {
                     let name = def.name().map(|name| (name_text(name), name.syntax()));
                     self.hoist_def(def.syntax(), Namespace::Value, name);
                 }
-                ast::Stmt::Let(_)
-                | ast::Stmt::Set(_)
-                | ast::Stmt::Unset(_)
-                | ast::Stmt::Expr(_)
-                | ast::Stmt::Command(_)
-                | ast::Stmt::If(_)
-                | ast::Stmt::For(_)
-                | ast::Stmt::While(_)
-                | ast::Stmt::Return(_)
-                | ast::Stmt::Args(_)
-                | ast::Stmt::Default(_) => {}
             }
         }
         let end = self.defs.next_idx();
         self.top_scope().set_hoisted(start..end);
+    }
+
+    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none, a
+    /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
+    /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
+    /// start, the first place a reader looks.
+    pub(super) fn main(&mut self) -> Result<DefId, ErrorGuaranteed> {
+        let main = ustr("main");
+        let mut unnamed_cmd = None;
+        let mut fn_main = None;
+        for (local, slot) in self.defs.iter_enumerated() {
+            if slot.parent.is_some() {
+                continue;
+            }
+            match (&slot.kind, slot.name) {
+                (SlotKind::Cmd { .. }, Ok(name)) if name == main => {
+                    return Ok(DefId::script(local));
+                }
+                (SlotKind::Cmd { .. }, Err(error)) => unnamed_cmd = unnamed_cmd.or(Some(error)),
+                (SlotKind::Fn, Ok(name)) if name == main => {
+                    fn_main = fn_main.or(Some(slot.name_range.clone()));
+                }
+                (SlotKind::Cmd { .. } | SlotKind::Fn, _) => {}
+            }
+        }
+        Err(match (unnamed_cmd, fn_main) {
+            (Some(error), _) => error,
+            (None, Some(range)) => self.report(LowerErrorKind::FnMain, range, None),
+            (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
+        })
     }
 
     fn hoist_def(
@@ -94,6 +104,12 @@ impl<'t> Lowerer<'_> {
             Required::Present((name, node)) => (Ok(name), node.range()),
             Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
         };
+        if let Some(parent) = self.def {
+            assert!(
+                matches!(self.defs[parent.local].kind, SlotKind::Cmd { .. }),
+                "only a `cmd`'s block holds definitions"
+            );
+        }
         let slot = DefSlot {
             name,
             name_range: name_range.clone(),
@@ -104,23 +120,33 @@ impl<'t> Lowerer<'_> {
         };
         let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
         if let Ok(name) = name
-            && let Some(first) = self.top_scope().define(namespace, name, script_def(local))
+            && let Some(first) = self
+                .top_scope()
+                .define(namespace, name, DefId::script(local))
         {
             let related = self.defs[first.local].name_range.clone();
-            let kind = LowerErrorKind::DefinedTwice(name, namespace);
+            let place = match self.def {
+                None => DefPlace::File,
+                Some(_) => DefPlace::Cmd,
+            };
+            let kind = LowerErrorKind::DefinedTwice {
+                name,
+                namespace,
+                place,
+            };
             self.report(kind, name_range, Some(related));
         }
     }
 
-    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
+    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> DefId {
         self.lower_def(def.syntax(), |l| {
-            let owner = SigOwner::Cmd(l.def.expect("a `cmd` is lowered as a definition"));
-            let signature = l.lower_signature(def.signature(), owner);
+            let cmd = l.def.expect("a `cmd` is lowered as a definition");
+            let signature = l.lower_signature(def.signature(), cmd);
             (DefKind::Cmd(signature), l.lower_block(def.block()))
         })
     }
 
-    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> Stmt {
+    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> DefId {
         self.lower_def(def.syntax(), |l| {
             let params = def
                 .params()
@@ -137,31 +163,27 @@ impl<'t> Lowerer<'_> {
         &mut self,
         node: SyntaxNode<'t>,
         f: impl FnOnce(&mut Self) -> (DefKind, Result<Block, ErrorGuaranteed>),
-    ) -> Stmt {
+    ) -> DefId {
         let local = self.top_scope().next_hoisted();
         assert_eq!(
             self.source_map.defs[local],
             SyntaxPtr::new(node),
             "a definition is lowered from the statement it was hoisted from"
         );
-        let def = script_def(local);
+        let def = DefId::script(local);
         let (kind, body) = self.with_def(def, |l| {
             l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))
         });
         let slot = &mut self.defs[local];
         assert!(slot.lowered.is_none(), "a definition is lowered once");
         slot.lowered = Some((kind, body));
-        Stmt::Def(def)
+        def
     }
 
-    /// A signature, its names bound in the innermost scope.
-    pub(super) fn lower_signature(
-        &mut self,
-        signature: ast::Signature<'t>,
-        owner: SigOwner,
-    ) -> Signature {
+    /// The signature of `cmd`, its names bound in the innermost scope.
+    fn lower_signature(&mut self, signature: ast::Signature<'t>, cmd: DefId) -> Signature {
         let mut sig = SigLowering {
-            owner,
+            cmd,
             bound: Bound::new(),
             shorts: HashMap::new(),
         };
@@ -231,13 +253,11 @@ impl<'t> Lowerer<'_> {
         if let Some((flag, range)) = &short {
             sig.shorts.entry(*flag).or_insert(range.clone());
         }
-        if let SigOwner::Cmd(def) = sig.owner {
-            let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[def.local].kind else {
-                panic!("only a `cmd` has flags");
-            };
-            for (flag, range) in flags {
-                cmd_flags.entry(flag).or_insert(range);
-            }
+        let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[sig.cmd.local].kind else {
+            panic!("only a `cmd` has flags");
+        };
+        for (flag, range) in flags {
+            cmd_flags.entry(flag).or_insert(range);
         }
         Flags {
             short: short.map(|(flag, _)| flag),
@@ -265,11 +285,8 @@ impl<'t> Lowerer<'_> {
         {
             return Some((LowerErrorKind::ShortFlagTwice(*flag), first.clone()));
         }
-        let SigOwner::Cmd(def) = sig.owner else {
-            return None;
-        };
         flags.iter().find_map(|(flag, _)| {
-            self.parent_flag(def, *flag)
+            self.parent_flag(sig.cmd, *flag)
                 .map(|parent| (LowerErrorKind::FlagRedefined(*flag), parent))
         })
     }
@@ -286,7 +303,7 @@ impl<'t> Lowerer<'_> {
                         return Some(range.clone());
                     }
                 }
-                SlotKind::Fn => return None,
+                SlotKind::Fn => unreachable!("a `fn` holds no definitions"),
             }
             at = slot.parent;
         }

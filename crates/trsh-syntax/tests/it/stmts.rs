@@ -5,7 +5,7 @@ use indoc::indoc;
 
 use crate::common;
 
-use common::check;
+use common::{check, check_file};
 
 #[test]
 fn let_stmt() {
@@ -13,17 +13,29 @@ fn let_stmt() {
         "let x = 1\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                LetKw "let"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -37,38 +49,51 @@ fn set_field_and_index() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "cfg"
-                    Dot "."
-                    Ident "port"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "9090"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              SetStmt
-                SetKw "set"
-                Whitespace " "
-                Place
-                  IndexPlace
-                    NameRef
-                      Ident "xs"
-                    LBracket "["
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "cfg"
+                        Dot "."
+                        Ident "port"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     Literal
-                      Int "0"
-                    RBracket "]"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
+                      Int "9090"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
+                      IndexPlace
+                        NameRef
+                          Ident "xs"
+                        LBracket "["
+                        Literal
+                          Int "0"
+                        RBracket "]"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -79,16 +104,28 @@ fn unset_stmt() {
         "unset env.RUST_LOG\n",
         &expect![[r#"
             SourceFile
-              UnsetStmt
-                UnsetKw "unset"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    NameRef
-                      Ident "env"
-                    Dot "."
-                    Ident "RUST_LOG"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "env"
+                        Dot "."
+                        Ident "RUST_LOG"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -98,30 +135,42 @@ fn expr_stmt_call() {
     check(
         "print(x, sep = \", \")\n",
         &expect![[r#"
-        SourceFile
-          ExprStmt
-            CallExpr
-              NameRef
-                Ident "print"
-              ArgList
-                LParen "("
-                NameRef
-                  Ident "x"
-                Comma ","
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NamedArg
-                  ParamRef
-                    Ident "sep"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  DqString
-                    DoubleQuote "\""
-                    StrText ", "
-                    DoubleQuote "\""
-                RParen ")"
-            Newline "\n"
-    "#]],
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "print"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "x"
+                        Comma ","
+                        Whitespace " "
+                        NamedArg
+                          ParamRef
+                            Ident "sep"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          DqString
+                            DoubleQuote "\""
+                            StrText ", "
+                            DoubleQuote "\""
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -130,26 +179,38 @@ fn expr_stmt_chained() {
     check(
         "f(x).y[0]\n",
         &expect![[r#"
-        SourceFile
-          ExprStmt
-            IndexExpr
-              FieldExpr
-                CallExpr
-                  NameRef
-                    Ident "f"
-                  ArgList
-                    LParen "("
-                    NameRef
-                      Ident "x"
-                    RParen ")"
-                Dot "."
-                Ident "y"
-              LBracket "["
-              Literal
-                Int "0"
-              RBracket "]"
-            Newline "\n"
-    "#]],
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    IndexExpr
+                      FieldExpr
+                        CallExpr
+                          NameRef
+                            Ident "f"
+                          ArgList
+                            LParen "("
+                            NameRef
+                              Ident "x"
+                            RParen ")"
+                        Dot "."
+                        Ident "y"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
     );
 }
 
@@ -167,95 +228,110 @@ else
 ",
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            WordText "a"
-                            WordEnd ""
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "a"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                    Whitespace "    "
+                    ElifClause
+                      ElifKw "elif"
+                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                      Newline "\n"
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "b"
+                                  WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                    Whitespace "    "
+                    ElifClause
+                      ElifKw "elif"
+                      Whitespace " "
+                      NameRef
+                        Ident "c"
+                      Newline "\n"
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "c"
+                                  WordEnd ""
+                          Newline "\n"
+                        Dedent ""
+                    Whitespace "    "
+                    ElseClause
+                      ElseKw "else"
+                      Newline "\n"
+                      Block
+                        Indent ""
+                        Whitespace "        "
+                        CommandStmt
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "echo"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  WordText "other"
+                                  WordEnd ""
+                          Newline "\n"
+                        Dedent ""
                   Dedent ""
-                ElifClause
-                  ElifKw "elif"
-                  Whitespace " "
-                  NameRef
-                    Ident "b"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "b"
-                              WordEnd ""
-                      Newline "\n"
-                    Dedent ""
-                ElifClause
-                  ElifKw "elif"
-                  Whitespace " "
-                  NameRef
-                    Ident "c"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "c"
-                              WordEnd ""
-                      Newline "\n"
-                    Dedent ""
-                ElseClause
-                  ElseKw "else"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    CommandStmt
-                      FallbackChain
-                        Pipeline
-                          Command
-                            CommandHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                            Whitespace " "
-                            Word
-                              WordText "other"
-                              WordEnd ""
-                      Newline "\n"
-                    Dedent ""
         "#]],
     );
 }
@@ -269,33 +345,45 @@ fn for_stmt() {
         "},
         &expect![[r#"
             SourceFile
-              ForStmt
-                ForKw "for"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
-                    FallbackChain
-                      Pipeline
-                        Command
-                          CommandHead
-                            Word
-                              WordText "echo"
-                              WordEnd ""
-                          Whitespace " "
-                          Word
-                            Var "$x"
-                            WordEnd ""
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$x"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -310,39 +398,51 @@ fn while_stmt() {
         "},
         &expect![[r#"
             SourceFile
-              WhileStmt
-                WhileKw "while"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                BinaryExpr
-                  NameRef
-                    Ident "n"
-                  Whitespace " "
-                  Lt "<"
-                  Whitespace " "
-                  Literal
-                    Int "10"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
-                    SetKw "set"
-                    Whitespace " "
-                    Place
-                      NameRef
-                        Ident "n"
-                    Whitespace " "
-                    Eq "="
+                  WhileStmt
+                    WhileKw "while"
                     Whitespace " "
                     BinaryExpr
                       NameRef
                         Ident "n"
                       Whitespace " "
-                      Plus "+"
+                      Lt "<"
                       Whitespace " "
                       Literal
-                        Int "1"
+                        Int "10"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      SetStmt
+                        SetKw "set"
+                        Whitespace " "
+                        Place
+                          NameRef
+                            Ident "n"
+                        Whitespace " "
+                        Eq "="
+                        Whitespace " "
+                        BinaryExpr
+                          NameRef
+                            Ident "n"
+                          Whitespace " "
+                          Plus "+"
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -359,40 +459,53 @@ fn return_with_and_without_value() {
         "},
         &expect![[r#"
             SourceFile
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "f"
-                ParamList
-                  LParen "("
-                  RParen ")"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
-                    Newline "\n"
-                  Dedent ""
-              FnDef
-                FnKw "fn"
-                Whitespace " "
-                Name
-                  Ident "g"
-                ParamList
-                  LParen "("
-                  RParen ")"
-                Newline "\n"
-                Block
-                  Indent ""
-                  Whitespace "    "
-                  ReturnStmt
-                    ReturnKw "return"
+                  FnDef
+                    FnKw "fn"
                     Whitespace " "
-                    Literal
-                      Int "1"
+                    Name
+                      Ident "f"
+                    ParamList
+                      LParen "("
+                      RParen ")"
                     Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  FnDef
+                    FnKw "fn"
+                    Whitespace " "
+                    Name
+                      Ident "g"
+                    ParamList
+                      LParen "("
+                      RParen ")"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                        Newline "\n"
+                      Dedent ""
                   Dedent ""
         "#]],
     );
@@ -410,37 +523,33 @@ echo after
 ",
         &expect![[r#"
             SourceFile
-              ForStmt
-                ForKw "for"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
-                    IfKw "if"
+                  ForStmt
+                    ForKw "for"
                     Whitespace " "
-                    BinaryExpr
-                      NameRef
-                        Ident "x"
-                      Whitespace " "
-                      Gt ">"
-                      Whitespace " "
-                      Literal
-                        Int "0"
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
                     Newline "\n"
                     Block
                       Indent ""
                       Whitespace "        "
-                      WhileStmt
-                        WhileKw "while"
+                      IfStmt
+                        IfKw "if"
                         Whitespace " "
                         BinaryExpr
                           NameRef
@@ -454,25 +563,55 @@ echo after
                         Block
                           Indent ""
                           Whitespace "            "
-                          SetStmt
-                            SetKw "set"
-                            Whitespace " "
-                            Place
-                              NameRef
-                                Ident "x"
-                            Whitespace " "
-                            Eq "="
+                          WhileStmt
+                            WhileKw "while"
                             Whitespace " "
                             BinaryExpr
                               NameRef
                                 Ident "x"
                               Whitespace " "
-                              Minus "-"
+                              Gt ">"
                               Whitespace " "
                               Literal
-                                Int "1"
+                                Int "0"
                             Newline "\n"
+                            Block
+                              Indent ""
+                              Whitespace "                "
+                              SetStmt
+                                SetKw "set"
+                                Whitespace " "
+                                Place
+                                  NameRef
+                                    Ident "x"
+                                Whitespace " "
+                                Eq "="
+                                Whitespace " "
+                                BinaryExpr
+                                  NameRef
+                                    Ident "x"
+                                  Whitespace " "
+                                  Minus "-"
+                                  Whitespace " "
+                                  Literal
+                                    Int "1"
+                                Newline "\n"
+                              Dedent ""
                           Dedent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "done"
+                                WordEnd ""
+                        Newline "\n"
                       Dedent ""
                   Whitespace "    "
                   CommandStmt
@@ -485,23 +624,10 @@ echo after
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "done"
+                            WordText "after"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "after"
-                        WordEnd ""
-                Newline "\n"
         "#]],
     );
 }
@@ -513,74 +639,86 @@ fn command_in_expression_in_command() {
 "#,
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        DqString
-                          DoubleQuote "\""
-                          Interp
-                            DollarBrace "${"
-                            CallExpr
-                              NameRef
-                                Ident "len"
-                              ArgList
-                                LParen "("
-                                CommandSubst
-                                  DollarParen "$("
-                                  FallbackChain
-                                    Pipeline
-                                      Command
-                                        CommandHead
-                                          Word
-                                            WordText "ls"
-                                            WordEnd ""
-                                        Whitespace " "
-                                        Word
-                                          DqString
-                                            DoubleQuote "\""
-                                            Interp
-                                              DollarBrace "${"
-                                              NameRef
-                                                Ident "dir"
-                                              RBrace "}"
-                                            StrText "/sub"
-                                            DoubleQuote "\""
-                                          WordEnd ""
-                                  RParen ")"
-                                RParen ")"
-                            RBrace "}"
-                          DoubleQuote "\""
-                        WordEnd ""
-                      Whitespace " "
-                      ExprArg
-                        ParenExpr
-                          LParen "("
-                          CallExpr
-                            NameRef
-                              Ident "f"
-                            ArgList
-                              LParen "("
-                              CommandSubst
-                                DollarParen "$("
-                                FallbackChain
-                                  Pipeline
-                                    Command
-                                      CommandHead
-                                        Word
-                                          WordText "pwd"
-                                          WordEnd ""
-                                RParen ")"
-                              RParen ")"
-                          RParen ")"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            DqString
+                              DoubleQuote "\""
+                              Interp
+                                DollarBrace "${"
+                                CallExpr
+                                  NameRef
+                                    Ident "len"
+                                  ArgList
+                                    LParen "("
+                                    CommandSubst
+                                      DollarParen "$("
+                                      FallbackChain
+                                        Pipeline
+                                          Command
+                                            CommandHead
+                                              Word
+                                                WordText "ls"
+                                                WordEnd ""
+                                            Whitespace " "
+                                            Word
+                                              DqString
+                                                DoubleQuote "\""
+                                                Interp
+                                                  DollarBrace "${"
+                                                  NameRef
+                                                    Ident "dir"
+                                                  RBrace "}"
+                                                StrText "/sub"
+                                                DoubleQuote "\""
+                                              WordEnd ""
+                                      RParen ")"
+                                    RParen ")"
+                                RBrace "}"
+                              DoubleQuote "\""
+                            WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              CallExpr
+                                NameRef
+                                  Ident "f"
+                                ArgList
+                                  LParen "("
+                                  CommandSubst
+                                    DollarParen "$("
+                                    FallbackChain
+                                      Pipeline
+                                        Command
+                                          CommandHead
+                                            Word
+                                              WordText "pwd"
+                                              WordEnd ""
+                                    RParen ")"
+                                  RParen ")"
+                              RParen ")"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -591,44 +729,57 @@ fn line_continuation() {
         "echo a \\\n    b\nlet x = [1,\n    2]\n",
         &expect![[r#"
             SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                      Whitespace " "
-                      LineContinuation "\\\n"
-                      Whitespace "    "
-                      Word
-                        WordText "b"
-                        WordEnd ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
-              LetStmt
-                LetKw "let"
-                Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                ListExpr
-                  LBracket "["
-                  Literal
-                    Int "1"
-                  Comma ","
-                  TriviaNewline "\n"
+                Block
+                  Indent ""
                   Whitespace "    "
-                  Literal
-                    Int "2"
-                  RBracket "]"
-                Newline "\n"
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "a"
+                            WordEnd ""
+                          Whitespace " "
+                          LineContinuation "\\\n"
+                          Whitespace "        "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    ListExpr
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Comma ","
+                      TriviaNewline "\n"
+                      Whitespace "        "
+                      Literal
+                        Int "2"
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -649,23 +800,89 @@ fn comments_and_blank_lines() {
         "},
         &expect![[r##"
             SourceFile
-              Comment "# head"
-              TriviaNewline "\n"
-              TriviaNewline "\n"
-              IfStmt
-                IfKw "if"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                NameRef
-                  Ident "a"
-                Whitespace "   "
-                Comment "# trailing"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  Comment "# inside"
+                  Comment "# head"
                   TriviaNewline "\n"
                   TriviaNewline "\n"
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "a"
+                    Whitespace "   "
+                    Comment "# trailing"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      Comment "# inside"
+                      TriviaNewline "\n"
+                      TriviaNewline "\n"
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "a"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  TriviaNewline "\n"
+                  Whitespace "    "
+                  Comment "# after"
+                  TriviaNewline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "b"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "##]],
+    );
+}
+
+#[test]
+fn no_trailing_newline() {
+    check(
+        "echo a",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
@@ -679,58 +896,19 @@ fn comments_and_blank_lines() {
                           Word
                             WordText "a"
                             WordEnd ""
-                    Newline "\n"
+                    Newline ""
                   Dedent ""
-              TriviaNewline "\n"
-              Comment "# after"
-              TriviaNewline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "b"
-                        WordEnd ""
-                Newline "\n"
-        "##]],
-    );
-}
-
-#[test]
-fn no_trailing_newline() {
-    check(
-        "echo a",
-        &expect![[r#"
-            SourceFile
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "a"
-                        WordEnd ""
-                Newline ""
         "#]],
     );
 }
 
 #[test]
 fn empty_source() {
-    check(
+    check_file(
         "",
         &expect![[r"
-        SourceFile
-    "]],
+            SourceFile
+        "]],
     );
 }
 
@@ -745,22 +923,54 @@ fn keyword_followed_by_an_expression_start() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                IfKw "if"
-                ParenExpr
-                  LParen "("
-                  BinaryExpr
-                    NameRef
-                      Ident "x"
-                    Whitespace " "
-                    Gt ">"
-                    Whitespace " "
-                    Literal
-                      Int "1"
-                  RParen ")"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    ParenExpr
+                      LParen "("
+                      BinaryExpr
+                        NameRef
+                          Ident "x"
+                        Whitespace " "
+                        Gt ">"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                      RParen ")"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                WordText "big"
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  ReturnStmt
+                    ReturnKw "return"
+                    VarRef -> parse error 0
+                      Var "$x"
+                    Newline "\n"
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
@@ -768,33 +978,15 @@ fn keyword_followed_by_an_expression_start() {
                         Command
                           CommandHead
                             Word
-                              WordText "echo"
+                              WordText "if-up"
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "big"
+                            WordText "eth0"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              ReturnStmt
-                ReturnKw "return"
-                VarRef -> parse error 0
-                  Var "$x"
-                Newline "\n"
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "if-up"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "eth0"
-                        WordEnd ""
-                Newline "\n"
-            error 29..31: use a bare name here: write `name`, not `$name`
+            error 50..52: use a bare name here: write `name`, not `$name`
         "#]],
     );
 }
@@ -812,31 +1004,57 @@ fn nested_blocks_end_at_their_dedents() {
         "},
         &expect![[r##"
             SourceFile
-              ForStmt
-                ForKw "for"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "x"
-                Whitespace " "
-                InKw "in"
-                Whitespace " "
-                NameRef
-                  Ident "xs"
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
                 Newline "\n"
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
-                    IfKw "if"
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
                     Whitespace " "
                     NameRef
-                      Ident "a"
+                      Ident "xs"
                     Newline "\n"
                     Block
                       Indent ""
                       Whitespace "        "
-                      Comment "# above"
-                      TriviaNewline "\n"
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "a"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          Comment "# above"
+                          TriviaNewline "\n"
+                          Whitespace "            "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
+                                  Word
+                                    WordText "a"
+                                    WordEnd ""
+                            Newline "\n"
+                          Dedent ""
                       Whitespace "        "
                       CommandStmt
                         FallbackChain
@@ -848,7 +1066,7 @@ fn nested_blocks_end_at_their_dedents() {
                                   WordEnd ""
                               Whitespace " "
                               Word
-                                WordText "a"
+                                WordText "b"
                                 WordEnd ""
                         Newline "\n"
                       Dedent ""
@@ -863,23 +1081,10 @@ fn nested_blocks_end_at_their_dedents() {
                               WordEnd ""
                           Whitespace " "
                           Word
-                            WordText "b"
+                            WordText "c"
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              CommandStmt
-                FallbackChain
-                  Pipeline
-                    Command
-                      CommandHead
-                        Word
-                          WordText "echo"
-                          WordEnd ""
-                      Whitespace " "
-                      Word
-                        WordText "c"
-                        WordEnd ""
-                Newline "\n"
         "##]],
     );
 }
@@ -893,47 +1098,60 @@ fn places() {
         "},
         &expect![[r#"
             SourceFile
-              SetStmt
-                SetKw "set"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Place
-                  FieldPlace
-                    IndexPlace
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetStmt
+                    SetKw "set"
+                    Whitespace " "
+                    Place
                       FieldPlace
-                        NameRef
-                          Ident "a"
+                        IndexPlace
+                          FieldPlace
+                            NameRef
+                              Ident "a"
+                            Dot "."
+                            Ident "b"
+                          LBracket "["
+                          BinaryExpr
+                            NameRef
+                              Ident "c"
+                            Whitespace " "
+                            Plus "+"
+                            Whitespace " "
+                            Literal
+                              Int "1"
+                          RBracket "]"
                         Dot "."
-                        Ident "b"
-                      LBracket "["
-                      BinaryExpr
-                        NameRef
-                          Ident "c"
-                        Whitespace " "
-                        Plus "+"
-                        Whitespace " "
-                        Literal
-                          Int "1"
-                      RBracket "]"
-                    Dot "."
-                    Ident "d"
-                Whitespace " "
-                Eq "="
-                Whitespace " "
-                Literal
-                  Int "1"
-                Newline "\n"
-              UnsetStmt
-                UnsetKw "unset"
-                Whitespace " "
-                Place
-                  IndexPlace
-                    NameRef
-                      Ident "xs"
-                    LBracket "["
+                        Ident "d"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     Literal
-                      Int "0"
-                    RBracket "]"
-                Newline "\n"
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  UnsetStmt
+                    UnsetKw "unset"
+                    Whitespace " "
+                    Place
+                      IndexPlace
+                        NameRef
+                          Ident "xs"
+                        LBracket "["
+                        Literal
+                          Int "0"
+                        RBracket "]"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }

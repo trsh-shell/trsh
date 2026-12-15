@@ -1,4 +1,4 @@
-//! Signature mode: the rest of a `cmd` or `args` line. A signature is blank-separated words,
+//! Signature mode: the rest of a `cmd` line. A signature is blank-separated words,
 //! each classified by its first character: `-` starts a flag, `...` a rest positional, and a
 //! letter or `_` a name. Anywhere after the first character a dash is part of the name, so
 //! `deploy-prod`, `--dry-run` and `out-dir` are single names.

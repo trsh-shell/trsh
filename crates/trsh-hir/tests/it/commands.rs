@@ -10,7 +10,8 @@ fn pipelines_and_fallbacks() {
     check(
         "a | b || c | d\n",
         &expect![[r"
-            a@path | b@path || c@path | d@path
+            cmd main@d0
+                a@path | b@path || c@path | d@path
         "]],
     );
 }
@@ -24,9 +25,10 @@ fn args_of_every_kind() {
             A= B=1 echo ...$xs ...(len(xs)) (y + 1) \"x${y}$(z)\\n\" 'raw' '' \"\" a$y\"q\"
         "},
         &expect![[r#"
-            let xs#0 = [1]
-            let y#1 = 2
-            A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) ((y#1 + 1)) "x"${y#1}${$(z@path)}"\n" "raw" "" "" a${y#1}"q"
+            cmd main@d0
+                let xs#0 = [1]
+                let y#1 = 2
+                A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) ((y#1 + 1)) "x"${y#1}${$(z@path)}"\n" "raw" "" "" a${y#1}"q"
         "#]],
     );
 }
@@ -39,8 +41,9 @@ fn redirects() {
             echo a 2>&1 > out >> app < in <<< $x &> all 2> err 2>> errs >&2
         "},
         &expect![[r"
-            let x#0 = 1
-            echo@prelude a 2>&1 1>out 1>>app <in <<<${x#0} &>all 2>err 2>>errs 1>&2
+            cmd main@d0
+                let x#0 = 1
+                echo@prelude a 2>&1 1>out 1>>app <in <<<${x#0} &>all 2>err 2>>errs 1>&2
         "]],
     );
 }
@@ -50,8 +53,9 @@ fn misplaced_redirects() {
     check(
         "A=1 >f cmd x\n",
         &expect![[r"
-            A=1 cmd@path x 1>f
-            error 4..6: a command must start with its name: put redirects after it, as in `echo hi > out`
+            cmd main@d0
+                A=1 cmd@path x 1>f
+            error 17..19: a command must start with its name: put redirects after it, as in `echo hi > out`
         "]],
     );
 }
@@ -61,8 +65,9 @@ fn missing_redirect_target() {
     check(
         "echo >\n",
         &expect![[r"
-            echo@prelude 1><error>
-            error 6..6: expected a redirect target, found the end of the line
+            cmd main@d0
+                echo@prelude 1><error>
+            error 19..19: expected a redirect target, found the end of the line
         "]],
     );
 }
@@ -80,13 +85,14 @@ fn dynamic_heads() {
             l$c
         "},
         &expect![[r#"
-            let c#0 = "ls"
-            ${c#0} -l
-            (c#0) -l
-            ...${c#0}
-            "ls" -l
-            ./build.sh@path
-            l${c#0}
+            cmd main@d0
+                let c#0 = "ls"
+                ${c#0} -l
+                (c#0) -l
+                ...${c#0}
+                "ls" -l
+                ./build.sh@path
+                l${c#0}
         "#]],
     );
 }
@@ -102,11 +108,12 @@ fn head_of_a_definition_and_of_the_prelude() {
             not-defined
         "},
         &expect![[r"
-            cmd go@d0
-                echo@prelude
-            go@d0
-            cd@prelude /
-            not-defined@path
+            cmd main@d0
+                cmd go@d1
+                    echo@prelude
+                go@d1
+                cd@prelude /
+                not-defined@path
         "]],
     );
 }
@@ -116,9 +123,10 @@ fn invalid_tokens() {
     check(
         "echo report(1).pdf \"a\\qb\"\n",
         &expect![[r#"
-            echo@prelude report<error>.pdf "a"<error>"b"
-            lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
-            lex error 21..23: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            cmd main@d0
+                echo@prelude report<error>.pdf "a"<error>"b"
+            lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            lex error 34..36: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -128,9 +136,10 @@ fn interp_and_subst_without_content() {
     check(
         "echo ${} $(\n",
         &expect![[r"
-            echo@prelude ${<error>} ${$(<error>)}
-            error 7..7: expected an expression, found `}`
-            lex error 9..11: this `$(` must be closed with `)`
+            cmd main@d0
+                echo@prelude ${<error>} ${$(<error>)}
+            error 20..20: expected an expression, found `}`
+            lex error 22..24: this `$(` must be closed with `)`
         "]],
     );
 }
@@ -140,11 +149,12 @@ fn fd_too_large() {
     check(
         "echo 99999999999>f 2>&99999999999 4294967295>g 99999999999>&99999999999 7>>g\n",
         &expect![[r"
-            echo@prelude <error>>f 2>&<error> 4294967295>g <error>>&<error> 7>>g
-            lower error 5..16: a file descriptor must be at most 4294967295
-            lower error 22..33: a file descriptor must be at most 4294967295
-            lower error 47..58: a file descriptor must be at most 4294967295
+            cmd main@d0
+                echo@prelude <error>>f 2>&<error> 4294967295>g <error>>&<error> 7>>g
+            lower error 18..29: a file descriptor must be at most 4294967295
+            lower error 35..46: a file descriptor must be at most 4294967295
             lower error 60..71: a file descriptor must be at most 4294967295
+            lower error 73..84: a file descriptor must be at most 4294967295
         "]],
     );
 }
@@ -157,8 +167,9 @@ fn env_assign_values() {
             A=$v B=a${v}b C= cmd
         "},
         &expect![[r"
-            let v#0 = 1
-            A=${v#0} B=a${v#0}b C= cmd@path
+            cmd main@d0
+                let v#0 = 1
+                A=${v#0} B=a${v#0}b C= cmd@path
         "]],
     );
 }

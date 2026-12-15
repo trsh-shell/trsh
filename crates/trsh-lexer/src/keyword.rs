@@ -64,7 +64,6 @@ keywords! {
         With = "with" => WithKw,
         Finally = "finally" => FinallyKw,
         Default = "default" => DefaultKw,
-        Args = "args" => ArgsKw,
     }
 }
 
@@ -127,7 +126,7 @@ impl StmtKeyword {
             | Self::With
             | Self::Finally
             | Self::Default => Rest::Expr,
-            Self::Cmd | Self::Args => Rest::Signature,
+            Self::Cmd => Rest::Signature,
         }
     }
 }

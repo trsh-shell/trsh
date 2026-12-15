@@ -3,491 +3,35 @@
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_test_support::DocExample;
+use trsh_test_support::{DocExample, in_main};
 
 use trsh_syntax::ast::{self, AstNode};
 
 use crate::{ast_printer, common};
 
-fn check(src: &str, expect: &Expect) {
+/// Prints the views of `body`, lines of a `cmd` body, [in `cmd main`](in_main).
+fn check(body: &str, expect: &Expect) {
+    check_file(&in_main(body), expect);
+}
+
+/// Prints the views of `src`, a whole file.
+fn check_file(src: &str, expect: &Expect) {
     expect.assert_eq(&ast_printer::print(&common::parse(src)));
 }
 
 #[test]
 fn overview() {
-    check(
-        DocExample::OVERVIEW.src,
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "branch"
-            value: CommandSubst chain: FallbackChain
-              Pipeline
-                Command
-                  head: CommandHead arg: Word
-                    Text "git"
-                  args:
-                    Word
-                      Text "branch"
-                    Word
-                      Text "--show-current"
-          LetStmt
-            name: Name "data"
-            value: CallExpr
-              callee: NameRef "from_json"
-              args: ArgList
-                CommandSubst chain: FallbackChain
-                  Pipeline
-                    Command
-                      head: CommandHead arg: Word
-                        Text "curl"
-                      args:
-                        Word
-                          Text "-s"
-                        Word
-                          Interp expr: FieldExpr
-                            base: NameRef "env"
-                            field: "API_URL"
-          ForStmt
-            name: Name "item"
-            iterable: FieldExpr
-              base: NameRef "data"
-              field: "items"
-            block: Block
-              IfStmt
-                condition: BinaryExpr
-                  lhs: FieldExpr
-                    base: NameRef "item"
-                    field: "qty"
-                  op: Gt ">"
-                  rhs: Literal Int "0"
-                block: Block
-                  CommandStmt chain: FallbackChain
-                    Pipeline
-                      Command
-                        head: CommandHead arg: Word
-                          Text "echo"
-                        args:
-                          Word
-                            DqString
-                              Interp expr: FieldExpr
-                                base: NameRef "item"
-                                field: "name"
-                              Text " is in stock"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "git"
-                args:
-                  Word
-                    Text "push"
-                  Word
-                    Text "origin"
-                  Word
-                    Var "$branch"
-    "#]],
-    );
-}
-
-#[test]
-fn values() {
-    check(
-        DocExample::VALUES.src,
+    check_file(
+        &DocExample::OVERVIEW.script(),
         &expect![[r#"
             SourceFile
-              LetStmt
-                name: Name "name"
-                value: DqString
-                  Text "world"
-              LetStmt
-                name: Name "count"
-                value: Literal Int "0"
-              LetStmt
-                name: Name "files"
-                value: ListExpr
-                  DqString
-                    Text "a b.txt"
-                  DqString
-                    Text "c.txt"
-              LetStmt
-                name: Name "cfg"
-                value: MapExpr
-                  MapEntry
-                    key: MapKey kind: Bare "host"
-                    value: DqString
-                      Text "localhost"
-                  MapEntry
-                    key: MapKey kind: Bare "port"
-                    value: Literal Int "8080"
-              SetStmt
-                place: Place target: NameRef "count"
-                value: BinaryExpr
-                  lhs: NameRef "count"
-                  op: Add "+"
-                  rhs: Literal Int "1"
-              SetStmt
-                place: Place target: FieldPlace
-                  base: NameRef "cfg"
-                  field: "port"
-                value: Literal Int "9090"
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "echo"
-                    args:
-                      Word
-                        Var "$name"
-                      Spread operand: WordParts
-                        Var "$files"
-        "#]],
-    );
-}
-
-#[test]
-fn environment() {
-    check(
-        DocExample::ENVIRONMENT.src,
-        &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Interp expr: FieldExpr
-                      base: NameRef "env"
-                      field: "HOME"
-          LetStmt
-            name: Name "editor"
-            value: FallbackExpr
-              value: FieldExpr
-                base: NameRef "env"
-                field: "EDITOR"
-              fallback: DqString
-                Text "vi"
-          SetStmt
-            place: Place target: FieldPlace
-              base: NameRef "env"
-              field: "RUST_LOG"
-            value: DqString
-              Text "debug"
-          UnsetStmt place: Place target: FieldPlace
-            base: NameRef "env"
-            field: "RUST_LOG"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                env_assigns:
-                  EnvAssign
-                    name: "RUST_LOG"
-                    value: WordParts
-                      Text "debug"
-                head: CommandHead arg: Word
-                  Text "cargo"
-                args:
-                  Word
-                    Text "run"
-    "#]],
-    );
-}
-
-#[test]
-fn scoping() {
-    check(
-        DocExample::SCOPING.src,
-        &expect![[r#"
-        SourceFile
-          IfStmt
-            condition: NameRef "fast"
-            block: Block
-              LetStmt
-                name: Name "mode"
-                value: DqString
-                  Text "quick"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Var "$mode"
-          LetStmt
-            name: Name "mode"
-            value: IfExpr
-              condition: NameRef "fast"
-              then_branch: ThenBranch value: DqString
-                Text "quick"
-              else_branch: ElseBranch value: DqString
-                Text "full"
-          LetStmt
-            name: Name "path"
-            value: IndexExpr
-              base: NameRef "args"
-              index: Literal Int "0"
-          LetStmt
-            name: Name "path"
-            value: CallExpr
-              callee: NameRef "expand"
-              args: ArgList
-                NameRef "path"
-    "#]],
-    );
-}
-
-#[test]
-fn cmd_scope() {
-    check(
-        DocExample::CMD_SCOPE.src,
-        &expect![[r#"
-        SourceFile
-          CmdDef
-            name: CmdName "build"
-            signature: Signature
-            block: Block
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "cd"
-                    args:
-                      Word
-                        Text "./frontend"
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "npm"
-                    args:
-                      Word
-                        Text "run"
-                      Word
-                        Text "build"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "build"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "pwd"
-    "#]],
-    );
-}
-
-#[test]
-fn expressions() {
-    check(
-        DocExample::EXPRESSIONS.src,
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "total"
-            value: BinaryExpr
-              lhs: NameRef "a"
-              op: Add "+"
-              rhs: NameRef "b"
-          IfStmt
-            condition: BinaryExpr
-              lhs: BinaryExpr
-                lhs: NameRef "n"
-                op: Gt ">"
-                rhs: Literal Int "0"
-              op: And "and"
-              rhs: BinaryExpr
-                lhs: NameRef "n"
-                op: Lt "<"
-                rhs: Literal Int "10"
-            block: Block
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "echo"
-                    args:
-                      Word
-                        Text "in"
-                      Word
-                        Text "range"
-          LetStmt
-            name: Name "n"
-            value: BinaryExpr
-              lhs: CallExpr
-                callee: NameRef "len"
-                args: ArgList
-                  CallExpr
-                    callee: NameRef "lines"
-                    args: ArgList
-                      CommandSubst chain: FallbackChain
-                        Pipeline
-                          Command
-                            head: CommandHead arg: Word
-                              Text "git"
-                            args:
-                              Word
-                                Text "log"
-                              Word
-                                Text "--oneline"
-              op: Add "+"
-              rhs: Literal Int "1"
-          LetStmt
-            name: Name "adults"
-            value: ListComp
-              element: FieldExpr
-                base: NameRef "u"
-                field: "name"
-              clauses:
-                CompFor
-                  name: Name "u"
-                  iterable: NameRef "users"
-                CompIf condition: BinaryExpr
-                  lhs: FieldExpr
-                    base: NameRef "u"
-                    field: "age"
-                  op: GtEq ">="
-                  rhs: Literal Int "18"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "rsync"
-                args:
-                  Word
-                    Text "-a"
-                  Word
-                    Text "dist"
-                  Word
-                    Text "host:/srv/"
-                    Interp expr: NameRef "stage"
-                    Text "-blue"
-    "#]],
-    );
-}
-
-#[test]
-fn capture() {
-    check(
-        DocExample::CAPTURE.src,
-        &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "branch"
-            value: CommandSubst chain: FallbackChain
-              Pipeline
-                Command
-                  head: CommandHead arg: Word
-                    Text "git"
-                  args:
-                    Word
-                      Text "branch"
-                    Word
-                      Text "--show-current"
-          LetStmt
-            name: Name "plan"
-            value: CommandSubst chain: FallbackChain
-              Pipeline
-                Command
-                  head: CommandHead arg: Word
-                    Text "deploy"
-                  args:
-                    Word
-                      Text "prod"
-                    Word
-                      Text "--dry"
-          LetStmt
-            name: Name "fixes"
-            value: CommandSubst chain: FallbackChain
-              Pipeline
-                Command
-                  head: CommandHead arg: Word
-                    Text "git"
-                  args:
-                    Word
-                      Text "log"
-                    Word
-                      Text "--oneline"
-                Command
-                  head: CommandHead arg: Word
-                    Text "grep"
-                  args:
-                    Word
-                      Text "fix"
-    "#]],
-    );
-}
-
-#[test]
-fn pipes() {
-    check(
-        DocExample::PIPES.src,
-        &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "git"
-                args:
-                  Word
-                    Text "log"
-                  Word
-                    Text "--oneline"
-              Command
-                head: CommandHead arg: Word
-                  Text "shout"
-              Command
-                head: CommandHead arg: Word
-                  Text "head"
-                args:
-                  Word
-                    Text "-n"
-                  Word
-                    Text "5"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "sort"
-                args:
-                  Redirect
-                    op: HereString "<<<"
-                    target: Word
-                      Var "$names"
-    "#]],
-    );
-}
-
-#[test]
-fn strings() {
-    check(
-        DocExample::STRINGS.src,
-        &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  SqString text: "no $interpolation here"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  DqString
-                    Text "hello "
-                    Var "$name"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  DqString
-                    Text "branch: "
-                    CommandSubst chain: FallbackChain
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "branch"
+                    value: CommandSubst chain: FallbackChain
                       Pipeline
                         Command
                           head: CommandHead arg: Word
@@ -497,63 +41,133 @@ fn strings() {
                               Text "branch"
                             Word
                               Text "--show-current"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  DqString
-                    Text "total: "
-                    Interp expr: BinaryExpr
-                      lhs: NameRef "a"
-                      op: Add "+"
-                      rhs: NameRef "b"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  DqString
-                    Text "user: "
-                    Interp expr: FieldExpr
-                      base: NameRef "user"
-                      field: "name"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  DqString
-                    Var "$file"
-                    Text ".txt"
-    "#]],
+                  LetStmt
+                    name: Name "data"
+                    value: CallExpr
+                      callee: NameRef "from_json"
+                      args: ArgList
+                        CommandSubst chain: FallbackChain
+                          Pipeline
+                            Command
+                              head: CommandHead arg: Word
+                                Text "curl"
+                              args:
+                                Word
+                                  Text "-s"
+                                Word
+                                  Interp expr: FieldExpr
+                                    base: NameRef "env"
+                                    field: "API_URL"
+                  ForStmt
+                    name: Name "item"
+                    iterable: FieldExpr
+                      base: NameRef "data"
+                      field: "items"
+                    block: Block
+                      IfStmt
+                        condition: BinaryExpr
+                          lhs: FieldExpr
+                            base: NameRef "item"
+                            field: "qty"
+                          op: Gt ">"
+                          rhs: Literal Int "0"
+                        block: Block
+                          CommandStmt chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "echo"
+                                args:
+                                  Word
+                                    DqString
+                                      Interp expr: FieldExpr
+                                        base: NameRef "item"
+                                        field: "name"
+                                      Text " is in stock"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "git"
+                        args:
+                          Word
+                            Text "push"
+                          Word
+                            Text "origin"
+                          Word
+                            Var "$branch"
+        "#]],
     );
 }
 
 #[test]
-fn cmd_deploy() {
-    check(
-        DocExample::CMD_DEPLOY.src,
+fn values() {
+    check_file(
+        &DocExample::VALUES.script(),
         &expect![[r#"
-        SourceFile
-          CmdDef
-            name: CmdName "deploy"
-            signature: Signature
-              PositionalParam "stage"
-              RestParam name: "hosts"
-              SwitchParam
-                long: "--dry"
-              SwitchParam
-                short: "-v"
-                long: "--verbose"
-              OptionParam
-                long: "--region"
-                default: WordParts
-                  Text "us-east-1"
-              OptionParam
-                long: "--retries"
-                default: WordParts
-                  Text "3"
-            block: Block
-              IfStmt
-                condition: NameRef "dry"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "name"
+                    value: DqString
+                      Text "world"
+                  LetStmt
+                    name: Name "count"
+                    value: Literal Int "0"
+                  LetStmt
+                    name: Name "files"
+                    value: ListExpr
+                      DqString
+                        Text "a b.txt"
+                      DqString
+                        Text "c.txt"
+                  LetStmt
+                    name: Name "cfg"
+                    value: MapExpr
+                      MapEntry
+                        key: MapKey kind: Bare "host"
+                        value: DqString
+                          Text "localhost"
+                      MapEntry
+                        key: MapKey kind: Bare "port"
+                        value: Literal Int "8080"
+                  SetStmt
+                    place: Place target: NameRef "count"
+                    value: BinaryExpr
+                      lhs: NameRef "count"
+                      op: Add "+"
+                      rhs: Literal Int "1"
+                  SetStmt
+                    place: Place target: FieldPlace
+                      base: NameRef "cfg"
+                      field: "port"
+                    value: Literal Int "9090"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Word
+                            Var "$name"
+                          Spread operand: WordParts
+                            Var "$files"
+        "#]],
+    );
+}
+
+#[test]
+fn environment() {
+    check_file(
+        &DocExample::ENVIRONMENT.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
                 block: Block
                   CommandStmt chain: FallbackChain
                     Pipeline
@@ -562,91 +176,215 @@ fn cmd_deploy() {
                           Text "echo"
                         args:
                           Word
-                            DqString
-                              Text "would deploy to "
-                              Var "$stage"
-                  ReturnStmt
-              ForStmt
-                name: Name "h"
-                iterable: NameRef "hosts"
-                block: Block
+                            Interp expr: FieldExpr
+                              base: NameRef "env"
+                              field: "HOME"
+                  LetStmt
+                    name: Name "editor"
+                    value: FallbackExpr
+                      value: FieldExpr
+                        base: NameRef "env"
+                        field: "EDITOR"
+                      fallback: DqString
+                        Text "vi"
+                  SetStmt
+                    place: Place target: FieldPlace
+                      base: NameRef "env"
+                      field: "RUST_LOG"
+                    value: DqString
+                      Text "debug"
+                  UnsetStmt place: Place target: FieldPlace
+                    base: NameRef "env"
+                    field: "RUST_LOG"
                   CommandStmt chain: FallbackChain
                     Pipeline
                       Command
+                        env_assigns:
+                          EnvAssign
+                            name: "RUST_LOG"
+                            value: WordParts
+                              Text "debug"
                         head: CommandHead arg: Word
-                          Text "rsync"
+                          Text "cargo"
                         args:
                           Word
-                            Text "-a"
-                          Word
-                            Text "./dist"
-                          Word
-                            Var "$h"
-                            Text ":/srv/"
-                            Var "$stage"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "deploy"
-                args:
-                  Word
-                    Text "prod"
-                  Word
-                    Text "web1"
-                  Word
-                    Text "web2"
-                  Word
-                    Text "--dry"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "deploy"
-                args:
-                  Word
-                    Text "prod"
-                  Word
-                    Text "web1"
-                  Word
-                    Text "--region"
-                  Word
-                    Text "eu-west-1"
-                  Word
-                    Text "-v"
-    "#]],
+                            Text "run"
+        "#]],
     );
 }
 
 #[test]
-fn subcommands() {
-    check(
-        DocExample::SUBCOMMANDS.src,
+fn scoping() {
+    check_file(
+        &DocExample::SCOPING.script(),
         &expect![[r#"
-        SourceFile
-          CmdDef
-            name: CmdName "deploy"
-            signature: Signature
-              SwitchParam
-                short: "-v"
-                long: "--verbose"
-              OptionParam
-                long: "--stage"
-                default: WordParts
-                  Text "staging"
-            block: Block
-              LetStmt
-                name: Name "host"
-                value: CallExpr
-                  callee: NameRef "host_for"
-                  args: ArgList
-                    NameRef "stage"
+            SourceFile
               CmdDef
-                name: CmdName "prod"
+                name: CmdName "main"
                 signature: Signature
+                  RestParam name: "files"
                   SwitchParam
-                    long: "--dry"
+                    long: "--fast"
                 block: Block
+                  IfStmt
+                    condition: NameRef "fast"
+                    block: Block
+                      LetStmt
+                        name: Name "mode"
+                        value: DqString
+                          Text "quick"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Word
+                            Var "$mode"
+                  LetStmt
+                    name: Name "mode"
+                    value: IfExpr
+                      condition: NameRef "fast"
+                      then_branch: ThenBranch value: DqString
+                        Text "quick"
+                      else_branch: ElseBranch value: DqString
+                        Text "full"
+                  LetStmt
+                    name: Name "path"
+                    value: IndexExpr
+                      base: NameRef "files"
+                      index: Literal Int "0"
+                  LetStmt
+                    name: Name "path"
+                    value: CallExpr
+                      callee: NameRef "expand"
+                      args: ArgList
+                        NameRef "path"
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_scope() {
+    check_file(
+        &DocExample::CMD_SCOPE.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CmdDef
+                    name: CmdName "build"
+                    signature: Signature
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "cd"
+                            args:
+                              Word
+                                Text "./frontend"
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "npm"
+                            args:
+                              Word
+                                Text "run"
+                              Word
+                                Text "build"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "build"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "pwd"
+        "#]],
+    );
+}
+
+#[test]
+fn expressions() {
+    check_file(
+        &DocExample::EXPRESSIONS.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "total"
+                    value: BinaryExpr
+                      lhs: NameRef "a"
+                      op: Add "+"
+                      rhs: NameRef "b"
+                  IfStmt
+                    condition: BinaryExpr
+                      lhs: BinaryExpr
+                        lhs: NameRef "n"
+                        op: Gt ">"
+                        rhs: Literal Int "0"
+                      op: And "and"
+                      rhs: BinaryExpr
+                        lhs: NameRef "n"
+                        op: Lt "<"
+                        rhs: Literal Int "10"
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "echo"
+                            args:
+                              Word
+                                Text "in"
+                              Word
+                                Text "range"
+                  LetStmt
+                    name: Name "n"
+                    value: BinaryExpr
+                      lhs: CallExpr
+                        callee: NameRef "len"
+                        args: ArgList
+                          CallExpr
+                            callee: NameRef "lines"
+                            args: ArgList
+                              CommandSubst chain: FallbackChain
+                                Pipeline
+                                  Command
+                                    head: CommandHead arg: Word
+                                      Text "git"
+                                    args:
+                                      Word
+                                        Text "log"
+                                      Word
+                                        Text "--oneline"
+                      op: Add "+"
+                      rhs: Literal Int "1"
+                  LetStmt
+                    name: Name "adults"
+                    value: ListComp
+                      element: FieldExpr
+                        base: NameRef "u"
+                        field: "name"
+                      clauses:
+                        CompFor
+                          name: Name "u"
+                          iterable: NameRef "users"
+                        CompIf condition: BinaryExpr
+                          lhs: FieldExpr
+                            base: NameRef "u"
+                            field: "age"
+                          op: GtEq ">="
+                          rhs: Literal Int "18"
                   CommandStmt chain: FallbackChain
                     Pipeline
                       Command
@@ -658,15 +396,448 @@ fn subcommands() {
                           Word
                             Text "dist"
                           Word
-                            Var "$host"
-                            Text ":/srv"
+                            Text "host:/srv/"
+                            Interp expr: NameRef "stage"
+                            Text "-blue"
+        "#]],
+    );
+}
+
+#[test]
+fn capture() {
+    check_file(
+        &DocExample::CAPTURE.script(),
+        &expect![[r#"
+            SourceFile
               CmdDef
-                name: CmdName "rollback"
+                name: CmdName "main"
                 signature: Signature
-                  PositionalParam "version"
                 block: Block
-                  IfStmt
-                    condition: NameRef "verbose"
+                  LetStmt
+                    name: Name "branch"
+                    value: CommandSubst chain: FallbackChain
+                      Pipeline
+                        Command
+                          head: CommandHead arg: Word
+                            Text "git"
+                          args:
+                            Word
+                              Text "branch"
+                            Word
+                              Text "--show-current"
+                  LetStmt
+                    name: Name "plan"
+                    value: CommandSubst chain: FallbackChain
+                      Pipeline
+                        Command
+                          head: CommandHead arg: Word
+                            Text "deploy"
+                          args:
+                            Word
+                              Text "prod"
+                            Word
+                              Text "--dry"
+                  LetStmt
+                    name: Name "fixes"
+                    value: CommandSubst chain: FallbackChain
+                      Pipeline
+                        Command
+                          head: CommandHead arg: Word
+                            Text "git"
+                          args:
+                            Word
+                              Text "log"
+                            Word
+                              Text "--oneline"
+                        Command
+                          head: CommandHead arg: Word
+                            Text "grep"
+                          args:
+                            Word
+                              Text "fix"
+        "#]],
+    );
+}
+
+#[test]
+fn pipes() {
+    check_file(
+        &DocExample::PIPES.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "git"
+                        args:
+                          Word
+                            Text "log"
+                          Word
+                            Text "--oneline"
+                      Command
+                        head: CommandHead arg: Word
+                          Text "shout"
+                      Command
+                        head: CommandHead arg: Word
+                          Text "head"
+                        args:
+                          Word
+                            Text "-n"
+                          Word
+                            Text "5"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "sort"
+                        args:
+                          Redirect
+                            op: HereString "<<<"
+                            target: Word
+                              Var "$names"
+        "#]],
+    );
+}
+
+#[test]
+fn strings() {
+    check_file(
+        &DocExample::STRINGS.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          SqString text: "no $interpolation here"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          DqString
+                            Text "hello "
+                            Var "$name"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          DqString
+                            Text "branch: "
+                            CommandSubst chain: FallbackChain
+                              Pipeline
+                                Command
+                                  head: CommandHead arg: Word
+                                    Text "git"
+                                  args:
+                                    Word
+                                      Text "branch"
+                                    Word
+                                      Text "--show-current"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          DqString
+                            Text "total: "
+                            Interp expr: BinaryExpr
+                              lhs: NameRef "a"
+                              op: Add "+"
+                              rhs: NameRef "b"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          DqString
+                            Text "user: "
+                            Interp expr: FieldExpr
+                              base: NameRef "user"
+                              field: "name"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          DqString
+                            Var "$file"
+                            Text ".txt"
+        "#]],
+    );
+}
+
+#[test]
+fn cmd_deploy() {
+    check_file(
+        &DocExample::CMD_DEPLOY.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CmdDef
+                    name: CmdName "deploy"
+                    signature: Signature
+                      PositionalParam "stage"
+                      RestParam name: "hosts"
+                      SwitchParam
+                        long: "--dry"
+                      SwitchParam
+                        short: "-v"
+                        long: "--verbose"
+                      OptionParam
+                        long: "--region"
+                        default: WordParts
+                          Text "us-east-1"
+                      OptionParam
+                        long: "--retries"
+                        default: WordParts
+                          Text "3"
+                    block: Block
+                      IfStmt
+                        condition: NameRef "dry"
+                        block: Block
+                          CommandStmt chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "echo"
+                                args:
+                                  Word
+                                    DqString
+                                      Text "would deploy to "
+                                      Var "$stage"
+                          ReturnStmt
+                      ForStmt
+                        name: Name "h"
+                        iterable: NameRef "hosts"
+                        block: Block
+                          CommandStmt chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "rsync"
+                                args:
+                                  Word
+                                    Text "-a"
+                                  Word
+                                    Text "./dist"
+                                  Word
+                                    Var "$h"
+                                    Text ":/srv/"
+                                    Var "$stage"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "deploy"
+                        args:
+                          Word
+                            Text "prod"
+                          Word
+                            Text "web1"
+                          Word
+                            Text "web2"
+                          Word
+                            Text "--dry"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "deploy"
+                        args:
+                          Word
+                            Text "prod"
+                          Word
+                            Text "web1"
+                          Word
+                            Text "--region"
+                          Word
+                            Text "eu-west-1"
+                          Word
+                            Text "-v"
+        "#]],
+    );
+}
+
+#[test]
+fn subcommands() {
+    check_file(
+        &DocExample::SUBCOMMANDS.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CmdDef
+                    name: CmdName "deploy"
+                    signature: Signature
+                      SwitchParam
+                        short: "-v"
+                        long: "--verbose"
+                      OptionParam
+                        long: "--stage"
+                        default: WordParts
+                          Text "staging"
+                    block: Block
+                      LetStmt
+                        name: Name "host"
+                        value: CallExpr
+                          callee: NameRef "host_for"
+                          args: ArgList
+                            NameRef "stage"
+                      CmdDef
+                        name: CmdName "prod"
+                        signature: Signature
+                          SwitchParam
+                            long: "--dry"
+                        block: Block
+                          CommandStmt chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "rsync"
+                                args:
+                                  Word
+                                    Text "-a"
+                                  Word
+                                    Text "dist"
+                                  Word
+                                    Var "$host"
+                                    Text ":/srv"
+                      CmdDef
+                        name: CmdName "rollback"
+                        signature: Signature
+                          PositionalParam "version"
+                        block: Block
+                          IfStmt
+                            condition: NameRef "verbose"
+                            block: Block
+                              CommandStmt chain: FallbackChain
+                                Pipeline
+                                  Command
+                                    head: CommandHead arg: Word
+                                      Text "echo"
+                                    args:
+                                      Word
+                                        DqString
+                                          Text "rolling back "
+                                          Var "$stage"
+                                          Text " to "
+                                          Var "$version"
+                      DefaultBlock block: Block
+                        CommandStmt chain: FallbackChain
+                          Pipeline
+                            Command
+                              head: CommandHead arg: Word
+                                Text "echo"
+                              args:
+                                Word
+                                  DqString
+                                    Text "usage: deploy [prod|rollback]"
+        "#]],
+    );
+}
+
+#[test]
+fn functions() {
+    check_file(
+        &DocExample::FUNCTIONS.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  FnDef
+                    name: Name "adults"
+                    params: ParamList
+                      Param
+                        name: Name "users"
+                      Param
+                        name: Name "min_age"
+                        default: Literal Int "18"
+                    block: Block
+                      ReturnStmt value: ListComp
+                        element: NameRef "u"
+                        clauses:
+                          CompFor
+                            name: Name "u"
+                            iterable: NameRef "users"
+                          CompIf condition: BinaryExpr
+                            lhs: FieldExpr
+                              base: NameRef "u"
+                              field: "age"
+                            op: GtEq ">="
+                            rhs: NameRef "min_age"
+                  FnDef
+                    name: Name "host_for"
+                    params: ParamList
+                      Param
+                        name: Name "stage"
+                    block: Block
+                      ReturnStmt value: CallExpr
+                        callee: NameRef "trim"
+                        args: ArgList
+                          CommandSubst chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "lookup-host"
+                                args:
+                                  Word
+                                    Var "$stage"
+                  LetStmt
+                    name: Name "names"
+                    value: CallExpr
+                      callee: NameRef "adults"
+                      args: ArgList
+                        NameRef "users"
+                        NamedArg
+                          name: ParamRef "min_age"
+                          value: Literal Int "21"
+        "#]],
+    );
+}
+
+#[test]
+fn script() {
+    check_file(
+        &DocExample::SCRIPT.script(),
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                  PositionalParam "stage"
+                  RestParam name: "hosts"
+                  SwitchParam
+                    long: "--dry"
+                  SwitchParam
+                    short: "-v"
+                    long: "--verbose"
+                block: Block
+                  ForStmt
+                    name: Name "h"
+                    iterable: NameRef "hosts"
+                    block: Block
+                      ExprStmt expr: CallExpr
+                        callee: NameRef "deploy_to"
+                        args: ArgList
+                          NameRef "h"
+                          NameRef "stage"
+                  CmdDef
+                    name: CmdName "rollback"
+                    signature: Signature
+                      PositionalParam "version"
                     block: Block
                       CommandStmt chain: FallbackChain
                         Pipeline
@@ -680,136 +851,81 @@ fn subcommands() {
                                   Var "$stage"
                                   Text " to "
                                   Var "$version"
-              DefaultBlock block: Block
-                CommandStmt chain: FallbackChain
-                  Pipeline
-                    Command
-                      head: CommandHead arg: Word
-                        Text "echo"
-                      args:
-                        Word
-                          DqString
-                            Text "usage: deploy [prod|rollback]"
-    "#]],
-    );
-}
-
-#[test]
-fn functions() {
-    check(
-        DocExample::FUNCTIONS.src,
-        &expect![[r#"
-        SourceFile
-          FnDef
-            name: Name "adults"
-            params: ParamList
-              Param
-                name: Name "users"
-              Param
-                name: Name "min_age"
-                default: Literal Int "18"
-            block: Block
-              ReturnStmt value: ListComp
-                element: NameRef "u"
-                clauses:
-                  CompFor
-                    name: Name "u"
-                    iterable: NameRef "users"
-                  CompIf condition: BinaryExpr
-                    lhs: FieldExpr
-                      base: NameRef "u"
-                      field: "age"
-                    op: GtEq ">="
-                    rhs: NameRef "min_age"
-          FnDef
-            name: Name "host_for"
-            params: ParamList
-              Param
-                name: Name "stage"
-            block: Block
-              ReturnStmt value: CallExpr
-                callee: NameRef "trim"
-                args: ArgList
-                  CommandSubst chain: FallbackChain
+              FnDef
+                name: Name "deploy_to"
+                params: ParamList
+                  Param
+                    name: Name "host"
+                  Param
+                    name: Name "stage"
+                block: Block
+                  CommandStmt chain: FallbackChain
                     Pipeline
                       Command
                         head: CommandHead arg: Word
-                          Text "lookup-host"
+                          Text "rsync"
                         args:
                           Word
+                            Text "-a"
+                          Word
+                            Text "./dist"
+                          Word
+                            Var "$host"
+                            Text ":/srv/"
                             Var "$stage"
-          LetStmt
-            name: Name "names"
-            value: CallExpr
-              callee: NameRef "adults"
-              args: ArgList
-                NameRef "users"
-                NamedArg
-                  name: ParamRef "min_age"
-                  value: Literal Int "21"
-    "#]],
-    );
-}
-
-#[test]
-fn script_args() {
-    check(
-        DocExample::SCRIPT_ARGS.src,
-        &expect![[r#"
-        SourceFile
-          ArgsDecl signature: Signature
-            PositionalParam "stage"
-            SwitchParam
-              long: "--dry"
-    "#]],
+        "#]],
     );
 }
 
 #[test]
 fn shorthands() {
-    check(
-        DocExample::SHORTHANDS.src,
+    check_file(
+        &DocExample::SHORTHANDS.script(),
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "out"
-            value: FallbackExpr
-              value: CommandSubst chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "git"
-                    args:
-                      Word
-                        Text "describe"
-              fallback: DqString
-                Text "none"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "fail"
-                args:
-                  Word
-                    DqString
-                      Text "msg"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "raise"
-                args:
-                  Word
-                    Var "$e"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "exit"
-                args:
-                  Word
-                    Text "1"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "out"
+                    value: FallbackExpr
+                      value: CommandSubst chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "git"
+                            args:
+                              Word
+                                Text "describe"
+                      fallback: DqString
+                        Text "none"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "fail"
+                        args:
+                          Word
+                            DqString
+                              Text "msg"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "raise"
+                        args:
+                          Word
+                            Var "$e"
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "exit"
+                        args:
+                          Word
+                            Text "1"
+        "#]],
     );
 }
 
@@ -818,11 +934,15 @@ fn let_without_value() {
     check(
         "let x =\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: Missing <- error 7..7: expected an expression, found the end of the line
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: Missing <- error 20..20: expected an expression, found the end of the line
+        "#]],
     );
 }
 
@@ -830,12 +950,16 @@ fn let_without_value() {
 fn let_without_anything() {
     check(
         "let\n",
-        &expect![[r"
-        SourceFile
-          LetStmt
-            name: Missing <- error 3..3: expected a name, found the end of the line
-            value: Missing <- error 3..3: expected a name, found the end of the line
-    "]],
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Missing <- error 16..16: expected a name, found the end of the line
+                    value: Missing <- error 16..16: expected a name, found the end of the line
+        "#]],
     );
 }
 
@@ -844,11 +968,15 @@ fn set_invalid_place() {
     check(
         "set f(x) = 1\n",
         &expect![[r#"
-        SourceFile
-          SetStmt
-            place: Missing <- error 4..8: the target must be a name, a field or an index
-            value: Literal Int "1"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  SetStmt
+                    place: Missing <- error 17..21: the target must be a name, a field or an index
+                    value: Literal Int "1"
+        "#]],
     );
 }
 
@@ -861,24 +989,28 @@ unset a[]
 ",
         &expect![[r#"
             SourceFile
-              SetStmt
-                place: Place target: FieldPlace
-                  base: IndexPlace
-                    base: FieldPlace
-                      base: NameRef "a"
-                      field: "b"
-                    index: BinaryExpr
-                      lhs: NameRef "c"
-                      op: Add "+"
-                      rhs: Literal Int "1"
-                  field: "d"
-                value: Literal Int "1"
-              UnsetStmt place: Place target: FieldPlace
-                base: NameRef "a"
-                field: Missing <- error 29..29: expected a field name, found the end of the line
-              UnsetStmt place: Place target: IndexPlace
-                base: NameRef "a"
-                index: Missing <- error 38..38: expected an expression, found `]`
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  SetStmt
+                    place: Place target: FieldPlace
+                      base: IndexPlace
+                        base: FieldPlace
+                          base: NameRef "a"
+                          field: "b"
+                        index: BinaryExpr
+                          lhs: NameRef "c"
+                          op: Add "+"
+                          rhs: Literal Int "1"
+                      field: "d"
+                    value: Literal Int "1"
+                  UnsetStmt place: Place target: FieldPlace
+                    base: NameRef "a"
+                    field: Missing <- error 46..46: expected a field name, found the end of the line
+                  UnsetStmt place: Place target: IndexPlace
+                    base: NameRef "a"
+                    index: Missing <- error 59..59: expected an expression, found `]`
         "#]],
     );
 }
@@ -891,13 +1023,17 @@ fn return_begun_but_broken() {
                 return )
         "},
         &expect![[r#"
-        SourceFile
-          FnDef
-            name: Name "f"
-            params: ParamList
-            block: Block
-              ReturnStmt value: Missing <- lex error 18..19: this `)` doesn't close any open bracket
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  FnDef
+                    name: Name "f"
+                    params: ParamList
+                    block: Block
+                      ReturnStmt value: Missing <- lex error 35..36: this `)` doesn't close any open bracket
+        "#]],
     );
 }
 
@@ -909,13 +1045,17 @@ fn return_bare() {
                 return
         "},
         &expect![[r#"
-        SourceFile
-          FnDef
-            name: Name "f"
-            params: ParamList
-            block: Block
-              ReturnStmt
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  FnDef
+                    name: Name "f"
+                    params: ParamList
+                    block: Block
+                      ReturnStmt
+        "#]],
     );
 }
 
@@ -927,18 +1067,22 @@ fn param_default_missing() {
                 return a
         "},
         &expect![[r#"
-        SourceFile
-          FnDef
-            name: Name "f"
-            params: ParamList
-              Param
-                name: Name "a"
-              Param
-                name: Name "b"
-                default: Missing <- error 11..11: expected an expression, found `)`
-            block: Block
-              ReturnStmt value: NameRef "a"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  FnDef
+                    name: Name "f"
+                    params: ParamList
+                      Param
+                        name: Name "a"
+                      Param
+                        name: Name "b"
+                        default: Missing <- error 24..24: expected an expression, found `)`
+                    block: Block
+                      ReturnStmt value: NameRef "a"
+        "#]],
     );
 }
 
@@ -950,14 +1094,18 @@ fn if_without_block() {
             let y = 1
         "},
         &expect![[r#"
-        SourceFile
-          IfStmt
-            condition: NameRef "x"
-            block: Missing <- error 5..5: expected an indented block, found `let`
-          LetStmt
-            name: Name "y"
-            value: Literal Int "1"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  IfStmt
+                    condition: NameRef "x"
+                    block: Missing <- error 18..18: expected an indented block, found `let`
+                  LetStmt
+                    name: Name "y"
+                    value: Literal Int "1"
+        "#]],
     );
 }
 
@@ -965,13 +1113,17 @@ fn if_without_block() {
 fn for_missing_pieces() {
     check(
         "for in\n",
-        &expect![[r"
-        SourceFile
-          ForStmt
-            name: Missing <- error 3..3: expected a name, found `in`
-            iterable: Missing <- error 6..6: expected an expression, found the end of the line
-            block: Missing <- error 7..7: expected an indented block, found the end of the file
-    "]],
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  ForStmt
+                    name: Missing <- error 16..16: expected a name, found `in`
+                    iterable: Missing <- error 19..19: expected an expression, found the end of the line
+                    block: Missing <- error 20..20: expected an indented block, found the end of the block
+        "#]],
     );
 }
 
@@ -980,14 +1132,18 @@ fn binary_missing_operand() {
     check(
         "let x = a +\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: BinaryExpr
-              lhs: NameRef "a"
-              op: Add "+"
-              rhs: Missing <- error 11..11: expected an expression, found the end of the line
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: BinaryExpr
+                      lhs: NameRef "a"
+                      op: Add "+"
+                      rhs: Missing <- error 24..24: expected an expression, found the end of the line
+        "#]],
     );
 }
 
@@ -996,16 +1152,20 @@ fn not_of_in() {
     check(
         "let x = not a in b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: PrefixExpr
-              op: Not "not"
-              operand: BinaryExpr
-                lhs: NameRef "a"
-                op: In "in"
-                rhs: NameRef "b"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: PrefixExpr
+                      op: Not "not"
+                      operand: BinaryExpr
+                        lhs: NameRef "a"
+                        op: In "in"
+                        rhs: NameRef "b"
+        "#]],
     );
 }
 
@@ -1014,13 +1174,17 @@ fn field_missing_name() {
     check(
         "let x = a.\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: FieldExpr
-              base: NameRef "a"
-              field: Missing <- error 10..10: expected a field name, found the end of the line
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: FieldExpr
+                      base: NameRef "a"
+                      field: Missing <- error 23..23: expected a field name, found the end of the line
+        "#]],
     );
 }
 
@@ -1029,13 +1193,17 @@ fn index_missing() {
     check(
         "let x = a[]\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: IndexExpr
-              base: NameRef "a"
-              index: Missing <- error 10..10: expected an expression, found `]`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: IndexExpr
+                      base: NameRef "a"
+                      index: Missing <- error 23..23: expected an expression, found `]`
+        "#]],
     );
 }
 
@@ -1044,14 +1212,18 @@ fn list_missing_elements() {
     check(
         "let x = [1, , 3]\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: ListExpr
-              Literal Int "1"
-              Missing <- error 11..11: expected an expression, found `,`
-              Literal Int "3"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: ListExpr
+                      Literal Int "1"
+                      Missing <- error 24..24: expected an expression, found `,`
+                      Literal Int "3"
+        "#]],
     );
 }
 
@@ -1060,16 +1232,20 @@ fn call_missing_args() {
     check(
         "f(1, , n = )\n",
         &expect![[r#"
-        SourceFile
-          ExprStmt expr: CallExpr
-            callee: NameRef "f"
-            args: ArgList
-              Literal Int "1"
-              Missing <- error 4..4: expected an expression, found `,`
-              NamedArg
-                name: ParamRef "n"
-                value: Missing <- error 10..10: expected an expression, found `)`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  ExprStmt expr: CallExpr
+                    callee: NameRef "f"
+                    args: ArgList
+                      Literal Int "1"
+                      Missing <- error 17..17: expected an expression, found `,`
+                      NamedArg
+                        name: ParamRef "n"
+                        value: Missing <- error 23..23: expected an expression, found `)`
+        "#]],
     );
 }
 
@@ -1079,18 +1255,22 @@ fn map_missing_pieces() {
         "let m = {a: , : 2, c}\n",
         &expect![[r#"
             SourceFile
-              LetStmt
-                name: Name "m"
-                value: MapExpr
-                  MapEntry
-                    key: MapKey kind: Bare "a"
-                    value: Missing <- error 11..11: expected an expression, found `,`
-                  MapEntry
-                    key: Missing <- error 13..13: expected a map key (a name or a string), found `:`
-                    value: Literal Int "2"
-                  MapEntry
-                    key: MapKey kind: Bare "c"
-                    value: Missing <- error 20..20: expected `:`, found `}`
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "m"
+                    value: MapExpr
+                      MapEntry
+                        key: MapKey kind: Bare "a"
+                        value: Missing <- error 24..24: expected an expression, found `,`
+                      MapEntry
+                        key: Missing <- error 26..26: expected a map key (a name or a string), found `:`
+                        value: Literal Int "2"
+                      MapEntry
+                        key: MapKey kind: Bare "c"
+                        value: Missing <- error 33..33: expected `:`, found `}`
         "#]],
     );
 }
@@ -1100,14 +1280,18 @@ fn if_expr_without_else() {
     check(
         "let x = if a then b\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: IfExpr
-              condition: NameRef "a"
-              then_branch: ThenBranch value: NameRef "b"
-              else_branch: Missing <- error 19..19: expected `else` (an `if` expression must have both branches), found the end of the line
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: IfExpr
+                      condition: NameRef "a"
+                      then_branch: ThenBranch value: NameRef "b"
+                      else_branch: Missing <- error 32..32: expected `else` (an `if` expression must have both branches), found the end of the line
+        "#]],
     );
 }
 
@@ -1116,27 +1300,31 @@ fn env_assigns_and_a_misplaced_redirect() {
     check(
         "A=1 B= >f cmd\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                env_assigns:
-                  EnvAssign
-                    name: "A"
-                    value: WordParts
-                      Text "1"
-                  EnvAssign
-                    name: "B"
-                misplaced_redirects:
-                  Redirect
-                    op: Out ">"
-                    target: Word
-                      Text "f"
-                head: CommandHead arg: Word
-                  Text "cmd"
-        diagnostics:
-          error 7..9: a command must start with its name: put redirects after it, as in `echo hi > out`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        env_assigns:
+                          EnvAssign
+                            name: "A"
+                            value: WordParts
+                              Text "1"
+                          EnvAssign
+                            name: "B"
+                        misplaced_redirects:
+                          Redirect
+                            op: Out ">"
+                            target: Word
+                              Text "f"
+                        head: CommandHead arg: Word
+                          Text "cmd"
+            diagnostics:
+              error 20..22: a command must start with its name: put redirects after it, as in `echo hi > out`
+        "#]],
     );
 }
 
@@ -1154,34 +1342,38 @@ fn if_elif_else() {
         "},
         &expect![[r#"
             SourceFile
-              IfStmt
-                condition: NameRef "a"
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
-                    Pipeline
-                      Command
-                        head: CommandHead arg: Word
-                          Text "b"
-                elif_clauses:
-                  ElifClause
-                    condition: PrefixExpr
-                      op: Not "not"
-                      operand: NameRef "c"
+                  IfStmt
+                    condition: NameRef "a"
                     block: Block
                       CommandStmt chain: FallbackChain
                         Pipeline
                           Command
                             head: CommandHead arg: Word
-                              Text "d"
-                  ElifClause
-                    condition: Missing <- error 32..32: expected an expression, found the end of the line
-                    block: Missing <- error 33..33: expected an indented block, found `else`
-                else_clause: ElseClause block: Block
-                  CommandStmt chain: FallbackChain
-                    Pipeline
-                      Command
-                        head: CommandHead arg: Word
-                          Text "e"
+                              Text "b"
+                    elif_clauses:
+                      ElifClause
+                        condition: PrefixExpr
+                          op: Not "not"
+                          operand: NameRef "c"
+                        block: Block
+                          CommandStmt chain: FallbackChain
+                            Pipeline
+                              Command
+                                head: CommandHead arg: Word
+                                  Text "d"
+                      ElifClause
+                        condition: Missing <- error 61..61: expected an expression, found the end of the line
+                        block: Missing <- error 62..62: expected an indented block, found `else`
+                    else_clause: ElseClause block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "e"
         "#]],
     );
 }
@@ -1191,18 +1383,22 @@ fn prefix_exprs() {
     check(
         "let x = -n + (not b)\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: BinaryExpr
-              lhs: PrefixExpr
-                op: Neg "-"
-                operand: NameRef "n"
-              op: Add "+"
-              rhs: ParenExpr expr: PrefixExpr
-                op: Not "not"
-                operand: NameRef "b"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: BinaryExpr
+                      lhs: PrefixExpr
+                        op: Neg "-"
+                        operand: NameRef "n"
+                      op: Add "+"
+                      rhs: ParenExpr expr: PrefixExpr
+                        op: Not "not"
+                        operand: NameRef "b"
+        "#]],
     );
 }
 
@@ -1211,22 +1407,26 @@ fn not_of_in_and_or() {
     check(
         "let x = not a in b or c in d\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: BinaryExpr
-              lhs: PrefixExpr
-                op: Not "not"
-                operand: BinaryExpr
-                  lhs: NameRef "a"
-                  op: In "in"
-                  rhs: NameRef "b"
-              op: Or "or"
-              rhs: BinaryExpr
-                lhs: NameRef "c"
-                op: In "in"
-                rhs: NameRef "d"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: BinaryExpr
+                      lhs: PrefixExpr
+                        op: Not "not"
+                        operand: BinaryExpr
+                          lhs: NameRef "a"
+                          op: In "in"
+                          rhs: NameRef "b"
+                      op: Or "or"
+                      rhs: BinaryExpr
+                        lhs: NameRef "c"
+                        op: In "in"
+                        rhs: NameRef "d"
+        "#]],
     );
 }
 
@@ -1235,13 +1435,17 @@ fn var_ref_is_reported_in_an_expression() {
     check(
         "let x = $n\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: VarRef "$n"
-        diagnostics:
-          error 8..10: use a bare name here: write `name`, not `$name`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: VarRef "$n"
+            diagnostics:
+              error 21..23: use a bare name here: write `name`, not `$name`
+        "#]],
     );
 }
 
@@ -1250,17 +1454,21 @@ fn command_without_head() {
     check(
         "> out\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                misplaced_redirects:
-                  Redirect
-                    op: Out ">"
-                    target: Word
-                      Text "out"
-                head: Missing <- error 0..5: there is no command to run: redirects must follow one, as in `echo hi > out`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        misplaced_redirects:
+                          Redirect
+                            op: Out ">"
+                            target: Word
+                              Text "out"
+                        head: Missing <- error 13..18: there is no command to run: redirects must follow one, as in `echo hi > out`
+        "#]],
     );
 }
 
@@ -1269,17 +1477,21 @@ fn env_without_command() {
     check(
         "A=1\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                env_assigns:
-                  EnvAssign
-                    name: "A"
-                    value: WordParts
-                      Text "1"
-                head: Missing <- error 0..3: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        env_assigns:
+                          EnvAssign
+                            name: "A"
+                            value: WordParts
+                              Text "1"
+                        head: Missing <- error 13..16: an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment
+        "#]],
     );
 }
 
@@ -1288,17 +1500,21 @@ fn redirect_without_target() {
     check(
         "echo >\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Redirect
-                    op: Out ">"
-                    target: Missing <- error 6..6: expected a redirect target, found the end of the line
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Redirect
+                            op: Out ">"
+                            target: Missing <- error 19..19: expected a redirect target, found the end of the line
+        "#]],
     );
 }
 
@@ -1307,26 +1523,30 @@ fn redirects() {
     check(
         "echo a 2>&1 > out <<< $x\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Text "a"
-                  Redirect
-                    op: FdDup "2>&1"
-                  Redirect
-                    op: Out ">"
-                    target: Word
-                      Text "out"
-                  Redirect
-                    op: HereString "<<<"
-                    target: Word
-                      Var "$x"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Word
+                            Text "a"
+                          Redirect
+                            op: FdDup "2>&1"
+                          Redirect
+                            op: Out ">"
+                            target: Word
+                              Text "out"
+                          Redirect
+                            op: HereString "<<<"
+                            target: Word
+                              Var "$x"
+        "#]],
     );
 }
 
@@ -1335,45 +1555,49 @@ fn args_of_every_kind() {
     check(
         "A= B=1 echo ...$xs ...(f(1)) (a + 1) \"x${y}$(z)\\n\" 'raw' ''\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                env_assigns:
-                  EnvAssign
-                    name: "A"
-                  EnvAssign
-                    name: "B"
-                    value: WordParts
-                      Text "1"
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Spread operand: WordParts
-                    Var "$xs"
-                  Spread operand: ParenExpr expr: CallExpr
-                    callee: NameRef "f"
-                    args: ArgList
-                      Literal Int "1"
-                  ExprArg paren: ParenExpr expr: BinaryExpr
-                    lhs: NameRef "a"
-                    op: Add "+"
-                    rhs: Literal Int "1"
-                  Word
-                    DqString
-                      Text "x"
-                      Interp expr: NameRef "y"
-                      CommandSubst chain: FallbackChain
-                        Pipeline
-                          Command
-                            head: CommandHead arg: Word
-                              Text "z"
-                      Escape "\\n"
-                  Word
-                    SqString text: "raw"
-                  Word
-                    SqString
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        env_assigns:
+                          EnvAssign
+                            name: "A"
+                          EnvAssign
+                            name: "B"
+                            value: WordParts
+                              Text "1"
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Spread operand: WordParts
+                            Var "$xs"
+                          Spread operand: ParenExpr expr: CallExpr
+                            callee: NameRef "f"
+                            args: ArgList
+                              Literal Int "1"
+                          ExprArg paren: ParenExpr expr: BinaryExpr
+                            lhs: NameRef "a"
+                            op: Add "+"
+                            rhs: Literal Int "1"
+                          Word
+                            DqString
+                              Text "x"
+                              Interp expr: NameRef "y"
+                              CommandSubst chain: FallbackChain
+                                Pipeline
+                                  Command
+                                    head: CommandHead arg: Word
+                                      Text "z"
+                              Escape "\\n"
+                          Word
+                            SqString text: "raw"
+                          Word
+                            SqString
+        "#]],
     );
 }
 
@@ -1382,14 +1606,18 @@ fn subst_without_command() {
     check(
         "let x = $()\n",
         &expect![[r#"
-        SourceFile
-          LetStmt
-            name: Name "x"
-            value: CommandSubst chain: FallbackChain
-              Pipeline
-                Command
-                  head: Missing <- error 10..10: expected a command, found `)`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  LetStmt
+                    name: Name "x"
+                    value: CommandSubst chain: FallbackChain
+                      Pipeline
+                        Command
+                          head: Missing <- error 23..23: expected a command, found `)`
+        "#]],
     );
 }
 
@@ -1398,16 +1626,20 @@ fn interp_without_expr() {
     check(
         "echo ${}\n",
         &expect![[r#"
-        SourceFile
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Interp expr: Missing <- error 7..7: expected an expression, found `}`
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Word
+                            Interp expr: Missing <- error 20..20: expected an expression, found `}`
+        "#]],
     );
 }
 
@@ -1421,28 +1653,32 @@ fn signature_flags() {
         &expect![[r#"
             SourceFile
               CmdDef
-                name: CmdName "c"
+                name: CmdName "main"
                 signature: Signature
-                  SwitchParam
-                    short: "-v"
-                    long: Missing <- error 6..8: a short flag must have a long name, as in `-v/--verbose`
-                  SwitchParam
-                    short: "-w"
-                    long: Missing <- error 12..12: expected a long flag like `--verbose`, found the end of the word
-                  RestParam name: Missing <- lex error 16..17: unexpected `2` in a signature: each word must be a name, `...name` or a flag
-                  OptionParam
-                    long: "--sep"
-                  OptionParam
-                    short: "-x"
-                    long: "--x-long"
-                    default: WordParts
-                      Text "1"
                 block: Block
-                  CommandStmt chain: FallbackChain
-                    Pipeline
-                      Command
-                        head: CommandHead arg: Word
-                          Text "echo"
+                  CmdDef
+                    name: CmdName "c"
+                    signature: Signature
+                      SwitchParam
+                        short: "-v"
+                        long: Missing <- error 19..21: a short flag must have a long name, as in `-v/--verbose`
+                      SwitchParam
+                        short: "-w"
+                        long: Missing <- error 25..25: expected a long flag like `--verbose`, found the end of the word
+                      RestParam name: Missing <- lex error 29..30: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+                      OptionParam
+                        long: "--sep"
+                      OptionParam
+                        short: "-x"
+                        long: "--x-long"
+                        default: WordParts
+                          Text "1"
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "echo"
         "#]],
     );
 }
@@ -1455,17 +1691,21 @@ fn cmd_without_name() {
                 echo
         "},
         &expect![[r#"
-        SourceFile
-          CmdDef
-            name: Missing <- error 3..3: expected a name, found the end of the line
-            signature: Signature
-            block: Block
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "echo"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CmdDef
+                    name: Missing <- error 16..16: expected a name, found the end of the line
+                    signature: Signature
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "echo"
+        "#]],
     );
 }
 
@@ -1475,16 +1715,20 @@ fn invalid_word_part() {
         "echo report(1).pdf\n",
         &expect![[r#"
             SourceFile
-              CommandStmt chain: FallbackChain
-                Pipeline
-                  Command
-                    head: CommandHead arg: Word
-                      Text "echo"
-                    args:
-                      Word
-                        Text "report"
-                        Invalid "(1)" <- lex error 11..14: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
-                        Text ".pdf"
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "echo"
+                        args:
+                          Word
+                            Text "report"
+                            Invalid "(1)" <- lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+                            Text ".pdf"
         "#]],
     );
 }
@@ -1496,23 +1740,33 @@ fn orphan_else_is_skipped() {
             else
                 echo
         "},
-        &expect![[r"
+        &expect![[r#"
             SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
             diagnostics:
-              error 0..4: `else` must follow an `if` or `elif` block
-        "]],
+              error 13..17: `else` must follow an `if` or `elif` block
+        "#]],
     );
 }
 
 #[test]
 fn missing_and_invalid_pieces_name_their_diagnostics() {
-    let tree = common::parse(indoc! {"
+    let tree = common::parse(&in_main(indoc! {"
         let x =
         echo a(b
-    "});
-    let mut statements = ast::SourceFile::cast(tree.root())
+    "}));
+    let Some(ast::Item::Cmd(main)) = ast::SourceFile::cast(tree.root())
         .expect("the root is a SourceFile")
-        .statements();
+        .items()
+        .next()
+    else {
+        panic!("the first item is `cmd main`");
+    };
+    let block = main.block().into_result().expect("main has a block");
+    let mut statements = block.statements();
     let Some(ast::Stmt::Let(stmt)) = statements.next() else {
         panic!("the first statement is a `let`");
     };
@@ -1522,7 +1776,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         .expect_err("the value is missing");
     assert_eq!(
         ast_printer::describe(tree.diagnostic(missing.cause())),
-        "error 7..7: expected an expression, found the end of the line"
+        "error 20..20: expected an expression, found the end of the line"
     );
     assert_eq!(
         stmt.name().into_result().map(|name| name.name().text()),
@@ -1556,7 +1810,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
     assert_eq!(invalid.syntax().text(), "(b");
     assert_eq!(
         ast_printer::describe(tree.diagnostic(invalid.cause())),
-        "lex error 14..16: `(` must start a word, where it opens an `(expr)` argument; quote it \
+        "lex error 31..33: `(` must start a word, where it opens an `(expr)` argument; quote it \
          inside a word, as in 'report(1).pdf'"
     );
 }

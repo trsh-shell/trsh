@@ -61,6 +61,10 @@ pub enum ParseErrorKind {
     NoCommand,
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
+    /// A statement other than a definition at the top level.
+    StatementAtTopLevel,
+    /// A `cmd` or `fn` in a block other than a `cmd`'s.
+    DefinitionInBlock,
 }
 
 /// What the parser was looking for.
@@ -132,8 +136,7 @@ impl Reserved {
             | StmtKeyword::Cmd
             | StmtKeyword::Fn
             | StmtKeyword::Return
-            | StmtKeyword::Default
-            | StmtKeyword::Args => None,
+            | StmtKeyword::Default => None,
         }
     }
 
@@ -206,6 +209,12 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::NotSupportedYet { keyword } => {
                 write!(f, "`{}` is not supported yet", keyword.text())
             }
+            ParseErrorKind::StatementAtTopLevel => f.write_str(
+                "only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            ),
+            ParseErrorKind::DefinitionInBlock => f.write_str(
+                "a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+            ),
         }
     }
 }

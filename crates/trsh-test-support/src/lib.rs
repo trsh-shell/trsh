@@ -43,8 +43,38 @@ doc_examples! {
     CMD_DEPLOY = "cmd_deploy",
     SUBCOMMANDS = "subcommands",
     FUNCTIONS = "functions",
-    SCRIPT_ARGS = "script_args",
+    SCRIPT = "script",
     SHORTHANDS = "shorthands",
+}
+
+impl DocExample {
+    /// The example as a script: lines of a `cmd` body, as the design doc's examples are unless
+    /// they define `cmd main`, go in one.
+    pub fn script(self) -> String {
+        if self.src.lines().any(defines_main) {
+            self.src.to_owned()
+        } else {
+            in_main(self.src)
+        }
+    }
+}
+
+/// Whether `line` starts `cmd main`: `cmd`, then the name `main` as a whole word.
+fn defines_main(line: &str) -> bool {
+    line.strip_prefix("cmd main")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+}
+
+/// `body`, lines of a `cmd` body, as a script: in `cmd main`, each line indented one level.
+pub fn in_main(body: &str) -> String {
+    let mut script = String::from("cmd main\n");
+    for line in body.split_inclusive('\n') {
+        if !line.trim_end_matches(['\r', '\n']).is_empty() {
+            script.push_str("    ");
+        }
+        script.push_str(line);
+    }
+    script
 }
 
 /// The char boundary at or before `pos` wrapped into `text`, so any `usize` a strategy
@@ -84,11 +114,12 @@ pub fn syntax_heavy() -> impl Strategy<Value = String> {
     .expect("the regex is valid")
 }
 
-/// A doc example with [`syntax_heavy`] text inserted at any place.
+/// A doc example, [as a script](DocExample::script), with [`syntax_heavy`] text inserted at
+/// any place.
 pub fn doc_example_with_inserted_text() -> impl Strategy<Value = String> {
     (any::<usize>(), any::<usize>(), syntax_heavy()).prop_map(|(index, pos, text)| {
         let examples = doc_examples();
-        insert_wrapped(examples[index % examples.len()].src, pos, &text)
+        insert_wrapped(&examples[index % examples.len()].script(), pos, &text)
     })
 }
 
@@ -121,17 +152,23 @@ pub fn deep_nesting() -> impl Strategy<Value = String> {
         .prop_map(|(units, tail)| format!("let x = {}{tail}", units.concat()))
 }
 
-/// `fn`s nested `depth` deep, the innermost reading and setting a variable declared outside
-/// all of them. Each level is indented one more, so a chain of them can't be one repeated
-/// unit as in [`CHAINS`].
-pub fn nested_fns(depth: usize) -> String {
-    let mut src = String::from("let x = 1\n");
-    for level in 0..depth {
+/// `cmd main` and subcommands nested `depth` deep in it, the innermost with a `fn` reading and
+/// setting a variable declared in `main`. Each level is indented one more, so a chain of them
+/// can't be one repeated unit as in [`CHAINS`].
+pub fn nested_cmds(depth: usize) -> String {
+    let mut src = String::from("cmd main\n    let x = 1\n");
+    for level in 1..=depth {
         src.push_str(&"    ".repeat(level));
-        src.push_str("fn f()\n");
+        src.push_str("cmd c\n");
     }
-    for line in ["set x = x\n", "return x\n"] {
-        src.push_str(&"    ".repeat(depth));
+    let lines = [
+        (1, "fn f()\n"),
+        (2, "set x = x\n"),
+        (2, "return x\n"),
+        (1, "f()\n"),
+    ];
+    for (indent, line) in lines {
+        src.push_str(&"    ".repeat(depth + indent));
         src.push_str(line);
     }
     src

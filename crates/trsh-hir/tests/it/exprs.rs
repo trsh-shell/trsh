@@ -3,14 +3,15 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::check;
+use crate::common::{check, check_file};
 
 #[test]
 fn literals() {
     check(
         "let x = [1, 1.5, true, false, null, 'raw', \"\"]\n",
         &expect![[r#"
-            let x#0 = [1, 1.5, true, false, null, "raw", ""]
+            cmd main@d0
+                let x#0 = [1, 1.5, true, false, null, "raw", ""]
         "#]],
     );
 }
@@ -25,17 +26,18 @@ fn operators() {
             let z = a || a
         "},
         &expect![[r"
-            let a#0 = 1
-            let x#1 = ((a#0 + (a#0 * a#0)) or (a#0 and (((((((a#0 == a#0) != a#0) < a#0) <= a#0) > a#0) >= a#0) in (a#0 - (((a#0 / a#0) // a#0) % a#0)))))
-            let y#2 = (-(not a#0))
-            let z#3 = (a#0 || a#0)
-            error 44..46: comparisons must not be chained: combine them with `and`
-            error 49..50: comparisons must not be chained: combine them with `and`
-            error 53..55: comparisons must not be chained: combine them with `and`
-            error 58..59: comparisons must not be chained: combine them with `and`
-            error 62..64: comparisons must not be chained: combine them with `and`
-            error 67..69: comparisons must not be chained: combine them with `and`
-            error 99..102: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            cmd main@d0
+                let a#0 = 1
+                let x#1 = ((a#0 + (a#0 * a#0)) or (a#0 and (((((((a#0 == a#0) != a#0) < a#0) <= a#0) > a#0) >= a#0) in (a#0 - (((a#0 / a#0) // a#0) % a#0)))))
+                let y#2 = (-(not a#0))
+                let z#3 = (a#0 || a#0)
+            error 61..63: comparisons must not be chained: combine them with `and`
+            error 66..67: comparisons must not be chained: combine them with `and`
+            error 70..72: comparisons must not be chained: combine them with `and`
+            error 75..76: comparisons must not be chained: combine them with `and`
+            error 79..81: comparisons must not be chained: combine them with `and`
+            error 84..86: comparisons must not be chained: combine them with `and`
+            error 120..123: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
         "]],
     );
 }
@@ -48,8 +50,9 @@ fn parens_are_dropped() {
             let x = ((a + 1)) * (a)
         "},
         &expect![[r"
-            let a#0 = 1
-            let x#1 = ((a#0 + 1) * a#0)
+            cmd main@d0
+                let a#0 = 1
+                let x#1 = ((a#0 + 1) * a#0)
         "]],
     );
 }
@@ -62,9 +65,10 @@ fn lists_and_missing_elements() {
             let y = []
         "},
         &expect![[r"
-            let x#0 = [1, <error>, 3]
-            let y#1 = []
-            error 11..11: expected an expression, found `,`
+            cmd main@d0
+                let x#0 = [1, <error>, 3]
+                let y#1 = []
+            error 24..24: expected an expression, found `,`
         "]],
     );
 }
@@ -78,10 +82,11 @@ fn comprehension_scopes() {
             echo $y
         "},
         &expect![[r"
-            let xs#0 = [[1]]
-            let x#3 = [y#2 for x#1 in xs#0 for y#2 in x#1 if (y#2 > x#1[0])]
-            echo@prelude ${<error>}
-            lower error 67..69: `y` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let xs#0 = [[1]]
+                let x#3 = [y#2 for x#1 in xs#0 for y#2 in x#1 if (y#2 > x#1[0])]
+                echo@prelude ${<error>}
+            lower error 88..90: `y` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -95,8 +100,9 @@ fn a_comprehension_iterable_reads_the_outer_variable() {
             let y = [x for x in x]
         "},
         &expect![[r"
-            let x#0 = [1]
-            let y#2 = [x#1 for x#1 in x#0]
+            cmd main@d0
+                let x#0 = [1]
+                let y#2 = [x#1 for x#1 in x#0]
         "]],
     );
 }
@@ -110,16 +116,17 @@ fn comprehension_missing_pieces() {
             let z = [a for b in]
         "},
         &expect![[r"
-            let x#1 = [<error> for a#0 in <error>]
-            let y#2 = [<error> for <error> in (if <error> then <error> else <error>)]
-            let z#4 = [<error> for b#3 in <error>]
-            error 9..9: expected an expression, found `for`
-            error 35..35: expected a name, found `in`
-            error 41..41: expected an expression, found `]`
-            error 62..62: expected an expression, found `]`
-            lower error 18..19: `b` is not defined here: a name must be declared before it is used
-            lower error 30..31: `a` is not defined here: a name must be declared before it is used
-            lower error 52..53: `a` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let x#1 = [<error> for a#0 in <error>]
+                let y#2 = [<error> for <error> in (if <error> then <error> else <error>)]
+                let z#4 = [<error> for b#3 in <error>]
+            error 22..22: expected an expression, found `for`
+            error 52..52: expected a name, found `in`
+            error 58..58: expected an expression, found `]`
+            error 83..83: expected an expression, found `]`
+            lower error 31..32: `b` is not defined here: a name must be declared before it is used
+            lower error 47..48: `a` is not defined here: a name must be declared before it is used
+            lower error 73..74: `a` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -134,13 +141,14 @@ fn maps() {
             let z = {}
         "},
         &expect![[r#"
-            let k#0 = 1
-            let x#1 = {"k": k#0, "b": 2, "c${k#0}": 3}
-            let y#2 = {<error>: <error>, "d": <error>}
-            let z#3 = {}
-            error 52..52: expected a map key (a name or a string), found `:`
-            error 53..53: expected an expression, found `,`
-            error 57..57: expected `:`, found `}`
+            cmd main@d0
+                let k#0 = 1
+                let x#1 = {"k": k#0, "b": 2, "c${k#0}": 3}
+                let y#2 = {<error>: <error>, "d": <error>}
+                let z#3 = {}
+            error 73..73: expected a map key (a name or a string), found `:`
+            error 74..74: expected an expression, found `,`
+            error 78..78: expected `:`, found `}`
         "#]],
     );
 }
@@ -155,14 +163,15 @@ fn if_expr() {
             let z = if then else
         "},
         &expect![[r"
-            let c#0 = true
-            let x#1 = (if c#0 then 1 else (if c#0 then 2 else 3))
-            let y#2 = (if c#0 then 1 else <error>)
-            let z#3 = (if <error> then <error> else <error>)
-            error 76..76: expected `else` (an `if` expression must have both branches), found the end of the line
-            error 87..87: expected an expression, found `then`
-            error 92..92: expected an expression, found `else`
-            error 97..97: expected an expression, found the end of the line
+            cmd main@d0
+                let c#0 = true
+                let x#1 = (if c#0 then 1 else (if c#0 then 2 else 3))
+                let y#2 = (if c#0 then 1 else <error>)
+                let z#3 = (if <error> then <error> else <error>)
+            error 97..97: expected `else` (an `if` expression must have both branches), found the end of the line
+            error 112..112: expected an expression, found `then`
+            error 117..117: expected an expression, found `else`
+            error 122..122: expected an expression, found the end of the line
         "]],
     );
 }
@@ -177,12 +186,13 @@ fn field_index_call() {
             let z = a[]
         "},
         &expect![[r#"
-            let a#0 = {"b": [len@prelude]}
-            let x#1 = a#0.b[0](a#0, n = 1)
-            let y#2 = a#0.<error>
-            let z#3 = a#0[<error>]
-            error 54..54: expected a field name, found the end of the line
-            error 65..65: expected an expression, found `]`
+            cmd main@d0
+                let a#0 = {"b": [len@prelude]}
+                let x#1 = a#0.b[0](a#0, n = 1)
+                let y#2 = a#0.<error>
+                let z#3 = a#0[<error>]
+            error 75..75: expected a field name, found the end of the line
+            error 90..90: expected an expression, found `]`
         "#]],
     );
 }
@@ -196,11 +206,12 @@ fn call_args() {
             f(1, , n = , m = 2)
         "},
         &expect![[r"
-            fn f@d0(a#0, n#1 = 1)
-                return a#0
-            f@d0(1, <error>, n = <error>, m = 2)
-            error 32..32: expected an expression, found `,`
-            error 38..38: expected an expression, found `,`
+            cmd main@d0
+                fn f@d1(a#0, n#1 = 1)
+                    return a#0
+                f@d1(1, <error>, n = <error>, m = 2)
+            error 53..53: expected an expression, found `,`
+            error 59..59: expected an expression, found `,`
         "]],
     );
 }
@@ -213,37 +224,41 @@ fn var_in_expr() {
             let y = $x
         "},
         &expect![[r"
-            let x#0 = 1
-            let y#1 = x#0
-            error 18..20: use a bare name here: write `name`, not `$name`
+            cmd main@d0
+                let x#0 = 1
+                let y#1 = x#0
+            error 35..37: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
 
 #[test]
 fn strings_and_escapes() {
-    check(
+    check_file(
         indoc! {"
-            let x = 1
-            let s = \"a\\tb\\\\c\\\"d\\$e\\n$x${x + 1}$(echo hi)\"
-            let t = \"joined \\
+            cmd main
+                let x = 1
+                let s = \"a\\tb\\\\c\\\"d\\$e\\n$x${x + 1}$(echo hi)\"
+                let t = \"joined \\
             line\"
         "},
         &expect![[r#"
-            let x#0 = 1
-            let s#1 = "a\tb\\c\"d$e\n${x#0}${(x#0 + 1)}${$(echo@prelude hi)}"
-            let t#2 = "joined line"
+            cmd main@d0
+                let x#0 = 1
+                let s#1 = "a\tb\\c\"d$e\n${x#0}${(x#0 + 1)}${$(echo@prelude hi)}"
+                let t#2 = "joined line"
         "#]],
     );
 }
 
 #[test]
 fn a_line_continuation_with_crlf_in_a_string() {
-    check(
-        "let t = \"joined \\\r\nline\"\r\n",
+    check_file(
+        "cmd main\r\n    let t = \"joined \\\r\nline\"\r\n",
         &expect![[r#"
-        let t#0 = "joined line"
-    "#]],
+            cmd main@d0
+                let t#0 = "joined line"
+        "#]],
     );
 }
 
@@ -252,8 +267,9 @@ fn invalid_escape() {
     check(
         "let s = \"a\\qb\"\n",
         &expect![[r#"
-            let s#0 = "a<error>b"
-            lex error 10..12: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            cmd main@d0
+                let s#0 = "a<error>b"
+            lex error 23..25: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -266,9 +282,10 @@ fn subst() {
             let y = $()
         "},
         &expect![[r"
-            let x#0 = $(echo@prelude a | tr@path a b || echo@prelude c)
-            let y#1 = $(<error>)
-            error 47..47: expected a command, found `)`
+            cmd main@d0
+                let x#0 = $(echo@prelude a | tr@path a b || echo@prelude c)
+                let y#1 = $(<error>)
+            error 64..64: expected a command, found `)`
         "]],
     );
 }

@@ -62,7 +62,6 @@ pub enum NodeKind {
     /// The name of a `cmd`: `SigName WordEnd`.
     CmdName,
     FnDef,
-    ArgsDecl,
     DefaultBlock,
     Signature,
     /// `stage`

@@ -12,7 +12,7 @@ use trsh_syntax::{
     TokenKind,
 };
 use trsh_test_support::{
-    doc_example_with_inserted_text, doc_examples, proptest_config, syntax_heavy,
+    doc_example_with_inserted_text, doc_examples, in_main, proptest_config, syntax_heavy,
 };
 
 use crate::{ast_printer, common};
@@ -413,7 +413,6 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
-        NodeKind::ArgsDecl => &[T::ArgsKw, T::Newline],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
         NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
         NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],
@@ -556,6 +555,7 @@ proptest! {
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 
     #[test]
@@ -579,7 +579,7 @@ proptest! {
 #[test]
 fn every_doc_example() {
     for example in doc_examples() {
-        check_all(example.src);
+        check_all(&example.script());
     }
 }
 
@@ -624,8 +624,6 @@ else
     r"fn
 ",
     r"default
-",
-    r"args
 ",
     r"cmd c -v -w/ --dry -x/--long -y/=1 -z=2 --sep= ...rest ...2 name
     echo

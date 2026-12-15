@@ -113,7 +113,6 @@ impl<'t> Printer<'t> {
             | NodeKind::ReturnStmt
             | NodeKind::CmdDef
             | NodeKind::FnDef
-            | NodeKind::ArgsDecl
             | NodeKind::DefaultBlock => self.stmt(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
@@ -308,8 +307,15 @@ impl<'t> Printer<'t> {
 
     fn source_file(&mut self, file: ast::SourceFile<'t>) {
         self.node(file, "SourceFile", |p| {
-            p.items(file.statements(), Self::stmt);
+            p.items(file.items(), Self::item);
         });
+    }
+
+    fn item(&mut self, item: ast::Item<'t>) {
+        match item {
+            ast::Item::Cmd(def) => self.cmd_def(def),
+            ast::Item::Fn(def) => self.fn_def(def),
+        }
     }
 
     fn block(&mut self, block: ast::Block<'t>) {
@@ -350,9 +356,6 @@ impl<'t> Printer<'t> {
             }),
             ast::Stmt::Cmd(def) => self.cmd_def(def),
             ast::Stmt::Fn(def) => self.fn_def(def),
-            ast::Stmt::Args(decl) => self.inline(decl, "ArgsDecl", |p| {
-                p.part("signature", decl.signature(), Self::signature);
-            }),
             ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),

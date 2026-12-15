@@ -39,3 +39,13 @@ pub struct DefId {
     pub file: FileId,
     pub local: LocalDefId,
 }
+
+impl DefId {
+    /// The script's definition at `local`.
+    pub(crate) fn script(local: LocalDefId) -> DefId {
+        DefId {
+            file: FileId::Script,
+            local,
+        }
+    }
+}

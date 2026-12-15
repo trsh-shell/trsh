@@ -3,14 +3,14 @@
 use std::fmt::Write as _;
 
 use expect_test::expect;
-use trsh_hir::{BodyOwner, DefBody, DefKind, FileId, Prelude};
-use trsh_test_support::DocExample;
+use trsh_hir::{DefBody, DefKind, FileId, Prelude};
+use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{lower, parse};
 
 #[test]
 fn definitions_record_their_parent_children_and_body() {
-    let lowered = lower(&parse(DocExample::SUBCOMMANDS.src));
+    let lowered = lower(&parse(&DocExample::SUBCOMMANDS.script()));
     let mut out = String::new();
     for (local, def) in lowered.script.defs.iter_enumerated() {
         let name = def.name.expect("every definition is named");
@@ -30,27 +30,26 @@ fn definitions_record_their_parent_children_and_body() {
     for (id, body) in lowered.script.bodies.iter_enumerated() {
         writeln!(out, "body {}: {:?}", id.index(), body.owner).unwrap();
     }
-    writeln!(out, "root: {:?}", lowered.root).unwrap();
+    writeln!(out, "main: {:?}", lowered.main).unwrap();
     expect![[r"
-        d0 deploy: parent None, children [1, 2], body Body(3)
-        d1 prod: parent Some(0), children [], body Body(0)
-        d2 rollback: parent Some(0), children [], body Body(1)
-        body 0: Def(DefId { file: Script, local: 1 })
-        body 1: Def(DefId { file: Script, local: 2 })
-        body 2: Default { def: Some(DefId { file: Script, local: 0 }) }
-        body 3: Def(DefId { file: Script, local: 0 })
-        body 4: Script
-        root: 4
+        d0 main: parent None, children [1], body Body(4)
+        d1 deploy: parent Some(0), children [2, 3], body Body(3)
+        d2 prod: parent Some(1), children [], body Body(0)
+        d3 rollback: parent Some(1), children [], body Body(1)
+        body 0: Def(DefId { file: Script, local: 2 })
+        body 1: Def(DefId { file: Script, local: 3 })
+        body 2: Default { def: DefId { file: Script, local: 1 } }
+        body 3: Def(DefId { file: Script, local: 1 })
+        body 4: Def(DefId { file: Script, local: 0 })
+        main: Ok(DefId { file: Script, local: 0 })
     "]]
     .assert_eq(&out);
-    let root = &lowered.script.bodies[lowered.root];
-    assert_eq!(root.owner, BodyOwner::Script);
 }
 
 #[test]
 fn every_id_maps_to_its_source() {
     let src = "let xs = [1]\nfor x in xs\n    echo $x (x) >f\nset xs[0] = 2\n";
-    let lowered = lower(&parse(src));
+    let lowered = lower(&parse(&in_main(src)));
     let map = &lowered.source_map;
     let mut out = String::new();
     writeln!(out, "bindings: {:?}", map.bindings).unwrap();
@@ -63,14 +62,15 @@ fn every_id_maps_to_its_source() {
         writeln!(out, "  places: {:?}", body.places).unwrap();
     }
     expect![[r"
-        bindings: [Name@4..6, Name@17..18]
+        bindings: [Name@17..19, Name@34..35]
         body 0
-          stmts: [LetStmt@0..13, CommandStmt@29..44, ForStmt@13..44, SetStmt@44..58]
-          exprs: [Literal@10..11, ListExpr@9..12, NameRef@22..24, Var@34..36, NameRef@38..39, Literal@56..57, Literal@51..52]
-          commands: [Command@29..43]
-          args: [Word@29..33, Word@34..36, ExprArg@37..40, Word@42..43]
-          places: [NameRef@48..50, IndexPlace@48..53]
-    "]].assert_eq(&out);
+          stmts: [LetStmt@13..26, CommandStmt@50..65, ForStmt@30..65, SetStmt@69..83]
+          exprs: [Literal@23..24, ListExpr@22..25, NameRef@39..41, Var@55..57, NameRef@59..60, Literal@81..82, Literal@76..77]
+          commands: [Command@50..64]
+          args: [Word@50..54, Word@55..57, ExprArg@58..61, Word@63..64]
+          places: [NameRef@73..75, IndexPlace@73..78]
+    "]]
+    .assert_eq(&out);
 }
 
 #[test]
@@ -92,8 +92,7 @@ fn the_prelude() {
         writeln!(out, "{name}: {kind}").unwrap();
     }
     for binding in &file.bindings {
-        let def = binding.def.expect("a prelude binding is a parameter");
-        assert_eq!(def.file, FileId::Prelude);
+        assert_eq!(binding.def.file, FileId::Prelude);
     }
     expect![[r"
         len: fn, 1 params

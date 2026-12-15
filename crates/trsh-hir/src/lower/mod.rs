@@ -24,7 +24,7 @@ use ustr::Ustr;
 use crate::error::{LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Command, Def, DefBody, DefKind,
-    Expr, File, FileId, Namespace, Place, Stmt,
+    Expr, File, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
@@ -40,10 +40,9 @@ use scope::Scope;
 pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
     let root = ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile");
     let mut lowerer = Lowerer::new(prelude);
-    let root = lowerer.with_body(BodyOwner::Script, |l| {
-        Ok(l.lower_statements(root.statements()))
-    });
-    lowerer.finish(root)
+    lowerer.lower_items(root.items());
+    let main = lowerer.main();
+    lowerer.finish(main)
 }
 
 struct Lowerer<'p> {
@@ -123,7 +122,7 @@ impl<'t, 'p> Lowerer<'p> {
         }
     }
 
-    fn finish(self, root: BodyId) -> Lowered {
+    fn finish(self, main: Result<DefId, ErrorGuaranteed>) -> Lowered {
         assert!(self.open.is_empty(), "every body is closed");
         assert_eq!(self.scopes.len(), 1, "only the prelude's scope is left");
         assert_eq!(self.def, None);
@@ -132,7 +131,7 @@ impl<'t, 'p> Lowerer<'p> {
             IndexVec::from_vec(vec![Vec::new(); self.defs.len()]);
         for (local, slot) in self.defs.iter_enumerated() {
             if let Some(parent) = slot.parent {
-                children[parent.local].push(script_def(local));
+                children[parent.local].push(DefId::script(local));
             }
         }
         let defs = self
@@ -147,7 +146,7 @@ impl<'t, 'p> Lowerer<'p> {
                 bindings: self.bindings,
                 bodies: self.bodies,
             },
-            root,
+            main,
             source_map: self.source_map,
             errors: self.errors.finish(),
         }
@@ -200,6 +199,12 @@ impl<'t, 'p> Lowerer<'p> {
         assert_eq!(self.def, Some(def), "inner definitions are left");
         self.def = outer;
         result
+    }
+
+    /// The definition being lowered, which all code but the top level's definitions is in.
+    fn def_lowered(&self) -> DefId {
+        self.def
+            .expect("a script's top level holds only definitions, so code is in one")
     }
 
     /// Runs `f` one node deeper in the tree. Every recursion goes through here, so it never
@@ -260,7 +265,7 @@ impl<'t, 'p> Lowerer<'p> {
         let binding = Binding {
             name,
             kind,
-            def: self.def,
+            def: self.def_lowered(),
         };
         let id = alloc(
             &mut self.bindings,
@@ -313,13 +318,6 @@ fn alloc<'a, I: Idx, T>(
     let mapped = map.push(SyntaxPtr::new(from));
     assert_eq!(id, mapped, "each entry has a source");
     id
-}
-
-fn script_def(local: LocalDefId) -> DefId {
-    DefId {
-        file: FileId::Script,
-        local,
-    }
 }
 
 impl DefSlot {

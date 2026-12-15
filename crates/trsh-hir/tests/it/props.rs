@@ -6,7 +6,7 @@ use proptest::prelude::*;
 use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Prelude, Stmt};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
-    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, proptest_config,
+    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, proptest_config,
     syntax_heavy,
 };
 
@@ -44,7 +44,6 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
         Stmt::While { .. } => &[NodeKind::WhileStmt],
         Stmt::Return(_) => &[NodeKind::ReturnStmt],
         Stmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
-        Stmt::Args(_) => &[NodeKind::ArgsDecl],
         Stmt::Default(_) => &[NodeKind::DefaultBlock],
     }
 }
@@ -219,9 +218,12 @@ proptest! {
         check_all(&src);
     }
 
+    /// Text at the top level, where statements are reported and not lowered, and in `cmd
+    /// main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 
     #[test]
@@ -235,30 +237,30 @@ proptest! {
 
     #[test]
     fn deep_nesting_from_source(src in deep_nesting()) {
-        check_all(&src);
+        check_all(&in_main(&src));
     }
 }
 
 #[test]
 fn every_doc_example() {
     for example in doc_examples() {
-        check_all(example.src);
+        check_all(&example.script());
     }
 }
 
-/// Each chain 100,000 long, far past the parser's budget.
+/// Each chain 100,000 long, far past the parser's budget, in `cmd main`.
 #[test]
 fn chains_of_100_000() {
     for (head, unit) in CHAINS {
-        check_all(&format!("{head}{}", unit.repeat(100_000)));
+        check_all(&in_main(&format!("{head}{}", unit.repeat(100_000))));
     }
 }
 
-/// `fn`s nested a few levels deep, and far past the lexer's nesting limit.
+/// Subcommands nested a few levels deep, and far past the lexer's nesting limit.
 #[test]
-fn nested_fns() {
+fn nested_cmds() {
     for depth in [1, 2, 3, 1000] {
-        check_all(&trsh_test_support::nested_fns(depth));
+        check_all(&trsh_test_support::nested_cmds(depth));
     }
 }
 
@@ -269,7 +271,7 @@ fn the_chains_build_deep_trees() {
     let deepest = CHAINS
         .iter()
         .map(|(head, unit)| {
-            let tree = parse(&format!("{head}{}", unit.repeat(100_000)));
+            let tree = parse(&in_main(&format!("{head}{}", unit.repeat(100_000))));
             tree.root()
                 .descendants()
                 .filter_map(SyntaxElement::into_node)

@@ -13,7 +13,7 @@ f (x)
 iffy thing
 if-up eth0
 match.sh
-args=1 cmd
+for=1 cmd
 ",
         &expect![[r#"
             LetKw "let"
@@ -52,7 +52,7 @@ args=1 cmd
             WordText "match.sh"
             WordEnd
             Newline "\n"
-            EnvName "args"
+            EnvName "for"
             Eq "="
             WordText "1"
             WordEnd
@@ -1385,10 +1385,13 @@ fn signature_names_may_contain_dashes() {
 #[test]
 fn signature_default_is_a_command_word() {
     check(
-        r#"args --name="a b"c --empty= --x=$HOME/y
+        r#"cmd c --name="a b"c --empty= --x=$HOME/y
 "#,
         &expect![[r#"
-            ArgsKw "args"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "c"
+            WordEnd
             Whitespace " "
             LongFlag "--name"
             Eq "="
@@ -1490,7 +1493,6 @@ fn every_keyword_lexes_as_its_token() {
         ("with", TokenKind::WithKw),
         ("finally", TokenKind::FinallyKw),
         ("default", TokenKind::DefaultKw),
-        ("args", TokenKind::ArgsKw),
     ];
     for (text, kind) in statement {
         assert_eq!(
@@ -1549,4 +1551,43 @@ fn every_escape_unescapes_to_its_value() {
     }
     assert_eq!(trsh_lexer::unescape("\\\n"), "");
     assert_eq!(trsh_lexer::unescape("\\\r\n"), "");
+}
+
+/// `args` is no keyword: an ordinary name, in an expression, a command and a signature.
+#[test]
+fn args_is_an_ordinary_name() {
+    check(
+        r"let args = 1
+args one two
+cmd c ...args
+",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "args"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Int "1"
+            Newline "\n"
+            WordText "args"
+            WordEnd
+            Whitespace " "
+            WordText "one"
+            WordEnd
+            Whitespace " "
+            WordText "two"
+            WordEnd
+            Newline "\n"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "c"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "args"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
 }

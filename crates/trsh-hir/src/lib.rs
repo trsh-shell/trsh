@@ -2,10 +2,11 @@
 //!
 //! [`lower`] walks the typed AST views once, resolving each name as it goes (see the `lower`
 //! module), and gives the script's [`File`]: its definitions, its variables ([`Binding`]s),
-//! and its [`Body`]s. A body is code that runs as one unit, the script's top level, a `cmd`'s or
-//! `fn`'s body or a `default` block, and holds its statements, expressions, commands,
-//! arguments and places in arenas of its own, indexed by typed ids. Definitions and bindings
-//! are the file's, so a body can refer to those of the bodies around it.
+//! and its [`Body`]s, and its `cmd main`, which runs it. A script's top level holds only
+//! definitions. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
+//! block, and holds its statements, expressions, commands, arguments and places in arenas of
+//! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
+//! to those of the bodies around it.
 //!
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
 //! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
@@ -37,9 +38,9 @@ mod lower;
 mod prelude;
 mod source_map;
 
-use trsh_diag::Emitted;
+use trsh_diag::{Emitted, ErrorGuaranteed};
 
-pub use error::{LowerError, LowerErrorId, LowerErrorKind, Mutation};
+pub use error::{DefPlace, LowerError, LowerErrorId, LowerErrorKind, Mutation};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
@@ -52,8 +53,8 @@ pub use source_map::{BodySourceMap, SourceMap};
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
     pub script: File,
-    /// The script's top level.
-    pub root: BodyId,
+    /// The script's `cmd main`, which runs it; an error if it has none.
+    pub main: Result<DefId, ErrorGuaranteed>,
     pub source_map: SourceMap,
     pub errors: Emitted<LowerErrorIdx, LowerError>,
 }

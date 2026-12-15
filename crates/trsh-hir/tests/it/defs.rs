@@ -3,7 +3,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::check;
+use crate::common::{check, check_file};
 
 #[test]
 fn hoisted_definitions_are_called_before_them() {
@@ -17,12 +17,13 @@ fn hoisted_definitions_are_called_before_them() {
                 return n * 2
         "},
         &expect![[r"
-            greet@d0
-            let x#0 = twice@d1(2)
-            cmd greet@d0
-                echo@prelude hi
-            fn twice@d1(n#1)
-                return (n#1 * 2)
+            cmd main@d0
+                greet@d1
+                let x#0 = twice@d2(2)
+                cmd greet@d1
+                    echo@prelude hi
+                fn twice@d2(n#1)
+                    return (n#1 * 2)
         "]],
     );
 }
@@ -37,36 +38,43 @@ fn a_definition_sees_the_variables_above_it() {
             let after = 2
         "},
         &expect![[r"
-            let before#0 = 1
-            fn f@d0()  [captures before#0]
-                return (before#0 + <error>)
-            let after#1 = 2
-            lower error 42..47: `after` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                let before#0 = 1
+                fn f@d1()  [captures before#0]
+                    return (before#0 + <error>)
+                let after#1 = 2
+            lower error 63..68: `after` is not defined here: a name must be declared before it is used
         "]],
     );
 }
 
+/// A `cmd`'s definitions are in scope in its body only.
 #[test]
-fn definitions_are_scoped_to_their_block() {
+fn definitions_are_scoped_to_their_cmd() {
     check(
         indoc! {"
-            if true
+            cmd c
                 fn f()
                     return 1
-                cmd c
+                cmd d
                     echo
+                f()
+                d
             f()
-            c
+            d
         "},
         &expect![[r"
-            if true
-                fn f@d0()
-                    return 1
+            cmd main@d0
                 cmd c@d1
-                    echo@prelude
-            <error>()
-            c@path
-            lower error 59..60: `f` is not defined here: a name must be declared before it is used
+                    fn f@d2()
+                        return 1
+                    cmd d@d3
+                        echo@prelude
+                    f@d2()
+                    d@d3
+                <error>()
+                d@path
+            lower error 112..113: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -83,12 +91,13 @@ fn cmd_and_fn_namespaces_are_separate() {
             let y = x()
         "},
         &expect![[r"
-            cmd x@d0
-                echo@prelude cmd
-            fn x@d1()
-                return 1
-            x@d0
-            let y#0 = x@d1()
+            cmd main@d0
+                cmd x@d1
+                    echo@prelude cmd
+                fn x@d2()
+                    return 1
+                x@d1
+                let y#0 = x@d2()
         "]],
     );
 }
@@ -105,12 +114,13 @@ fn a_definition_shadows_the_prelude() {
             echo
         "},
         &expect![[r"
-            fn len@d0(x#0)
-                return 0
-            cmd echo@d1
-                printf@path hi
-            let n#1 = len@d0([])
-            echo@d1
+            cmd main@d0
+                fn len@d1(x#0)
+                    return 0
+                cmd echo@d2
+                    printf@path hi
+                let n#1 = len@d1([])
+                echo@d2
         "]],
     );
 }
@@ -124,9 +134,10 @@ fn signature_names() {
             deploy-prod
         "},
         &expect![[r"
-            cmd deploy-prod@d0 my-stage:my_stage#0 ...more-hosts:more_hosts#1 --dry-run:dry_run#2 -v/--verbose:verbose#3 --sep:sep#4= --n:n#5=3
-                echo@prelude ${my_stage#0} ${more_hosts#1} ${dry_run#2} ${verbose#3} ${sep#4} ${n#5}
-            deploy-prod@d0
+            cmd main@d0
+                cmd deploy-prod@d1 my-stage:my_stage#0 ...more-hosts:more_hosts#1 --dry-run:dry_run#2 -v/--verbose:verbose#3 --sep:sep#4= --n:n#5=3
+                    echo@prelude ${my_stage#0} ${more_hosts#1} ${dry_run#2} ${verbose#3} ${sep#4} ${n#5}
+                deploy-prod@d1
         "]],
     );
 }
@@ -140,9 +151,10 @@ fn signature_defaults_see_the_variables_around() {
                 echo $root
         "},
         &expect![[r#"
-            let base#0 = "/srv"
-            cmd c@d0 --root:root#1=${base#0}/x --sub:sub#2=${root#1}  [captures base#0]
-                echo@prelude ${root#1}
+            cmd main@d0
+                let base#0 = "/srv"
+                cmd c@d1 --root:root#1=${base#0}/x --sub:sub#2=${root#1}  [captures base#0]
+                    echo@prelude ${root#1}
         "#]],
     );
 }
@@ -156,9 +168,10 @@ fn fn_param_defaults() {
                 return c
         "},
         &expect![[r"
-            let k#0 = 1
-            fn f@d0(a#1, b#2 = (a#1 + k#0), c#3 = b#2)  [captures k#0]
-                return c#3
+            cmd main@d0
+                let k#0 = 1
+                fn f@d1(a#1, b#2 = (a#1 + k#0), c#3 = b#2)  [captures k#0]
+                    return c#3
         "]],
     );
 }
@@ -173,9 +186,10 @@ fn a_param_default_reads_the_outer_variable() {
                 return a
         "},
         &expect![[r"
-            let a#0 = 1
-            fn f@d0(a#1 = a#0)  [captures a#0]
-                return a#1
+            cmd main@d0
+                let a#0 = 1
+                fn f@d1(a#1 = a#0)  [captures a#0]
+                    return a#1
         "]],
     );
 }
@@ -190,9 +204,10 @@ fn an_option_default_reads_the_outer_variable() {
                 echo $a
         "},
         &expect![[r"
-            let a#0 = 1
-            cmd c@d0 --a:a#1=${a#0}  [captures a#0]
-                echo@prelude ${a#1}
+            cmd main@d0
+                let a#0 = 1
+                cmd c@d1 --a:a#1=${a#0}  [captures a#0]
+                    echo@prelude ${a#1}
         "]],
     );
 }
@@ -205,13 +220,14 @@ fn broken_signatures() {
                 echo $v $w $sep $x_long
         "},
         &expect![[r"
-            cmd c@d0 -v/<error> -w/<error> ...<error> --sep:sep#0= -x/--x-long:x_long#1=1
-                echo@prelude ${<error>} ${<error>} ${sep#0} ${x_long#1}
-            error 6..8: a short flag must have a long name, as in `-v/--verbose`
-            error 12..12: expected a long flag like `--verbose`, found the end of the word
-            lex error 16..17: unexpected `2` in a signature: each word must be a name, `...name` or a flag
-            lower error 48..50: `v` is not defined here: a name must be declared before it is used
-            lower error 51..53: `w` is not defined here: a name must be declared before it is used
+            cmd main@d0
+                cmd c@d1 -v/<error> -w/<error> ...<error> --sep:sep#0= -x/--x-long:x_long#1=1
+                    echo@prelude ${<error>} ${<error>} ${sep#0} ${x_long#1}
+            error 19..21: a short flag must have a long name, as in `-v/--verbose`
+            error 25..25: expected a long flag like `--verbose`, found the end of the word
+            lex error 29..30: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+            lower error 65..67: `v` is not defined here: a name must be declared before it is used
+            lower error 68..70: `w` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -228,16 +244,17 @@ fn missing_names_and_params() {
                 return
         "},
         &expect![[r"
-            cmd <error>@d0
-                echo@prelude
-            fn <error>@d1(<error>)
-                return
-            fn f@d2(<error> = 1, a#0, b#1 = <error>)
-                return
-            error 3..3: expected a name, found the end of the line
-            error 15..15: expected a name, found the end of the line
-            error 32..32: expected a name, found `=`
-            error 43..43: expected an expression, found `)`
+            cmd main@d0
+                cmd <error>@d1
+                    echo@prelude
+                fn <error>@d2(<error>)
+                    return
+                fn f@d3(<error> = 1, a#0, b#1 = <error>)
+                    return
+            error 16..16: expected a name, found the end of the line
+            error 36..36: expected a name, found the end of the line
+            error 61..61: expected a name, found `=`
+            error 72..72: expected an expression, found `)`
         "]],
     );
 }
@@ -260,18 +277,19 @@ fn subcommands_and_captures() {
                     echo $n
         "},
         &expect![[r"
-            let log#0 = []
-            cmd tool@d0 --verbose:verbose#1
-                let n#2 = 1
-                cmd a@d1  [captures log#0, set log#0, verbose#1, n#2]
-                    set log#0 = (log#0 + [n#2])
-                    echo@prelude ${verbose#1}
-                cmd b@d2
-                    fn inner@d3()  [captures log#0, n#2]
-                        return (n#2 + len@prelude(log#0))
-                    echo@prelude (inner@d3())
-                default
-                    echo@prelude ${n#2}
+            cmd main@d0
+                let log#0 = []
+                cmd tool@d1 --verbose:verbose#1
+                    let n#2 = 1
+                    cmd a@d2  [captures log#0, set log#0, verbose#1, n#2]
+                        set log#0 = (log#0 + [n#2])
+                        echo@prelude ${verbose#1}
+                    cmd b@d3
+                        fn inner@d4()  [captures log#0, n#2]
+                            return (n#2 + len@prelude(log#0))
+                        echo@prelude (inner@d4())
+                    default
+                        echo@prelude ${n#2}
         "]],
     );
 }
@@ -286,10 +304,11 @@ fn a_cmd_sets_an_outer_variable() {
                 unset count
         "},
         &expect![[r"
-            let count#0 = 0
-            cmd bump@d0  [captures count#0, set count#0]
-                set count#0 = (count#0 + 1)
-                unset count#0
+            cmd main@d0
+                let count#0 = 0
+                cmd bump@d1  [captures count#0, set count#0]
+                    set count#0 = (count#0 + 1)
+                    unset count#0
         "]],
     );
 }
@@ -298,26 +317,167 @@ fn a_cmd_sets_an_outer_variable() {
 fn a_short_flag_twice_in_a_signature() {
     check(
         indoc! {"
-            args -q/--quiet -q/--quick
+            cmd main -q/--quiet -q/--quick
+                echo
             cmd tool -v/--verbose -v/--version --n=1 -v/--very=2
                 cmd sub -v/--other -w/--w1 -w/--w2
                     echo
         "},
         &expect![[r"
-            args -q/--quiet:quiet#0 -q/--quick:quick#1
-            cmd tool@d0 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
-                cmd sub@d1 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
+            cmd main@d0
+                cmd main@d1 -q/--quiet:quiet#0 -q/--quick:quick#1
                     echo@prelude
-            lower error 16..26: `-q` is already a short flag here: each short flag must name one parameter
-              related 5..7
-            lower error 49..61: `-v` is already a short flag here: each short flag must name one parameter
-              related 36..38
-            lower error 68..79: `-v` is already a short flag here: each short flag must name one parameter
-              related 36..38
-            lower error 92..102: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
-              related 36..38
-            lower error 111..118: `-w` is already a short flag here: each short flag must name one parameter
-              related 103..105
+                cmd tool@d2 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
+                    cmd sub@d3 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
+                        echo@prelude
+            lower error 33..43: `-q` is already a short flag here: each short flag must name one parameter
+              related 22..24
+            lower error 83..95: `-v` is already a short flag here: each short flag must name one parameter
+              related 70..72
+            lower error 102..113: `-v` is already a short flag here: each short flag must name one parameter
+              related 70..72
+            lower error 130..140: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 70..72
+            lower error 149..156: `-w` is already a short flag here: each short flag must name one parameter
+              related 141..143
+        "]],
+    );
+}
+
+/// `cmd main` runs the script; its subcommands are the script's.
+#[test]
+fn main_and_its_subcommands() {
+    check_file(
+        indoc! {"
+            cmd main stage
+                cmd rollback
+                    echo $stage
+                deploy $stage
+            cmd deploy to
+                echo $to
+            fn main()
+                return 1
+        "},
+        &expect![[r"
+            cmd main@d0 stage#0
+                cmd rollback@d3  [captures stage#0]
+                    echo@prelude ${stage#0}
+                deploy@d1 ${stage#0}
+            cmd deploy@d1 to#1
+                echo@prelude ${to#1}
+            fn main@d2()
+                return 1
+        "]],
+    );
+}
+
+#[test]
+fn a_script_without_main() {
+    check_file(
+        indoc! {"
+            cmd build
+                cmd main
+                    echo
+        "},
+        &expect![[r"
+            cmd build@d0
+                cmd main@d1
+                    echo@prelude
+            lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+        "]],
+    );
+}
+
+#[test]
+fn an_empty_script_has_no_main() {
+    check_file(
+        "",
+        &expect![[r"
+        lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+    "]],
+    );
+}
+
+/// A script of only statements is reported for them, and for having no `main`.
+#[test]
+fn a_script_of_statements_has_no_main() {
+    check_file(
+        "echo hi\n",
+        &expect![[r"
+        error 0..4: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`
+        lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+    "]],
+    );
+}
+
+#[test]
+fn main_must_be_a_cmd() {
+    check_file(
+        indoc! {"
+            fn main()
+                return 1
+            fn main()
+                return 2
+        "},
+        &expect![[r"
+            fn main@d0()
+                return 1
+            fn main@d1()
+                return 2
+            lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
+            lower error 26..30: the script already defines a `fn` named `main`: names must be unique at the top level
+              related 3..7
+        "]],
+    );
+}
+
+#[test]
+fn main_defined_twice() {
+    check_file(
+        indoc! {"
+            cmd main
+                echo 1
+            cmd main
+                echo 2
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude 1
+            cmd main@d1
+                echo@prelude 2
+            lower error 24..28: the script already defines a `cmd` named `main`: names must be unique at the top level
+              related 4..8
+        "]],
+    );
+}
+
+/// A top-level `cmd` whose name is an error may be `main`: nothing more is reported.
+#[test]
+fn no_main_is_reported_when_a_cmd_name_is_an_error() {
+    check_file(
+        indoc! {"
+            cmd
+                echo
+        "},
+        &expect![[r"
+            cmd <error>@d0
+                echo@prelude
+            error 3..3: expected a name, found the end of the line
+        "]],
+    );
+    check_file(
+        indoc! {"
+            cmd $main
+                echo
+            fn main()
+                return 1
+        "},
+        &expect![[r"
+            cmd <error>@d0
+                echo@prelude
+            fn main@d1()
+                return 1
+            lex error 4..9: unexpected `$` in a signature: each word must be a name, `...name` or a flag
         "]],
     );
 }

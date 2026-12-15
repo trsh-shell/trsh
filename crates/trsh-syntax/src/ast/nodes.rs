@@ -12,9 +12,15 @@ use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 ast! {
     // Files, blocks and statements.
 
-    /// A script: its statements.
+    /// A script: its definitions.
     struct SourceFile {
-        statements: Many<Stmt>,
+        items: Many<Item>,
+    }
+
+    /// A definition at the top level.
+    enum Item {
+        Cmd(CmdDef),
+        Fn(FnDef),
     }
 
     /// An indented block, a scope: its statements.
@@ -35,7 +41,6 @@ ast! {
         Return(ReturnStmt),
         Cmd(CmdDef),
         Fn(FnDef),
-        Args(ArgsDecl),
         Default(DefaultBlock),
     }
 
@@ -163,17 +168,12 @@ ast! {
         block: Required<Block>,
     }
 
-    /// `args signature`: the script's own signature.
-    struct ArgsDecl {
-        signature: Signature,
-    }
-
     /// `default` and its block: what a `cmd` runs when no subcommand is given.
     struct DefaultBlock {
         block: Required<Block>,
     }
 
-    /// The words of a `cmd` or `args` line after the name, a CLI definition: its parameters.
+    /// The words of a `cmd` line after the name, a CLI definition: its parameters.
     struct Signature {
         params: Many<SigParam>,
     }

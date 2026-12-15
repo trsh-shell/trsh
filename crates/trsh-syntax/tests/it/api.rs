@@ -9,6 +9,7 @@ use trsh_syntax::{
 };
 
 use crate::common::parse;
+use trsh_test_support::in_main;
 
 /// The first node of `kind` in `node`, depth first.
 fn find(node: SyntaxNode<'_>, kind: NodeKind) -> SyntaxNode<'_> {
@@ -88,6 +89,7 @@ fn parents_up_to_the_root() {
             "Pipeline@0..7",
             "FallbackChain@0..7",
             "CommandStmt@0..8",
+            "Error@0..8",
             "SourceFile@0..8",
         ]
     "#]]
@@ -176,16 +178,16 @@ fn an_error_token_leads_to_its_diagnostic() {
 
 #[test]
 fn diagnostics_of_both_phases_in_source_order() {
-    let tree = parse(indoc! {r#"
+    let tree = parse(&in_main(indoc! {r#"
         let = 1
         let x = "a
         let = 2
-    "#});
+    "#}));
     expect![[r#"
         [
-            "parse error 3..3",
-            "lex error 16..17",
-            "parse error 22..22",
+            "parse error 16..16",
+            "lex error 33..34",
+            "parse error 43..43",
         ]
     "#]]
     .assert_debug_eq(
@@ -238,6 +240,7 @@ fn siblings_and_ancestors() {
             [
                 Name@4..5,
                 LetStmt@0..10,
+                Error@0..10,
                 SourceFile@0..10,
             ],
         )

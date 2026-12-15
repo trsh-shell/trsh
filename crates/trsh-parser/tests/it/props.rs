@@ -12,7 +12,7 @@ use trsh_parser::{
     ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
 };
 use trsh_test_support::{
-    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, insert_wrapped,
+    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, insert_wrapped,
     proptest_config, syntax_heavy,
 };
 
@@ -365,12 +365,14 @@ const MISTAKES: [char; 24] = [
 ];
 
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
-/// doc example. A cut gives one error however many frames it cuts, so the worst are mistakes
-/// that turn other text into code: a line break inside a comment, after which its text is a
-/// `for` statement; one inside a string, after which its closing quote opens a new one; or one
-/// inside a bracket that dedents the rest of the line out of its block, which cuts the bracket
-/// and makes the rest a statement.
-const DIAGNOSTICS_PER_MISTAKE: usize = 5;
+/// doc example, as a script. A cut gives one error however many frames it cuts, so the worst
+/// are mistakes that turn other text into code: a line break inside a comment, after which its
+/// text is a `for` statement; or one inside a string, after which its closing quote opens a
+/// new one. The worst, 7, is such a line break in `cmd main`'s body that splits the rest of
+/// the line out to column 0 or 1: the lexer closes every block there, so the rest is a
+/// statement at the top level, one error; at column 1 it is also misaligned, one lexer error;
+/// and a later line back at its old column is misaligned with the blocks left open, one more.
+const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
 proptest! {
     #![proptest_config(proptest_config(2048))]
@@ -380,9 +382,11 @@ proptest! {
         check_all(&src);
     }
 
+    /// Text at the top level, where statements are reported, and in `cmd main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 
     #[test]
@@ -390,17 +394,21 @@ proptest! {
         check_all(&src);
     }
 
+    /// Deep text at the top level, where it is reported, and in `cmd main`.
     #[test]
     fn deep_nesting_from_source(src in deep_nesting()) {
         check_all(&src);
+        check_all(&in_main(&src));
     }
 }
 
-/// Each chain 100,000 long, far past the budget.
+/// Each chain 100,000 long, far past the budget, at the top level and in `cmd main`.
 #[test]
 fn chains_of_100_000() {
     for (head, unit) in CHAINS {
-        check_all(&format!("{head}{}", unit.repeat(100_000)));
+        let chain = format!("{head}{}", unit.repeat(100_000));
+        check_all(&chain);
+        check_all(&in_main(&chain));
     }
 }
 
@@ -415,7 +423,7 @@ proptest! {
         tail in syntax_heavy(),
     ) {
         let (head, unit) = chain;
-        check_all(&format!("{head}{}{tail}", unit.repeat(count)));
+        check_all(&in_main(&format!("{head}{}{tail}", unit.repeat(count))));
     }
 }
 
@@ -456,7 +464,7 @@ proptest! {
     ) {
         let ((unit, end), (open, close)) = (chain, bracket);
         let src = format!("let x = {open}{}{end}{close}{follower}\n", unit.repeat(count));
-        let parsed = check_all(&src);
+        let parsed = check_all(&in_main(&src));
         prop_assert_eq!(parsed.diagnostics.len(), 1);
     }
 }
@@ -466,10 +474,10 @@ proptest! {
 #[test]
 fn one_mistake_gives_few_diagnostics() {
     let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples().iter().map(|example| example.src) {
+    for example in doc_examples().iter().map(|example| example.script()) {
         for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
             for typo in MISTAKES {
-                let src = insert_wrapped(example, pos, &typo.to_string());
+                let src = insert_wrapped(&example, pos, &typo.to_string());
                 let count = check_all(&src).diagnostics.len();
                 if count > DIAGNOSTICS_PER_MISTAKE {
                     worst.push((count, src));

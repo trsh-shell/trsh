@@ -25,8 +25,12 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
-    /// A second `cmd`, or a second `fn`, of one name in one block.
-    DefinedTwice(Ustr, Namespace),
+    /// A second `cmd`, or a second `fn`, of one name in one place.
+    DefinedTwice {
+        name: Ustr,
+        namespace: Namespace,
+        place: DefPlace,
+    },
     /// A signature or parameter list that binds a name twice, as `--dry-run` and `dry_run`.
     BoundTwice(Ustr),
     /// `set` or `unset` of something that isn't a variable.
@@ -39,6 +43,19 @@ pub enum LowerErrorKind {
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
+    /// A script with no `cmd main` and no `fn main`, reported at its start.
+    MissingMain,
+    /// A `fn main` in a script with no `cmd main`.
+    FnMain,
+}
+
+/// Where definitions are: the only two places that hold them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DefPlace {
+    /// The script's top level.
+    File,
+    /// A `cmd`'s block.
+    Cmd,
 }
 
 /// Which statement changes a place.
@@ -60,13 +77,19 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
-            Self::DefinedTwice(name, namespace) => defined_twice(name, namespace),
+            Self::DefinedTwice {
+                name,
+                namespace,
+                place,
+            } => defined_twice(name, namespace, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
             Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
+            Self::MissingMain => missing_main(),
+            Self::FnMain => fn_main(),
         };
         f.write_str(&message)
     }
@@ -76,12 +99,16 @@ fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
 }
 
-fn defined_twice(name: Ustr, namespace: Namespace) -> String {
+fn defined_twice(name: Ustr, namespace: Namespace, place: DefPlace) -> String {
     let what = match namespace {
         Namespace::Value => "fn",
         Namespace::Command => "cmd",
     };
-    format!("this block already defines a `{what}` named `{name}`: names must be unique in a block")
+    let (here, rule) = match place {
+        DefPlace::File => ("the script already defines", "at the top level"),
+        DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
+    };
+    format!("{here} a `{what}` named `{name}`: names must be unique {rule}")
 }
 
 fn bound_twice(name: Ustr) -> String {
@@ -114,6 +141,15 @@ fn flag_redefined(flag: Ustr) -> String {
 
 fn fd_too_large() -> String {
     format!("a file descriptor must be at most {}", u32::MAX)
+}
+
+fn missing_main() -> String {
+    "a script must define `cmd main`, which runs it: its signature parses the script's arguments"
+        .to_owned()
+}
+
+fn fn_main() -> String {
+    "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
 }
 
 fn keyword(mutation: Mutation) -> &'static str {
