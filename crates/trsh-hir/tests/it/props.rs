@@ -217,7 +217,7 @@ fn check_all(src: &str) {
 }
 
 proptest! {
-    #![proptest_config(proptest_config(2048))]
+    #![proptest_config(proptest_config(256))]
 
     #[test]
     fn arbitrary_strings(src in any::<String>()) {

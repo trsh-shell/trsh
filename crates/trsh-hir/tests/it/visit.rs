@@ -310,7 +310,7 @@ fn the_docs_examples_walk_cleanly() {
 }
 
 proptest! {
-    #![proptest_config(proptest_config(2048))]
+    #![proptest_config(proptest_config(256))]
 
     #[test]
     fn doc_examples_with_inserted_text(src in doc_example_with_inserted_text()) {

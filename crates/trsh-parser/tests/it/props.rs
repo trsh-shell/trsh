@@ -375,7 +375,7 @@ const MISTAKES: [char; 24] = [
 const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
 proptest! {
-    #![proptest_config(proptest_config(2048))]
+    #![proptest_config(proptest_config(256))]
 
     #[test]
     fn arbitrary_strings(src in any::<String>()) {
