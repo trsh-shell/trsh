@@ -18,7 +18,7 @@ pub fn float(float: f64) -> Value {
 }
 
 pub fn list(items: impl IntoIterator<Item = Value>) -> Value {
-    Value::List(Rc::new(items.into_iter().collect()))
+    Value::List(items.into_iter().collect())
 }
 
 pub fn map<'a>(entries: impl IntoIterator<Item = (&'a str, Value)>) -> Value {

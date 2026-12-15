@@ -17,7 +17,7 @@ pub enum Value {
     Bytes(Rc<[u8]>),
 }
 
-pub type List = Rc<Vec<Value>>;
+pub type List = Rc<[Value]>;
 
 /// A map's keys are strings, as a map literal's are, in the order they were inserted.
 pub type Map = Rc<IndexMap<Rc<str>, Value>>;
