@@ -12,6 +12,7 @@ use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId,
 /// top level holds only definitions, those with no parent, in the order of their ids.
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
+    pub id: FileId,
     pub defs: IndexVec<LocalDefId, Def>,
     pub bindings: IndexVec<BindingId, Binding>,
     /// Every body, each after the bodies nested in it.
