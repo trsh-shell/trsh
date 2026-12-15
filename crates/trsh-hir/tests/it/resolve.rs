@@ -482,9 +482,9 @@ fn a_subcommand_must_not_redefine_a_parent_flag() {
                 echo@prelude
             lower error 46..55: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 12..21
-            lower error 56..58: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 56..66: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 9..11
-            lower error 84..92: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
+            lower error 84..95: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
               related 22..30
         "]],
     );
@@ -534,6 +534,41 @@ fn a_cmd_in_a_fn_must_not_set_env() {
                 c@d1
                 return 1
             lower error 29..32: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+        "]],
+    );
+}
+
+/// A parameter whose flags clash in more than one way is reported once, at the parameter.
+#[test]
+fn a_flag_parameter_is_reported_once() {
+    check(
+        indoc! {"
+            cmd a -v/--verbose
+                cmd b -v/--x -v/--y
+                    echo
+                cmd c -v/--verbose
+                    echo
+                cmd d --q --q -w/--w1 -w/--verbose
+                    echo
+        "},
+        &expect![[r"
+            cmd a@d0 -v/--verbose:verbose#0
+                cmd b@d1 -v/--x:x#1 -v/--y:y#2
+                    echo@prelude
+                cmd c@d2 -v/--verbose:verbose#3
+                    echo@prelude
+                cmd d@d3 --q:q#4 --q:q#5 -w/--w1:w1#6 -w/--verbose:verbose#7
+                    echo@prelude
+            lower error 29..35: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 6..8
+            lower error 36..42: `-v` is already a short flag here: each short flag must name one parameter
+              related 29..31
+            lower error 66..78: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 6..8
+            lower error 106..109: `q` is already a parameter here: each parameter must bind a name of its own
+              related 102..105
+            lower error 118..130: `-w` is already a short flag here: each short flag must name one parameter
+              related 110..112
         "]],
     );
 }

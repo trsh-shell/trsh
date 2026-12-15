@@ -308,15 +308,15 @@ fn a_short_flag_twice_in_a_signature() {
             cmd tool@d0 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
                 cmd sub@d1 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
                     echo@prelude
-            lower error 16..18: `-q` is already a short flag here: each short flag must name one parameter
+            lower error 16..26: `-q` is already a short flag here: each short flag must name one parameter
               related 5..7
-            lower error 49..51: `-v` is already a short flag here: each short flag must name one parameter
+            lower error 49..61: `-v` is already a short flag here: each short flag must name one parameter
               related 36..38
-            lower error 68..70: `-v` is already a short flag here: each short flag must name one parameter
+            lower error 68..79: `-v` is already a short flag here: each short flag must name one parameter
               related 36..38
-            lower error 92..94: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error 92..102: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 36..38
-            lower error 111..113: `-w` is already a short flag here: each short flag must name one parameter
+            lower error 111..118: `-w` is already a short flag here: each short flag must name one parameter
               related 103..105
         "]],
     );

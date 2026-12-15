@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
@@ -27,6 +27,12 @@ pub(super) enum SigOwner {
     Cmd(DefId),
     /// An `args` line's.
     Args,
+}
+
+/// A switch's or an option's flags, lowered.
+struct Flags {
+    short: Option<Ustr>,
+    long: Result<SigName, ErrorGuaranteed>,
 }
 
 /// A signature being lowered: whose it is, the names it has bound so far, and its short
@@ -173,11 +179,20 @@ impl<'t> Lowerer<'_> {
             ast::SigParam::Positional(param) => {
                 SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
             }
-            ast::SigParam::Rest(param) => SigParam::Rest(self.bind_flag(param.name(), sig)),
-            ast::SigParam::Switch(param) => SigParam::Switch {
-                short: param.short().map(|short| self.define_short(short, sig)),
-                long: self.bind_flag(param.long(), sig),
-            },
+            ast::SigParam::Rest(param) => SigParam::Rest(
+                param
+                    .name()
+                    .into_result()
+                    .map(|name| self.bind_sig_name(name, &mut sig.bound))
+                    .map_err(MissingPiece::guaranteed),
+            ),
+            ast::SigParam::Switch(param) => {
+                let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
+                SigParam::Switch {
+                    short: flags.short,
+                    long: flags.long,
+                }
+            }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
         }
     }
@@ -188,63 +203,76 @@ impl<'t> Lowerer<'_> {
         sig: &mut SigLowering,
     ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
+        let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
         SigParam::Option {
-            short: param.short().map(|short| self.define_short(short, sig)),
-            long: self.bind_flag(param.long(), sig),
+            short: flags.short,
+            long: flags.long,
             default,
         }
     }
 
-    fn bind_flag(
+    /// A switch's or an option's flags, its long flag bound. A flag its signature or an
+    /// enclosing `cmd` already has is reported once for the parameter, at `param`.
+    fn lower_flags(
         &mut self,
-        token: Required<'t, SyntaxToken<'t>>,
+        param: SyntaxNode<'t>,
+        short: Option<SyntaxToken<'t>>,
+        long: Required<'t, SyntaxToken<'t>>,
         sig: &mut SigLowering,
-    ) -> Result<SigName, ErrorGuaranteed> {
-        let token = token.into_result().map_err(MissingPiece::guaranteed)?;
-        if token.kind() == TokenKind::LongFlag {
-            self.define_flag(token, sig.owner);
+    ) -> Flags {
+        let short = short.map(|token| (ustr(token.text()), token.range()));
+        let long = long.into_result().map_err(MissingPiece::guaranteed);
+        let flags = short
+            .iter()
+            .cloned()
+            .chain(long.iter().map(|token| (ustr(token.text()), token.range())));
+        let flags: Vec<(Ustr, Range<u32>)> = flags.collect();
+        if let Some((kind, related)) = self.flag_conflict(short.as_ref(), &long, &flags, sig) {
+            self.report(kind, param.range(), Some(related));
         }
-        Ok(self.bind_sig_name(token, &mut sig.bound))
-    }
-
-    /// A short flag, reported if its signature already has it.
-    fn define_short(&mut self, token: SyntaxToken<'t>, sig: &mut SigLowering) -> Ustr {
-        let flag = self.define_flag(token, sig.owner);
-        match sig.shorts.entry(flag) {
-            Entry::Occupied(first) => {
-                let related = first.get().clone();
-                self.report(
-                    LowerErrorKind::ShortFlagTwice(flag),
-                    token.range(),
-                    Some(related),
-                );
-            }
-            Entry::Vacant(entry) => {
-                entry.insert(token.range());
+        if let Some((flag, range)) = &short {
+            sig.shorts.entry(*flag).or_insert(range.clone());
+        }
+        if let SigOwner::Cmd(def) = sig.owner {
+            let slot = &mut self.defs[def.local];
+            assert_eq!(slot.namespace, Namespace::Command, "only a `cmd` has flags");
+            for (flag, range) in flags {
+                slot.flags.entry(flag).or_insert(range);
             }
         }
-        flag
+        Flags {
+            short: short.map(|(flag, _)| flag),
+            long: long.map(|token| self.bind_sig_name(token, &mut sig.bound)),
+        }
     }
 
-    /// Records a flag of a `cmd`, reporting it if an enclosing `cmd` it is a subcommand of
-    /// has it too.
-    fn define_flag(&mut self, token: SyntaxToken<'t>, owner: SigOwner) -> Ustr {
-        let flag = ustr(token.text());
-        let def = match owner {
-            SigOwner::Cmd(def) => def,
-            SigOwner::Args => return flag,
+    /// What is wrong with a parameter's flags, if anything, and the flag it clashes with: its
+    /// short flag is already in its signature, or a flag is an enclosing `cmd`'s. A long flag
+    /// already bound is left to [`bind_param`](Self::bind_param).
+    fn flag_conflict(
+        &self,
+        short: Option<&(Ustr, Range<u32>)>,
+        long: &Result<SyntaxToken<'t>, ErrorGuaranteed>,
+        flags: &[(Ustr, Range<u32>)],
+        sig: &SigLowering,
+    ) -> Option<(LowerErrorKind, Range<u32>)> {
+        if let Ok(long) = long
+            && sig.bound.contains_key(&sig_binding_name(long.text()))
+        {
+            return None;
+        }
+        if let Some((flag, _)) = short
+            && let Some(first) = sig.shorts.get(flag)
+        {
+            return Some((LowerErrorKind::ShortFlagTwice(*flag), first.clone()));
+        }
+        let SigOwner::Cmd(def) = sig.owner else {
+            return None;
         };
-        if let Some(parent) = self.parent_flag(def, flag) {
-            self.report(
-                LowerErrorKind::FlagRedefined(flag),
-                token.range(),
-                Some(parent),
-            );
-        }
-        let slot = &mut self.defs[def.local];
-        assert_eq!(slot.namespace, Namespace::Command, "only a `cmd` has flags");
-        slot.flags.entry(flag).or_insert(token.range());
-        flag
+        flags.iter().find_map(|(flag, _)| {
+            self.parent_flag(def, *flag)
+                .map(|parent| (LowerErrorKind::FlagRedefined(*flag), parent))
+        })
     }
 
     /// Where the nearest `cmd` that `def` is a subcommand of, directly or not, declares
