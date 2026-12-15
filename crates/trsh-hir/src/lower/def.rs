@@ -149,17 +149,15 @@ impl<'t> Lowerer<'_> {
         let namespace = slot.kind.namespace();
         match first.entry((namespace, name)) {
             Entry::Occupied(earlier) => {
-                let related = self.defs[*earlier.get()].name_range.clone();
+                let earlier = &self.defs[*earlier.get()];
+                let related = earlier.name_range.clone();
+                let first = earlier.kind.what();
                 let range = slot.name_range.clone();
                 let place = match self.def {
                     None => DefPlace::File,
                     Some(_) => DefPlace::Cmd,
                 };
-                let kind = LowerErrorKind::DefinedTwice {
-                    name,
-                    namespace,
-                    place,
-                };
+                let kind = LowerErrorKind::DefinedTwice { name, first, place };
                 let error = self.report(kind, range, Some(related));
                 self.defs[local].duplicate = Some(error);
             }

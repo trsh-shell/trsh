@@ -30,7 +30,7 @@ use trsh_syntax::ast::{self, AstNode, Required};
 use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxTree};
 use ustr::Ustr;
 
-use crate::error::{LowerError, LowerErrorKind};
+use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Code, Command, Def, DefKind, Expr,
     File, FileId, Namespace, Place, Stmt,
@@ -155,6 +155,14 @@ impl SlotKind {
         match self {
             SlotKind::Cmd { .. } => Namespace::Command,
             SlotKind::Fn | SlotKind::Global => Namespace::Value,
+        }
+    }
+
+    fn what(&self) -> DefWhat {
+        match self {
+            SlotKind::Cmd { .. } => DefWhat::Cmd,
+            SlotKind::Fn => DefWhat::Fn,
+            SlotKind::Global => DefWhat::Global,
         }
     }
 }

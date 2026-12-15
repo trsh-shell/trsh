@@ -28,10 +28,11 @@ pub enum LowerErrorKind {
     Undefined(Ustr),
     /// A use of a `cmd` or `fn` above its definition in a `cmd`'s block.
     DefinedBelow { name: Ustr, namespace: Namespace },
-    /// A second `cmd`, or a second `fn`, of one name in one place.
+    /// A second definition of one name, in one namespace, in one place; `first` is what the
+    /// first one is.
     DefinedTwice {
         name: Ustr,
-        namespace: Namespace,
+        first: DefWhat,
         place: DefPlace,
     },
     /// A signature or parameter list that binds a name twice, as `--dry-run` and `dry_run`.
@@ -58,6 +59,15 @@ pub enum LowerErrorKind {
     AbiNotText,
     /// An `extern` without an ABI, which would declare a program on `PATH`.
     ExternWithoutAbi,
+}
+
+/// What a definition is, as a message names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DefWhat {
+    Cmd,
+    Fn,
+    /// An `extern … let`.
+    Global,
 }
 
 /// Where definitions are: the only two places that hold them.
@@ -89,11 +99,7 @@ impl fmt::Display for LowerErrorKind {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
             Self::DefinedBelow { name, namespace } => defined_below(name, namespace),
-            Self::DefinedTwice {
-                name,
-                namespace,
-                place,
-            } => defined_twice(name, namespace, place),
+            Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
             Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
@@ -126,13 +132,17 @@ fn defined_below(name: Ustr, namespace: Namespace) -> String {
     }
 }
 
-fn defined_twice(name: Ustr, namespace: Namespace, place: DefPlace) -> String {
-    let what = def_keyword(namespace);
+fn defined_twice(name: Ustr, first: DefWhat, place: DefPlace) -> String {
+    let what = match first {
+        DefWhat::Cmd => "a `cmd`",
+        DefWhat::Fn => "a `fn`",
+        DefWhat::Global => "a `let` global",
+    };
     let (here, rule) = match place {
         DefPlace::File => ("the script already defines", "at the top level"),
         DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
     };
-    format!("{here} a `{what}` named `{name}`: names must be unique {rule}")
+    format!("{here} {what} named `{name}`: names must be unique {rule}")
 }
 
 fn bound_twice(name: Ustr) -> String {
