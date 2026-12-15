@@ -13,4 +13,5 @@ mod docs;
 mod exprs;
 mod props;
 mod resolve;
+mod scoping;
 mod stmts;
