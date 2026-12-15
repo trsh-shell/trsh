@@ -208,27 +208,26 @@ pub struct Signature {
     pub params: Box<[SigParam]>,
 }
 
+/// A `cmd`'s parameter. A name its signature already binds, or a flag its signature or an
+/// enclosing `cmd` already has, is an error where it is written, and binds nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SigParam {
     /// `stage`
-    Positional(SigName),
+    Positional(Result<SigName, ErrorEmitted>),
     /// `...hosts`
     Rest(Result<SigName, ErrorEmitted>),
     /// `-v/--verbose`
     Switch {
-        short: Option<Ustr>,
+        short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
     },
     /// `-r/--region=us-east-1`
     Option {
-        short: Option<Ustr>,
+        short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
         /// `None` for `--sep=`, whose default is the empty string.
         default: Option<Word>,
     },
-    /// A parameter whose flag clashes with another, or whose name is bound twice. What it
-    /// binds is still declared, so its uses resolve.
-    Err(ErrorEmitted),
 }
 
 /// A signature's name as written, as `--dry-run`, and the variable it binds, `dry_run`.

@@ -26,7 +26,7 @@ type FirstDefs = HashMap<(Namespace, Ustr), LocalDefId>;
 
 /// A switch's or an option's flags, lowered.
 struct Flags {
-    short: Option<Ustr>,
+    short: Option<Result<Ustr, ErrorEmitted>>,
     long: Result<SigName, ErrorEmitted>,
 }
 
@@ -323,10 +323,7 @@ impl<'t> Lowerer<'_> {
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
         match param {
             ast::SigParam::Positional(param) => {
-                match self.bind_sig_name(param.name(), &mut sig.bound) {
-                    Ok(name) => SigParam::Positional(name),
-                    Err(error) => SigParam::Err(error),
-                }
+                SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
             }
             ast::SigParam::Rest(param) => SigParam::Rest(
                 param
@@ -336,10 +333,8 @@ impl<'t> Lowerer<'_> {
                     .and_then(|name| self.bind_sig_name(name, &mut sig.bound)),
             ),
             ast::SigParam::Switch(param) => {
-                match self.lower_flags(param.syntax(), param.short(), param.long(), sig) {
-                    Ok(Flags { short, long }) => SigParam::Switch { short, long },
-                    Err(error) => SigParam::Err(error),
-                }
+                let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
+                SigParam::Switch { short, long }
             }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
         }
@@ -351,79 +346,75 @@ impl<'t> Lowerer<'_> {
         sig: &mut SigLowering,
     ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
-        match self.lower_flags(param.syntax(), param.short(), param.long(), sig) {
-            Ok(Flags { short, long }) => SigParam::Option {
-                short,
-                long,
-                default,
-            },
-            Err(error) => SigParam::Err(error),
+        let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
+        SigParam::Option {
+            short,
+            long,
+            default,
         }
     }
 
-    /// A switch's or an option's flags, its long flag bound. A flag its signature or an
-    /// enclosing `cmd` already has is reported once for the parameter, at `param`, and is the
-    /// error; the long flag is bound all the same.
+    /// A switch's or an option's flags, each recorded as the `cmd`'s, and its long flag bound.
     fn lower_flags(
         &mut self,
-        param: SyntaxNode<'t>,
         short: Option<SyntaxToken<'t>>,
         long: Required<'t, SyntaxToken<'t>>,
         sig: &mut SigLowering,
-    ) -> Result<Flags, ErrorEmitted> {
-        let short = short.map(|token| (ustr(token.text()), token.range()));
-        let long = long.into_result().map_err(MissingPiece::emitted);
-        let flags = short
-            .iter()
-            .cloned()
-            .chain(long.iter().map(|token| (ustr(token.text()), token.range())));
-        let flags: Vec<(Ustr, Range<u32>)> = flags.collect();
-        let conflict = self
-            .flag_conflict(short.as_ref(), &long, &flags, sig)
-            .map(|(kind, related)| self.report(kind, param.range(), Some(related)));
-        if let Some((flag, range)) = &short {
-            sig.shorts.entry(*flag).or_insert(range.clone());
-        }
-        let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[sig.cmd.local].kind else {
-            panic!("only a `cmd` has flags");
+    ) -> Flags {
+        let short = short.map(|token| self.lower_short_flag(token, sig));
+        let long = long
+            .into_result()
+            .map_err(MissingPiece::emitted)
+            .and_then(|token| self.lower_long_flag(token, sig));
+        Flags { short, long }
+    }
+
+    /// A short flag, reported if its signature or an enclosing `cmd` already has it.
+    fn lower_short_flag(
+        &mut self,
+        token: SyntaxToken<'t>,
+        sig: &mut SigLowering,
+    ) -> Result<Ustr, ErrorEmitted> {
+        let flag = ustr(token.text());
+        let clash = match sig.shorts.get(&flag) {
+            Some(first) => Some((LowerErrorKind::ShortFlagTwice(flag), first.clone())),
+            None => self
+                .parent_flag(sig.cmd, flag)
+                .map(|parent| (LowerErrorKind::FlagRedefined(flag), parent)),
         };
-        for (flag, range) in flags {
-            cmd_flags.entry(flag).or_insert(range);
-        }
-        let flags = Flags {
-            short: short.map(|(flag, _)| flag),
-            long: long.and_then(|token| self.bind_sig_name(token, &mut sig.bound)),
-        };
-        match conflict {
-            Some(error) => Err(error),
-            None => Ok(flags),
+        sig.shorts.entry(flag).or_insert(token.range());
+        self.record_flag(sig.cmd, flag, token.range());
+        match clash {
+            Some((kind, related)) => Err(self.report(kind, token.range(), Some(related))),
+            None => Ok(flag),
         }
     }
 
-    /// What is wrong with a parameter's flags, if anything, and the flag it clashes with: its
-    /// short flag is already in its signature, or a flag is an enclosing `cmd`'s. A long flag
-    /// already bound is left to [`bind_param`](Self::bind_param).
-    fn flag_conflict(
-        &self,
-        short: Option<&(Ustr, Range<u32>)>,
-        long: &Result<SyntaxToken<'t>, ErrorEmitted>,
-        flags: &[(Ustr, Range<u32>)],
-        sig: &SigLowering,
-    ) -> Option<(LowerErrorKind, Range<u32>)> {
-        if let Ok(long) = long
-            && sig.bound.contains_key(&sig_binding_name(long.text()))
+    /// A long flag, bound. One an enclosing `cmd` already has is reported and binds nothing,
+    /// so uses of its name resolve to the enclosing `cmd`'s; one whose name its signature
+    /// already binds is left to [`bind_param`](Self::bind_param).
+    fn lower_long_flag(
+        &mut self,
+        token: SyntaxToken<'t>,
+        sig: &mut SigLowering,
+    ) -> Result<SigName, ErrorEmitted> {
+        let flag = ustr(token.text());
+        self.record_flag(sig.cmd, flag, token.range());
+        if !sig.bound.contains_key(&sig_binding_name(&flag))
+            && let Some(parent) = self.parent_flag(sig.cmd, flag)
         {
-            return None;
+            let kind = LowerErrorKind::FlagRedefined(flag);
+            return Err(self.report(kind, token.range(), Some(parent)));
         }
-        if let Some((flag, _)) = short
-            && let Some(first) = sig.shorts.get(flag)
-        {
-            return Some((LowerErrorKind::ShortFlagTwice(*flag), first.clone()));
-        }
-        flags.iter().find_map(|(flag, _)| {
-            self.parent_flag(sig.cmd, *flag)
-                .map(|parent| (LowerErrorKind::FlagRedefined(*flag), parent))
-        })
+        self.bind_sig_name(token, &mut sig.bound)
+    }
+
+    /// Records `flag` as `cmd`'s, for its subcommands to check theirs against.
+    fn record_flag(&mut self, cmd: DefId, flag: Ustr, range: Range<u32>) {
+        let SlotKind::Cmd { flags } = &mut self.defs[cmd.local].kind else {
+            panic!("only a `cmd` has flags");
+        };
+        flags.entry(flag).or_insert(range);
     }
 
     /// Where the nearest `cmd` that `def` is a subcommand of, directly or not, declares
@@ -480,9 +471,8 @@ impl<'t> Lowerer<'_> {
         Param { binding, default }
     }
 
-    /// Declares a parameter. If its signature or parameter list already has one of its name,
-    /// it is reported, and the error is the result; it is declared all the same, so its uses
-    /// resolve.
+    /// Declares a parameter. One whose name its signature or parameter list already binds is
+    /// reported and declares nothing, so uses of the name resolve to the first.
     fn bind_param<'a>(
         &mut self,
         name: Ustr,
@@ -491,24 +481,16 @@ impl<'t> Lowerer<'_> {
         bound: &mut Bound,
     ) -> Result<BindingId, ErrorEmitted> {
         let from = from.into();
-        let rebound = match bound.entry(name) {
+        match bound.entry(name) {
             Entry::Occupied(first) => {
                 let related = first.get().clone();
-                Some(self.report(
-                    LowerErrorKind::BoundTwice(name),
-                    from.range(),
-                    Some(related),
-                ))
+                let kind = LowerErrorKind::BoundTwice(name);
+                Err(self.report(kind, from.range(), Some(related)))
             }
             Entry::Vacant(entry) => {
                 entry.insert(from.range());
-                None
+                Ok(self.declare(name, kind, from))
             }
-        };
-        let binding = self.declare(name, kind, from);
-        match rebound {
-            Some(error) => Err(error),
-            None => Ok(binding),
         }
     }
 }

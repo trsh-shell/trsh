@@ -278,10 +278,10 @@ impl Show<'_> {
 
     fn sig_param(&self, param: &SigParam) -> String {
         match param {
-            SigParam::Positional(name) => self.sig_name(*name),
+            SigParam::Positional(name) => self.sig_name_or_err(*name),
             SigParam::Rest(name) => format!("...{}", self.sig_name_or_err(*name)),
             SigParam::Switch { short, long } => {
-                let short = short.map_or_default(|short| format!("{short}/"));
+                let short = short_flag(*short);
                 format!("{short}{}", self.sig_name_or_err(*long))
             }
             SigParam::Option {
@@ -289,11 +289,10 @@ impl Show<'_> {
                 long,
                 default,
             } => {
-                let short = short.map_or_default(|short| format!("{short}/"));
+                let short = short_flag(*short);
                 let default = default.as_ref().map_or_default(|word| self.word(word));
                 format!("{short}{}={default}", self.sig_name_or_err(*long))
             }
-            SigParam::Err(_) => "<error>".to_owned(),
         }
     }
 
@@ -562,5 +561,14 @@ fn binary_op_text(op: BinaryOpKind) -> &'static str {
         BinaryOpKind::Div => "/",
         BinaryOpKind::FloorDiv => "//",
         BinaryOpKind::Rem => "%",
+    }
+}
+
+/// A short flag and its slash, or nothing for none.
+fn short_flag(short: Option<Result<Ustr, ErrorEmitted>>) -> String {
+    match short {
+        Some(Ok(short)) => format!("{short}/"),
+        Some(Err(_)) => "<error>/".to_owned(),
+        None => String::new(),
     }
 }
