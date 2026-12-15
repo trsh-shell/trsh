@@ -32,7 +32,7 @@ use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
-pub use keyword::StmtKeyword;
+pub use keyword::{StmtKeyword, is_name};
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};

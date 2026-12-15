@@ -1,0 +1,20 @@
+[package]
+name = "trsh-eval"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+indexmap.workspace = true
+trsh-diag.workspace = true
+trsh-hir.workspace = true
+trsh-lexer.workspace = true
+
+[dev-dependencies]
+expect-test.workspace = true
+indoc.workspace = true
+trsh-syntax.workspace = true
+trsh-test-support.workspace = true

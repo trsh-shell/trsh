@@ -29,7 +29,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - An index into a collection of entities is a typed index (`index_vec::define_index_type!`) into an `IndexVec`, never a bare `usize`/`u32`. Give each one `MAX_INDEX = u32::MAX as usize;`: the default expands to a deprecated call that fails `-D warnings`.
 - Match on our own enums exhaustively, without a `_ =>` arm, so a new variant is a compile error wherever it needs a decision. FIRST and recovery sets over token kinds are the exception.
 - Use a `bool` only for something with exactly two states. A bare `true` at a call site is often ambiguous: prefer a two-variant enum.
-- For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`. Short owned strings are `CompactString`.
+- For sequences, prefer `&[T]` to `Box<[T]>` to `Vec<T>`: own a `Vec` only if it still grows. Shared immutable data is `Arc<[T]>` / `Arc<str>`, except in the interpreter's runtime values, which are single-threaded and use `Rc`. Short owned strings are `CompactString`.
 - In a string literal nothing follows a `\n` escape: a multi-line string is written with real newlines, as a raw string or with `indoc!` in indented code; an input with a line ending in `\` keeps its escapes, since rustfmt can re-indent such a line inside a string, changing its value.
 - Prefer typed errors to string errors: an error whose variants say what went wrong, keeping the source error rather than its message. Diagnostics carry a message for people; results callers branch on are enums.
 - Represent "absent" with `Option` or a variant, never a sentinel (`""`, a zero span, `-1`).

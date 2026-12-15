@@ -11,9 +11,11 @@ publish = false
 expect-test = "1.5"
 indoc = "2"
 index_vec = "0.1.4"
+indexmap = "2.15"
 proptest = "1.11"
 syntree = "0.20.3"
 trsh-diag = { path = "crates/trsh-diag" }
+trsh-hir = { path = "crates/trsh-hir" }
 trsh-lexer = { path = "crates/trsh-lexer" }
 trsh-parser = { path = "crates/trsh-parser" }
 trsh-syntax = { path = "crates/trsh-syntax" }
