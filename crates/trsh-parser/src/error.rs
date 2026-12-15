@@ -63,8 +63,12 @@ pub enum ParseErrorKind {
     NotSupportedYet { keyword: Reserved },
     /// A statement other than a definition at the top level.
     StatementAtTopLevel,
-    /// A `cmd` or `fn` in a block other than a `cmd`'s.
+    /// A `cmd`, `fn` or `extern` in a block other than a `cmd`'s.
     DefinitionInBlock,
+    /// An indented block under an `extern` declaration.
+    ExternWithBody,
+    /// `extern … let name = value`.
+    ExternWithValue,
 }
 
 /// What the parser was looking for.
@@ -82,6 +86,10 @@ pub enum Expected {
     RedirectTarget,
     LongFlag,
     ParamList,
+    /// What an `extern` declares: `cmd`, `fn` or `let`.
+    ExternItem,
+    /// An `extern`'s ABI string, or what it declares.
+    AbiOrExternItem,
     Eq,
     In,
     Then,
@@ -136,7 +144,8 @@ impl Reserved {
             | StmtKeyword::Cmd
             | StmtKeyword::Fn
             | StmtKeyword::Return
-            | StmtKeyword::Default => None,
+            | StmtKeyword::Default
+            | StmtKeyword::Extern => None,
         }
     }
 
@@ -210,10 +219,16 @@ impl fmt::Display for ParseErrorKind {
                 write!(f, "`{}` is not supported yet", keyword.text())
             }
             ParseErrorKind::StatementAtTopLevel => f.write_str(
-                "only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
+                "only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`",
             ),
             ParseErrorKind::DefinitionInBlock => f.write_str(
-                "a `cmd` or `fn` must be defined at the top level or directly in a `cmd`, not in another block",
+                "a definition must be at the top level or directly in a `cmd`, not in another block",
+            ),
+            ParseErrorKind::ExternWithBody => f.write_str(
+                "an `extern` declaration must not have a body: what it declares is defined elsewhere",
+            ),
+            ParseErrorKind::ExternWithValue => f.write_str(
+                "an `extern let` must not have a value: what it declares is defined elsewhere",
             ),
         }
     }
@@ -241,6 +256,8 @@ impl fmt::Display for Expected {
             Expected::RedirectTarget => "a redirect target",
             Expected::LongFlag => "a long flag like `--verbose`",
             Expected::ParamList => "a parameter list `(…)`",
+            Expected::ExternItem => "`cmd`, `fn` or `let`",
+            Expected::AbiOrExternItem => "an ABI string, or `cmd`, `fn` or `let`",
             Expected::Eq => "`=`",
             Expected::In => "`in`",
             Expected::Then => "`then`",

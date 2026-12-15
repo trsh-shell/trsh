@@ -258,6 +258,7 @@ impl Lexer<'_> {
                 LineMode::Expr
             }
             LineMode::Signature(word) => LineMode::Signature(self.signature_token(word, byte)),
+            LineMode::Extern => self.extern_token(byte),
         };
         self.line.as_mut().expect("a line is being lexed").mode = mode;
     }

@@ -1,14 +1,21 @@
 use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
-use super::{Body, Stmt, block_after_header, comma_list, expr, name};
-use crate::parser::{Parser, Progress};
+use super::{Body, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
     let m = p.start();
+    cmd_header(p);
+    let outcome = block_after_header(p, Body::Cmd);
+    Stmt::new(p, m, NodeKind::CmdDef, outcome)
+}
+
+/// `cmd name signature`, up to the end of the line.
+fn cmd_header(p: &mut Parser) {
     p.bump();
     if p.at(TokenKind::SigName) {
         let m = p.start();
@@ -19,13 +26,18 @@ pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
         p.missing_piece(Expected::Name);
     }
     signature(p);
-    let outcome = block_after_header(p, Body::Cmd);
-    Stmt::new(p, m, NodeKind::CmdDef, outcome)
 }
 
 /// `fn name(params)` block
 pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     let m = p.start();
+    fn_header(p);
+    let outcome = block_after_header(p, Body::Other);
+    Stmt::new(p, m, NodeKind::FnDef, outcome)
+}
+
+/// `fn name(params)`
+fn fn_header(p: &mut Parser) {
     p.bump();
     name(p, TokenSet::new(&[TokenKind::LParen]));
     if p.at(TokenKind::LParen) {
@@ -33,8 +45,89 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     } else {
         p.missing_piece(Expected::ParamList);
     }
-    let outcome = block_after_header(p, Body::Other);
-    Stmt::new(p, m, NodeKind::FnDef, outcome)
+}
+
+/// `extern "abi"` and a `cmd`, `fn` or `let` header, with no body: it declares something
+/// defined elsewhere. The ABI string is optional here; which ABIs there are is for lowering
+/// to say. With no `cmd`, `fn` or `let`, the line is skipped, and is an `Error` node.
+pub(super) fn extern_decl(p: &mut Parser) -> Stmt {
+    let m = p.start();
+    p.bump();
+    let expected = match abi(p) {
+        Some(_) => Expected::ExternItem,
+        None => Expected::AbiOrExternItem,
+    };
+    let kind = match p.current() {
+        Some(TokenKind::CmdKw) => {
+            cmd_header(p);
+            NodeKind::ExternCmd
+        }
+        Some(TokenKind::FnKw) => {
+            fn_header(p);
+            NodeKind::ExternFn
+        }
+        Some(TokenKind::LetKw) => {
+            extern_let(p);
+            NodeKind::ExternLet
+        }
+        _ => return extern_without_item(p, m, expected),
+    };
+    let outcome = extern_end(p);
+    Stmt::new(p, m, kind, outcome)
+}
+
+/// An `extern`'s ABI, a string, if there is one.
+fn abi(p: &mut Parser) -> Option<CompletedMarker> {
+    if p.at(TokenKind::DoubleQuote) {
+        Some(command::dq_string(p))
+    } else if p.at(TokenKind::SingleQuote) {
+        Some(command::sq_string(p))
+    } else {
+        None
+    }
+}
+
+/// `let name`. A value after it is reported and skipped.
+fn extern_let(p: &mut Parser) {
+    p.bump();
+    name(p, TokenSet::new(&[TokenKind::Eq]));
+    if p.at(TokenKind::Eq) {
+        p.skip_rest_of_line_in_error(|p, range| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithValue))
+        });
+    }
+}
+
+/// An `extern` with no `cmd`, `fn` or `let`: the line is skipped, and the whole of it is an
+/// `Error` node, which a block under it is part of.
+fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> Stmt {
+    let cause = p.skip_to_line_end(expected);
+    p.eat(TokenKind::Newline);
+    Stmt {
+        marker: m.complete_error(p, cause),
+        outcome: Outcome::LineError(cause),
+    }
+}
+
+/// Ends an `extern` declaration's line. A block under a line that ended cleanly is the body
+/// it must not have: reported at its indentation, and parsed in an `Error` node inside the
+/// declaration. A block under a line that ended in an error is part of that error.
+fn extern_end(p: &mut Parser) -> Outcome {
+    let outcome = line_end(p).outcome();
+    match outcome {
+        Outcome::Clean if p.at(TokenKind::Indent) => {
+            let range = p.indentation_before(1);
+            let error = p.error(range, ParseErrorKind::ExternWithBody);
+            let m = p.start();
+            block(p, Body::InError);
+            m.complete_error(p, ErrorCause::Parse(error));
+            Outcome::Clean
+        }
+        Outcome::Clean
+        | Outcome::LineError(_)
+        | Outcome::MissingBlock(_)
+        | Outcome::LostBlock(_) => outcome,
+    }
 }
 
 /// `default` block, run when no subcommand is given.

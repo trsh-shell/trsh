@@ -113,7 +113,10 @@ impl<'t> Printer<'t> {
             | NodeKind::ReturnStmt
             | NodeKind::CmdDef
             | NodeKind::FnDef
-            | NodeKind::DefaultBlock => self.stmt(view(node)),
+            | NodeKind::DefaultBlock
+            | NodeKind::ExternCmd
+            | NodeKind::ExternFn
+            | NodeKind::ExternLet => self.stmt(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
             NodeKind::Place => self.place(view(node)),
@@ -315,6 +318,9 @@ impl<'t> Printer<'t> {
         match item {
             ast::Item::Cmd(def) => self.cmd_def(def),
             ast::Item::Fn(def) => self.fn_def(def),
+            ast::Item::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::Item::ExternFn(decl) => self.extern_fn(decl),
+            ast::Item::ExternLet(decl) => self.extern_let(decl),
         }
     }
 
@@ -359,6 +365,9 @@ impl<'t> Printer<'t> {
             ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),
+            ast::Stmt::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::Stmt::ExternFn(decl) => self.extern_fn(decl),
+            ast::Stmt::ExternLet(decl) => self.extern_let(decl),
         }
     }
 
@@ -437,6 +446,36 @@ impl<'t> Printer<'t> {
             p.required("params", def.params(), Self::param_list);
             p.required("block", def.block(), Self::block);
         });
+    }
+
+    fn extern_cmd(&mut self, decl: ast::ExternCmd<'t>) {
+        self.node(decl, "ExternCmd", |p| {
+            p.optional("abi", decl.abi(), Self::abi);
+            p.required("name", decl.name(), Self::cmd_name);
+            p.part("signature", decl.signature(), Self::signature);
+        });
+    }
+
+    fn extern_fn(&mut self, decl: ast::ExternFn<'t>) {
+        self.node(decl, "ExternFn", |p| {
+            p.optional("abi", decl.abi(), Self::abi);
+            p.required("name", decl.name(), Self::name);
+            p.required("params", decl.params(), Self::param_list);
+        });
+    }
+
+    fn extern_let(&mut self, decl: ast::ExternLet<'t>) {
+        self.node(decl, "ExternLet", |p| {
+            p.optional("abi", decl.abi(), Self::abi);
+            p.required("name", decl.name(), Self::name);
+        });
+    }
+
+    fn abi(&mut self, abi: ast::Abi<'t>) {
+        match abi {
+            ast::Abi::DqString(string) => self.dq_string(string),
+            ast::Abi::SqString(string) => self.sq_string(string),
+        }
     }
 
     fn param_list(&mut self, params: ast::ParamList<'t>) {

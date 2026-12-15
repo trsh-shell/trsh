@@ -1591,3 +1591,129 @@ cmd c ...args
         "#]],
     );
 }
+
+#[test]
+fn extern_lines() {
+    check(
+        r#"extern "builtin" cmd cd dir --dry
+extern 'builtin' fn len(x)
+extern "builtin" let env
+extern cmd ls ...args
+extern "$abi" # comment
+extern
+"#,
+        &expect![[r##"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "cd"
+            WordEnd
+            Whitespace " "
+            SigName "dir"
+            WordEnd
+            Whitespace " "
+            LongFlag "--dry"
+            WordEnd
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            SingleQuote "'"
+            StrText "builtin"
+            SingleQuote "'"
+            Whitespace " "
+            FnKw "fn"
+            Whitespace " "
+            Ident "len"
+            LParen "("
+            Ident "x"
+            RParen ")"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            LetKw "let"
+            Whitespace " "
+            Ident "env"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "ls"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "args"
+            WordEnd
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            Var "$abi"
+            DoubleQuote "\""
+            Whitespace " "
+            Comment "# comment"
+            Newline "\n"
+            ExternKw "extern"
+            Newline "\n"
+        "##]],
+    );
+}
+
+#[test]
+fn extern_prefix_without_keyword() {
+    check(
+        r#"extern "builtin" len(x) --y
+extern builtin cmd
+extern-up eth0
+extern.sh
+echo extern
+"#,
+        &expect![[r#"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            Ident "len"
+            LParen "("
+            Ident "x"
+            RParen ")"
+            Whitespace " "
+            Minus "-"
+            Minus "-"
+            Ident "y"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            Ident "builtin"
+            Whitespace " "
+            Ident "cmd"
+            Newline "\n"
+            WordText "extern-up"
+            WordEnd
+            Whitespace " "
+            WordText "eth0"
+            WordEnd
+            Newline "\n"
+            WordText "extern.sh"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "extern"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}

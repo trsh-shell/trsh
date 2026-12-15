@@ -6,14 +6,15 @@ use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
 use super::{DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
-    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature,
+    BindingKind, Block, BodyOwner, DefBody, DefKind, FileId, Namespace, Param, SigName, SigParam,
+    Signature, Word, WordPart,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
 
@@ -29,12 +30,22 @@ struct Flags {
     long: Result<SigName, ErrorGuaranteed>,
 }
 
-/// A signature being lowered: the `cmd` it is of, the names it has bound so far, and its short
-/// flags so far, and where.
+/// A signature being lowered: the `cmd` it is of, where its defaults go, the names it has
+/// bound so far, and its short flags so far, and where.
 struct SigLowering {
     cmd: DefId,
+    defaults: Defaults,
     bound: Bound,
     shorts: HashMap<Ustr, Range<u32>>,
+}
+
+/// Where a signature's defaults go.
+#[derive(Debug, Clone, Copy)]
+enum Defaults {
+    /// In the body of the `cmd`.
+    InBody,
+    /// Nowhere: an `extern cmd` has no body, so an option, which has a default, is reported.
+    Reported,
 }
 
 /// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
@@ -44,8 +55,8 @@ pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
 }
 
 impl<'t> Lowerer<'_> {
-    /// Allocates a block's or the file's `cmd`s and `fn`s, `defs`, in order, reporting each
-    /// whose name an earlier one already has. Returns them, to be lowered in order.
+    /// Allocates a block's or the file's definitions, `defs`, in order, reporting each whose
+    /// name an earlier one already has. Returns them, to be lowered in order.
     pub(super) fn alloc_defs(
         &mut self,
         defs: impl Iterator<Item = ast::Item<'t>>,
@@ -55,14 +66,17 @@ impl<'t> Lowerer<'_> {
         for def in defs {
             let local = match def {
                 ast::Item::Cmd(def) => {
-                    let name = def
-                        .name()
-                        .map(|name| (ustr(name.name().text()), name.syntax()));
-                    self.alloc_def(def.syntax(), Namespace::Command, name)
+                    self.alloc_def(def.syntax(), SlotKind::cmd(), cmd_name(def.name()))
                 }
-                ast::Item::Fn(def) => {
-                    let name = def.name().map(|name| (name_text(name), name.syntax()));
-                    self.alloc_def(def.syntax(), Namespace::Value, name)
+                ast::Item::Fn(def) => self.alloc_def(def.syntax(), SlotKind::Fn, name(def.name())),
+                ast::Item::ExternCmd(decl) => {
+                    self.alloc_def(decl.syntax(), SlotKind::cmd(), cmd_name(decl.name()))
+                }
+                ast::Item::ExternFn(decl) => {
+                    self.alloc_def(decl.syntax(), SlotKind::Fn, name(decl.name()))
+                }
+                ast::Item::ExternLet(decl) => {
+                    self.alloc_def(decl.syntax(), SlotKind::Global, name(decl.name()))
                 }
             };
             self.check_first(local, &mut first);
@@ -91,13 +105,13 @@ impl<'t> Lowerer<'_> {
             }
             match (&slot.kind, slot.name) {
                 (SlotKind::Cmd { .. }, Ok(name)) if name == main => {
-                    return Ok(DefId::script(local));
+                    return Ok(self.def_id(local));
                 }
                 (SlotKind::Cmd { .. }, Err(error)) => unnamed_cmd = unnamed_cmd.or(Some(error)),
                 (SlotKind::Fn, Ok(name)) if name == main => {
                     fn_main = fn_main.or(Some(slot.name_range.clone()));
                 }
-                (SlotKind::Cmd { .. } | SlotKind::Fn, _) => {}
+                (SlotKind::Cmd { .. } | SlotKind::Fn | SlotKind::Global, _) => {}
             }
         }
         Err(match (unnamed_cmd, fn_main) {
@@ -110,7 +124,7 @@ impl<'t> Lowerer<'_> {
     fn alloc_def(
         &mut self,
         node: SyntaxNode<'t>,
-        namespace: Namespace,
+        kind: SlotKind,
         name: Required<'t, (Ustr, SyntaxNode<'t>)>,
     ) -> LocalDefId {
         let (name, name_range) = match name {
@@ -126,7 +140,7 @@ impl<'t> Lowerer<'_> {
         let slot = DefSlot {
             name,
             name_range,
-            kind: SlotKind::new(namespace),
+            kind,
             parent: self.def,
             duplicate: None,
             lowered: None,
@@ -173,8 +187,8 @@ impl<'t> Lowerer<'_> {
             && slot.duplicate.is_none()
         {
             let namespace = slot.kind.namespace();
-            self.top_scope()
-                .define(namespace, name, DefId::script(local));
+            let def = self.def_id(local);
+            self.top_scope().define(namespace, name, def);
         }
     }
 
@@ -191,13 +205,18 @@ impl<'t> Lowerer<'_> {
         match item {
             ast::Item::Cmd(def) => self.lower_cmd_def(def, local),
             ast::Item::Fn(def) => self.lower_fn_def(def, local),
+            ast::Item::ExternCmd(decl) => self.lower_extern_cmd(decl, local),
+            ast::Item::ExternFn(decl) => self.lower_extern_fn(decl, local),
+            ast::Item::ExternLet(decl) => {
+                self.lower_extern(decl.syntax(), decl.abi(), local, |_| DefKind::Global)
+            }
         }
     }
 
     fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>, local: LocalDefId) -> DefId {
         self.lower_def(def.syntax(), local, |l| {
             let cmd = l.def.expect("a `cmd` is lowered as a definition");
-            let signature = l.lower_signature(def.signature(), cmd);
+            let signature = l.lower_signature(def.signature(), cmd, Defaults::InBody);
             (DefKind::Cmd(signature), l.lower_block(def.block()))
         })
     }
@@ -226,20 +245,123 @@ impl<'t> Lowerer<'_> {
             SyntaxPtr::new(node),
             "a definition is lowered from the statement it was allocated from"
         );
-        let def = DefId::script(local);
+        let def = self.def_id(local);
         let (kind, body) = self.with_def(def, |l| {
             l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))
         });
-        let slot = &mut self.defs[local];
-        assert!(slot.lowered.is_none(), "a definition is lowered once");
-        slot.lowered = Some((kind, body));
+        self.set_lowered(local, kind, DefBody::Body(body));
         def
     }
 
+    fn set_lowered(&mut self, local: LocalDefId, kind: DefKind, body: DefBody) {
+        let slot = &mut self.defs[local];
+        assert!(slot.lowered.is_none(), "a definition is lowered once");
+        slot.lowered = Some((kind, body));
+    }
+
+    fn lower_extern_cmd(&mut self, decl: ast::ExternCmd<'t>, local: LocalDefId) -> DefId {
+        self.lower_extern(decl.syntax(), decl.abi(), local, |l| {
+            let cmd = l.def.expect("an `extern cmd` is lowered as a definition");
+            DefKind::Cmd(l.lower_signature(decl.signature(), cmd, Defaults::Reported))
+        })
+    }
+
+    fn lower_extern_fn(&mut self, decl: ast::ExternFn<'t>, local: LocalDefId) -> DefId {
+        self.lower_extern(decl.syntax(), decl.abi(), local, |l| {
+            let params = decl
+                .params()
+                .into_result()
+                .map_err(MissingPiece::guaranteed)
+                .and_then(|params| l.lower_extern_params(params));
+            DefKind::Fn(params)
+        })
+    }
+
+    /// Lowers the `extern` declaration `local`, from `node`, whose kind `f` lowers, in a
+    /// scope of its own for its parameters. It has no body: what runs it is what its `abi`
+    /// says, or an error.
+    fn lower_extern(
+        &mut self,
+        node: SyntaxNode<'t>,
+        abi: Option<ast::Abi<'t>>,
+        local: LocalDefId,
+        f: impl FnOnce(&mut Self) -> DefKind,
+    ) -> DefId {
+        assert_eq!(
+            self.source_map.defs[local],
+            SyntaxPtr::new(node),
+            "a declaration is lowered from the statement it was allocated from"
+        );
+        let body = self.lower_abi(node, abi);
+        let def = self.def_id(local);
+        let kind = self.with_def(def, |l| l.with_scope(f));
+        self.set_lowered(local, kind, body);
+        def
+    }
+
+    /// What runs an `extern` declaration, `node`, as its `abi` says: a builtin for
+    /// `"builtin"` in the prelude, and otherwise an error.
+    fn lower_abi(&mut self, node: SyntaxNode<'t>, abi: Option<ast::Abi<'t>>) -> DefBody {
+        let Some(abi) = abi else {
+            let range = node
+                .first_child_token(TokenKind::ExternKw)
+                .expect("an `extern` declaration starts with `extern`")
+                .range();
+            return DefBody::Err(self.report(LowerErrorKind::ExternWithoutAbi, range, None));
+        };
+        let range = abi.syntax().range();
+        let text = match abi_text(abi) {
+            AbiText::Text(text) => text,
+            AbiText::Code => {
+                return DefBody::Err(self.report(LowerErrorKind::AbiNotText, range, None));
+            }
+            AbiText::Invalid(error) => return DefBody::Err(error),
+        };
+        let file = self.role.file();
+        let kind = match (Abi::from_text(&text), file) {
+            (Some(Abi::Builtin), FileId::Prelude) => return DefBody::Builtin,
+            (Some(Abi::Builtin), FileId::Script) => LowerErrorKind::BuiltinOutsidePrelude,
+            (None, FileId::Prelude | FileId::Script) => LowerErrorKind::UnknownAbi {
+                abi: ustr(&text),
+                file,
+            },
+        };
+        DefBody::Err(self.report(kind, range, None))
+    }
+
+    /// An `extern fn`'s parameters. A default is reported, as there is no body to run it in,
+    /// and the parameters are then an error.
+    fn lower_extern_params(
+        &mut self,
+        params: ast::ParamList<'t>,
+    ) -> Result<Box<[Param]>, ErrorGuaranteed> {
+        let mut bound = Bound::new();
+        let mut defaulted = Ok(());
+        let lowered = params
+            .params()
+            .map(|param| {
+                if let Some(default) = param.default() {
+                    defaulted = defaulted.and(Err(self.extern_default(default)));
+                }
+                Param {
+                    binding: self.lower_param_binding(param, &mut bound),
+                    default: None,
+                }
+            })
+            .collect();
+        defaulted.map(|()| lowered)
+    }
+
     /// The signature of `cmd`, its names bound in the innermost scope.
-    fn lower_signature(&mut self, signature: ast::Signature<'t>, cmd: DefId) -> Signature {
+    fn lower_signature(
+        &mut self,
+        signature: ast::Signature<'t>,
+        cmd: DefId,
+        defaults: Defaults,
+    ) -> Signature {
         let mut sig = SigLowering {
             cmd,
+            defaults,
             bound: Bound::new(),
             shorts: HashMap::new(),
         };
@@ -278,7 +400,16 @@ impl<'t> Lowerer<'_> {
         param: ast::OptionParam<'t>,
         sig: &mut SigLowering,
     ) -> SigParam {
-        let default = param.default().map(|parts| self.lower_word(parts.parts()));
+        let default = match sig.defaults {
+            Defaults::InBody => param.default().map(|parts| self.lower_word(parts.parts())),
+            Defaults::Reported => {
+                let range = param.syntax().range();
+                let error = self.report(LowerErrorKind::ExternDefault, range, None);
+                Some(Word {
+                    parts: Box::new([WordPart::Err(error)]),
+                })
+            }
+        };
         let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
         SigParam::Option {
             short: flags.short,
@@ -359,7 +490,9 @@ impl<'t> Lowerer<'_> {
                         return Some(range.clone());
                     }
                 }
-                SlotKind::Fn => unreachable!("a `fn` holds no definitions"),
+                SlotKind::Fn | SlotKind::Global => {
+                    unreachable!("only a `cmd` holds definitions")
+                }
             }
             at = slot.parent;
         }
@@ -385,12 +518,33 @@ impl<'t> Lowerer<'_> {
         let default = param
             .default()
             .map(|default| self.lower_required_expr(default));
-        let binding = param
+        let binding = self.lower_param_binding(param, bound);
+        Param { binding, default }
+    }
+
+    fn lower_param_binding(
+        &mut self,
+        param: ast::Param<'t>,
+        bound: &mut Bound,
+    ) -> Result<BindingId, ErrorGuaranteed> {
+        param
             .name()
             .into_result()
             .map(|name| self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound))
-            .map_err(MissingPiece::guaranteed);
-        Param { binding, default }
+            .map_err(MissingPiece::guaranteed)
+    }
+
+    /// The error for a default of an `extern fn`'s parameter, `default`, which has no body to
+    /// run in: reported, unless it is missing, which is reported already.
+    fn extern_default(&mut self, default: Required<'t, ast::Expr<'t>>) -> ErrorGuaranteed {
+        match default {
+            Required::Present(default) => self.report(
+                LowerErrorKind::ExternDefault,
+                default.syntax().range(),
+                None,
+            ),
+            Required::Missing(missing) => missing.guaranteed(),
+        }
     }
 
     /// Declares a parameter, reporting it if its signature or parameter list already has one
@@ -423,4 +577,61 @@ impl<'t> Lowerer<'_> {
 /// The definitions in `defs`, in order.
 pub(super) fn def_ids(defs: Range<LocalDefId>) -> impl Iterator<Item = LocalDefId> {
     (defs.start.index()..defs.end.index()).map(LocalDefId::from_usize)
+}
+
+/// A `cmd`'s name, and its node.
+fn cmd_name<'t>(name: Required<'t, ast::CmdName<'t>>) -> Required<'t, (Ustr, SyntaxNode<'t>)> {
+    name.map(|name| (ustr(name.name().text()), name.syntax()))
+}
+
+/// A `fn`'s or a global's name, and its node.
+fn name<'t>(name: Required<'t, ast::Name<'t>>) -> Required<'t, (Ustr, SyntaxNode<'t>)> {
+    name.map(|name| (name_text(name), name.syntax()))
+}
+
+/// The ABIs an `extern` declaration may have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Abi {
+    /// The interpreter implements it.
+    Builtin,
+}
+
+impl Abi {
+    fn from_text(text: &str) -> Option<Abi> {
+        match text {
+            "builtin" => Some(Abi::Builtin),
+            _ => None,
+        }
+    }
+}
+
+/// What an ABI string holds.
+enum AbiText {
+    /// Plain text, its escapes decoded.
+    Text(String),
+    /// Code, as `$abi` or `${…}`, which an ABI must not be.
+    Code,
+    /// An invalid token, which this error reports.
+    Invalid(ErrorGuaranteed),
+}
+
+fn abi_text(abi: ast::Abi<'_>) -> AbiText {
+    let string = match abi {
+        ast::Abi::SqString(string) => {
+            return AbiText::Text(string.text().map_or("", |text| text.text()).to_owned());
+        }
+        ast::Abi::DqString(string) => string,
+    };
+    let mut text = String::new();
+    for part in string.parts() {
+        match part {
+            ast::StringPart::Text(part) => text.push_str(part.text()),
+            ast::StringPart::Escape(escape) => text.push_str(unescape(escape.text())),
+            ast::StringPart::Var(_) | ast::StringPart::Subst(_) | ast::StringPart::Interp(_) => {
+                return AbiText::Code;
+            }
+            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.guaranteed()),
+        }
+    }
+    AbiText::Text(text)
 }

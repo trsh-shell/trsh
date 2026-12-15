@@ -93,7 +93,7 @@ impl<'a> Printer<'a> {
         let s = Show {
             prelude: self.prelude,
             file: self.file,
-            body,
+            body: Some(body),
         };
         match &body.stmts[id] {
             Stmt::Let { binding, value } => {
@@ -172,37 +172,47 @@ impl<'a> Printer<'a> {
         );
         let def = &self.file.defs[id.local];
         let body_id = match def.body {
-            DefBody::Body(body) => body,
-            DefBody::Builtin => panic!("a script's definition has a body"),
+            DefBody::Body(body) => Some(body),
+            DefBody::Builtin | DefBody::Err(_) => None,
         };
-        let body = &self.file.bodies[body_id];
         let s = Show {
             prelude: self.prelude,
             file: self.file,
-            body,
+            body: body_id.map(|body| &self.file.bodies[body]),
         };
         let header = match &def.kind {
             DefKind::Cmd(signature) => {
                 format!("cmd {}{}", s.def_name(id), s.signature(signature))
             }
             DefKind::Fn(params) => format!("fn {}({})", s.def_name(id), s.params(params)),
-            DefKind::Global => panic!("a script defines only cmds and fns"),
+            DefKind::Global => format!("let {}", s.def_name(id)),
         };
         let header = header + &s.captures(def);
-        self.line(&header);
-        self.indented(|p| p.body(body_id));
+        match def.body {
+            DefBody::Body(body) => {
+                self.line(&header);
+                self.indented(|p| p.body(body));
+            }
+            DefBody::Builtin => self.line(&format!("extern \"builtin\" {header}")),
+            DefBody::Err(_) => self.line(&format!("extern <error> {header}")),
+        }
     }
 }
 
-/// Prints the parts of one body as text.
+/// Prints the parts of one body as text, or of a definition with no body.
 #[derive(Clone, Copy)]
 struct Show<'a> {
     prelude: &'a Prelude,
     file: &'a File,
-    body: &'a Body,
+    body: Option<&'a Body>,
 }
 
 impl Show<'_> {
+    fn body(&self) -> &Body {
+        self.body
+            .expect("only a definition's body holds code: an `extern` has none")
+    }
+
     fn binding(&self, id: BindingId) -> String {
         format!("{}#{}", self.file.bindings[id].name, id.index())
     }
@@ -320,7 +330,7 @@ impl Show<'_> {
     }
 
     fn place(&self, id: PlaceId) -> String {
-        match self.body.places[id] {
+        match self.body().places[id] {
             Place::Root(PlaceRoot::Local(binding)) => self.binding(binding),
             Place::Root(PlaceRoot::Global(def)) => self.def_name(def),
             Place::Root(PlaceRoot::Err(_)) => "<error>".to_owned(),
@@ -350,7 +360,7 @@ impl Show<'_> {
     }
 
     fn command(&self, id: crate::CommandId) -> String {
-        let command = &self.body.commands[id];
+        let command = &self.body().commands[id];
         let mut words: Vec<String> = command
             .env_assigns
             .iter()
@@ -379,7 +389,7 @@ impl Show<'_> {
     }
 
     fn arg(&self, id: ArgId) -> String {
-        match &self.body.args[id] {
+        match &self.body().args[id] {
             Arg::Word(word) => self.word(word),
             Arg::Expr(expr) => format!("({})", self.expr(*expr)),
             Arg::Spread(Spread::Word(word)) => format!("...{}", self.word(word)),
@@ -424,7 +434,7 @@ impl Show<'_> {
     }
 
     fn expr(&self, id: ExprId) -> String {
-        match &self.body.exprs[id] {
+        match &self.body().exprs[id] {
             Expr::Err(_) => "<error>".to_owned(),
             Expr::Literal(literal) => literal_text(literal),
             Expr::Name(res) => self.value(*res),

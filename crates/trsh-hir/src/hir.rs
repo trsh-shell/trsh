@@ -36,7 +36,7 @@ pub enum Namespace {
     Command,
 }
 
-/// A `cmd` or `fn`, or a global of the prelude.
+/// A `cmd` or `fn`, or a global of the prelude: defined in its file, or declared `extern`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Def {
     /// The name, as written: a `cmd`'s keeps its dashes, as `deploy-prod`.
@@ -59,8 +59,8 @@ pub enum DefKind {
     Cmd(Signature),
     /// A `fn`: its parameters, whose defaults are in its body.
     Fn(Result<Box<[Param]>, ErrorGuaranteed>),
-    /// A variable of the prelude, as `env`, which `set` and `unset` can change outside a
-    /// `fn`.
+    /// A variable declared `extern … let`, as the prelude's `env`, which `set` and `unset`
+    /// can change outside a `fn`.
     Global,
 }
 
@@ -81,6 +81,8 @@ pub enum DefBody {
     /// None: the interpreter implements it, as a prelude definition declared
     /// `extern "builtin"`.
     Builtin,
+    /// None, as an `extern` declaration whose ABI is reported.
+    Err(ErrorGuaranteed),
 }
 
 /// A variable declared outside a definition that its body reads or sets.

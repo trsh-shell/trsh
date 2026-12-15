@@ -69,6 +69,15 @@ impl<'t> Lowerer<'_> {
                 }
                 ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Item::Cmd(def))),
                 ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Item::Fn(def))),
+                ast::Stmt::ExternCmd(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternCmd(decl)))
+                }
+                ast::Stmt::ExternFn(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternFn(decl)))
+                }
+                ast::Stmt::ExternLet(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternLet(decl)))
+                }
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())
@@ -229,6 +238,9 @@ fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
     match stmt {
         ast::Stmt::Cmd(def) => Some(ast::Item::Cmd(def)),
         ast::Stmt::Fn(def) => Some(ast::Item::Fn(def)),
+        ast::Stmt::ExternCmd(decl) => Some(ast::Item::ExternCmd(decl)),
+        ast::Stmt::ExternFn(decl) => Some(ast::Item::ExternFn(decl)),
+        ast::Stmt::ExternLet(decl) => Some(ast::Item::ExternLet(decl)),
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
         | ast::Stmt::Unset(_)

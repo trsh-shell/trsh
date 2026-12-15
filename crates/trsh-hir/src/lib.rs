@@ -11,7 +11,8 @@
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
 //! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
 //! [`Prelude`]'s definitions are in scope around the script's, in a file of their own, so a
-//! [`DefId`] names its file.
+//! [`DefId`] names its file. A prelude source is lowered by [`lower_prelude`], the same way
+//! but in no scope and with no `cmd main`; its `extern "builtin"` declarations are builtins.
 //!
 //! Every id of the script has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in the [`SourceMap`],
 //! back to the node or token it came from.
@@ -45,9 +46,18 @@ pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
 };
-pub use lower::lower;
+pub use lower::{lower, lower_prelude};
 pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
+
+/// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
+/// from, and what lowering reported.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LoweredFile {
+    pub file: File,
+    pub source_map: SourceMap,
+    pub errors: Emitted<LowerErrorIdx, LowerError>,
+}
 
 /// A script lowered: its HIR, where each part came from, and what lowering reported.
 #[derive(Debug, Clone, PartialEq)]

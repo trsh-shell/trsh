@@ -414,6 +414,9 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
+        NodeKind::ExternCmd => &[T::ExternKw, T::CmdKw, T::Newline],
+        NodeKind::ExternFn => &[T::ExternKw, T::FnKw, T::Newline],
+        NodeKind::ExternLet => &[T::ExternKw, T::LetKw, T::Newline],
         NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
         NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],
         NodeKind::SwitchParam => &[T::Slash, T::WordEnd, T::Error],
@@ -707,6 +710,13 @@ else
 ",
     r"let $x = 1
 ",
+    r#"extern "builtin" cmd cd dir
+extern 'builtin' fn len(x)
+extern "builtin" let env
+extern cmd
+extern fn
+extern let
+"#,
 ];
 
 #[test]

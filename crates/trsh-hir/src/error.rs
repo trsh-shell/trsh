@@ -6,7 +6,7 @@ use std::ops::Range;
 use trsh_diag::DiagId;
 use ustr::Ustr;
 
-use crate::hir::Namespace;
+use crate::hir::{FileId, Namespace};
 use crate::ids::LowerErrorIdx;
 
 /// A lowering error, by its index in [`Lowered::errors`](crate::Lowered::errors).
@@ -50,6 +50,16 @@ pub enum LowerErrorKind {
     MissingMain,
     /// A `fn main` in a script with no `cmd main`.
     FnMain,
+    /// `extern "builtin"` outside the prelude.
+    BuiltinOutsidePrelude,
+    /// An `extern` whose ABI is a string trsh doesn't know, in `file`.
+    UnknownAbi { abi: Ustr, file: FileId },
+    /// An `extern` whose ABI string isn't plain text, as `"$abi"`.
+    AbiNotText,
+    /// An `extern` without an ABI, which would declare a program on `PATH`.
+    ExternWithoutAbi,
+    /// A default of an `extern` declaration's parameter, which has no body to run it in.
+    ExternDefault,
 }
 
 /// Where definitions are: the only two places that hold them.
@@ -94,6 +104,11 @@ impl fmt::Display for LowerErrorKind {
             Self::FdTooLarge => fd_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
+            Self::BuiltinOutsidePrelude => builtin_outside_prelude(),
+            Self::UnknownAbi { abi, file } => unknown_abi(abi, file),
+            Self::AbiNotText => abi_not_text(),
+            Self::ExternWithoutAbi => extern_without_abi(),
+            Self::ExternDefault => extern_default(),
         };
         f.write_str(&message)
     }
@@ -162,6 +177,30 @@ fn missing_main() -> String {
 
 fn fn_main() -> String {
     "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
+}
+
+fn builtin_outside_prelude() -> String {
+    "only the prelude may declare `extern \"builtin\"`: define a `cmd` or `fn` instead".to_owned()
+}
+
+fn unknown_abi(abi: Ustr, file: FileId) -> String {
+    let rule = match file {
+        FileId::Prelude => "the prelude's builtins must be declared `extern \"builtin\"`",
+        FileId::Script => "define a `cmd` or `fn` instead",
+    };
+    format!("`\"{abi}\"` is not an ABI trsh supports: {rule}")
+}
+
+fn abi_not_text() -> String {
+    "an ABI must be plain text, as `\"builtin\"`".to_owned()
+}
+
+fn extern_without_abi() -> String {
+    "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
+}
+
+fn extern_default() -> String {
+    "a parameter of an `extern` declaration must not have a default".to_owned()
 }
 
 fn def_keyword(namespace: Namespace) -> &'static str {

@@ -64,6 +64,7 @@ keywords! {
         With = "with" => WithKw,
         Finally = "finally" => FinallyKw,
         Default = "default" => DefaultKw,
+        Extern = "extern" => ExternKw,
     }
 }
 
@@ -93,6 +94,8 @@ keywords! {
 pub(crate) enum Rest {
     Expr,
     Signature,
+    /// An `extern` declaration's prefix: an ABI string, then the keyword of what it declares.
+    Extern,
 }
 
 impl StmtKeyword {
@@ -127,6 +130,7 @@ impl StmtKeyword {
             | Self::Finally
             | Self::Default => Rest::Expr,
             Self::Cmd => Rest::Signature,
+            Self::Extern => Rest::Extern,
         }
     }
 }

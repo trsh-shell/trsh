@@ -151,7 +151,7 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
 /// What a line is, by its first token, for where it may be.
 #[derive(Debug, Clone, Copy)]
 enum Line {
-    /// A `cmd` or `fn`.
+    /// A `cmd`, `fn` or `extern`.
     Definition,
     /// Any other statement.
     Statement,
@@ -187,7 +187,7 @@ fn line_kind(p: &Parser) -> Line {
 
 fn keyword_line(keyword: StmtKeyword) -> Line {
     match keyword {
-        StmtKeyword::Cmd | StmtKeyword::Fn => Line::Definition,
+        StmtKeyword::Cmd | StmtKeyword::Fn | StmtKeyword::Extern => Line::Definition,
         StmtKeyword::Let
         | StmtKeyword::Set
         | StmtKeyword::Unset
@@ -257,6 +257,7 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
         StmtKeyword::Fn => def::fn_def(p),
         StmtKeyword::Return => return_stmt(p),
         StmtKeyword::Default => def::default_block(p),
+        StmtKeyword::Extern => def::extern_decl(p),
         StmtKeyword::Match => reserved_stmt(p, Reserved::Match),
         StmtKeyword::Try => reserved_stmt(p, Reserved::Try),
         StmtKeyword::With => reserved_stmt(p, Reserved::With),

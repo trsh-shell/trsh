@@ -75,6 +75,14 @@ pub enum NodeKind {
     /// `(users, min_age = 18)`
     ParamList,
     Param,
+    /// `extern "abi" cmd name signature`: an `extern`, its ABI string if it has one, then a
+    /// `CmdName` and a `Signature`, and no block.
+    ExternCmd,
+    /// `extern "abi" fn name(params)`: an `extern`, its ABI string if it has one, then a `Name`
+    /// and a `ParamList`, and no block.
+    ExternFn,
+    /// `extern "abi" let name`: an `extern`, its ABI string if it has one, then a `Name`.
+    ExternLet,
 
     // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
     // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.

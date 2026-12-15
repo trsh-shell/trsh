@@ -1,7 +1,7 @@
-//! Lowering a script's syntax tree to HIR, resolving names as it goes.
+//! Lowering a script's or the prelude's syntax tree to HIR, resolving names as it goes.
 //!
 //! Scopes are lexical, so names are resolved in one walk over the tree with a stack of scopes,
-//! the prelude's at the bottom. Entering a block pushes a scope and allocates the block's `cmd`s
+//! for a script the prelude's at the bottom. Entering a block pushes a scope and allocates the block's `cmd`s
 //! and `fn`s, then lowers its statements in order. The script's top-level definitions are
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
 //! `let`, a loop variable, a parameter, and a `cmd` or `fn` in a `cmd`'s block, which is in
@@ -9,6 +9,10 @@
 //! declared again shadows the earlier one, but for a second definition of a name in one
 //! block, which is reported and never enters scope. A use of a name whose definition is below
 //! reads the block's definitions not yet reached, to say so.
+//!
+//! The prelude is lowered the same way, in no scope and with no `cmd main`; it is the only
+//! file whose `extern "builtin"` declarations are builtins. An `extern` that can't be one is
+//! reported, and still defines its name, with a body that is an error.
 
 mod command;
 mod def;
@@ -28,13 +32,13 @@ use ustr::Ustr;
 use crate::error::{LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Command, Def, DefBody, DefKind,
-    Expr, File, Namespace, Place, Stmt,
+    Expr, File, FileId, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
-use crate::{Lowered, Prelude};
+use crate::{Lowered, LoweredFile, Prelude};
 
 pub(crate) use def::sig_binding_name;
 use scope::Scope;
@@ -42,22 +46,69 @@ use scope::Scope;
 /// Lowers the script `tree` holds, in scope of `prelude`'s definitions. Never fails: broken
 /// code lowers to error values, built from the syntax tree's own diagnostics.
 pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
-    let root = ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile");
-    let mut lowerer = Lowerer::new(prelude);
-    lowerer.lower_items(root.items());
+    let mut lowerer = Lowerer::new(Role::Script(prelude));
+    lowerer.lower_items(source_file(tree).items());
     let main = lowerer.main();
-    lowerer.finish(main)
+    let LoweredFile {
+        file,
+        source_map,
+        errors,
+    } = lowerer.finish();
+    Lowered {
+        script: file,
+        main,
+        source_map,
+        errors,
+    }
+}
+
+/// Lowers `tree` as the prelude: in no scope, with no `cmd main`, and its `extern "builtin"`
+/// declarations builtins.
+pub fn lower_prelude(tree: &SyntaxTree) -> LoweredFile {
+    let mut lowerer = Lowerer::new(Role::Prelude);
+    lowerer.lower_items(source_file(tree).items());
+    lowerer.finish()
+}
+
+fn source_file(tree: &SyntaxTree) -> ast::SourceFile<'_> {
+    ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile")
+}
+
+/// What a file is lowered as.
+#[derive(Debug, Clone, Copy)]
+enum Role<'p> {
+    /// A script, in scope of the prelude's definitions.
+    Script(&'p Prelude),
+    /// The prelude, in no scope: the only file whose `extern "builtin"`s are builtins.
+    Prelude,
+}
+
+impl Role<'_> {
+    fn file(self) -> FileId {
+        match self {
+            Role::Script(_) => FileId::Script,
+            Role::Prelude => FileId::Prelude,
+        }
+    }
+
+    /// The scopes around the file's own.
+    fn outer_scopes(self) -> Vec<Scope> {
+        match self {
+            Role::Script(prelude) => vec![Scope::prelude(prelude)],
+            Role::Prelude => Vec::new(),
+        }
+    }
 }
 
 struct Lowerer<'p> {
-    prelude: &'p Prelude,
+    role: Role<'p>,
     defs: IndexVec<LocalDefId, DefSlot>,
     bindings: IndexVec<BindingId, Binding>,
     bodies: IndexVec<BodyId, Body>,
     source_map: SourceMap,
     /// The bodies being lowered, the innermost last.
     open: Vec<OpenBody>,
-    /// The scopes names are looked up in, the prelude's first.
+    /// The scopes names are looked up in, the outermost first: for a script, the prelude's.
     scopes: Vec<Scope>,
     /// The definition being lowered; `None` at the top level.
     def: Option<DefId>,
@@ -77,34 +128,33 @@ struct DefSlot {
     /// one. Such a duplicate never enters scope.
     duplicate: Option<ErrorGuaranteed>,
     /// Its kind and body, once lowered.
-    lowered: Option<(DefKind, BodyId)>,
+    lowered: Option<(DefKind, DefBody)>,
     /// What it captures, in the order the variables are declared.
     captures: BTreeSet<Capture>,
 }
 
-/// Whether a definition is a `cmd` or a `fn`, before its kind is lowered.
+/// Whether a definition is a `cmd`, a `fn` or a global, before its kind is lowered.
 enum SlotKind {
     /// A `cmd`, with its flags, long and short, and where, as its signature declares them.
     Cmd {
         flags: HashMap<Ustr, Range<u32>>,
     },
     Fn,
+    /// An `extern … let`.
+    Global,
 }
 
 impl SlotKind {
-    fn new(namespace: Namespace) -> SlotKind {
-        match namespace {
-            Namespace::Command => SlotKind::Cmd {
-                flags: HashMap::new(),
-            },
-            Namespace::Value => SlotKind::Fn,
+    fn cmd() -> SlotKind {
+        SlotKind::Cmd {
+            flags: HashMap::new(),
         }
     }
 
     fn namespace(&self) -> Namespace {
         match self {
             SlotKind::Cmd { .. } => Namespace::Command,
-            SlotKind::Fn => Namespace::Value,
+            SlotKind::Fn | SlotKind::Global => Namespace::Value,
         }
     }
 }
@@ -121,31 +171,36 @@ struct OpenBody {
 }
 
 impl<'t, 'p> Lowerer<'p> {
-    fn new(prelude: &'p Prelude) -> Self {
+    fn new(role: Role<'p>) -> Self {
         Lowerer {
-            prelude,
+            role,
             defs: IndexVec::new(),
             bindings: IndexVec::new(),
             bodies: IndexVec::new(),
             source_map: SourceMap::default(),
             open: Vec::new(),
-            scopes: vec![Scope::prelude(prelude)],
+            scopes: role.outer_scopes(),
             def: None,
             depth: 0,
             errors: Diagnostics::new(),
         }
     }
 
-    fn finish(self, main: Result<DefId, ErrorGuaranteed>) -> Lowered {
+    fn finish(self) -> LoweredFile {
         assert!(self.open.is_empty(), "every body is closed");
-        assert_eq!(self.scopes.len(), 1, "only the prelude's scope is left");
+        assert_eq!(
+            self.scopes.len(),
+            self.role.outer_scopes().len(),
+            "only the scopes around the file are left"
+        );
         assert_eq!(self.def, None);
         assert_eq!(self.depth, 0);
         let mut children: IndexVec<LocalDefId, Vec<DefId>> =
             IndexVec::from_vec(vec![Vec::new(); self.defs.len()]);
+        let file = self.role.file();
         for (local, slot) in self.defs.iter_enumerated() {
             if let Some(parent) = slot.parent {
-                children[parent.local].push(DefId::script(local));
+                children[parent.local].push(DefId { file, local });
             }
         }
         let defs = self
@@ -154,15 +209,23 @@ impl<'t, 'p> Lowerer<'p> {
             .zip(children)
             .map(|(slot, children)| slot.finish(children))
             .collect();
-        Lowered {
-            script: File {
-                defs,
-                bindings: self.bindings,
-                bodies: self.bodies,
-            },
-            main,
+        let file = File {
+            defs,
+            bindings: self.bindings,
+            bodies: self.bodies,
+        };
+        LoweredFile {
+            file,
             source_map: self.source_map,
             errors: self.errors.finish(),
+        }
+    }
+
+    /// The definition at `local` in the file being lowered.
+    fn def_id(&self, local: LocalDefId) -> DefId {
+        DefId {
+            file: self.role.file(),
+            local,
         }
     }
 
@@ -218,7 +281,7 @@ impl<'t, 'p> Lowerer<'p> {
     /// The definition being lowered, which all code but the top level's definitions is in.
     fn def_lowered(&self) -> DefId {
         self.def
-            .expect("a script's top level holds only definitions, so code is in one")
+            .expect("a file's top level holds only definitions, so code is in one")
     }
 
     /// Runs `f` one node deeper in the tree. Every recursion goes through here, so it never
@@ -344,7 +407,7 @@ impl DefSlot {
             kind,
             parent: self.parent,
             children: children.into(),
-            body: DefBody::Body(body),
+            body,
             captures: self.captures.into_iter().collect(),
         }
     }

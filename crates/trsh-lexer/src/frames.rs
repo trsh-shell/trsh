@@ -158,6 +158,8 @@ pub(crate) enum LineMode {
     Cmd(CmdState),
     Expr,
     Signature(SigWord),
+    /// After `extern`, up to the keyword of what it declares: blanks, comments and strings.
+    Extern,
 }
 
 /// The logical line: the outermost frame, closed by a line break or the end of input.
@@ -278,7 +280,7 @@ impl LineMode {
         match self {
             Self::Cmd(state) => Some(WordState::Cmd(&mut state.word)),
             Self::Signature(word) => Some(WordState::Signature(word)),
-            Self::Expr => None,
+            Self::Expr | Self::Extern => None,
         }
     }
 
