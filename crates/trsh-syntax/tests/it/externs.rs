@@ -5,7 +5,7 @@ use indoc::indoc;
 
 use crate::common;
 
-use common::{check, check_file, file_diagnostics};
+use common::{check, check_file};
 
 #[test]
 fn extern_declarations() {
@@ -613,21 +613,127 @@ fn extern_fn_missing_its_params() {
     );
 }
 
-/// A block under a line that ended in an error is part of that error, not reported as a body.
+/// A block under a line that ended in an error is part of that error, not reported as a body,
+/// and it is inside the declaration, which keeps its name.
 #[test]
 fn block_under_a_broken_extern_is_part_of_its_error() {
-    expect![[r#"
-        [
-            "error 23..23: expected a parameter list `(…)`, found the end of the line",
-            "error 64..68: expected the end of the line, found a name",
-        ]
-    "#]]
-    .assert_debug_eq(&file_diagnostics(indoc! {r#"
-        extern "builtin" fn len
-            return 1
-        extern "builtin" fn len(x) junk
-            return 1
-    "#}));
+    check_file(
+        indoc! {r#"
+            extern "builtin" fn f(x) junk
+                echo hi
+            extern "builtin" let g = 1
+                echo hi
+            extern "builtin" fn len
+                return 1
+        "#},
+        &expect![[r#"
+            SourceFile
+              ExternFn
+                ExternKw "extern"
+                Whitespace " "
+                DqString
+                  DoubleQuote "\""
+                  StrText "builtin"
+                  DoubleQuote "\""
+                Whitespace " "
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Whitespace " "
+                Error -> parse error 0
+                  Ident "junk"
+                Newline "\n"
+                Error -> parse error 0
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "hi"
+                              WordEnd ""
+                      Newline "\n"
+                    Dedent ""
+              ExternLet
+                ExternKw "extern"
+                Whitespace " "
+                DqString
+                  DoubleQuote "\""
+                  StrText "builtin"
+                  DoubleQuote "\""
+                Whitespace " "
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "g"
+                Whitespace " "
+                Error -> parse error 1
+                  Eq "="
+                  Whitespace " "
+                  Int "1"
+                Newline "\n"
+                Error -> parse error 1
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "hi"
+                              WordEnd ""
+                      Newline "\n"
+                    Dedent ""
+              ExternFn
+                ExternKw "extern"
+                Whitespace " "
+                DqString
+                  DoubleQuote "\""
+                  StrText "builtin"
+                  DoubleQuote "\""
+                Whitespace " "
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "len"
+                Missing -> parse error 2
+                Newline "\n"
+                Error -> parse error 2
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    ReturnStmt
+                      ReturnKw "return"
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                      Newline "\n"
+                    Dedent ""
+            error 25..29: expected the end of the line, found a name
+            error 65..68: an `extern let` must not have a value: what it declares is defined elsewhere
+            error 104..104: expected a parameter list `(…)`, found the end of the line
+        "#]],
+    );
 }
 
 #[test]

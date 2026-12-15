@@ -231,6 +231,41 @@ fn a_cmd_named_main_may_be_extern() {
     );
 }
 
+/// A block under an `extern` whose line ended in an error is part of that error, and the
+/// declaration still defines its name.
+#[test]
+fn a_broken_extern_with_a_block_keeps_its_name() {
+    check_file(
+        indoc! {r#"
+            extern "builtin" fn f(x) junk
+                echo hi
+            extern "builtin" let g = 1
+                echo hi
+            extern "builtin" fn len
+                return 1
+            cmd main
+                f(1)
+                echo $g
+                let n = len([])
+        "#},
+        &expect![[r#"
+            extern <error> fn f@d0(x#0)
+            extern <error> let g@d1
+            extern <error> fn len@d2(<error>)
+            cmd main@d3
+                f@d0(1)
+                echo@prelude ${g@d1}
+                let n#1 = len@d2([])
+            error 25..29: expected the end of the line, found a name
+            error 65..68: an `extern let` must not have a value: what it declares is defined elsewhere
+            error 104..104: expected a parameter list `(…)`, found the end of the line
+            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            lower error 49..58: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            lower error 88..97: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+        "#]],
+    );
+}
+
 /// Lowers `src` as the prelude, and prints each definition's name and body, then every
 /// diagnostic.
 fn check_prelude(src: &str, expect: &Expect) {

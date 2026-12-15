@@ -101,14 +101,16 @@
 //!
 //! **A block under an error.** Each statement returns how it ended, and the statement loop of
 //! each block keeps the previous one's. An indented block that no header opens is an unexpected
-//! indent, unless the line above it ended in an error, in a recovery node, or is
-//! the line right after a header reported without a block in the same block (a header split
-//! from its block by a line break): then the block is part of that error, and the statement and
-//! the block, parsed as a block, are wrapped in one `Error` node. A header's missing block is
-//! reported even after an error on its line, unless the lexer cut a bracket or string at the
-//! line's end, which may have taken the block into it. A `CutBlock`, a block the lexer didn't
-//! open and reported, is never reported here: after a header it is in the header's node, and
-//! after any other line in the enclosing block's.
+//! indent, unless the line above it ended in an error, in a recovery node, or is the line right
+//! after a header reported without a block in the same block (a header split from its block by
+//! a line break): then the block is part of that error, and the statement and the block, parsed
+//! as a block, are wrapped in one `Error` node. A header's missing block is reported even after
+//! an error on its line, unless the lexer cut a bracket or string at the line's end, which may
+//! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
+//! never reported here: after a header it is in the header's node, and after any other line in
+//! the enclosing block's. An `extern` declaration, which has no block, takes a block under it
+//! into its own node, in an `Error` node: part of the error its line ended in, or else reported
+//! as a body it must not have.
 //!
 //! **Depth.** The grammar recurses through [`Parser::recurse`] at each command line and
 //! expression, so at each operand of an operator, prefix operators and `else if` included,
@@ -131,15 +133,16 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
-//! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds definitions, a `cmd`'s block holds definitions and
-//! statements, and any other block statements. A line a place doesn't allow, told by its
-//! first token, is parsed anyway, so its code is still there for the tools. A run of such
-//! lines is one `Error` node, standing for the error reported at the first line's first
-//! token, or for the invalid token it starts with; lines that are errors anyway join the run,
-//! and so do blocks under its lines. Right after a header reported without its block, in the
-//! same block or as the last line of the block just closed, the run is that block, and stands
-//! for that error. So a mistake that ends `cmd main` early is one
-//! error, not one for each line after it. A block that is part of an error allows anything.
+//! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
+//! definitions, a `cmd`'s block holds definitions and statements, and any other block
+//! statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! code is still there for the tools. A run of such lines is one `Error` node, standing for the
+//! error reported at the first line's first token, or for the invalid token it starts with;
+//! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
+//! header reported without its block, in the same block or as the last line of the block just
+//! closed, the run is that block, and stands for that error. So a mistake that ends `cmd main`
+//! early is one error, not one for each line after it. A block that is part of an error allows
+//! anything.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an

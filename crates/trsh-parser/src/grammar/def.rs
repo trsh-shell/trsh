@@ -1,7 +1,9 @@
 use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
-use super::{Body, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name};
+use super::{
+    Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name,
+};
 use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
@@ -109,25 +111,26 @@ fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> Stmt {
     }
 }
 
-/// Ends an `extern` declaration's line. A block under a line that ended cleanly is the body
-/// it must not have: reported at its indentation, and parsed in an `Error` node inside the
-/// declaration. A block under a line that ended in an error is part of that error.
+/// Ends an `extern` declaration's line. A block under it is inside the declaration, in an
+/// `Error` node: part of the line's error if it ended in one, and otherwise the body it must
+/// not have, reported at the block's indentation. Either way the declaration keeps its name.
 fn extern_end(p: &mut Parser) -> Outcome {
-    let outcome = line_end(p).outcome();
-    match outcome {
-        Outcome::Clean if p.at(TokenKind::Indent) => {
-            let range = p.indentation_before(1);
-            let error = p.error(range, ParseErrorKind::ExternWithBody);
-            let m = p.start();
-            block(p, Body::InError);
-            m.complete_error(p, ErrorCause::Parse(error));
-            Outcome::Clean
-        }
-        Outcome::Clean
-        | Outcome::LineError(_)
-        | Outcome::MissingBlock(_)
-        | Outcome::LostBlock(_) => outcome,
+    let line = line_end(p);
+    if !p.at(TokenKind::Indent) {
+        return line.outcome();
     }
+    let cause = match line {
+        LineEnd::Clean => {
+            let range = p.indentation_before(1);
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithBody))
+        }
+        LineEnd::Error(cause) => cause,
+        LineEnd::Cut(cut) => ErrorCause::Lex(cut),
+    };
+    let m = p.start();
+    block(p, Body::InError);
+    m.complete_error(p, cause);
+    Outcome::Clean
 }
 
 /// `default` block, run when no subcommand is given.
