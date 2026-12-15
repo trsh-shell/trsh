@@ -29,10 +29,12 @@ pub(super) enum SigOwner {
     Args,
 }
 
-/// A signature being lowered: whose it is, and the names it has bound so far.
+/// A signature being lowered: whose it is, the names it has bound so far, and its short
+/// flags so far, and where.
 struct SigLowering {
     owner: SigOwner,
     bound: Bound,
+    shorts: HashMap<Ustr, Range<u32>>,
 }
 
 /// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
@@ -157,6 +159,7 @@ impl<'t> Lowerer<'_> {
         let mut sig = SigLowering {
             owner,
             bound: Bound::new(),
+            shorts: HashMap::new(),
         };
         let params = signature
             .params()
@@ -172,9 +175,7 @@ impl<'t> Lowerer<'_> {
             }
             ast::SigParam::Rest(param) => SigParam::Rest(self.bind_flag(param.name(), sig)),
             ast::SigParam::Switch(param) => SigParam::Switch {
-                short: param
-                    .short()
-                    .map(|short| self.define_flag(short, sig.owner)),
+                short: param.short().map(|short| self.define_short(short, sig)),
                 long: self.bind_flag(param.long(), sig),
             },
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
@@ -188,9 +189,7 @@ impl<'t> Lowerer<'_> {
     ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
         SigParam::Option {
-            short: param
-                .short()
-                .map(|short| self.define_flag(short, sig.owner)),
+            short: param.short().map(|short| self.define_short(short, sig)),
             long: self.bind_flag(param.long(), sig),
             default,
         }
@@ -206,6 +205,25 @@ impl<'t> Lowerer<'_> {
             self.define_flag(token, sig.owner);
         }
         Ok(self.bind_sig_name(token, &mut sig.bound))
+    }
+
+    /// A short flag, reported if its signature already has it.
+    fn define_short(&mut self, token: SyntaxToken<'t>, sig: &mut SigLowering) -> Ustr {
+        let flag = self.define_flag(token, sig.owner);
+        match sig.shorts.entry(flag) {
+            Entry::Occupied(first) => {
+                let related = first.get().clone();
+                self.report(
+                    LowerErrorKind::ShortFlagTwice(flag),
+                    token.range(),
+                    Some(related),
+                );
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(token.range());
+            }
+        }
+        flag
     }
 
     /// Records a flag of a `cmd`, reporting it if an enclosing `cmd` it is a subcommand of

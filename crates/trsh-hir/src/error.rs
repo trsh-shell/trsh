@@ -33,6 +33,8 @@ pub enum LowerErrorKind {
     NotAVariable(Ustr, Mutation),
     /// `set` or `unset` in a `fn` of a variable declared outside it.
     SetOutsideFn(Ustr, Mutation),
+    /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
+    ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
@@ -62,6 +64,7 @@ impl fmt::Display for LowerErrorKind {
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
             Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
+            Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
         };
@@ -97,6 +100,10 @@ fn set_outside_fn(name: Ustr, mutation: Mutation) -> String {
         "a `fn` must not `{}` `{name}`, a variable declared outside it: return the new value, or use a `cmd`",
         keyword(mutation)
     )
+}
+
+fn short_flag_twice(flag: Ustr) -> String {
+    format!("`{flag}` is already a short flag here: each short flag must name one parameter")
 }
 
 fn flag_redefined(flag: Ustr) -> String {
