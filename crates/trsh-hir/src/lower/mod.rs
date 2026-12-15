@@ -32,8 +32,8 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Code, Command, Def, DefKind, Expr,
-    File, FileId, Namespace, Place, Stmt,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Command, Def, DefKind, Expr, File,
+    FileId, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
@@ -168,8 +168,8 @@ impl SlotKind {
 }
 
 /// A body being lowered: its arenas, and where each entry came from.
+#[derive(Default)]
 struct OpenBody {
-    owner: BodyOwner,
     stmts: IndexVec<StmtId, Stmt>,
     exprs: IndexVec<ExprId, Expr>,
     commands: IndexVec<CommandId, Command>,
@@ -249,28 +249,20 @@ impl<'t, 'p> Lowerer<'p> {
         result
     }
 
-    /// Runs `f` lowering a new body of `owner`, which `f` returns the block of.
-    fn with_body(
-        &mut self,
-        owner: BodyOwner,
-        f: impl FnOnce(&mut Self) -> Result<Block, ErrorGuaranteed>,
-    ) -> BodyId {
-        let ((), body) = self.with_body_and(owner, |l| ((), Code::Block(f(l))));
+    /// Runs `f` lowering a new body, which `f` returns the kind of.
+    fn with_body(&mut self, f: impl FnOnce(&mut Self) -> BodyKind) -> BodyId {
+        let ((), body) = self.with_body_and(|l| ((), f(l)));
         body
     }
 
-    /// Runs `f` lowering a new body of `owner`, which `f` returns the code of, with a result.
-    fn with_body_and<R>(
-        &mut self,
-        owner: BodyOwner,
-        f: impl FnOnce(&mut Self) -> (R, Code),
-    ) -> (R, BodyId) {
-        self.open.push(OpenBody::new(owner));
+    /// Runs `f` lowering a new body, which `f` returns the kind of, with a result.
+    fn with_body_and<R>(&mut self, f: impl FnOnce(&mut Self) -> (R, BodyKind)) -> (R, BodyId) {
+        self.open.push(OpenBody::default());
         let depth = self.open.len();
-        let (result, code) = f(self);
+        let (result, kind) = f(self);
         assert_eq!(self.open.len(), depth, "inner bodies are closed");
         let open = self.open.pop().expect("the body is open");
-        let (body, map) = open.finish(code);
+        let (body, map) = open.finish(kind);
         let id = self.bodies.push(body);
         let map_id = self.source_map.bodies.push(map);
         assert_eq!(id, map_id, "each body has a source map");
@@ -422,22 +414,19 @@ impl DefSlot {
 }
 
 impl OpenBody {
-    fn new(owner: BodyOwner) -> OpenBody {
-        OpenBody {
-            owner,
-            stmts: IndexVec::new(),
-            exprs: IndexVec::new(),
-            commands: IndexVec::new(),
-            args: IndexVec::new(),
-            places: IndexVec::new(),
-            map: BodySourceMap::default(),
+    fn finish(self, kind: BodyKind) -> (Body, BodySourceMap) {
+        if let BodyKind::Def {
+            code: Code::Extern(_),
+            ..
+        } = kind
+        {
+            assert!(
+                self.stmts.is_empty(),
+                "an `extern`'s body has no statements"
+            );
         }
-    }
-
-    fn finish(self, code: Code) -> (Body, BodySourceMap) {
         let body = Body {
-            owner: self.owner,
-            code,
+            kind,
             stmts: self.stmts,
             exprs: self.exprs,
             commands: self.commands,

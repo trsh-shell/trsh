@@ -8,7 +8,7 @@ use ustr::{Ustr, ustr};
 use super::Lowerer;
 use super::def::def_ids;
 use crate::error::Mutation;
-use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
+use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
@@ -132,10 +132,11 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
-        let owner = BodyOwner::Default {
-            def: self.def_lowered(),
-        };
-        Stmt::Default(self.with_body(owner, |l| l.lower_block(block.block())))
+        let def = self.def_lowered();
+        Stmt::Default(self.with_body(|l| BodyKind::Default {
+            def,
+            block: l.lower_block(block.block()),
+        }))
     }
 
     /// Declares the variable `name` names, if it is there.

@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_hir::{Abi, Code, Prelude, lower_prelude};
+use trsh_hir::{Abi, BodyKind, Code, Prelude, lower_prelude};
 
 use crate::common::{check, check_file, parse};
 
@@ -365,10 +365,20 @@ fn check_prelude(src: &str, expect: &Expect) {
         let name = def
             .name
             .map_or("<error>".to_owned(), |name| name.to_string());
-        let body = match lowered.file.bodies[def.body].code {
-            Code::Block(_) => "body",
-            Code::Extern(Ok(Abi::Builtin)) => "builtin",
-            Code::Extern(Err(_)) => "error",
+        let body = match &lowered.file.bodies[def.body].kind {
+            BodyKind::Def {
+                code: Code::Block(_),
+                ..
+            } => "body",
+            BodyKind::Def {
+                code: Code::Extern(Ok(Abi::Builtin)),
+                ..
+            } => "builtin",
+            BodyKind::Def {
+                code: Code::Extern(Err(_)),
+                ..
+            } => "error",
+            BodyKind::Default { .. } => panic!("a definition's body is a definition's"),
         };
         writeln!(out, "{name}: {body}").unwrap();
     }

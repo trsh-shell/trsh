@@ -126,23 +126,24 @@ pub enum BindingKind {
     SigParam,
 }
 
-/// What a body belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BodyOwner {
-    Def(DefId),
+/// What a body is, and what it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BodyKind {
+    /// A definition's body, which holds its defaults too.
+    Def { def: DefId, code: Code },
     /// A `default` block, in a definition.
     Default {
         def: DefId,
+        block: Result<Block, ErrorGuaranteed>,
     },
 }
 
 /// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
 /// it, or a `default` block. Its statements, expressions, commands, arguments and places are
-/// indices into them, and only into them.
+/// indices into them, and only into them. An `extern`'s body has no statements.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
-    pub owner: BodyOwner,
-    pub code: Code,
+    pub kind: BodyKind,
     pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub commands: IndexVec<CommandId, Command>,

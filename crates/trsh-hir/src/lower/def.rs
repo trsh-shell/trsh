@@ -13,7 +13,7 @@ use super::stmt::name_text;
 use super::{DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
-    Abi, BindingKind, BodyOwner, Code, DefKind, FileId, Namespace, Param, SigName, SigParam,
+    Abi, BindingKind, BodyKind, Code, DefKind, FileId, Namespace, Param, SigName, SigParam,
     Signature,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
@@ -267,7 +267,10 @@ impl<'t> Lowerer<'_> {
         );
         let def = self.def_id(local);
         let (kind, body) = self.with_def(def, |l| {
-            l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))
+            l.with_body_and(|l| {
+                let (kind, code) = l.with_scope(f);
+                (kind, BodyKind::Def { def, code })
+            })
         });
         let slot = &mut self.defs[local];
         assert!(slot.lowered.is_none(), "a definition is lowered once");
