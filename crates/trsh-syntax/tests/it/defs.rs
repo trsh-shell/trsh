@@ -537,14 +537,15 @@ fn a_statement_at_the_top_level() {
 
 /// A run of top-level statements is one error, at its first: a mistake that moves a whole
 /// body out of its `cmd` is one error. Lines that are errors anyway, as an orphan `else` or a
-/// line led by an invalid token, are in the run without a report of their own.
+/// line led by an invalid token, keep their own errors, and continue the run with no
+/// top-level report of their own: `echo c` after the `else` is in the run too.
 #[test]
 fn a_run_of_top_level_statements_is_one_error() {
     expect![[r#"
         [
             "error 0..4: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
             "error 19..23: `else` must follow an `if` or `elif` block",
-            "lex error 33..34: this `)` doesn't close any open bracket",
+            "lex error 40..41: this `)` doesn't close any open bracket",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
         echo a
@@ -552,6 +553,7 @@ fn a_run_of_top_level_statements_is_one_error() {
         f(x)
         else
             echo
+        echo c
         ) junk
         fn f()
             return 1
@@ -707,5 +709,99 @@ fn a_misplaced_run_after_a_header_without_its_block_is_that_error() {
             echo b
         cmd other
             echo c
+    "}));
+}
+
+/// A header that lost its block at the end of its own block: the misplaced lines after that
+/// block are the lost block, part of its error.
+#[test]
+fn a_misplaced_run_after_a_block_ending_in_a_header_without_its_block_is_that_error() {
+    expect![[r#"
+        [
+            "error 18..26: expected an indented block, found the end of the block",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+            if x
+        echo hi
+    "}));
+    expect![[r#"
+        [
+            "error 20..28: expected an indented block, found the end of the block",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+            fn f()
+        echo hi
+    "}));
+}
+
+/// Only misplaced lines are taken for a lost block from outside its block: a block under the
+/// next allowed statement is an unexpected indent.
+#[test]
+fn a_stray_block_after_a_block_ending_in_a_header_without_its_block_is_not_that_error() {
+    expect![[r#"
+        [
+            "error 32..32: expected an indented block, found the end of the block",
+            "error 43..51: unexpected indent: only a block header like `if` or `for` opens a block",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+            cmd a
+                if x
+            echo b
+                echo c
+    "}));
+}
+
+/// In a `fn`'s block, a definition right after a header missing its block is that block.
+#[test]
+fn a_misplaced_definition_after_a_header_without_its_block_is_that_error() {
+    expect![[r#"
+        [
+            "error 33..64: expected an indented block, found `cmd`",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics(indoc! {"
+        fn f()
+            if x
+            cmd y
+                echo
+    "}));
+}
+
+/// A block under a misplaced line is part of an error, and allows anything.
+#[test]
+fn a_definition_in_a_block_under_a_misplaced_line_is_not_reported() {
+    expect![[r#"
+        [
+            "error 0..4: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
+        ]
+    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+        echo a
+            fn f()
+                return 1
+        cmd main
+            echo
+    "}));
+}
+
+/// A stray block under a line that ended in an error is part of that error, and allows
+/// anything, even in a `fn`.
+#[test]
+fn a_definition_in_a_stray_block_under_a_line_error_is_not_reported() {
+    expect![[r#"
+        [
+            "lex error 36..37: this `)` doesn't close any open bracket",
+        ]
+    "#]]
+    .assert_debug_eq(&diagnostics(indoc! {"
+        fn f()
+            let x = )
+                fn g()
+                    return 1
     "}));
 }

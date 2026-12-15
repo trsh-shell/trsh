@@ -5,7 +5,7 @@ use super::{
 };
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
+use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
 /// Keywords reserved for constructs that aren't supported yet.
 pub(super) const RESERVED: TokenSet = TokenSet::new(&[
@@ -29,8 +29,14 @@ pub(crate) fn source_file(p: &mut Parser) {
 
 /// Statements up to `end`, as `body` allows, each with any stray block under it. The outcome
 /// of the statement before is kept here, in the block it belongs to, so a split header's block
-/// is only looked for under the next statement of the same block.
-pub(super) fn statements(p: &mut Parser, body: Body, end: impl Fn(&Parser) -> bool) {
+/// is only looked for under the next statement of the same block. Gives the error of a header
+/// reported without a block that the statements end in, directly or at the end of a block of
+/// their last, which misplaced lines after them may be the lost block of.
+pub(super) fn statements(
+    p: &mut Parser,
+    body: Body,
+    end: impl Fn(&Parser) -> bool,
+) -> Option<ParseErrorId> {
     let mut before = Outcome::Clean;
     let mut progress = Progress::default();
     while !end(p) {
@@ -40,14 +46,18 @@ pub(super) fn statements(p: &mut Parser, body: Body, end: impl Fn(&Parser) -> bo
             Some(misplaced) => misplaced_run(p, body, misplaced, &end, before),
         };
     }
+    match before {
+        Outcome::MissingBlock(error) | Outcome::LostBlock(error) => Some(error),
+        Outcome::Clean | Outcome::LineError(_) => None,
+    }
 }
 
 /// Lines `body` doesn't allow, and any reported anyway among them, up to one it allows or
 /// `end`: parsed anyway, in one `Error` node that stands for one error, so a mistake that
 /// moves many lines out of their block, as a dedent that ends `cmd main` early, is one error.
 /// The error is the one reported at the first line's first token, or the invalid token it
-/// starts with; or, right after a header reported without a block, that error, as the lines
-/// are the block it lost. An indented block under a line of the run is more of the moved
+/// starts with; or, right after a header reported without a block, directly or at the end of
+/// the block before, that error, as the lines are the block it lost. An indented block under a line of the run is more of the moved
 /// lines, and part of the run too.
 fn misplaced_run(
     p: &mut Parser,
@@ -57,7 +67,7 @@ fn misplaced_run(
     before: Outcome,
 ) -> Outcome {
     let (error, lost_block) = match (before, first) {
-        (Outcome::MissingBlock(error), Misplaced::New(_)) => {
+        (Outcome::MissingBlock(error) | Outcome::LostBlock(error), Misplaced::New(_)) => {
             (ErrorCause::Parse(error), Some(error))
         }
         (_, Misplaced::New(kind)) => {
@@ -110,9 +120,18 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
     }
     let (cause, split_header) = match (before, outcome) {
         (Outcome::MissingBlock(error), _) => (ErrorCause::Parse(error), Some(error)),
-        (Outcome::Clean | Outcome::LineError(_), Outcome::LineError(error)) => (error, None),
-        (Outcome::Clean | Outcome::LineError(_), Outcome::Clean) => return outcome,
-        (Outcome::Clean | Outcome::LineError(_), Outcome::MissingBlock(_)) => {
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::LineError(error),
+        ) => (error, None),
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::Clean | Outcome::LostBlock(_),
+        ) => return outcome,
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::MissingBlock(_),
+        ) => {
             unreachable!("a header reported without a block has no block after it")
         }
     };

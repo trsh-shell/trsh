@@ -129,8 +129,9 @@
 //! first token, is parsed anyway, so its code is still there for the tools. A run of such
 //! lines is one `Error` node, standing for the error reported at the first line's first
 //! token, or for the invalid token it starts with; lines that are errors anyway join the run,
-//! and so do blocks under its lines. Right after a header reported without its block, the run
-//! is that block, and stands for that error. So a mistake that ends `cmd main` early is one
+//! and so do blocks under its lines. Right after a header reported without its block, in the
+//! same block or as the last line of the block just closed, the run is that block, and stands
+//! for that error. So a mistake that ends `cmd main` early is one
 //! error, not one for each line after it. A block that is part of an error allows anything.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
@@ -161,6 +162,11 @@ enum Outcome {
     /// `--dry`, has its block under the next line: a block under the next statement is part of
     /// this error.
     MissingBlock(ParseErrorId),
+    /// It is a header whose block ends in a header reported without a block, as this error,
+    /// directly or in a block of its own. If the lines right after it are misplaced, they are
+    /// that lost block, pushed out of its block: they are part of this error. Any other line
+    /// after it, and a block under it, are as after a clean statement.
+    LostBlock(ParseErrorId),
 }
 
 /// What a block is the body of, which decides whether it may hold definitions.
@@ -200,8 +206,10 @@ impl Stmt {
 fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     let line = line_end(p);
     if p.at(TokenKind::Indent) {
-        block(p, body);
-        return Outcome::Clean;
+        return match block(p, body) {
+            Some(error) => Outcome::LostBlock(error),
+            None => Outcome::Clean,
+        };
     }
     if p.at(TokenKind::CutBlock) {
         let error = p.current_lex_error();
@@ -223,17 +231,19 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     }
 }
 
-/// `Indent` statements `Dedent`, the statements as `body` allows.
-fn block(p: &mut Parser, body: Body) -> CompletedMarker {
+/// `Indent` statements `Dedent`, the statements as `body` allows. Gives the error of a header
+/// reported without a block that the block ends in, if it does.
+fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        stmt::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        let lost = stmt::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"
         );
-        m.complete(p, NodeKind::Block)
+        m.complete(p, NodeKind::Block);
+        lost
     })
 }
 
