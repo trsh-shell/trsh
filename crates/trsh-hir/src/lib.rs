@@ -52,7 +52,8 @@ pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
 
 /// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
-/// from, and what lowering reported.
+/// from, and what lowering reported. Unlike [`Lowered`], it has no `tainted_by_errors`:
+/// [`Prelude::new`] asserts that the prelude has no diagnostics.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoweredFile {
     pub file: File,
