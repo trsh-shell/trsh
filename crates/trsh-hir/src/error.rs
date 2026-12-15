@@ -105,7 +105,13 @@ fn undefined(name: Ustr) -> String {
 
 fn defined_below(name: Ustr, namespace: Namespace) -> String {
     let what = def_keyword(namespace);
-    format!("`{name}` is defined below: a `{what}` in a `cmd` must be defined before it is used")
+    let message = format!(
+        "`{name}` is defined below: a `{what}` in a `cmd` must be defined before it is used"
+    );
+    match namespace {
+        Namespace::Value => message,
+        Namespace::Command => format!("{message}; to run the program, write `env {name}`"),
+    }
 }
 
 fn defined_twice(name: Ustr, namespace: Namespace, place: DefPlace) -> String {

@@ -246,7 +246,7 @@ fn a_local_cmd_run_above_its_definition_is_an_error() {
                 <error>
                 cmd greet@d1
                     echo@prelude hi
-            lower error 13..18: `greet` is defined below: a `cmd` in a `cmd` must be defined before it is used
+            lower error 13..18: `greet` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env greet`
               related 27..32
         "]],
     );
@@ -292,7 +292,7 @@ fn a_subcommand_cannot_run_a_sibling_defined_below_it() {
                 cmd test@d2
                     echo@prelude ok
                 build@d1
-            lower error 31..35: `test` is defined below: a `cmd` in a `cmd` must be defined before it is used
+            lower error 31..35: `test` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env test`
               related 44..48
         "]],
     );
@@ -436,7 +436,7 @@ fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
                 <error> status
                 cmd git@d1
                     echo@prelude no
-            lower error 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used
+            lower error 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env git`
               related 32..35
         "]],
     );
@@ -485,7 +485,7 @@ fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
                 cmd c@d2
                     echo@prelude c
                 a@d1
-            lower error 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used
+            lower error 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env c`
               related 65..66
         "]],
     );
