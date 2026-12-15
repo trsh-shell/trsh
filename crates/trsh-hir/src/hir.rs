@@ -358,9 +358,9 @@ pub struct Word {
 pub enum WordPart {
     /// Unquoted text.
     Bare(Box<str>),
-    /// The text of a string, escapes decoded; empty for `''` and `""`.
-    Quoted(Box<str>),
-    /// `$name`, `$(…)` or `${…}`, alone or in a string.
+    /// A string, `"…"` or `'…'`: its parts, as an [`Expr::String`]'s. `''` and `""` have none.
+    String(Box<[StringPart]>),
+    /// `$name`, `$(…)` or `${…}`, unquoted.
     Expr(ExprId),
     Err(ErrorEmitted),
 }

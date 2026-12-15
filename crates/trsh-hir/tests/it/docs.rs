@@ -15,7 +15,7 @@ fn overview() {
                 let data#1 = from_json@prelude($(curl@path -s ${env@prelude.API_URL}))
                 for item#2 in data#1.items
                     if (item#2.qty > 0)
-                        echo@prelude ${item#2.name}" is in stock"
+                        echo@prelude "${item#2.name} is in stock"
                 git@path push origin ${branch#0}
         "#]],
     );
@@ -140,11 +140,11 @@ fn strings() {
         &expect![[r#"
             cmd main@d0
                 "no $interpolation here"
-                "hello "${<error>}
-                "branch: "${$(git@path branch --show-current)}
-                "total: "${(<error> + <error>)}
-                "user: "${<error>.name}
-                ${<error>}".txt"
+                "hello ${<error>}"
+                "branch: ${$(git@path branch --show-current)}"
+                "total: ${(<error> + <error>)}"
+                "user: ${<error>.name}"
+                "${<error>}.txt"
             lower error 49..54: `name` is not defined here: a name must be declared before it is used
             lower error 113..114: `a` is not defined here: a name must be declared before it is used
             lower error 117..118: `b` is not defined here: a name must be declared before it is used
@@ -162,7 +162,7 @@ fn cmd_deploy() {
             cmd main@d0
                 cmd deploy@d1 stage#0 ...hosts#1 --dry:dry#2 -v/--verbose:verbose#3 --region:region#4=us-east-1 --retries:retries#5=3
                     if dry#2
-                        echo@prelude "would deploy to "${stage#0}
+                        echo@prelude "would deploy to ${stage#0}"
                         return
                     for h#6 in hosts#1
                         rsync@path -a ./dist ${h#6}:/srv/${stage#0}
@@ -184,7 +184,7 @@ fn subcommands() {
                         rsync@path -a dist ${host#2}:/srv
                     cmd rollback@d3 version#4  [captures verbose#0, stage#1]
                         if verbose#0
-                            echo@prelude "rolling back "${stage#1}" to "${version#4}
+                            echo@prelude "rolling back ${stage#1} to ${version#4}"
                     default
                         echo@prelude "usage: deploy [prod|rollback]"
             lower error 72..80: `host_for` is not defined here: a name must be declared before it is used
@@ -217,7 +217,7 @@ fn script() {
                 for h#4 in hosts#1
                     deploy_to@d1(h#4, stage#0)
                 cmd rollback@d2 version#5  [captures stage#0]
-                    echo@prelude "rolling back "${stage#0}" to "${version#5}
+                    echo@prelude "rolling back ${stage#0} to ${version#5}"
             fn deploy_to@d1(host#6, stage#7)
                 rsync@path -a ./dist ${host#6}:/srv/${stage#7}
         "#]],

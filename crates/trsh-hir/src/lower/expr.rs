@@ -251,11 +251,7 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_sq_string(&mut self, string: ast::SqString<'t>) -> ExprId {
-        let parts: Box<[StringPart]> = match string.text() {
-            Some(text) => Box::new([StringPart::Text(text.text().into())]),
-            None => Box::new([]),
-        };
-        self.alloc_expr(Expr::String(parts), string.syntax())
+        self.alloc_expr(Expr::String(sq_string_parts(string)), string.syntax())
     }
 
     fn lower_literal(&mut self, literal: ast::Literal<'t>) -> Expr {
@@ -300,6 +296,14 @@ impl<'t> Lowerer<'_> {
             }
         }
         lowered.finish()
+    }
+}
+
+/// A `'…'` string's parts: its text, if it has any.
+pub(super) fn sq_string_parts(string: ast::SqString<'_>) -> Box<[StringPart]> {
+    match string.text() {
+        Some(text) => Box::new([StringPart::Text(text.text().into())]),
+        None => Box::new([]),
     }
 }
 

@@ -28,7 +28,7 @@ fn args_of_every_kind() {
             cmd main@d0
                 let xs#0 = [1]
                 let y#1 = 2
-                A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) ((y#1 + 1)) "x"${y#1}${$(z@path)}"\n" "raw" "" "" a${y#1}"q"
+                A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) ((y#1 + 1)) "x${y#1}${$(z@path)}\n" "raw" "" "" a${y#1}"q"
         "#]],
     );
 }
@@ -124,7 +124,7 @@ fn invalid_tokens() {
         "echo report(1).pdf \"a\\qb\"\n",
         &expect![[r#"
             cmd main@d0
-                echo@prelude report<error>.pdf "a"<error>"b"
+                echo@prelude report<error>.pdf "a<error>b"
             lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
             lex error 34..36: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],

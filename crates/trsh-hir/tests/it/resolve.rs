@@ -22,7 +22,7 @@ fn undefined_names() {
                 let y#0 = <error>
                 let z#1 = <error>(<error>)
                 <error>(1)
-                echo@prelude ${<error>}" "${<error>}
+                echo@prelude "${<error>} ${<error>}"
                 let m#2 = <error>.r[<error>]
             lower error 18..20: `x` is not defined here: a name must be declared before it is used
             lower error 33..34: `y` is not defined here: a name must be declared before it is used
