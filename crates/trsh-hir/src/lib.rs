@@ -39,6 +39,7 @@ mod ids;
 mod lower;
 mod prelude;
 mod source_map;
+mod visit;
 
 use trsh_diag::{Emitted, ErrorEmitted};
 
@@ -50,6 +51,10 @@ pub use ids::{
 pub use lower::{lower, lower_prelude};
 pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
+pub use visit::{
+    Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    walk_place, walk_stmt,
+};
 
 /// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
 /// from, and what lowering reported. Unlike [`Lowered`], it has no `tainted_by_errors`:

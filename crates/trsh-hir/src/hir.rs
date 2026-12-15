@@ -12,10 +12,21 @@ use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId,
 /// top level holds only definitions, those with no parent, in the order of their ids.
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
+    pub id: FileId,
     pub defs: IndexVec<LocalDefId, Def>,
     pub bindings: IndexVec<BindingId, Binding>,
     /// Every body, each after the bodies nested in it.
     pub bodies: IndexVec<BodyId, Body>,
+}
+
+impl File {
+    /// The id of its definition at `local`.
+    pub fn def_id(&self, local: LocalDefId) -> DefId {
+        DefId {
+            file: self.id,
+            local,
+        }
+    }
 }
 
 /// Which file a definition is in.

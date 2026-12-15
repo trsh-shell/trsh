@@ -207,10 +207,10 @@ impl<'t, 'p> Lowerer<'p> {
         assert_eq!(self.depth, 0);
         let mut children: IndexVec<LocalDefId, Vec<DefId>> =
             IndexVec::from_vec(vec![Vec::new(); self.defs.len()]);
-        let file = self.role.file();
+        let id = self.role.file();
         for (local, slot) in self.defs.iter_enumerated() {
             if let Some(parent) = slot.parent {
-                children[parent.local].push(DefId { file, local });
+                children[parent.local].push(DefId { file: id, local });
             }
         }
         let defs = self
@@ -220,6 +220,7 @@ impl<'t, 'p> Lowerer<'p> {
             .map(|(slot, children)| slot.finish(children))
             .collect();
         let file = File {
+            id,
             defs,
             bindings: self.bindings,
             bodies: self.bodies,
