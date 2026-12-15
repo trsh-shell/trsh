@@ -7,9 +7,9 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, Nesting, PlaceId,
-    Prelude, StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
-    walk_place, walk_stmt,
+    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId, Prelude,
+    StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_place,
+    walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
@@ -40,18 +40,10 @@ struct Seen {
 }
 
 struct Recorder {
-    nesting: Nesting,
     seen: Seen,
 }
 
 impl Recorder {
-    fn new(nesting: Nesting) -> Recorder {
-        Recorder {
-            nesting,
-            seen: Seen::default(),
-        }
-    }
-
     fn node(
         &mut self,
         cx: Cx<'_>,
@@ -77,10 +69,6 @@ impl Recorder {
 
 impl<'hir> Visitor<'hir> for Recorder {
     type Break = !;
-
-    fn nesting(&self) -> Nesting {
-        self.nesting
-    }
 
     fn visit_def(&mut self, file: &'hir File, id: DefId) -> ControlFlow<!> {
         self.seen.defs.push(id);
@@ -139,8 +127,10 @@ impl Visitor<'_> for FirstError {
 }
 
 /// What a walk of `file` visits.
-fn walk(file: &File, nesting: Nesting) -> Seen {
-    let mut recorder = Recorder::new(nesting);
+fn walk(file: &File) -> Seen {
+    let mut recorder = Recorder {
+        seen: Seen::default(),
+    };
     let ControlFlow::Continue(()) = walk_file(&mut recorder, file);
     recorder.seen
 }
@@ -168,7 +158,7 @@ fn sorted<T: Ord>(mut items: Vec<T>) -> Vec<T> {
     items
 }
 
-/// Both walks of `file` visit every definition, body and arena entry exactly once, every
+/// A walk of `file` visits every definition, body and arena entry exactly once, every
 /// variable, and every error in it.
 fn check_file(file: &File, what: &str) {
     let defs: Vec<DefId> = file
@@ -179,32 +169,29 @@ fn check_file(file: &File, what: &str) {
     let bodies: Vec<BodyId> = file.bodies.indices().collect();
     let bindings: Vec<BindingId> = file.bindings.indices().collect();
     let errors = format!("{file:?}").matches("ErrorEmitted").count();
-    for nesting in [Nesting::Flat, Nesting::Nested] {
-        let seen = walk(file, nesting);
-        let walk = format!("a {nesting:?} walk");
-        assert_eq!(
-            sorted(seen.defs),
-            defs,
-            "{walk} visits every definition once, in {what}"
-        );
-        assert_eq!(
-            sorted(seen.bodies),
-            bodies,
-            "{walk} visits every body once, in {what}"
-        );
-        assert_eq!(
-            sorted(seen.nodes),
-            every_node(file),
-            "{walk} visits every node once, in {what}"
-        );
-        let mut seen_bindings = sorted(seen.bindings);
-        seen_bindings.dedup();
-        assert_eq!(
-            seen_bindings, bindings,
-            "{walk} visits every variable, in {what}"
-        );
-        assert_eq!(seen.errors, errors, "{walk} visits every error, in {what}");
-    }
+    let seen = walk(file);
+    assert_eq!(
+        sorted(seen.defs),
+        defs,
+        "a walk visits every definition once, in {what}"
+    );
+    assert_eq!(
+        sorted(seen.bodies),
+        bodies,
+        "a walk visits every body once, in {what}"
+    );
+    assert_eq!(
+        sorted(seen.nodes),
+        every_node(file),
+        "a walk visits every node once, in {what}"
+    );
+    let mut seen_bindings = sorted(seen.bindings);
+    seen_bindings.dedup();
+    assert_eq!(
+        seen_bindings, bindings,
+        "a walk visits every variable, in {what}"
+    );
+    assert_eq!(seen.errors, errors, "a walk visits every error, in {what}");
 }
 
 /// [`check_file`] on `src`'s HIR, and an error only in a tainted script.
@@ -277,7 +264,7 @@ fn a_walk_visits_in_source_order() {
               Expr(9)
             Expr(8)
     "]]
-    .assert_eq(&walk(&lowered.script, Nesting::Flat).log);
+    .assert_eq(&walk(&lowered.script).log);
 }
 
 #[test]
