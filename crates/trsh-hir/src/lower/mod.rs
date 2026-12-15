@@ -409,6 +409,7 @@ impl DefSlot {
             children: children.into(),
             body,
             captures: self.captures.into_iter().collect(),
+            duplicate: self.duplicate,
         }
     }
 }

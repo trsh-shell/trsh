@@ -188,7 +188,7 @@ fn an_extern_defined_twice() {
         "#},
         &expect![[r#"
             extern <error> fn f@d0(x#0)
-            fn f@d1()
+            fn f@d1() <duplicate>
                 return 1
             cmd main@d2
                 f@d0()
@@ -331,7 +331,7 @@ fn an_extern_let_and_a_fn_of_one_name() {
         "#},
         &expect![[r#"
             extern <error> let f@d0
-            fn f@d1()
+            fn f@d1() <duplicate>
                 return 1
             cmd main@d2
                 f@d0()

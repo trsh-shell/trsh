@@ -53,6 +53,9 @@ pub struct Def {
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
     pub captures: Box<[Capture]>,
+    /// The error reported if its block already defines its name in its namespace. Such a
+    /// duplicate is lowered, but never in scope.
+    pub duplicate: Option<ErrorEmitted>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -223,6 +226,9 @@ pub enum SigParam {
         /// `None` for `--sep=`, whose default is the empty string.
         default: Option<Word>,
     },
+    /// A parameter whose flag clashes with another, or whose name is bound twice. What it
+    /// binds is still declared, so its uses resolve.
+    Err(ErrorEmitted),
 }
 
 /// A signature's name as written, as `--dry-run`, and the variable it binds, `dry_run`.

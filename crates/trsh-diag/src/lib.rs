@@ -15,6 +15,7 @@ use index_vec::{Idx, IndexSlice, IndexVec};
 /// Proof that a diagnostic was emitted. Its field is private, and only [`Diagnostics::emit`]
 /// makes one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[must_use = "an emitted error must leave an error value in the phase's output"]
 pub struct ErrorEmitted(());
 
 /// A diagnostic emitted into a [`Diagnostics<I, D>`], by its index `I` there. Only emitting

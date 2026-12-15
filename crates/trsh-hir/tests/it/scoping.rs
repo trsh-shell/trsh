@@ -223,7 +223,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_use_between() {
                 fn f@d1()
                     return 1
                 echo@prelude (f@d1())
-                fn f@d2()
+                fn f@d2() <duplicate>
                     return 2
                 echo@prelude (f@d1())
             lower error 59..60: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
@@ -363,7 +363,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_variable_between() {
                 fn f@d1()
                     return 1
                 let f#0 = 0
-                fn f@d2()
+                fn f@d2() <duplicate>
                     return 2
             lower error 58..59: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
@@ -388,7 +388,7 @@ fn a_local_cmd_defined_twice_is_an_error_even_with_a_use_between() {
                 cmd greet@d1
                     echo@prelude hi
                 greet@d1
-                cmd greet@d2
+                cmd greet@d2 <duplicate>
                     echo@prelude hello
                 greet@d1
             lower error 57..62: this `cmd` already defines a `cmd` named `greet`: names must be unique in a `cmd`

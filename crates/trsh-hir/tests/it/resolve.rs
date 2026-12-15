@@ -183,13 +183,13 @@ fn defined_twice() {
             cmd main@d0
                 fn f@d1()
                     return 1
-                fn f@d2()
+                fn f@d2() <duplicate>
                     return 2
-                fn f@d3()
+                fn f@d3() <duplicate>
                     return 3
                 cmd c@d4
                     echo@prelude
-                cmd c@d5
+                cmd c@d5 <duplicate>
                     echo@prelude
                 f@d1()
                 c@d4
@@ -218,7 +218,7 @@ fn defined_twice_among_subcommands() {
                 cmd tool@d1
                     cmd a@d2
                         echo@prelude
-                    cmd a@d3
+                    cmd a@d3 <duplicate>
                         echo@prelude
             lower error 65..66: this `cmd` already defines a `cmd` named `a`: names must be unique in a `cmd`
               related 34..35
@@ -267,13 +267,13 @@ fn bound_twice() {
         "},
         &expect![[r"
             cmd main@d0
-                fn f@d1(a#0, a#1, b#2 = 1, b#3)
+                fn f@d1(a#0, <error>, b#2 = 1, <error>)
                     return a#1
-                cmd c@d2 x#4 x#5 --x:x#6
+                cmd c@d2 x#4 <error> <error>
                     echo@prelude ${x#6}
-                cmd d@d3 --dry-run:dry_run#7 --dry_run:dry_run#8 -v/--verbose:verbose#9 --verbose:verbose#10=1
+                cmd d@d3 --dry-run:dry_run#7 <error> -v/--verbose:verbose#9 <error>=1
                     echo@prelude
-                cmd e@d4 s#11 ...s#12
+                cmd e@d4 s#11 ...<error>
                     echo@prelude
             lower error 21..22: `a` is already a parameter here: each parameter must bind a name of its own
               related 18..19
@@ -463,8 +463,8 @@ fn a_subcommand_must_not_redefine_a_parent_flag() {
         &expect![[r"
             cmd main@d0
                 cmd tool@d1 -v/--verbose:verbose#0 --region:region#1=eu
-                    cmd sub@d3 --verbose:verbose#2 -v/--quiet:quiet#3
-                        cmd leaf@d4 --region:region#4=us
+                    cmd sub@d3 <error> <error>
+                        cmd leaf@d4 <error>
                             echo@prelude
                 cmd other@d2 --verbose:verbose#5
                     echo@prelude
@@ -521,11 +521,11 @@ fn a_flag_parameter_is_reported_once() {
         &expect![[r"
             cmd main@d0
                 cmd a@d1 -v/--verbose:verbose#0
-                    cmd b@d2 -v/--x:x#1 -v/--y:y#2
+                    cmd b@d2 <error> <error>
                         echo@prelude
-                    cmd c@d3 -v/--verbose:verbose#3
+                    cmd c@d3 <error>
                         echo@prelude
-                    cmd d@d4 --q:q#4 --q:q#5 -w/--w1:w1#6 -w/--verbose:verbose#7
+                    cmd d@d4 --q:q#4 <error> -w/--w1:w1#6 <error>
                         echo@prelude
             lower error 46..52: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 19..21

@@ -190,7 +190,8 @@ impl<'a> Printer<'a> {
             DefKind::Fn(params) => format!("fn {}({})", s.def_name(id), s.params(params)),
             DefKind::Global => format!("let {}", s.def_name(id)),
         };
-        let header = header + &s.captures(def);
+        let duplicate = def.duplicate.map_or_default(|_| " <duplicate>".to_owned());
+        let header = header + &s.captures(def) + &duplicate;
         match code {
             Code::Block(block) => {
                 self.line(&header);
@@ -292,6 +293,7 @@ impl Show<'_> {
                 let default = default.as_ref().map_or_default(|word| self.word(word));
                 format!("{short}{}={default}", self.sig_name_or_err(*long))
             }
+            SigParam::Err(_) => "<error>".to_owned(),
         }
     }
 

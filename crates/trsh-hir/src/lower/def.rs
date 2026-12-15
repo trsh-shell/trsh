@@ -323,20 +323,22 @@ impl<'t> Lowerer<'_> {
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
         match param {
             ast::SigParam::Positional(param) => {
-                SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
+                match self.bind_sig_name(param.name(), &mut sig.bound) {
+                    Ok(name) => SigParam::Positional(name),
+                    Err(error) => SigParam::Err(error),
+                }
             }
             ast::SigParam::Rest(param) => SigParam::Rest(
                 param
                     .name()
                     .into_result()
-                    .map(|name| self.bind_sig_name(name, &mut sig.bound))
-                    .map_err(MissingPiece::emitted),
+                    .map_err(MissingPiece::emitted)
+                    .and_then(|name| self.bind_sig_name(name, &mut sig.bound)),
             ),
             ast::SigParam::Switch(param) => {
-                let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
-                SigParam::Switch {
-                    short: flags.short,
-                    long: flags.long,
+                match self.lower_flags(param.syntax(), param.short(), param.long(), sig) {
+                    Ok(Flags { short, long }) => SigParam::Switch { short, long },
+                    Err(error) => SigParam::Err(error),
                 }
             }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
@@ -349,23 +351,26 @@ impl<'t> Lowerer<'_> {
         sig: &mut SigLowering,
     ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
-        let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
-        SigParam::Option {
-            short: flags.short,
-            long: flags.long,
-            default,
+        match self.lower_flags(param.syntax(), param.short(), param.long(), sig) {
+            Ok(Flags { short, long }) => SigParam::Option {
+                short,
+                long,
+                default,
+            },
+            Err(error) => SigParam::Err(error),
         }
     }
 
     /// A switch's or an option's flags, its long flag bound. A flag its signature or an
-    /// enclosing `cmd` already has is reported once for the parameter, at `param`.
+    /// enclosing `cmd` already has is reported once for the parameter, at `param`, and is the
+    /// error; the long flag is bound all the same.
     fn lower_flags(
         &mut self,
         param: SyntaxNode<'t>,
         short: Option<SyntaxToken<'t>>,
         long: Required<'t, SyntaxToken<'t>>,
         sig: &mut SigLowering,
-    ) -> Flags {
+    ) -> Result<Flags, ErrorEmitted> {
         let short = short.map(|token| (ustr(token.text()), token.range()));
         let long = long.into_result().map_err(MissingPiece::emitted);
         let flags = short
@@ -373,9 +378,9 @@ impl<'t> Lowerer<'_> {
             .cloned()
             .chain(long.iter().map(|token| (ustr(token.text()), token.range())));
         let flags: Vec<(Ustr, Range<u32>)> = flags.collect();
-        if let Some((kind, related)) = self.flag_conflict(short.as_ref(), &long, &flags, sig) {
-            self.report(kind, param.range(), Some(related));
-        }
+        let conflict = self
+            .flag_conflict(short.as_ref(), &long, &flags, sig)
+            .map(|(kind, related)| self.report(kind, param.range(), Some(related)));
         if let Some((flag, range)) = &short {
             sig.shorts.entry(*flag).or_insert(range.clone());
         }
@@ -385,9 +390,13 @@ impl<'t> Lowerer<'_> {
         for (flag, range) in flags {
             cmd_flags.entry(flag).or_insert(range);
         }
-        Flags {
+        let flags = Flags {
             short: short.map(|(flag, _)| flag),
-            long: long.map(|token| self.bind_sig_name(token, &mut sig.bound)),
+            long: long.and_then(|token| self.bind_sig_name(token, &mut sig.bound)),
+        };
+        match conflict {
+            Some(error) => Err(error),
+            None => Ok(flags),
         }
     }
 
@@ -438,11 +447,15 @@ impl<'t> Lowerer<'_> {
         None
     }
 
-    fn bind_sig_name(&mut self, token: SyntaxToken<'t>, bound: &mut Bound) -> SigName {
+    fn bind_sig_name(
+        &mut self,
+        token: SyntaxToken<'t>,
+        bound: &mut Bound,
+    ) -> Result<SigName, ErrorEmitted> {
         let spelling = ustr(token.text());
         let name = sig_binding_name(&spelling);
-        let binding = self.bind_param(name, BindingKind::SigParam, token, bound);
-        SigName { spelling, binding }
+        let binding = self.bind_param(name, BindingKind::SigParam, token, bound)?;
+        Ok(SigName { spelling, binding })
     }
 
     fn lower_params(&mut self, params: ast::ParamList<'t>) -> Box<[Param]> {
@@ -460,35 +473,43 @@ impl<'t> Lowerer<'_> {
         let binding = param
             .name()
             .into_result()
-            .map(|name| self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound))
-            .map_err(MissingPiece::emitted);
+            .map_err(MissingPiece::emitted)
+            .and_then(|name| {
+                self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound)
+            });
         Param { binding, default }
     }
 
-    /// Declares a parameter, reporting it if its signature or parameter list already has one
-    /// of its name.
+    /// Declares a parameter. If its signature or parameter list already has one of its name,
+    /// it is reported, and the error is the result; it is declared all the same, so its uses
+    /// resolve.
     fn bind_param<'a>(
         &mut self,
         name: Ustr,
         kind: BindingKind,
         from: impl Into<SyntaxElement<'a>>,
         bound: &mut Bound,
-    ) -> BindingId {
+    ) -> Result<BindingId, ErrorEmitted> {
         let from = from.into();
-        match bound.entry(name) {
+        let rebound = match bound.entry(name) {
             Entry::Occupied(first) => {
                 let related = first.get().clone();
-                self.report(
+                Some(self.report(
                     LowerErrorKind::BoundTwice(name),
                     from.range(),
                     Some(related),
-                );
+                ))
             }
             Entry::Vacant(entry) => {
                 entry.insert(from.range());
+                None
             }
+        };
+        let binding = self.declare(name, kind, from);
+        match rebound {
+            Some(error) => Err(error),
+            None => Ok(binding),
         }
-        self.declare(name, kind, from)
     }
 }
 
