@@ -139,8 +139,10 @@ fn line_kind(p: &Parser) -> Line {
     match first.stmt_keyword() {
         Some(keyword) => keyword_line(keyword),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
-        None if p.at_set(command::COMMAND_START) || p.at(TokenKind::Ident) => Line::Statement,
-        None => Line::Reported,
+        None => match unkeyworded(p) {
+            Unkeyworded::Command | Unkeyworded::Expr => Line::Statement,
+            Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
+        },
     }
 }
 
@@ -225,18 +227,42 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
 
 /// A line not led by a statement keyword: a command or a call, by the line rule.
 fn other_stmt(p: &mut Parser) -> Stmt {
-    if p.at_set(command::COMMAND_START) {
-        command_stmt(p)
-    } else if p.at(TokenKind::Ident) {
-        expr_stmt(p)
-    } else if p.at(TokenKind::Indent) {
-        unexpected_indent(p)
-    } else {
-        let skipped = p.skip_line(Expected::Statement);
-        Stmt {
-            marker: skipped.marker,
-            outcome: Outcome::LineError(skipped.cause),
+    match unkeyworded(p) {
+        Unkeyworded::Command => command_stmt(p),
+        Unkeyworded::Expr => expr_stmt(p),
+        Unkeyworded::Indent => unexpected_indent(p),
+        Unkeyworded::Other => {
+            let skipped = p.skip_line(Expected::Statement);
+            Stmt {
+                marker: skipped.marker,
+                outcome: Outcome::LineError(skipped.cause),
+            }
         }
+    }
+}
+
+/// What a line no statement keyword leads is, by its first token.
+#[derive(Debug, Clone, Copy)]
+enum Unkeyworded {
+    /// A command line.
+    Command,
+    /// An expression statement, led by a name.
+    Expr,
+    /// An indent that no block header opened.
+    Indent,
+    /// A token that starts no statement.
+    Other,
+}
+
+fn unkeyworded(p: &Parser) -> Unkeyworded {
+    if p.at_set(command::COMMAND_START) {
+        Unkeyworded::Command
+    } else if p.at(TokenKind::Ident) {
+        Unkeyworded::Expr
+    } else if p.at(TokenKind::Indent) {
+        Unkeyworded::Indent
+    } else {
+        Unkeyworded::Other
     }
 }
 
