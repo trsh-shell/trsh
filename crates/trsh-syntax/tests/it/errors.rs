@@ -6606,3 +6606,57 @@ fn block_under_a_redirect_only_line() {
         "#]],
     );
 }
+
+/// A `$name` where a bare name belongs is reported, but the line doesn't end in an error node,
+/// so an indented block after it is still an unexpected indent.
+#[test]
+fn a_var_ref_doesnt_take_the_block_after_it() {
+    let sources = [
+        "let y = $x\n    echo hi\n",
+        "let y = 1 + $x\n    echo hi\n",
+        "let y = -$x\n    echo hi\n",
+        "set $x = $y\n    echo hi\n",
+        "let y = $x\n\n    echo hi\n",
+    ];
+    let found: Vec<_> = sources.iter().map(|src| (src, diagnostics(src))).collect();
+    expect![[r#"
+        [
+            (
+                "let y = $x\n    echo hi\n",
+                [
+                    "error 8..10: use a bare name here: write `name`, not `$name`",
+                    "error 11..15: unexpected indent: only a block header like `if` or `for` opens a block",
+                ],
+            ),
+            (
+                "let y = 1 + $x\n    echo hi\n",
+                [
+                    "error 12..14: use a bare name here: write `name`, not `$name`",
+                    "error 15..19: unexpected indent: only a block header like `if` or `for` opens a block",
+                ],
+            ),
+            (
+                "let y = -$x\n    echo hi\n",
+                [
+                    "error 9..11: use a bare name here: write `name`, not `$name`",
+                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                ],
+            ),
+            (
+                "set $x = $y\n    echo hi\n",
+                [
+                    "error 4..6: use a bare name here: write `name`, not `$name`",
+                    "error 9..11: use a bare name here: write `name`, not `$name`",
+                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                ],
+            ),
+            (
+                "let y = $x\n\n    echo hi\n",
+                [
+                    "error 8..10: use a bare name here: write `name`, not `$name`",
+                    "error 12..16: unexpected indent: only a block header like `if` or `for` opens a block",
+                ],
+            ),
+        ]
+    "#]].assert_debug_eq(&found);
+}

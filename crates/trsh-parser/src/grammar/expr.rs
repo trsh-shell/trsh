@@ -281,7 +281,7 @@ fn operators(
 /// first child, and its second expression child, if any, is the one after the operator or `[`.
 fn wrap_operand(p: &mut Parser, lhs: CompletedMarker) -> Marker {
     debug_assert!(
-        !matches!(lhs.kind(), NodeKind::Error | NodeKind::Missing),
+        !lhs.kind().is_recovery(),
         "an operator follows an expression"
     );
     lhs.precede(p)

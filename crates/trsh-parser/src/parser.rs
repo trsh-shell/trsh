@@ -1101,7 +1101,8 @@ impl Marker {
             }
         }
         p.events.push(RawEvent::Close);
-        if let Some(cause) = node.cause() {
+        if node.kind().is_recovery() {
+            let cause = node.cause().expect("a recovery node stands for its error");
             p.error_node_ends(cause);
         }
         CompletedMarker {
