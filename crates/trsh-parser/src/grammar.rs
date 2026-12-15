@@ -69,10 +69,11 @@
 //! consumed token) is reported, and tokens skipped there extend that error. A spot is passed
 //! by consuming a token past it, so nothing carries over to the next line.
 //!
-//! **Error nodes.** An `Error` or `Missing` node is made only from the error that explains it
-//! ([`Marker::complete_error`], [`Parser::missing`]): a parser error, or the lexer error of an
-//! invalid token or cut it is there because of. Where nothing new is reported because something
-//! was at the spot, the node stands for that.
+//! **Error nodes.** A recovery node, `Error` or `Missing`, is made only from the error that
+//! explains it ([`Marker::complete_error`], [`Parser::missing`]): a parser error, or the lexer
+//! error of an invalid token or cut it is there because of. Where nothing new is reported
+//! because something was at the spot, the node stands for that. A `VarRef` stands for the error
+//! that reports it too, but is no recovery node: a line ending in one doesn't end in an error.
 //!
 //! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
 //! place, after any tokens skipped where it should be, standing for the error that says it is
@@ -94,7 +95,7 @@
 //!
 //! **A block under an error.** Each statement returns how it ended, and the statement loop of
 //! each block keeps the previous one's. An indented block that no header opens is an unexpected
-//! indent, unless the line above it ended in an error, in an `Error` or `Missing` node, or is
+//! indent, unless the line above it ended in an error, in a recovery node, or is
 //! the line right after a header reported without a block in the same block (a header split
 //! from its block by a line break): then the block is part of that error, and the statement and
 //! the block, parsed as a block, are wrapped in one `Error` node. A header's missing block is
@@ -218,7 +219,7 @@ fn block(p: &mut Parser) -> CompletedMarker {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LineEnd {
     Clean,
-    /// In this error: its last node is an `Error` or `Missing` node standing for it.
+    /// In this error: its last node is a recovery node standing for it.
     Error(ErrorCause),
     /// Where the lexer cut a bracket or string, as this error, which may have taken the lines
     /// after it.

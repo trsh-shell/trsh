@@ -28,8 +28,9 @@ pub enum Event {
     Token,
 }
 
-/// A node of the tree: its kind, and if it is an `Error` or `Missing` node, the error it stands
-/// for. Only an error's id makes one of those, so every one has a diagnostic that explains it.
+/// A node of the tree: its kind, and if its kind [stands for an
+/// error](NodeKind::stands_for_error) (an `Error`, `Missing` or `VarRef` node), that error. Only
+/// an error's id makes one of those, so every one has a diagnostic that explains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Node {
     kind: NodeKind,
@@ -87,8 +88,8 @@ impl Node {
     }
 }
 
-/// The diagnostic an `Error` or `Missing` node stands for: the parser's, or the lexer's for an invalid
-/// token or a cut the node is there because of. Each is an index into the errors of the
+/// The diagnostic an `Error`, `Missing` or `VarRef` node stands for: the parser's, or the
+/// lexer's for an invalid token or a cut the node is there because of. Each is an index into the errors of the
 /// [`Parse`](crate::Parse) or the [`Lexed`](trsh_lexer::Lexed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCause {
