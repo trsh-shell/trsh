@@ -254,7 +254,7 @@ fn every_doc_example() {
     }
 }
 
-/// Each chain 1,000 long, far past the parser's budget, in `cmd main`.
+/// Each chain 1,000 long, about four times the parser's budget, in `cmd main`.
 #[test]
 fn chains_of_1_000() {
     for (head, unit) in CHAINS {

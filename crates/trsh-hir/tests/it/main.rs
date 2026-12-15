@@ -2,8 +2,9 @@
 //! Most are snapshot tests: a source, its HIR as `Lowered::debug_text` prints it, and every
 //! diagnostic of every phase.
 //!
-//! The properties in `props` run 256 cases each to keep `cargo test` quick. For a heavier run
-//! set `PROPTEST_CASES`, e.g. `PROPTEST_CASES=100000 cargo test -p trsh-hir props::`.
+//! The properties in `props` run 256 cases each to keep the suite quick. For a heavier run set
+//! `PROPTEST_CASES`, under `cargo test` since nextest stops a test after 10 s, e.g.
+//! `PROPTEST_CASES=100000 cargo test -p trsh-hir props::`.
 
 mod api;
 mod calls;
