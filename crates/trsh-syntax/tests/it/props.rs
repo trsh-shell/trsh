@@ -413,7 +413,6 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
-        NodeKind::ArgsDecl => &[T::ArgsKw, T::Newline],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
         NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
         NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],

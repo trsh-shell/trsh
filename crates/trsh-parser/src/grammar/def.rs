@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
-use super::{Stmt, block_after_header, comma_list, expr, name, simple_stmt_end};
+use super::{Stmt, block_after_header, comma_list, expr, name};
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
@@ -37,14 +37,6 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     Stmt::new(p, m, NodeKind::FnDef, outcome)
 }
 
-/// `args signature`: the script's own signature.
-pub(super) fn args_decl(p: &mut Parser) -> Stmt {
-    let m = p.start();
-    p.bump();
-    signature(p);
-    simple_stmt_end(p, m, NodeKind::ArgsDecl)
-}
-
 /// `default` block, run when no subcommand is given.
 pub(super) fn default_block(p: &mut Parser) -> Stmt {
     let m = p.start();
@@ -53,7 +45,7 @@ pub(super) fn default_block(p: &mut Parser) -> Stmt {
     Stmt::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 
-/// The words of a `cmd` or `args` line, up to its end. May be empty.
+/// The words of a `cmd` line after its name, up to its end. May be empty.
 fn signature(p: &mut Parser) {
     let m = p.start();
     let mut progress = Progress::default();

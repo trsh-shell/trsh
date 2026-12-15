@@ -4,7 +4,7 @@
 //! ```text
 //! source_file  = CutBlock? stmt*                   (a first line indented with a tab)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
-//! stmt         = let | set | unset | if | for | while | return | cmd | fn | args | default
+//! stmt         = let | set | unset | if | for | while | return | cmd | fn | default
 //!              | expr_stmt | command_stmt
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
@@ -23,7 +23,6 @@
 //! cmd          = 'cmd' cmd_name signature Newline block
 //! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list Newline block
-//! args         = 'args' signature Newline
 //! default      = 'default' Newline block
 //! ```
 //!

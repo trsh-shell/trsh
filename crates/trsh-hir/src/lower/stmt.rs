@@ -6,7 +6,6 @@ use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
-use super::def::SigOwner;
 use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, PlaceId, StmtId};
@@ -56,9 +55,6 @@ impl<'t> Lowerer<'_> {
                 }
                 ast::Stmt::Cmd(def) => l.lower_cmd_def(def),
                 ast::Stmt::Fn(def) => l.lower_fn_def(def),
-                ast::Stmt::Args(decl) => {
-                    Stmt::Args(l.lower_signature(decl.signature(), SigOwner::Args))
-                }
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())

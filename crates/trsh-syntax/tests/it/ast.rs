@@ -200,42 +200,42 @@ fn scoping() {
     check(
         DocExample::SCOPING.src,
         &expect![[r#"
-        SourceFile
-          IfStmt
-            condition: NameRef "fast"
-            block: Block
+            SourceFile
+              IfStmt
+                condition: NameRef "fast"
+                block: Block
+                  LetStmt
+                    name: Name "mode"
+                    value: DqString
+                      Text "quick"
+              CommandStmt chain: FallbackChain
+                Pipeline
+                  Command
+                    head: CommandHead arg: Word
+                      Text "echo"
+                    args:
+                      Word
+                        Var "$mode"
               LetStmt
                 name: Name "mode"
-                value: DqString
-                  Text "quick"
-          CommandStmt chain: FallbackChain
-            Pipeline
-              Command
-                head: CommandHead arg: Word
-                  Text "echo"
-                args:
-                  Word
-                    Var "$mode"
-          LetStmt
-            name: Name "mode"
-            value: IfExpr
-              condition: NameRef "fast"
-              then_branch: ThenBranch value: DqString
-                Text "quick"
-              else_branch: ElseBranch value: DqString
-                Text "full"
-          LetStmt
-            name: Name "path"
-            value: IndexExpr
-              base: NameRef "args"
-              index: Literal Int "0"
-          LetStmt
-            name: Name "path"
-            value: CallExpr
-              callee: NameRef "expand"
-              args: ArgList
-                NameRef "path"
-    "#]],
+                value: IfExpr
+                  condition: NameRef "fast"
+                  then_branch: ThenBranch value: DqString
+                    Text "quick"
+                  else_branch: ElseBranch value: DqString
+                    Text "full"
+              LetStmt
+                name: Name "path"
+                value: IndexExpr
+                  base: NameRef "argv"
+                  index: Literal Int "0"
+              LetStmt
+                name: Name "path"
+                value: CallExpr
+                  callee: NameRef "expand"
+                  args: ArgList
+                    NameRef "path"
+        "#]],
     );
 }
 
@@ -752,16 +752,71 @@ fn functions() {
 }
 
 #[test]
-fn script_args() {
+fn script() {
     check(
-        DocExample::SCRIPT_ARGS.src,
+        DocExample::SCRIPT.src,
         &expect![[r#"
-        SourceFile
-          ArgsDecl signature: Signature
-            PositionalParam "stage"
-            SwitchParam
-              long: "--dry"
-    "#]],
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                  PositionalParam "stage"
+                  RestParam name: "hosts"
+                  SwitchParam
+                    long: "--dry"
+                  SwitchParam
+                    short: "-v"
+                    long: "--verbose"
+                block: Block
+                  ForStmt
+                    name: Name "h"
+                    iterable: NameRef "hosts"
+                    block: Block
+                      ExprStmt expr: CallExpr
+                        callee: NameRef "deploy_to"
+                        args: ArgList
+                          NameRef "h"
+                          NameRef "stage"
+                  CmdDef
+                    name: CmdName "rollback"
+                    signature: Signature
+                      PositionalParam "version"
+                    block: Block
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "echo"
+                            args:
+                              Word
+                                DqString
+                                  Text "rolling back "
+                                  Var "$stage"
+                                  Text " to "
+                                  Var "$version"
+              FnDef
+                name: Name "deploy_to"
+                params: ParamList
+                  Param
+                    name: Name "host"
+                  Param
+                    name: Name "stage"
+                block: Block
+                  CommandStmt chain: FallbackChain
+                    Pipeline
+                      Command
+                        head: CommandHead arg: Word
+                          Text "rsync"
+                        args:
+                          Word
+                            Text "-a"
+                          Word
+                            Text "./dist"
+                          Word
+                            Var "$host"
+                            Text ":/srv/"
+                            Var "$stage"
+        "#]],
     );
 }
 

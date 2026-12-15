@@ -113,7 +113,6 @@ impl<'t> Printer<'t> {
             | NodeKind::ReturnStmt
             | NodeKind::CmdDef
             | NodeKind::FnDef
-            | NodeKind::ArgsDecl
             | NodeKind::DefaultBlock => self.stmt(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
@@ -350,9 +349,6 @@ impl<'t> Printer<'t> {
             }),
             ast::Stmt::Cmd(def) => self.cmd_def(def),
             ast::Stmt::Fn(def) => self.fn_def(def),
-            ast::Stmt::Args(decl) => self.inline(decl, "ArgsDecl", |p| {
-                p.part("signature", decl.signature(), Self::signature);
-            }),
             ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),

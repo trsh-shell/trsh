@@ -1385,10 +1385,13 @@ fn signature_names_may_contain_dashes() {
 #[test]
 fn signature_default_is_a_command_word() {
     check(
-        r#"args --name="a b"c --empty= --x=$HOME/y
+        r#"cmd c --name="a b"c --empty= --x=$HOME/y
 "#,
         &expect![[r#"
-            ArgsKw "args"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "c"
+            WordEnd
             Whitespace " "
             LongFlag "--name"
             Eq "="
@@ -1490,7 +1493,6 @@ fn every_keyword_lexes_as_its_token() {
         ("with", TokenKind::WithKw),
         ("finally", TokenKind::FinallyKw),
         ("default", TokenKind::DefaultKw),
-        ("args", TokenKind::ArgsKw),
     ];
     for (text, kind) in statement {
         assert_eq!(

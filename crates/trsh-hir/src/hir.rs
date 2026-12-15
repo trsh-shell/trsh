@@ -181,8 +181,6 @@ pub enum Stmt {
     Return(Option<ExprId>),
     /// A `cmd` or `fn`, hoisted into its block's scope.
     Def(DefId),
-    /// `args`: the script's signature, whose defaults are in this body.
-    Args(Signature),
     /// `default` and its body.
     Default(BodyId),
 }
@@ -193,7 +191,7 @@ pub struct Branch {
     pub block: Result<Block, ErrorGuaranteed>,
 }
 
-/// A `cmd`'s or `args`' parameters.
+/// A `cmd`'s parameters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub params: Box<[SigParam]>,

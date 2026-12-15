@@ -298,26 +298,28 @@ fn a_cmd_sets_an_outer_variable() {
 fn a_short_flag_twice_in_a_signature() {
     check(
         indoc! {"
-            args -q/--quiet -q/--quick
+            cmd main -q/--quiet -q/--quick
+                echo
             cmd tool -v/--verbose -v/--version --n=1 -v/--very=2
                 cmd sub -v/--other -w/--w1 -w/--w2
                     echo
         "},
         &expect![[r"
-            args -q/--quiet:quiet#0 -q/--quick:quick#1
-            cmd tool@d0 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
-                cmd sub@d1 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
+            cmd main@d0 -q/--quiet:quiet#0 -q/--quick:quick#1
+                echo@prelude
+            cmd tool@d1 -v/--verbose:verbose#2 -v/--version:version#3 --n:n#4=1 -v/--very:very#5=2
+                cmd sub@d2 -v/--other:other#6 -w/--w1:w1#7 -w/--w2:w2#8
                     echo@prelude
-            lower error 16..26: `-q` is already a short flag here: each short flag must name one parameter
-              related 5..7
-            lower error 49..61: `-v` is already a short flag here: each short flag must name one parameter
-              related 36..38
-            lower error 68..79: `-v` is already a short flag here: each short flag must name one parameter
-              related 36..38
-            lower error 92..102: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
-              related 36..38
-            lower error 111..118: `-w` is already a short flag here: each short flag must name one parameter
-              related 103..105
+            lower error 20..30: `-q` is already a short flag here: each short flag must name one parameter
+              related 9..11
+            lower error 62..74: `-v` is already a short flag here: each short flag must name one parameter
+              related 49..51
+            lower error 81..92: `-v` is already a short flag here: each short flag must name one parameter
+              related 49..51
+            lower error 105..115: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 49..51
+            lower error 124..131: `-w` is already a short flag here: each short flag must name one parameter
+              related 116..118
         "]],
     );
 }

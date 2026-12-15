@@ -20,25 +20,16 @@ use crate::ids::{BindingId, DefId};
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
 
-/// Whose flags a signature declares.
-#[derive(Debug, Clone, Copy)]
-pub(super) enum SigOwner {
-    /// A `cmd`'s, which its subcommands must not redefine.
-    Cmd(DefId),
-    /// An `args` line's.
-    Args,
-}
-
 /// A switch's or an option's flags, lowered.
 struct Flags {
     short: Option<Ustr>,
     long: Result<SigName, ErrorGuaranteed>,
 }
 
-/// A signature being lowered: whose it is, the names it has bound so far, and its short
+/// A signature being lowered: the `cmd` it is of, the names it has bound so far, and its short
 /// flags so far, and where.
 struct SigLowering {
-    owner: SigOwner,
+    cmd: DefId,
     bound: Bound,
     shorts: HashMap<Ustr, Range<u32>>,
 }
@@ -76,7 +67,6 @@ impl<'t> Lowerer<'_> {
                 | ast::Stmt::For(_)
                 | ast::Stmt::While(_)
                 | ast::Stmt::Return(_)
-                | ast::Stmt::Args(_)
                 | ast::Stmt::Default(_) => {}
             }
         }
@@ -114,8 +104,8 @@ impl<'t> Lowerer<'_> {
 
     pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
         self.lower_def(def.syntax(), |l| {
-            let owner = SigOwner::Cmd(l.def.expect("a `cmd` is lowered as a definition"));
-            let signature = l.lower_signature(def.signature(), owner);
+            let cmd = l.def.expect("a `cmd` is lowered as a definition");
+            let signature = l.lower_signature(def.signature(), cmd);
             (DefKind::Cmd(signature), l.lower_block(def.block()))
         })
     }
@@ -154,14 +144,10 @@ impl<'t> Lowerer<'_> {
         Stmt::Def(def)
     }
 
-    /// A signature, its names bound in the innermost scope.
-    pub(super) fn lower_signature(
-        &mut self,
-        signature: ast::Signature<'t>,
-        owner: SigOwner,
-    ) -> Signature {
+    /// The signature of `cmd`, its names bound in the innermost scope.
+    fn lower_signature(&mut self, signature: ast::Signature<'t>, cmd: DefId) -> Signature {
         let mut sig = SigLowering {
-            owner,
+            cmd,
             bound: Bound::new(),
             shorts: HashMap::new(),
         };
@@ -231,13 +217,11 @@ impl<'t> Lowerer<'_> {
         if let Some((flag, range)) = &short {
             sig.shorts.entry(*flag).or_insert(range.clone());
         }
-        if let SigOwner::Cmd(def) = sig.owner {
-            let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[def.local].kind else {
-                panic!("only a `cmd` has flags");
-            };
-            for (flag, range) in flags {
-                cmd_flags.entry(flag).or_insert(range);
-            }
+        let SlotKind::Cmd { flags: cmd_flags } = &mut self.defs[sig.cmd.local].kind else {
+            panic!("only a `cmd` has flags");
+        };
+        for (flag, range) in flags {
+            cmd_flags.entry(flag).or_insert(range);
         }
         Flags {
             short: short.map(|(flag, _)| flag),
@@ -265,11 +249,8 @@ impl<'t> Lowerer<'_> {
         {
             return Some((LowerErrorKind::ShortFlagTwice(*flag), first.clone()));
         }
-        let SigOwner::Cmd(def) = sig.owner else {
-            return None;
-        };
         flags.iter().find_map(|(flag, _)| {
-            self.parent_flag(def, *flag)
+            self.parent_flag(sig.cmd, *flag)
                 .map(|parent| (LowerErrorKind::FlagRedefined(*flag), parent))
         })
     }

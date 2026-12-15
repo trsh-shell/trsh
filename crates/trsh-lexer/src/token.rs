@@ -90,7 +90,7 @@
 //!
 //! # Words
 //!
-//! In command lines, inside `$(…)`, and in `cmd`/`args` signatures, every blank-separated word
+//! In command lines, inside `$(…)`, and in `cmd` signatures, every blank-separated word
 //! ends with a zero-width `WordEnd` placed right after its last part. A word is every
 //! non-trivia token since the previous `WordEnd`, operator or line start, so the parser never
 //! needs to look at trivia: trivia is truly ignorable. A command word ends at a blank, a line
@@ -116,7 +116,7 @@
 //!
 //! # Signatures
 //!
-//! After `cmd` and `args`, each blank-separated word is classified by its first character and
+//! After `cmd` and its name, each blank-separated word is classified by its first character and
 //! ends with a `WordEnd`:
 //!
 //! - a name: `SigName` (letters, digits, `_` and `-`, as in `deploy-prod`);
@@ -186,7 +186,6 @@ pub enum TokenKind {
     WithKw,
     FinallyKw,
     DefaultKw,
-    ArgsKw,
     AndKw,
     OrKw,
     NotKw,
@@ -329,7 +328,6 @@ impl TokenKind {
             | TokenKind::WithKw
             | TokenKind::FinallyKw
             | TokenKind::DefaultKw
-            | TokenKind::ArgsKw
             | TokenKind::AndKw
             | TokenKind::OrKw
             | TokenKind::NotKw
@@ -418,7 +416,6 @@ impl TokenKind {
             TokenKind::WithKw => "`with`",
             TokenKind::FinallyKw => "`finally`",
             TokenKind::DefaultKw => "`default`",
-            TokenKind::ArgsKw => "`args`",
             TokenKind::AndKw => "`and`",
             TokenKind::OrKw => "`or`",
             TokenKind::NotKw => "`not`",

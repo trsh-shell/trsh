@@ -153,10 +153,6 @@ impl<'a> Printer<'a> {
                 self.line(&line);
             }
             Stmt::Def(def) => self.def(*def),
-            Stmt::Args(signature) => {
-                let line = format!("args{}", s.signature(signature));
-                self.line(&line);
-            }
             Stmt::Default(default) => {
                 self.line("default");
                 self.indented(|p| p.body(*default));

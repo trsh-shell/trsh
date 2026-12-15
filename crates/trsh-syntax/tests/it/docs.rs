@@ -511,7 +511,7 @@ fn scoping() {
                 Whitespace " "
                 IndexExpr
                   NameRef
-                    Ident "args"
+                    Ident "argv"
                   LBracket "["
                   Literal
                     Int "0"
@@ -1592,25 +1592,161 @@ fn functions() {
 }
 
 #[test]
-fn script_args() {
+fn script() {
     check(
-        DocExample::SCRIPT_ARGS.src,
+        DocExample::SCRIPT.src,
         &expect![[r##"
             SourceFile
               Comment "#!/usr/bin/env trsh"
               TriviaNewline "\n"
-              ArgsDecl
-                ArgsKw "args"
+              TriviaNewline "\n"
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
                 Whitespace " "
                 Signature
                   PositionalParam
                     SigName "stage"
                     WordEnd ""
                   Whitespace " "
+                  RestParam
+                    DotDotDot "..."
+                    SigName "hosts"
+                    WordEnd ""
+                  Whitespace " "
                   SwitchParam
                     LongFlag "--dry"
                     WordEnd ""
+                  Whitespace " "
+                  SwitchParam
+                    ShortFlag "-v"
+                    Slash "/"
+                    LongFlag "--verbose"
+                    WordEnd ""
                 Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  Comment "# Deploy the app to STAGE."
+                  TriviaNewline "\n"
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "h"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "hosts"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      ExprStmt
+                        CallExpr
+                          NameRef
+                            Ident "deploy_to"
+                          ArgList
+                            LParen "("
+                            NameRef
+                              Ident "h"
+                            Comma ","
+                            Whitespace " "
+                            NameRef
+                              Ident "stage"
+                            RParen ")"
+                        Newline "\n"
+                      Dedent ""
+                  TriviaNewline "\n"
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "rollback"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "version"
+                        WordEnd ""
+                    Whitespace "          "
+                    Comment "# a subcommand: script rollback v1"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                DqString
+                                  DoubleQuote "\""
+                                  StrText "rolling back "
+                                  Var "$stage"
+                                  StrText " to "
+                                  Var "$version"
+                                  DoubleQuote "\""
+                                WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+              TriviaNewline "\n"
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "deploy_to"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "host"
+                  Comma ","
+                  Whitespace " "
+                  Param
+                    Name
+                      Ident "stage"
+                  RParen ")"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "rsync"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "-a"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "./dist"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            Var "$host"
+                            WordText ":/srv/"
+                            Var "$stage"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
         "##]],
     );
 }

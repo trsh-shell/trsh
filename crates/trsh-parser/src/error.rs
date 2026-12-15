@@ -132,8 +132,7 @@ impl Reserved {
             | StmtKeyword::Cmd
             | StmtKeyword::Fn
             | StmtKeyword::Return
-            | StmtKeyword::Default
-            | StmtKeyword::Args => None,
+            | StmtKeyword::Default => None,
         }
     }
 

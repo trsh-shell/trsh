@@ -1,4 +1,4 @@
-//! `cmd`, `fn`, `args` and `default`.
+//! `cmd`, `fn` and `default`.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -310,56 +310,6 @@ fn fn_no_params() {
                     Newline "\n"
                   Dedent ""
         "#]],
-    );
-}
-
-#[test]
-fn args_decl() {
-    check(
-        "args file ...rest -v/--verbose --level=1\n",
-        &expect![[r#"
-            SourceFile
-              ArgsDecl
-                ArgsKw "args"
-                Whitespace " "
-                Signature
-                  PositionalParam
-                    SigName "file"
-                    WordEnd ""
-                  Whitespace " "
-                  RestParam
-                    DotDotDot "..."
-                    SigName "rest"
-                    WordEnd ""
-                  Whitespace " "
-                  SwitchParam
-                    ShortFlag "-v"
-                    Slash "/"
-                    LongFlag "--verbose"
-                    WordEnd ""
-                  Whitespace " "
-                  OptionParam
-                    LongFlag "--level"
-                    Eq "="
-                    WordParts
-                      WordText "1"
-                    WordEnd ""
-                Newline "\n"
-        "#]],
-    );
-}
-
-#[test]
-fn args_decl_empty() {
-    check(
-        "args\n",
-        &expect![[r#"
-        SourceFile
-          ArgsDecl
-            ArgsKw "args"
-            Signature
-            Newline "\n"
-    "#]],
     );
 }
 

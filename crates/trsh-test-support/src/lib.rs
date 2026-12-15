@@ -43,7 +43,7 @@ doc_examples! {
     CMD_DEPLOY = "cmd_deploy",
     SUBCOMMANDS = "subcommands",
     FUNCTIONS = "functions",
-    SCRIPT_ARGS = "script_args",
+    SCRIPT = "script",
     SHORTHANDS = "shorthands",
 }
 

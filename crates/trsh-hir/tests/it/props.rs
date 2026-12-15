@@ -44,7 +44,6 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
         Stmt::While { .. } => &[NodeKind::WhileStmt],
         Stmt::Return(_) => &[NodeKind::ReturnStmt],
         Stmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
-        Stmt::Args(_) => &[NodeKind::ArgsDecl],
         Stmt::Default(_) => &[NodeKind::DefaultBlock],
     }
 }

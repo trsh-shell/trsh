@@ -124,23 +124,6 @@ fn while_and_return() {
 }
 
 #[test]
-fn args_binds_from_its_line() {
-    check(
-        indoc! {"
-            echo $stage
-            args stage --dry-run -r/--region=eu
-            echo $stage $dry_run $region
-        "},
-        &expect![[r"
-            echo@prelude ${<error>}
-            args stage#0 --dry-run:dry_run#1 -r/--region:region#2=eu
-            echo@prelude ${stage#0} ${dry_run#1} ${region#2}
-            lower error 5..11: `stage` is not defined here: a name must be declared before it is used
-        "]],
-    );
-}
-
-#[test]
 fn default_at_the_top_level() {
     check(
         indoc! {"

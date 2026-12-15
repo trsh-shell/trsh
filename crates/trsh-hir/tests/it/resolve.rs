@@ -250,7 +250,8 @@ fn bound_twice() {
                 echo $x
             cmd d --dry-run --dry_run -v/--verbose --verbose=1
                 echo
-            args s ...s
+            cmd e s ...s
+                echo
         "},
         &expect![[r"
             fn f@d0(a#0, a#1, b#2 = 1, b#3)
@@ -259,7 +260,8 @@ fn bound_twice() {
                 echo@prelude ${x#6}
             cmd d@d2 --dry-run:dry_run#7 --dry_run:dry_run#8 -v/--verbose:verbose#9 --verbose:verbose#10=1
                 echo@prelude
-            args s#11 ...s#12
+            cmd e@d3 s#11 ...s#12
+                echo@prelude
             lower error 8..9: `a` is already a parameter here: each parameter must bind a name of its own
               related 5..6
             lower error 18..19: `b` is already a parameter here: each parameter must bind a name of its own
@@ -272,8 +274,8 @@ fn bound_twice() {
               related 66..75
             lower error 99..108: `verbose` is already a parameter here: each parameter must bind a name of its own
               related 89..98
-            lower error 130..131: `s` is already a parameter here: each parameter must bind a name of its own
-              related 125..126
+            lower error 131..132: `s` is already a parameter here: each parameter must bind a name of its own
+              related 126..127
         "]],
     );
 }

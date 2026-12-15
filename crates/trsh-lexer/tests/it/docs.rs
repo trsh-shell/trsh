@@ -335,7 +335,7 @@ fn scoping() {
             Whitespace " "
             Eq "="
             Whitespace " "
-            Ident "args"
+            Ident "argv"
             LBracket "["
             Int "0"
             RBracket "]"
@@ -1034,20 +1034,112 @@ fn functions() {
 }
 
 #[test]
-fn script_args() {
+fn script() {
     check(
-        DocExample::SCRIPT_ARGS.src,
+        DocExample::SCRIPT.src,
         &expect![[r##"
             Comment "#!/usr/bin/env trsh"
             TriviaNewline "\n"
-            ArgsKw "args"
+            TriviaNewline "\n"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "main"
+            WordEnd
             Whitespace " "
             SigName "stage"
             WordEnd
             Whitespace " "
+            DotDotDot "..."
+            SigName "hosts"
+            WordEnd
+            Whitespace " "
             LongFlag "--dry"
             WordEnd
+            Whitespace " "
+            ShortFlag "-v"
+            Slash "/"
+            LongFlag "--verbose"
+            WordEnd
             Newline "\n"
+            Indent
+              Whitespace "    "
+              Comment "# Deploy the app to STAGE."
+              TriviaNewline "\n"
+              Whitespace "    "
+              ForKw "for"
+              Whitespace " "
+              Ident "h"
+              Whitespace " "
+              InKw "in"
+              Whitespace " "
+              Ident "hosts"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                Ident "deploy_to"
+                LParen "("
+                Ident "h"
+                Comma ","
+                Whitespace " "
+                Ident "stage"
+                RParen ")"
+                Newline "\n"
+              Dedent
+              TriviaNewline "\n"
+              Whitespace "    "
+              CmdKw "cmd"
+              Whitespace " "
+              SigName "rollback"
+              WordEnd
+              Whitespace " "
+              SigName "version"
+              WordEnd
+              Whitespace "          "
+              Comment "# a subcommand: script rollback v1"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                DoubleQuote "\""
+                StrText "rolling back "
+                Var "$stage"
+                StrText " to "
+                Var "$version"
+                DoubleQuote "\""
+                WordEnd
+                Newline "\n"
+              Dedent
+            Dedent
+            TriviaNewline "\n"
+            FnKw "fn"
+            Whitespace " "
+            Ident "deploy_to"
+            LParen "("
+            Ident "host"
+            Comma ","
+            Whitespace " "
+            Ident "stage"
+            RParen ")"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              WordText "rsync"
+              WordEnd
+              Whitespace " "
+              WordText "-a"
+              WordEnd
+              Whitespace " "
+              WordText "./dist"
+              WordEnd
+              Whitespace " "
+              Var "$host"
+              WordText ":/srv/"
+              Var "$stage"
+              WordEnd
+              Newline "\n"
+            Dedent
         "##]],
     );
 }

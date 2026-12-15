@@ -102,7 +102,6 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
         StmtKeyword::Cmd => def::cmd_def(p),
         StmtKeyword::Fn => def::fn_def(p),
         StmtKeyword::Return => return_stmt(p),
-        StmtKeyword::Args => def::args_decl(p),
         StmtKeyword::Default => def::default_block(p),
         StmtKeyword::Match => reserved_stmt(p, Reserved::Match),
         StmtKeyword::Try => reserved_stmt(p, Reserved::Try),

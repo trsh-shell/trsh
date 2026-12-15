@@ -64,7 +64,7 @@ fn scoping() {
             lower error 3..7: `fast` is not defined here: a name must be declared before it is used
             lower error 36..41: `mode` is not defined here: a name must be declared before it is used
             lower error 118..122: `fast` is not defined here: a name must be declared before it is used
-            lower error 184..188: `args` is not defined here: a name must be declared before it is used
+            lower error 184..188: `argv` is not defined here: a name must be declared before it is used
             lower error 203..209: `expand` is not defined here: a name must be declared before it is used
         "#]],
     );
@@ -201,12 +201,18 @@ fn functions() {
 }
 
 #[test]
-fn script_args() {
+fn script() {
     check(
-        DocExample::SCRIPT_ARGS.src,
-        &expect![[r"
-            args stage#0 --dry:dry#1
-    "]],
+        DocExample::SCRIPT.src,
+        &expect![[r#"
+            cmd main@d0 stage#0 ...hosts#1 --dry:dry#2 -v/--verbose:verbose#3
+                for h#4 in hosts#1
+                    deploy_to@d1(h#4, stage#0)
+                cmd rollback@d2 version#5  [captures stage#0]
+                    echo@prelude "rolling back "${stage#0}" to "${version#5}
+            fn deploy_to@d1(host#6, stage#7)
+                rsync@path -a ./dist ${host#6}:/srv/${stage#7}
+        "#]],
     );
 }
 
