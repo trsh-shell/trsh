@@ -551,6 +551,7 @@ name = "trsh-eval"
 version = "0.1.0"
 dependencies = [
  "expect-test",
+ "indexmap",
  "indoc",
  "trsh-diag",
  "trsh-hir",

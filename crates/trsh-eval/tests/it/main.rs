@@ -2,3 +2,5 @@
 //! once.
 
 mod check;
+mod equality;
+mod values;
