@@ -5,6 +5,7 @@
 //! all of them is built from the same declaration and can't leave one out.
 
 use crate::TokenKind;
+use crate::cursor::{is_ident_continue, is_ident_start};
 
 /// Declares a keyword enum from one list of variants, each with its text and the token it is
 /// lexed as, with `ALL`, `from_text`, `text` and `kind` built from that list.
@@ -87,6 +88,15 @@ keywords! {
         False = "false" => FalseKw,
         Null = "null" => NullKw,
     }
+}
+
+/// Whether `text` is lexed as one name in an expression, not a keyword, so it can stand bare
+/// where a name or a string is allowed, as a map key.
+pub fn is_name(text: &str) -> bool {
+    let mut bytes = text.bytes();
+    bytes.next().is_some_and(is_ident_start)
+        && bytes.all(is_ident_continue)
+        && ExprKeyword::from_text(text).is_none()
 }
 
 /// How the rest of a keyword-led line is lexed.
