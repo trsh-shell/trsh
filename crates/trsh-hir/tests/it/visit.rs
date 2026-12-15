@@ -7,9 +7,9 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId, StmtId,
-    Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_place,
-    walk_stmt,
+    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, Nesting, PlaceId,
+    Prelude, StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    walk_place, walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
@@ -24,13 +24,6 @@ enum Node {
     Command(CommandId),
     Arg(ArgId),
     Place(PlaceId),
-}
-
-/// Whether a walk goes into nested definitions and bodies where they are.
-#[derive(Debug, Clone, Copy)]
-enum Nesting {
-    Skip,
-    Follow,
 }
 
 /// What a walk visited, in order.
@@ -65,7 +58,7 @@ impl Recorder {
         node: Node,
         walk: impl FnOnce(&mut Self) -> ControlFlow<!>,
     ) -> ControlFlow<!> {
-        self.seen.nodes.push((cx.body_id, node));
+        self.seen.nodes.push((cx.body_id(), node));
         self.logged(&format!("{node:?}"), walk)
     }
 
@@ -85,6 +78,10 @@ impl Recorder {
 impl<'hir> Visitor<'hir> for Recorder {
     type Break = !;
 
+    fn nesting(&self) -> Nesting {
+        self.nesting
+    }
+
     fn visit_def(&mut self, file: &'hir File, id: DefId) -> ControlFlow<!> {
         self.seen.defs.push(id);
         self.logged(&format!("def {}", id.local.index()), |v| {
@@ -95,20 +92,6 @@ impl<'hir> Visitor<'hir> for Recorder {
     fn visit_body(&mut self, file: &'hir File, id: BodyId) -> ControlFlow<!> {
         self.seen.bodies.push(id);
         self.logged(&format!("body {}", id.index()), |v| walk_body(v, file, id))
-    }
-
-    fn visit_nested_def(&mut self, file: &'hir File, id: DefId) -> ControlFlow<!> {
-        match self.nesting {
-            Nesting::Skip => ControlFlow::Continue(()),
-            Nesting::Follow => self.visit_def(file, id),
-        }
-    }
-
-    fn visit_nested_body(&mut self, file: &'hir File, id: BodyId) -> ControlFlow<!> {
-        match self.nesting {
-            Nesting::Skip => ControlFlow::Continue(()),
-            Nesting::Follow => self.visit_body(file, id),
-        }
     }
 
     fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<!> {
@@ -138,7 +121,7 @@ impl<'hir> Visitor<'hir> for Recorder {
         })
     }
 
-    fn visit_error(&mut self, _: ErrorEmitted) -> ControlFlow<!> {
+    fn visit_error(&mut self, _: Cx<'hir>, _: ErrorEmitted) -> ControlFlow<!> {
         self.seen.errors += 1;
         self.logged("error", |_| ControlFlow::Continue(()))
     }
@@ -150,31 +133,14 @@ struct FirstError;
 impl Visitor<'_> for FirstError {
     type Break = ErrorEmitted;
 
-    fn visit_error(&mut self, error: ErrorEmitted) -> ControlFlow<ErrorEmitted> {
+    fn visit_error(&mut self, _: Cx<'_>, error: ErrorEmitted) -> ControlFlow<ErrorEmitted> {
         ControlFlow::Break(error)
     }
 }
 
-/// What walking every definition of the file that has no parent, nested ones where they are,
-/// visits.
-fn walk_nested(file: &File) -> Seen {
-    let mut recorder = Recorder::new(Nesting::Follow);
-    for (local, def) in file.defs.iter_enumerated() {
-        if def.parent.is_none() {
-            let ControlFlow::Continue(()) = recorder.visit_def(
-                file,
-                DefId {
-                    file: file.id,
-                    local,
-                },
-            );
-        }
-    }
-    recorder.seen
-}
-
-fn walk_flat(file: &File) -> Seen {
-    let mut recorder = Recorder::new(Nesting::Skip);
+/// What a walk of `file` visits.
+fn walk(file: &File, nesting: Nesting) -> Seen {
+    let mut recorder = Recorder::new(nesting);
     let ControlFlow::Continue(()) = walk_file(&mut recorder, file);
     recorder.seen
 }
@@ -202,44 +168,56 @@ fn sorted<T: Ord>(mut items: Vec<T>) -> Vec<T> {
     items
 }
 
-/// Both walks visit every definition, body and arena entry exactly once, and find an error
-/// only in a tainted script.
-fn check_walks(src: &str) {
-    let lowered: Lowered = lower(&parse(src));
-    let file = &lowered.script;
+/// Both walks of `file` visit every definition, body and arena entry exactly once, every
+/// variable, and every error in it.
+fn check_file(file: &File, what: &str) {
     let defs: Vec<DefId> = file
         .defs
         .indices()
-        .map(|local| DefId {
-            file: file.id,
-            local,
-        })
+        .map(|local| file.def_id(local))
         .collect();
     let bodies: Vec<BodyId> = file.bodies.indices().collect();
-    for (walk, seen) in [("flat", walk_flat(file)), ("nested", walk_nested(file))] {
+    let bindings: Vec<BindingId> = file.bindings.indices().collect();
+    let errors = format!("{file:?}").matches("ErrorEmitted").count();
+    for nesting in [Nesting::Flat, Nesting::Nested] {
+        let seen = walk(file, nesting);
+        let walk = format!("a {nesting:?} walk");
         assert_eq!(
             sorted(seen.defs),
             defs,
-            "a {walk} walk visits every definition once, in {src:?}"
+            "{walk} visits every definition once, in {what}"
         );
         assert_eq!(
             sorted(seen.bodies),
             bodies,
-            "a {walk} walk visits every body once, in {src:?}"
+            "{walk} visits every body once, in {what}"
         );
         assert_eq!(
             sorted(seen.nodes),
             every_node(file),
-            "a {walk} walk visits every node once, in {src:?}"
+            "{walk} visits every node once, in {what}"
         );
+        let mut seen_bindings = sorted(seen.bindings);
+        seen_bindings.dedup();
+        assert_eq!(
+            seen_bindings, bindings,
+            "{walk} visits every variable, in {what}"
+        );
+        assert_eq!(seen.errors, errors, "{walk} visits every error, in {what}");
     }
+}
+
+/// [`check_file`] on `src`'s HIR, and an error only in a tainted script.
+fn check_walks(src: &str) {
+    let lowered: Lowered = lower(&parse(src));
+    check_file(&lowered.script, &format!("{src:?}"));
     if lowered.tainted_by_errors.is_none() {
         assert!(
             lowered.main.is_ok(),
             "an untainted script has a main, in {src:?}"
         );
         assert_eq!(
-            walk_file(&mut FirstError, file),
+            walk_file(&mut FirstError, &lowered.script),
             ControlFlow::Continue(()),
             "an untainted script holds no error, in {src:?}"
         );
@@ -299,7 +277,7 @@ fn a_walk_visits_in_source_order() {
               Expr(9)
             Expr(8)
     "]]
-    .assert_eq(&walk_flat(&lowered.script).log);
+    .assert_eq(&walk(&lowered.script, Nesting::Flat).log);
 }
 
 #[test]
@@ -313,6 +291,29 @@ fn a_walk_stops_at_the_first_break() {
         walk_file(&mut FirstError, &lowered.script),
         ControlFlow::Break(errors.into_iter().next().expect("an error"))
     );
+}
+
+#[test]
+fn the_prelude_walks_cleanly() {
+    check_file(Prelude::new().file(), "the prelude");
+}
+
+#[test]
+fn every_kind_of_node_walks_cleanly() {
+    check_walks(indoc! {r#"
+        extern "nope" fn e(x = 1)
+        cmd main -s/--sep= -r/--region=eu ...rest
+            default
+                let d = [1]
+            FOO=1 BAR= echo a1"b" 2>&1 >>log <<<here
+            let xs = [y for y in [1, 2] if y > 1]
+            let m = {a: 1, "b": $xs}
+            set m.a = (if true then 1 else 2)
+            unset m.b
+            while false
+                return
+            echo $(echo hi || echo no) ...$xs
+    "#});
 }
 
 #[test]

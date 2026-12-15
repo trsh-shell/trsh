@@ -52,7 +52,7 @@ pub use lower::{lower, lower_prelude};
 pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
-    Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    Cx, Nesting, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
     walk_place, walk_stmt,
 };
 

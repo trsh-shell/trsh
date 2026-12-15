@@ -19,6 +19,16 @@ pub struct File {
     pub bodies: IndexVec<BodyId, Body>,
 }
 
+impl File {
+    /// The id of its definition at `local`.
+    pub fn def_id(&self, local: LocalDefId) -> DefId {
+        DefId {
+            file: self.id,
+            local,
+        }
+    }
+}
+
 /// Which file a definition is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum FileId {

@@ -5,12 +5,14 @@
 //! type, which of a node's children to walk. An id into a body's arenas visits by calling its
 //! hook, as [`Visitor::visit_expr`]; the hook's default walks the node it names.
 //!
-//! A node's children are what it owns. Ids into a body's arenas always name children;
-//! [`DefId`]s and [`BindingId`]s are references, but for a definition or `default` block
-//! nested in the one being walked, which goes to [`Visitor::visit_nested_def`] or
-//! [`Visitor::visit_nested_body`]. Those do nothing by default, so [`walk_file`] can visit
-//! every definition and body once, in arena order; a pass that wants each nested one where it
-//! is overrides them to walk it.
+//! A node's children are what it owns: the entries of its body's arenas that its ids name, and
+//! the definitions and `default` blocks nested in it. Other ids are references, and a walk
+//! doesn't follow them: a [`DefId`] a name resolves to, a definition's parent, a body's owner.
+//! A variable's [`BindingId`] goes to [`Visitor::visit_binding`], where it is declared and
+//! where it is used.
+//!
+//! [`Visitor::nesting`] says whether a walk goes into nested definitions and bodies where they
+//! are, or leaves them to [`walk_file`], which then visits each once, in the order of their ids.
 //!
 //! Every hook returns [`ControlFlow`], and a walk stops at the first `Break`.
 
@@ -21,18 +23,18 @@ use ustr::Ustr;
 
 use crate::hir::{
     Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandLine, CommandRes,
-    CompClause, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry, Param,
-    Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt,
-    StringPart, ValueRes, Word, WordPart,
+    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
+    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
+    Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
 #[derive(Debug, Clone, Copy)]
 pub struct Cx<'hir> {
-    pub file: &'hir File,
-    pub body_id: BodyId,
-    pub body: &'hir Body,
+    file: &'hir File,
+    body_id: BodyId,
+    body: &'hir Body,
 }
 
 impl<'hir> Cx<'hir> {
@@ -44,6 +46,29 @@ impl<'hir> Cx<'hir> {
             body: &file.bodies[id],
         }
     }
+
+    pub fn file(self) -> &'hir File {
+        self.file
+    }
+
+    /// The body's id, as its source map is found by.
+    pub fn body_id(self) -> BodyId {
+        self.body_id
+    }
+
+    pub fn body(self) -> &'hir Body {
+        self.body
+    }
+}
+
+/// Whether a walk goes into the definitions and bodies nested in the one it is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Nesting {
+    /// It doesn't: [`walk_file`] visits every definition and body once, in the order of their
+    /// ids.
+    Flat,
+    /// It does, where they are: [`walk_file`] visits the definitions at the top level.
+    Nested,
 }
 
 /// What a pass does at each node. Every hook defaults to walking the node's children.
@@ -51,27 +76,21 @@ pub trait Visitor<'hir>: Sized {
     /// Why a walk stops early: `!` for a pass that never does.
     type Break;
 
-    /// A definition: its name, kind, captures and duplicate error, and its parameters'
-    /// defaults. Its body is nested.
+    /// Whether the walk goes into nested definitions and bodies where they are.
+    fn nesting(&self) -> Nesting {
+        Nesting::Flat
+    }
+
+    /// A definition: its name, kind and duplicate error, and its parameters' defaults, which
+    /// are in its body. Its body is nested.
     fn visit_def(&mut self, file: &'hir File, id: DefId) -> ControlFlow<Self::Break> {
         walk_def(self, file, id)
     }
 
-    /// A body: its block, or its `extern`'s ABI.
+    /// A body: its block, or its `extern`'s ABI. A definition's body also holds its
+    /// parameters' defaults, which [`visit_def`](Self::visit_def) walks.
     fn visit_body(&mut self, file: &'hir File, id: BodyId) -> ControlFlow<Self::Break> {
         walk_body(self, file, id)
-    }
-
-    /// A definition nested in the one being walked: its statement's, or its own body.
-    fn visit_nested_def(&mut self, file: &'hir File, id: DefId) -> ControlFlow<Self::Break> {
-        let _ = (file, id);
-        ControlFlow::Continue(())
-    }
-
-    /// A body nested in the one being walked: a definition's, or a `default` block's.
-    fn visit_nested_body(&mut self, file: &'hir File, id: BodyId) -> ControlFlow<Self::Break> {
-        let _ = (file, id);
-        ControlFlow::Continue(())
     }
 
     fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<Self::Break> {
@@ -100,8 +119,8 @@ pub trait Visitor<'hir>: Sized {
         ControlFlow::Continue(())
     }
 
-    fn visit_error(&mut self, error: ErrorEmitted) -> ControlFlow<Self::Break> {
-        let _ = error;
+    fn visit_error(&mut self, cx: Cx<'hir>, error: ErrorEmitted) -> ControlFlow<Self::Break> {
+        let _ = (cx, error);
         ControlFlow::Continue(())
     }
 }
@@ -111,17 +130,26 @@ pub trait Visit<'hir> {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break>;
 }
 
-/// Every definition of `file`, then every body, each once, in the order of their ids.
+/// The definitions of `file` and their bodies. A flat walk visits every definition, then every
+/// body, in the order of their ids; a nested one, the definitions at the top level.
 pub fn walk_file<'hir, V: Visitor<'hir>>(v: &mut V, file: &'hir File) -> ControlFlow<V::Break> {
-    for local in file.defs.indices() {
-        let id = DefId {
-            file: file.id,
-            local,
-        };
-        v.visit_def(file, id)?;
-    }
-    for id in file.bodies.indices() {
-        v.visit_body(file, id)?;
+    let defs = file.defs.iter_enumerated();
+    match v.nesting() {
+        Nesting::Flat => {
+            for (local, _) in defs {
+                v.visit_def(file, file.def_id(local))?;
+            }
+            for id in file.bodies.indices() {
+                v.visit_body(file, id)?;
+            }
+        }
+        Nesting::Nested => {
+            for (local, def) in defs {
+                if def.parent.is_none() {
+                    v.visit_def(file, file.def_id(local))?;
+                }
+            }
+        }
     }
     ControlFlow::Continue(())
 }
@@ -134,22 +162,19 @@ pub fn walk_def<'hir, V: Visitor<'hir>>(
     assert_eq!(id.file, file.id, "a definition is walked in its own file");
     let def = &file.defs[id.local];
     let cx = Cx::new(file, def.body);
-    let crate::hir::Def {
+    let Def {
         name,
         kind,
         parent: _,
         children: _,
         body,
-        captures,
+        captures: _,
         duplicate,
     } = def;
     name.visit_with(cx, v)?;
     kind.visit_with(cx, v)?;
-    for capture in captures {
-        v.visit_binding(cx, capture.binding)?;
-    }
     duplicate.visit_with(cx, v)?;
-    v.visit_nested_body(file, *body)
+    nested_body(v, file, *body)
 }
 
 pub fn walk_body<'hir, V: Visitor<'hir>>(
@@ -161,6 +186,31 @@ pub fn walk_body<'hir, V: Visitor<'hir>>(
     match &cx.body.kind {
         BodyKind::Def { def: _, code } => code.visit_with(cx, v),
         BodyKind::Default { def: _, block } => block.visit_with(cx, v),
+    }
+}
+
+/// A definition nested in the one being walked, if the walk goes into it.
+fn nested_def<'hir, V: Visitor<'hir>>(
+    v: &mut V,
+    file: &'hir File,
+    id: DefId,
+) -> ControlFlow<V::Break> {
+    match v.nesting() {
+        Nesting::Flat => ControlFlow::Continue(()),
+        Nesting::Nested => v.visit_def(file, id),
+    }
+}
+
+/// A body nested in the one being walked, a definition's or a `default` block's, if the walk
+/// goes into it.
+fn nested_body<'hir, V: Visitor<'hir>>(
+    v: &mut V,
+    file: &'hir File,
+    id: BodyId,
+) -> ControlFlow<V::Break> {
+    match v.nesting() {
+        Nesting::Flat => ControlFlow::Continue(()),
+        Nesting::Nested => v.visit_body(file, id),
     }
 }
 
@@ -232,14 +282,14 @@ impl<'hir, T: Visit<'hir>> Visit<'hir> for Result<T, ErrorEmitted> {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
             Ok(item) => item.visit_with(cx, v),
-            Err(error) => v.visit_error(*error),
+            Err(error) => v.visit_error(cx, *error),
         }
     }
 }
 
 impl<'hir> Visit<'hir> for ErrorEmitted {
-    fn visit_with<V: Visitor<'hir>>(&'hir self, _: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        v.visit_error(*self)
+    fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
+        v.visit_error(cx, *self)
     }
 }
 
@@ -395,8 +445,8 @@ impl<'hir> Visit<'hir> for Stmt {
                 block.visit_with(cx, v)
             }
             Stmt::Return(value) => value.visit_with(cx, v),
-            Stmt::Def(def) => v.visit_nested_def(cx.file, *def),
-            Stmt::Default(body) => v.visit_nested_body(cx.file, *body),
+            Stmt::Def(def) => nested_def(v, cx.file, *def),
+            Stmt::Default(body) => nested_body(v, cx.file, *body),
         }
     }
 }
