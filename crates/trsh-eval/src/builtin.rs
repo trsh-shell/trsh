@@ -1,10 +1,10 @@
 use std::collections::HashMap;
-use std::io;
 use std::rc::Rc;
 
 use tokio::io::AsyncWriteExt as _;
 use trsh_hir::{Abi, Code, DefId, DefKind, Lowered};
 
+use crate::error::RuntimeErrorKind;
 use crate::run::{Io, code, valid};
 
 /// The Rust function of each `extern "builtin" cmd` of a script's files, by its id. Builtin
@@ -70,7 +70,11 @@ impl BuiltinCmd {
         })
     }
 
-    pub(crate) async fn run(self, words: &[Rc<str>], io: &mut Io<'_>) -> io::Result<()> {
+    pub(crate) async fn run(
+        self,
+        words: &[Rc<str>],
+        io: &mut Io<'_>,
+    ) -> Result<(), RuntimeErrorKind> {
         match self {
             BuiltinCmd::Echo => echo(words, io).await,
             BuiltinCmd::Cd => todo!("the builtin `cd`"),
@@ -81,9 +85,12 @@ impl BuiltinCmd {
 }
 
 /// `echo ...words`: its words joined by spaces, and a newline.
-async fn echo(words: &[Rc<str>], io: &mut Io<'_>) -> io::Result<()> {
+async fn echo(words: &[Rc<str>], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
     let mut line = words.join(" ");
     line.push('\n');
-    io.stdout.write_all(line.as_bytes()).await?;
-    io.stdout.flush().await
+    io.stdout
+        .write_all(line.as_bytes())
+        .await
+        .map_err(RuntimeErrorKind::Write)?;
+    io.stdout.flush().await.map_err(RuntimeErrorKind::Write)
 }

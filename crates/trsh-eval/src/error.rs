@@ -35,11 +35,9 @@ impl RuntimeError {
         }
     }
 
-    pub(crate) fn write_failed(error: io::Error, span: Span) -> RuntimeError {
-        RuntimeError {
-            kind: RuntimeErrorKind::Write(error),
-            span,
-        }
+    /// `kind`, which a builtin `cmd` reported, at the command that ran it.
+    pub(crate) fn at_command(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
+        RuntimeError { kind, span }
     }
 }
 
