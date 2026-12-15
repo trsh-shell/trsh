@@ -200,8 +200,9 @@ impl Stmt {
 
 /// Ends a header line, then parses the indented block after it. A `CutBlock` stands for a
 /// block the lexer didn't open and reported, so it isn't reported missing here; nor is a block
-/// after a line the lexer cut, which may have taken the block into the cut bracket. A block
-/// missing after any other error on the line is reported. A missing block has a `Missing` node
+/// after a line the lexer cut, which may have taken the block into the cut bracket, nor one
+/// where an invalid token starts the next line, which stands for its lexer error there. A
+/// block missing after any other error on the line is reported. A missing block has a `Missing` node
 /// in its place, after the `CutBlock` if there is one.
 fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     let line = line_end(p);
@@ -214,6 +215,11 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     if p.at(TokenKind::CutBlock) {
         let error = p.current_lex_error();
         p.bump();
+        p.missing(error);
+        return Outcome::Clean;
+    }
+    if p.current().is_some_and(TokenKind::stands_for_error) {
+        let error = p.current_lex_error();
         p.missing(error);
         return Outcome::Clean;
     }

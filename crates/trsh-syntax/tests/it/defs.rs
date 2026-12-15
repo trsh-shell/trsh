@@ -805,3 +805,26 @@ fn a_definition_in_a_stray_block_under_a_line_error_is_not_reported() {
                     return 1
     "}));
 }
+
+/// An invalid token where a header's block should start stands for its lexer error there: the
+/// block isn't reported missing as well.
+#[test]
+fn an_invalid_token_after_a_header_stands_for_its_missing_block() {
+    expect![[r#"
+        [
+            "lex error 9..10: `$` must be followed by a name, `(` or `{`; quote it as '$' for a literal dollar sign",
+        ]
+    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+        $ x
+    "}));
+    expect![[r#"
+        [
+            "lex error 22..23: `$` must be followed by a name, `(` or `{`; quote it as '$' for a literal dollar sign",
+        ]
+    "#]].assert_debug_eq(&diagnostics(indoc! {"
+        if a
+        $ x
+        echo
+    "}));
+}
