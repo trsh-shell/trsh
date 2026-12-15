@@ -455,6 +455,42 @@ fn a_var_where_a_name_belongs_is_reported_once() {
 }
 
 #[test]
+fn a_subcommand_must_not_redefine_a_parent_flag() {
+    check(
+        indoc! {"
+            cmd tool -v/--verbose --region=eu
+                cmd sub --verbose -v/--quiet
+                    cmd leaf --region=us
+                        echo
+                fn helper()
+                    cmd inner --verbose
+                        echo
+                    return 1
+            cmd other --verbose
+                echo
+        "},
+        &expect![[r"
+            cmd tool@d0 -v/--verbose:verbose#0 --region:region#1=eu
+                cmd sub@d2 --verbose:verbose#2 -v/--quiet:quiet#3
+                    cmd leaf@d4 --region:region#4=us
+                        echo@prelude
+                fn helper@d3()
+                    cmd inner@d5 --verbose:verbose#5
+                        echo@prelude
+                    return 1
+            cmd other@d1 --verbose:verbose#6
+                echo@prelude
+            lower error 46..55: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+              related 12..21
+            lower error 56..58: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+              related 9..11
+            lower error 84..92: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
+              related 22..30
+        "]],
+    );
+}
+
+#[test]
 fn a_fn_must_not_set_env() {
     check(
         indoc! {"

@@ -17,7 +17,7 @@ pub struct LowerError {
     pub range: Range<u32>,
     pub kind: LowerErrorKind,
     /// Another span the error is about: the first definition of a name defined twice, or the
-    /// declaration of a variable a `fn` sets.
+    /// declaration of a variable a `fn` sets, or the parent's flag a subcommand redefines.
     pub related: Option<Range<u32>>,
 }
 
@@ -33,6 +33,8 @@ pub enum LowerErrorKind {
     NotAVariable(Ustr, Mutation),
     /// `set` or `unset` in a `fn` of a variable declared outside it.
     SetOutsideFn(Ustr, Mutation),
+    /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
+    FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
 }
@@ -60,6 +62,7 @@ impl fmt::Display for LowerErrorKind {
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
             Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
+            Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
         };
         f.write_str(&message)
@@ -93,6 +96,12 @@ fn set_outside_fn(name: Ustr, mutation: Mutation) -> String {
     format!(
         "a `fn` must not `{}` `{name}`, a variable declared outside it: return the new value, or use a `cmd`",
         keyword(mutation)
+    )
+}
+
+fn flag_redefined(flag: Ustr) -> String {
+    format!(
+        "an enclosing `cmd` already has the flag `{flag}`: a subcommand must not redefine its parent's flags"
     )
 }
 

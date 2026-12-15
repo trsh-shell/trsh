@@ -76,6 +76,8 @@ struct DefSlot {
     lowered: Option<(DefKind, BodyId)>,
     captures: Vec<Capture>,
     captured: HashSet<Capture>,
+    /// A `cmd`'s flags, long and short, and where, as its signature declares them.
+    flags: HashMap<Ustr, Range<u32>>,
 }
 
 /// A body being lowered: its arenas, and where each entry came from.

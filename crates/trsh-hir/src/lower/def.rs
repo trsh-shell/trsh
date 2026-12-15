@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxToken};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
@@ -15,10 +15,25 @@ use crate::error::LowerErrorKind;
 use crate::hir::{
     BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature, Stmt,
 };
-use crate::ids::{BindingId, LocalDefId};
+use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
+
+/// Whose flags a signature declares.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum SigOwner {
+    /// A `cmd`'s, which its subcommands must not redefine.
+    Cmd(DefId),
+    /// An `args` line's.
+    Args,
+}
+
+/// A signature being lowered: whose it is, and the names it has bound so far.
+struct SigLowering {
+    owner: SigOwner,
+    bound: Bound,
+}
 
 /// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
 /// `my-stage`.
@@ -74,6 +89,7 @@ impl<'t> Lowerer<'t, '_> {
             lowered: None,
             captures: Vec::new(),
             captured: std::collections::HashSet::new(),
+            flags: HashMap::new(),
         };
         let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
         let first = self.hoisted.insert(node, local);
@@ -88,7 +104,8 @@ impl<'t> Lowerer<'t, '_> {
 
     pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
         self.lower_def(def.syntax(), |l| {
-            let signature = l.lower_signature(def.signature());
+            let owner = SigOwner::Cmd(l.def.expect("a `cmd` is lowered as a definition"));
+            let signature = l.lower_signature(def.signature(), owner);
             (DefKind::Cmd(signature), l.lower_block(def.block()))
         })
     }
@@ -129,34 +146,49 @@ impl<'t> Lowerer<'t, '_> {
     }
 
     /// A signature, its names bound in the innermost scope.
-    pub(super) fn lower_signature(&mut self, signature: ast::Signature<'t>) -> Signature {
-        let mut bound = Bound::new();
+    pub(super) fn lower_signature(
+        &mut self,
+        signature: ast::Signature<'t>,
+        owner: SigOwner,
+    ) -> Signature {
+        let mut sig = SigLowering {
+            owner,
+            bound: Bound::new(),
+        };
         let params = signature
             .params()
-            .map(|param| self.lower_sig_param(param, &mut bound))
+            .map(|param| self.lower_sig_param(param, &mut sig))
             .collect();
         Signature { params }
     }
 
-    fn lower_sig_param(&mut self, param: ast::SigParam<'t>, bound: &mut Bound) -> SigParam {
+    fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
         match param {
             ast::SigParam::Positional(param) => {
-                SigParam::Positional(self.bind_sig_name(param.name(), bound))
+                SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
             }
-            ast::SigParam::Rest(param) => SigParam::Rest(self.bind_flag(param.name(), bound)),
+            ast::SigParam::Rest(param) => SigParam::Rest(self.bind_flag(param.name(), sig)),
             ast::SigParam::Switch(param) => SigParam::Switch {
-                short: param.short().map(|short| ustr(short.text())),
-                long: self.bind_flag(param.long(), bound),
+                short: param
+                    .short()
+                    .map(|short| self.define_flag(short, sig.owner)),
+                long: self.bind_flag(param.long(), sig),
             },
-            ast::SigParam::Valued(param) => self.lower_option_param(param, bound),
+            ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
         }
     }
 
-    fn lower_option_param(&mut self, param: ast::OptionParam<'t>, bound: &mut Bound) -> SigParam {
+    fn lower_option_param(
+        &mut self,
+        param: ast::OptionParam<'t>,
+        sig: &mut SigLowering,
+    ) -> SigParam {
         let default = param.default().map(|parts| self.lower_word(parts.parts()));
         SigParam::Option {
-            short: param.short().map(|short| ustr(short.text())),
-            long: self.bind_flag(param.long(), bound),
+            short: param
+                .short()
+                .map(|short| self.define_flag(short, sig.owner)),
+            long: self.bind_flag(param.long(), sig),
             default,
         }
     }
@@ -164,10 +196,52 @@ impl<'t> Lowerer<'t, '_> {
     fn bind_flag(
         &mut self,
         token: Required<'t, SyntaxToken<'t>>,
-        bound: &mut Bound,
+        sig: &mut SigLowering,
     ) -> Result<SigName, ErrorGuaranteed> {
         let token = token.into_result().map_err(MissingPiece::guaranteed)?;
-        Ok(self.bind_sig_name(token, bound))
+        if token.kind() == TokenKind::LongFlag {
+            self.define_flag(token, sig.owner);
+        }
+        Ok(self.bind_sig_name(token, &mut sig.bound))
+    }
+
+    /// Records a flag of a `cmd`, reporting it if an enclosing `cmd` it is a subcommand of
+    /// has it too.
+    fn define_flag(&mut self, token: SyntaxToken<'t>, owner: SigOwner) -> Ustr {
+        let flag = ustr(token.text());
+        let def = match owner {
+            SigOwner::Cmd(def) => def,
+            SigOwner::Args => return flag,
+        };
+        if let Some(parent) = self.parent_flag(def, flag) {
+            self.report(
+                LowerErrorKind::FlagRedefined(flag),
+                token.range(),
+                Some(parent),
+            );
+        }
+        let slot = &mut self.defs[def.local];
+        assert_eq!(slot.namespace, Namespace::Command, "only a `cmd` has flags");
+        slot.flags.entry(flag).or_insert(token.range());
+        flag
+    }
+
+    /// Where the nearest `cmd` that `def` is a subcommand of, directly or not, declares
+    /// `flag`.
+    fn parent_flag(&self, def: DefId, flag: Ustr) -> Option<Range<u32>> {
+        let mut at = self.defs[def.local].parent;
+        while let Some(parent) = at {
+            let slot = &self.defs[parent.local];
+            match slot.namespace {
+                Namespace::Command => {}
+                Namespace::Value => return None,
+            }
+            if let Some(range) = slot.flags.get(&flag) {
+                return Some(range.clone());
+            }
+            at = slot.parent;
+        }
+        None
     }
 
     fn bind_sig_name(&mut self, token: SyntaxToken<'t>, bound: &mut Bound) -> SigName {
