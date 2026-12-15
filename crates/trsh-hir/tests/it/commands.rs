@@ -138,11 +138,13 @@ fn interp_and_subst_without_content() {
 #[test]
 fn fd_too_large() {
     check(
-        "echo 99999999999>f 2>&99999999999 4294967295>g\n",
+        "echo 99999999999>f 2>&99999999999 4294967295>g 99999999999>&99999999999 7>>g\n",
         &expect![[r"
-            echo@prelude <error>>f 2>&<error> 4294967295>g
-            lower error 5..17: a file descriptor must be at most 4294967295
-            lower error 19..33: a file descriptor must be at most 4294967295
+            echo@prelude <error>>f 2>&<error> 4294967295>g <error>>&<error> 7>>g
+            lower error 5..16: a file descriptor must be at most 4294967295
+            lower error 22..33: a file descriptor must be at most 4294967295
+            lower error 47..58: a file descriptor must be at most 4294967295
+            lower error 60..71: a file descriptor must be at most 4294967295
         "]],
     );
 }

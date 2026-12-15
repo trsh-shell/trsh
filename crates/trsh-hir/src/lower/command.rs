@@ -1,7 +1,5 @@
 //! Lowering command lines, their arguments and words.
 
-use std::ops::Range;
-
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
 use ustr::ustr;
 
@@ -130,46 +128,48 @@ impl<'t> Lowerer<'t, '_> {
     /// A redirect's operator. `>` and `>>` redirect stdout, file descriptor 1, as `>&2` does.
     fn lower_redirect_op(&mut self, op: ast::RedirectOp<'t>) -> RedirectOp {
         let text = op.text();
-        let range = op.range();
+        let start = op.range().start;
         match op.kind() {
             RedirectKind::Out => RedirectOp::Out(Fd::Number(1)),
             RedirectKind::Append => RedirectOp::Append(Fd::Number(1)),
             RedirectKind::In => RedirectOp::In,
             RedirectKind::HereString => RedirectOp::HereString,
             RedirectKind::All => RedirectOp::All,
-            RedirectKind::FdOut => RedirectOp::Out(self.fd(digits_before(text, ">"), &range)),
-            RedirectKind::FdAppend => {
-                RedirectOp::Append(self.fd(digits_before(text, ">>"), &range))
-            }
-            RedirectKind::FdDup => self.lower_fd_dup(text, &range),
+            RedirectKind::FdOut => RedirectOp::Out(self.fd(digits_before(text, ">"), start)),
+            RedirectKind::FdAppend => RedirectOp::Append(self.fd(digits_before(text, ">>"), start)),
+            RedirectKind::FdDup => self.lower_fd_dup(text, start),
         }
     }
 
-    /// `N>&M`, or `>&M`, which duplicates onto stdout.
-    fn lower_fd_dup(&mut self, text: &str, range: &Range<u32>) -> RedirectOp {
+    /// `N>&M` at `start`, or `>&M`, which duplicates onto stdout.
+    fn lower_fd_dup(&mut self, text: &str, start: u32) -> RedirectOp {
         let (from, to) = text
             .split_once(">&")
             .expect("a file descriptor duplication has `>&`");
+        let to_start = start + (from.len() + ">&".len()) as u32;
         let from = if from.is_empty() {
             Fd::Number(1)
         } else {
-            self.fd(from, range)
+            self.fd(from, start)
         };
         RedirectOp::Dup {
             from,
-            to: self.fd(to, range),
+            to: self.fd(to, to_start),
         }
     }
 
-    /// The file descriptor `digits` names, reported if it is too large.
-    fn fd(&mut self, digits: &str, range: &Range<u32>) -> Fd {
+    /// The file descriptor `digits`, at `start`, names; reported if it is too large.
+    fn fd(&mut self, digits: &str, start: u32) -> Fd {
         assert!(
             !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
             "a file descriptor is digits: {digits:?}"
         );
         match digits.parse() {
             Ok(fd) => Fd::Number(fd),
-            Err(_) => Fd::Err(self.report(LowerErrorKind::FdTooLarge, range.clone(), None)),
+            Err(_) => {
+                let range = start..start + digits.len() as u32;
+                Fd::Err(self.report(LowerErrorKind::FdTooLarge, range, None))
+            }
         }
     }
 
