@@ -2,7 +2,7 @@
 
 use crate::Lexer;
 use crate::cursor::is_blank;
-use crate::frames::{CmdState, LineMode, SigWord};
+use crate::frames::{CmdState, LineMode, Quote, SigWord};
 use crate::keyword::{Rest, StmtKeyword};
 
 /// What a statement's first token makes it.
@@ -16,17 +16,22 @@ impl Lexer<'_> {
     /// Lexes one logical line, indented by `indent`, ending with its `Newline`.
     pub(crate) fn lex_line(&mut self, indent: u32) {
         let mode = match self.classify() {
-            Lead::Keyword(keyword) => {
-                self.bump(keyword.kind(), keyword.len());
-                match keyword.rest() {
-                    Rest::Expr => LineMode::Expr,
-                    Rest::Signature => LineMode::Signature(SigWord::Outside),
-                }
-            }
+            Lead::Keyword(keyword) => self.lex_leading_keyword(keyword),
             Lead::Call => LineMode::Expr,
             Lead::Command => LineMode::Cmd(CmdState::START),
         };
         self.run_line(mode, indent);
+    }
+
+    /// Emits a keyword that leads the line, or what follows an `extern`, and gives the mode
+    /// for the rest of the line.
+    fn lex_leading_keyword(&mut self, keyword: StmtKeyword) -> LineMode {
+        self.bump(keyword.kind(), keyword.len());
+        match keyword.rest() {
+            Rest::Expr => LineMode::Expr,
+            Rest::Signature => LineMode::Signature(SigWord::Outside),
+            Rest::Extern => LineMode::Extern,
+        }
     }
 
     /// The line rule. A statement keyword leads the line when it ends there (see
@@ -38,11 +43,48 @@ impl Lexer<'_> {
         if len == 0 {
             return Lead::Command;
         }
-        let keyword = StmtKeyword::from_text(self.cursor.text(len));
-        match keyword {
-            Some(keyword) if self.ends_keyword_at(len) => Lead::Keyword(keyword),
-            Some(_) | None if self.cursor.peek_at(len) == Some(b'(') => Lead::Call,
-            Some(_) | None => Lead::Command,
+        match self.keyword_here() {
+            Some(keyword) => Lead::Keyword(keyword),
+            None if self.cursor.peek_at(len) == Some(b'(') => Lead::Call,
+            None => Lead::Command,
+        }
+    }
+
+    /// The statement keyword here, if one is here and ends where it should.
+    fn keyword_here(&self) -> Option<StmtKeyword> {
+        let len = self.cursor.ident_len();
+        StmtKeyword::from_text(self.cursor.text(len)).filter(|_| self.ends_keyword_at(len))
+    }
+
+    /// One token after `extern`, where the line rule applies again once its ABI string is
+    /// past: a statement keyword, as the `cmd` of `extern "builtin" cmd cd dir`, is lexed as at
+    /// the start of a line, and the rest of the line in its mode. Anything else ends the
+    /// prefix, and the rest of the line is an expression. Gives the mode for what follows.
+    pub(crate) fn extern_token(&mut self, byte: u8) -> LineMode {
+        match byte {
+            b' ' | b'\t' => {
+                self.bump_whitespace();
+            }
+            b'#' => {
+                self.bump_comment();
+            }
+            b'\\' => {
+                self.lex_backslash();
+            }
+            b'"' => self.open_string(Quote::Double),
+            b'\'' => self.open_string(Quote::Single),
+            _ => return self.end_extern_prefix(byte),
+        }
+        LineMode::Extern
+    }
+
+    fn end_extern_prefix(&mut self, byte: u8) -> LineMode {
+        match self.keyword_here() {
+            Some(keyword) => self.lex_leading_keyword(keyword),
+            None => {
+                self.expr_token(byte);
+                LineMode::Expr
+            }
         }
     }
 

@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use expect_test::expect;
-use trsh_hir::{DefBody, DefKind, FileId, Prelude};
+use trsh_hir::{Abi, BodyKind, Code, DefKind, FileId, Prelude};
 use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{lower, parse};
@@ -28,19 +28,23 @@ fn definitions_record_their_parent_children_and_body() {
         .unwrap();
     }
     for (id, body) in lowered.script.bodies.iter_enumerated() {
-        writeln!(out, "body {}: {:?}", id.index(), body.owner).unwrap();
+        let owner = match body.kind {
+            BodyKind::Def { def, .. } => format!("def d{}", def.local.index()),
+            BodyKind::Default { def, .. } => format!("default of d{}", def.local.index()),
+        };
+        writeln!(out, "body {}: {owner}", id.index()).unwrap();
     }
     writeln!(out, "main: {:?}", lowered.main).unwrap();
     expect![[r"
-        d0 main: parent None, children [1], body Body(4)
-        d1 deploy: parent Some(0), children [2, 3], body Body(3)
-        d2 prod: parent Some(1), children [], body Body(0)
-        d3 rollback: parent Some(1), children [], body Body(1)
-        body 0: Def(DefId { file: Script, local: 2 })
-        body 1: Def(DefId { file: Script, local: 3 })
-        body 2: Default { def: DefId { file: Script, local: 1 } }
-        body 3: Def(DefId { file: Script, local: 1 })
-        body 4: Def(DefId { file: Script, local: 0 })
+        d0 main: parent None, children [1], body 4
+        d1 deploy: parent Some(0), children [2, 3], body 3
+        d2 prod: parent Some(1), children [], body 0
+        d3 rollback: parent Some(1), children [], body 1
+        body 0: def d2
+        body 1: def d3
+        body 2: default of d1
+        body 3: def d1
+        body 4: def d0
         main: Ok(DefId { file: Script, local: 0 })
     "]]
     .assert_eq(&out);
@@ -79,7 +83,11 @@ fn the_prelude() {
     let file = prelude.file();
     let mut out = String::new();
     for def in &file.defs {
-        assert_eq!(def.body, DefBody::Builtin);
+        let code = match &file.bodies[def.body].kind {
+            BodyKind::Def { code, .. } => code,
+            BodyKind::Default { .. } => panic!("a definition's body is a definition's"),
+        };
+        assert_eq!(*code, Code::Extern(Ok(Abi::Builtin)));
         let name = def.name.expect("a prelude definition is named");
         let kind = match &def.kind {
             DefKind::Cmd(signature) => format!("cmd, {} params", signature.params.len()),

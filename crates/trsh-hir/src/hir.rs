@@ -36,7 +36,7 @@ pub enum Namespace {
     Command,
 }
 
-/// A `cmd` or `fn`, or a global of the prelude.
+/// A `cmd` or `fn`, or a global of the prelude: defined in its file, or declared `extern`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Def {
     /// The name, as written: a `cmd`'s keeps its dashes, as `deploy-prod`.
@@ -47,7 +47,9 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    pub body: DefBody,
+    /// Its body, which holds its defaults, and its code: its block, or for an `extern`
+    /// declaration, [`Code::Extern`].
+    pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
     pub captures: Box<[Capture]>,
@@ -59,8 +61,8 @@ pub enum DefKind {
     Cmd(Signature),
     /// A `fn`: its parameters, whose defaults are in its body.
     Fn(Result<Box<[Param]>, ErrorGuaranteed>),
-    /// A variable of the prelude, as `env`, which `set` and `unset` can change outside a
-    /// `fn`.
+    /// A variable declared `extern … let`, as the prelude's `env`, which `set` and `unset`
+    /// can change outside a `fn`.
     Global,
 }
 
@@ -73,13 +75,19 @@ impl DefKind {
     }
 }
 
-/// What runs a definition.
+/// What a body runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Code {
+    /// Its block: a definition's, or a `default` block's.
+    Block(Result<Block, ErrorGuaranteed>),
+    /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
+    Extern(Result<Abi, ErrorGuaranteed>),
+}
+
+/// What implements an `extern` declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DefBody {
-    /// Its body in its file.
-    Body(BodyId),
-    /// None: the interpreter implements it, as a prelude definition declared
-    /// `extern "builtin"`.
+pub enum Abi {
+    /// The interpreter, as a prelude definition declared `extern "builtin"`.
     Builtin,
 }
 
@@ -118,23 +126,24 @@ pub enum BindingKind {
     SigParam,
 }
 
-/// What a body belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum BodyOwner {
-    Def(DefId),
+/// What a body is, and what it runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BodyKind {
+    /// A definition's body, which holds its defaults too.
+    Def { def: DefId, code: Code },
     /// A `default` block, in a definition.
     Default {
         def: DefId,
+        block: Result<Block, ErrorGuaranteed>,
     },
 }
 
-/// Code that runs as one unit, with its own arenas: a definition's body, or a `default`
-/// block. Its statements, expressions, commands, arguments and places are
-/// indices into them, and only into them.
+/// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
+/// it, or a `default` block. Its statements, expressions, commands, arguments and places are
+/// indices into them, and only into them. An `extern`'s body has no statements.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
-    pub owner: BodyOwner,
-    pub block: Result<Block, ErrorGuaranteed>,
+    pub kind: BodyKind,
     pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub commands: IndexVec<CommandId, Command>,

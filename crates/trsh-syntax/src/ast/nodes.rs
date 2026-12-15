@@ -21,6 +21,9 @@ ast! {
     enum Item {
         Cmd(CmdDef),
         Fn(FnDef),
+        ExternCmd(ExternCmd),
+        ExternFn(ExternFn),
+        ExternLet(ExternLet),
     }
 
     /// An indented block, a scope: its statements.
@@ -42,6 +45,9 @@ ast! {
         Cmd(CmdDef),
         Fn(FnDef),
         Default(DefaultBlock),
+        ExternCmd(ExternCmd),
+        ExternFn(ExternFn),
+        ExternLet(ExternLet),
     }
 
     /// `let name = value`: declares a variable.
@@ -171,6 +177,34 @@ ast! {
     /// `default` and its block: what a `cmd` runs when no subcommand is given.
     struct DefaultBlock {
         block: Required<Block>,
+    }
+
+    /// `extern "abi" cmd name signature`: declares a command defined elsewhere, which the ABI
+    /// says how to run.
+    struct ExternCmd {
+        abi: Option<Abi>,
+        name: Required<CmdName>,
+        signature: Signature,
+    }
+
+    /// `extern "abi" fn name(params)`: declares a function defined elsewhere.
+    struct ExternFn {
+        abi: Option<Abi>,
+        name: Required<Name>,
+        params: Required<ParamList>,
+    }
+
+    /// `extern "abi" let name`: declares a value defined elsewhere.
+    struct ExternLet {
+        abi: Option<Abi>,
+        name: Required<Name>,
+    }
+
+    /// An `extern` declaration's ABI, which says where what it declares is defined, as
+    /// `"builtin"`.
+    enum Abi {
+        DqString(DqString),
+        SqString(SqString),
     }
 
     /// The words of a `cmd` line after the name, a CLI definition: its parameters.

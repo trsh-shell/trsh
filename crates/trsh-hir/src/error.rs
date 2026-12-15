@@ -4,9 +4,9 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
+use trsh_syntax::quote;
 use ustr::Ustr;
 
-use crate::hir::Namespace;
 use crate::ids::LowerErrorIdx;
 
 /// A lowering error, by its index in [`Lowered::errors`](crate::Lowered::errors).
@@ -26,12 +26,13 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
-    /// A use of a `cmd` or `fn` above its definition in a `cmd`'s block.
-    DefinedBelow { name: Ustr, namespace: Namespace },
-    /// A second `cmd`, or a second `fn`, of one name in one place.
+    /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
+    DefinedBelow { name: Ustr, what: DefWhat },
+    /// A second definition of one name, in one namespace, in one place; `first` is what the
+    /// first one is.
     DefinedTwice {
         name: Ustr,
-        namespace: Namespace,
+        first: DefWhat,
         place: DefPlace,
     },
     /// A signature or parameter list that binds a name twice, as `--dry-run` and `dry_run`.
@@ -50,6 +51,23 @@ pub enum LowerErrorKind {
     MissingMain,
     /// A `fn main` in a script with no `cmd main`.
     FnMain,
+    /// `extern "builtin"` outside the prelude.
+    BuiltinOutsidePrelude,
+    /// An `extern` whose ABI is a string trsh doesn't know.
+    UnknownAbi(Ustr),
+    /// An `extern` whose ABI string isn't plain text, as `"$abi"`.
+    AbiNotText,
+    /// An `extern` without an ABI, which would declare a program on `PATH`.
+    ExternWithoutAbi,
+}
+
+/// What a definition is, as a message names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DefWhat {
+    Cmd,
+    Fn,
+    /// An `extern … let`.
+    Global,
 }
 
 /// Where definitions are: the only two places that hold them.
@@ -80,12 +98,8 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
-            Self::DefinedBelow { name, namespace } => defined_below(name, namespace),
-            Self::DefinedTwice {
-                name,
-                namespace,
-                place,
-            } => defined_twice(name, namespace, place),
+            Self::DefinedBelow { name, what } => defined_below(name, what),
+            Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
             Self::SetOutsideFn(name, mutation) => set_outside_fn(name, mutation),
@@ -94,6 +108,10 @@ impl fmt::Display for LowerErrorKind {
             Self::FdTooLarge => fd_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
+            Self::BuiltinOutsidePrelude => builtin_outside_prelude(),
+            Self::UnknownAbi(abi) => unknown_abi(abi),
+            Self::AbiNotText => abi_not_text(),
+            Self::ExternWithoutAbi => extern_without_abi(),
         };
         f.write_str(&message)
     }
@@ -103,24 +121,26 @@ fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
 }
 
-fn defined_below(name: Ustr, namespace: Namespace) -> String {
-    let what = def_keyword(namespace);
+fn defined_below(name: Ustr, what: DefWhat) -> String {
     let message = format!(
-        "`{name}` is defined below: a `{what}` in a `cmd` must be defined before it is used"
+        "`{name}` is defined below: {} in a `cmd` must be defined before it is used",
+        def_what(what)
     );
-    match namespace {
-        Namespace::Value => message,
-        Namespace::Command => format!("{message}; to run the program, write `env {name}`"),
+    match what {
+        DefWhat::Fn | DefWhat::Global => message,
+        DefWhat::Cmd => format!("{message}; to run the program, write `env {name}`"),
     }
 }
 
-fn defined_twice(name: Ustr, namespace: Namespace, place: DefPlace) -> String {
-    let what = def_keyword(namespace);
+fn defined_twice(name: Ustr, first: DefWhat, place: DefPlace) -> String {
     let (here, rule) = match place {
         DefPlace::File => ("the script already defines", "at the top level"),
         DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
     };
-    format!("{here} a `{what}` named `{name}`: names must be unique {rule}")
+    format!(
+        "{here} {} named `{name}`: names must be unique {rule}",
+        def_what(first)
+    )
 }
 
 fn bound_twice(name: Ustr) -> String {
@@ -164,10 +184,30 @@ fn fn_main() -> String {
     "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
 }
 
-fn def_keyword(namespace: Namespace) -> &'static str {
-    match namespace {
-        Namespace::Value => "fn",
-        Namespace::Command => "cmd",
+fn builtin_outside_prelude() -> String {
+    "only the prelude may declare `extern \"builtin\"`: define a `cmd` or `fn` instead".to_owned()
+}
+
+fn unknown_abi(abi: Ustr) -> String {
+    format!(
+        "`{}` is not an ABI trsh supports: the only one is `\"builtin\"`, for the prelude",
+        quote(&abi)
+    )
+}
+
+fn abi_not_text() -> String {
+    "an ABI must be plain text, as `\"builtin\"`".to_owned()
+}
+
+fn extern_without_abi() -> String {
+    "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
+}
+
+fn def_what(what: DefWhat) -> &'static str {
+    match what {
+        DefWhat::Cmd => "a `cmd`",
+        DefWhat::Fn => "a `fn`",
+        DefWhat::Global => "a `let` global",
     }
 }
 

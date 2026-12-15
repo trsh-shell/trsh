@@ -2,9 +2,9 @@
 //! named after it.
 //!
 //! ```text
-//! source_file  = CutBlock? (cmd | fn)*             (a first line indented with a tab)
+//! source_file  = CutBlock? (cmd | fn | extern)*    (a first line indented with a tab)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
-//! stmt         = let | set | unset | if | for | while | return | cmd | fn | default
+//! stmt         = let | set | unset | if | for | while | return | cmd | fn | default | extern
 //!              | expr_stmt | command_stmt
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
@@ -24,6 +24,11 @@
 //! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list Newline block
 //! default      = 'default' Newline block
+//! extern       = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
+//! abi          = DqString | SqString
+//! extern_cmd   = 'cmd' cmd_name signature
+//! extern_fn    = 'fn' name param_list
+//! extern_let   = 'let' name
 //! ```
 //!
 //! ```text
@@ -46,10 +51,11 @@
 //! named argument's name a `ParamRef`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
-//! an absent optional piece, with three exceptions told apart by kind: a `Command`'s head comes
+//! an absent optional piece, with four exceptions told apart by kind: a `Command`'s head comes
 //! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
-//! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; and a flag
-//! parameter's long flag follows its optional short one, a `ShortFlag` token. Three required
+//! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; a flag
+//! parameter's long flag follows its optional short one, a `ShortFlag` token; and an `extern`
+//! declaration's name follows its optional ABI, a `DqString` or `SqString`. Three required
 //! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
 //! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
 //! stands for the token.
@@ -79,7 +85,8 @@
 //! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
 //! value of `set`, the place of `unset`; the condition and block of `if`, `elif` and `while`,
 //! the block of `else` and `default`; the name, iterable and block of `for`; the name,
-//! parameter list and block of `fn`; the name and block of `cmd`; a command's head and a
+//! parameter list and block of `fn`; the name and block of `cmd`; the name of what an
+//! `extern` declares, and its `fn`'s parameter list; a command's head and a
 //! redirect's target; every expression the grammar asks for, as an operand, an index, a
 //! condition, a value or a list element; a field name, a parameter's and a comprehension's
 //! name, a map entry's key and value, an `if` expression's `else` branch, the name of a
@@ -94,14 +101,16 @@
 //!
 //! **A block under an error.** Each statement returns how it ended, and the statement loop of
 //! each block keeps the previous one's. An indented block that no header opens is an unexpected
-//! indent, unless the line above it ended in an error, in a recovery node, or is
-//! the line right after a header reported without a block in the same block (a header split
-//! from its block by a line break): then the block is part of that error, and the statement and
-//! the block, parsed as a block, are wrapped in one `Error` node. A header's missing block is
-//! reported even after an error on its line, unless the lexer cut a bracket or string at the
-//! line's end, which may have taken the block into it. A `CutBlock`, a block the lexer didn't
-//! open and reported, is never reported here: after a header it is in the header's node, and
-//! after any other line in the enclosing block's.
+//! indent, unless the line above it ended in an error, in a recovery node, or is the line right
+//! after a header reported without a block in the same block (a header split from its block by
+//! a line break): then the block is part of that error, and the statement and the block, parsed
+//! as a block, are wrapped in one `Error` node. A header's missing block is reported even after
+//! an error on its line, unless the lexer cut a bracket or string at the line's end, which may
+//! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
+//! never reported here: after a header it is in the header's node, and after any other line in
+//! the enclosing block's. An `extern` declaration, which has no block, takes a block under it
+//! into its own node, in an `Error` node: part of the error its line ended in, or else reported
+//! as a body it must not have.
 //!
 //! **Depth.** The grammar recurses through [`Parser::recurse`] at each command line and
 //! expression, so at each operand of an operator, prefix operators and `else if` included,
@@ -124,15 +133,16 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
-//! **Where definitions go.** The file holds definitions, a `cmd`'s block holds definitions and
-//! statements, and any other block statements. A line a place doesn't allow, told by its
-//! first token, is parsed anyway, so its code is still there for the tools. A run of such
-//! lines is one `Error` node, standing for the error reported at the first line's first
-//! token, or for the invalid token it starts with; lines that are errors anyway join the run,
-//! and so do blocks under its lines. Right after a header reported without its block, in the
-//! same block or as the last line of the block just closed, the run is that block, and stands
-//! for that error. So a mistake that ends `cmd main` early is one
-//! error, not one for each line after it. A block that is part of an error allows anything.
+//! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
+//! definitions, a `cmd`'s block holds definitions and statements, and any other block
+//! statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! code is still there for the tools. A run of such lines is one `Error` node, standing for the
+//! error reported at the first line's first token, or for the invalid token it starts with;
+//! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
+//! header reported without its block, in the same block or as the last line of the block just
+//! closed, the run is that block, and stands for that error. So a mistake that ends `cmd main`
+//! early is one error, not one for each line after it. A block that is part of an error allows
+//! anything.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
@@ -285,12 +295,19 @@ fn line_end(p: &mut Parser) -> LineEnd {
 
 /// Ends a simple statement with its line, completing its node.
 fn simple_stmt_end(p: &mut Parser, m: Marker, kind: NodeKind) -> Stmt {
-    let outcome = match line_end(p) {
-        LineEnd::Clean => Outcome::Clean,
-        LineEnd::Error(error) => Outcome::LineError(error),
-        LineEnd::Cut(cut) => Outcome::LineError(ErrorCause::Lex(cut)),
-    };
+    let outcome = line_end(p).outcome();
     Stmt::new(p, m, kind, outcome)
+}
+
+impl LineEnd {
+    /// How a statement that ends with the line ended.
+    fn outcome(self) -> Outcome {
+        match self {
+            LineEnd::Clean => Outcome::Clean,
+            LineEnd::Error(error) => Outcome::LineError(error),
+            LineEnd::Cut(cut) => Outcome::LineError(ErrorCause::Lex(cut)),
+        }
+    }
 }
 
 /// Whether a list goes on after an element.

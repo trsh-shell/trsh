@@ -8,7 +8,7 @@ use ustr::{Ustr, ustr};
 use super::Lowerer;
 use super::def::def_ids;
 use crate::error::Mutation;
-use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
+use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
@@ -69,6 +69,15 @@ impl<'t> Lowerer<'_> {
                 }
                 ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Item::Cmd(def))),
                 ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Item::Fn(def))),
+                ast::Stmt::ExternCmd(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternCmd(decl)))
+                }
+                ast::Stmt::ExternFn(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternFn(decl)))
+                }
+                ast::Stmt::ExternLet(decl) => {
+                    Stmt::Def(l.lower_local_def(ast::Item::ExternLet(decl)))
+                }
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())
@@ -123,10 +132,11 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
-        let owner = BodyOwner::Default {
-            def: self.def_lowered(),
-        };
-        Stmt::Default(self.with_body(owner, |l| l.lower_block(block.block())))
+        let def = self.def_lowered();
+        Stmt::Default(self.with_body(|l| BodyKind::Default {
+            def,
+            block: l.lower_block(block.block()),
+        }))
     }
 
     /// Declares the variable `name` names, if it is there.
@@ -229,6 +239,9 @@ fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
     match stmt {
         ast::Stmt::Cmd(def) => Some(ast::Item::Cmd(def)),
         ast::Stmt::Fn(def) => Some(ast::Item::Fn(def)),
+        ast::Stmt::ExternCmd(decl) => Some(ast::Item::ExternCmd(decl)),
+        ast::Stmt::ExternFn(decl) => Some(ast::Item::ExternFn(decl)),
+        ast::Stmt::ExternLet(decl) => Some(ast::Item::ExternLet(decl)),
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
         | ast::Stmt::Unset(_)

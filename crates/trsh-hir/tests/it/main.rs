@@ -11,6 +11,7 @@ mod common;
 mod defs;
 mod docs;
 mod exprs;
+mod externs;
 mod props;
 mod resolve;
 mod scoping;

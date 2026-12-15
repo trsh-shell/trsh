@@ -6,7 +6,7 @@ use std::ops::Range;
 use trsh_diag::ErrorGuaranteed;
 use ustr::Ustr;
 
-use super::{Lowerer, SlotKind};
+use super::{Lowerer, Role, SlotKind};
 use crate::Prelude;
 use crate::error::{LowerErrorKind, Mutation};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
@@ -102,9 +102,7 @@ impl Scope {
 
 impl Lowerer<'_> {
     pub(super) fn top_scope(&mut self) -> &mut Scope {
-        self.scopes
-            .last_mut()
-            .expect("the prelude's scope is always there")
+        self.scopes.last_mut().expect("code is lowered in a scope")
     }
 
     fn lookup_value(&self, name: Ustr) -> Option<ValueRes> {
@@ -158,7 +156,7 @@ impl Lowerer<'_> {
             Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
                 LowerErrorKind::NotAVariable(name, mutation),
             )),
-            // A global is declared outside every definition.
+            // A global is never declared in a `fn`, which holds no definitions.
             Some(ValueRes::Def(_)) if self.sets_from_fn(None) => Err(Unresolved::new(
                 LowerErrorKind::SetOutsideFn(name, mutation),
             )),
@@ -195,7 +193,10 @@ impl Lowerer<'_> {
                 })
             })?;
         Some(Unresolved {
-            kind: LowerErrorKind::DefinedBelow { name, namespace },
+            kind: LowerErrorKind::DefinedBelow {
+                name,
+                what: slot.kind.what(),
+            },
             related: Some(slot.name_range.clone()),
         })
     }
@@ -214,15 +215,21 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `def` is a global of the prelude, which `set` and `unset` can change.
+    /// Whether `def` is a global, which `set` and `unset` can change: declared `extern … let`
+    /// in the file being lowered, or in the prelude around it.
     fn is_global(&self, def: DefId) -> bool {
-        match def.file {
-            FileId::Prelude => match self.prelude.def(def.local).kind {
+        match (self.role, def.file) {
+            (Role::Script(_), FileId::Script) | (Role::Prelude, FileId::Prelude) => {
+                match self.defs[def.local].kind {
+                    SlotKind::Global => true,
+                    SlotKind::Cmd { .. } | SlotKind::Fn => false,
+                }
+            }
+            (Role::Script(prelude), FileId::Prelude) => match prelude.def(def.local).kind {
                 DefKind::Global => true,
                 DefKind::Cmd(_) | DefKind::Fn(_) => false,
             },
-            // A script defines only `cmd`s and `fn`s.
-            FileId::Script => false,
+            (Role::Prelude, FileId::Script) => unreachable!("the prelude is in no script's scope"),
         }
     }
 
@@ -234,6 +241,7 @@ impl Lowerer<'_> {
         match self.defs[def.local].kind {
             SlotKind::Fn => declared_in != Some(def),
             SlotKind::Cmd { .. } => false,
+            SlotKind::Global => unreachable!("a global has no code"),
         }
     }
 

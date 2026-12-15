@@ -1591,3 +1591,169 @@ cmd c ...args
         "#]],
     );
 }
+
+#[test]
+fn extern_lines() {
+    check(
+        r#"extern "builtin" cmd cd dir --dry
+extern 'builtin' fn len(x)
+extern "builtin" let env
+extern cmd ls ...args
+extern "$abi" # comment
+extern
+"#,
+        &expect![[r##"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "cd"
+            WordEnd
+            Whitespace " "
+            SigName "dir"
+            WordEnd
+            Whitespace " "
+            LongFlag "--dry"
+            WordEnd
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            SingleQuote "'"
+            StrText "builtin"
+            SingleQuote "'"
+            Whitespace " "
+            FnKw "fn"
+            Whitespace " "
+            Ident "len"
+            LParen "("
+            Ident "x"
+            RParen ")"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            LetKw "let"
+            Whitespace " "
+            Ident "env"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "ls"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "args"
+            WordEnd
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            Var "$abi"
+            DoubleQuote "\""
+            Whitespace " "
+            Comment "# comment"
+            Newline "\n"
+            ExternKw "extern"
+            Newline "\n"
+        "##]],
+    );
+}
+
+#[test]
+fn extern_prefix_without_keyword() {
+    check(
+        r#"extern "builtin" len(x) --y
+extern builtin cmd
+extern-up eth0
+extern.sh
+echo extern
+"#,
+        &expect![[r#"
+            ExternKw "extern"
+            Whitespace " "
+            DoubleQuote "\""
+            StrText "builtin"
+            DoubleQuote "\""
+            Whitespace " "
+            Ident "len"
+            LParen "("
+            Ident "x"
+            RParen ")"
+            Whitespace " "
+            Minus "-"
+            Minus "-"
+            Ident "y"
+            Newline "\n"
+            ExternKw "extern"
+            Whitespace " "
+            Ident "builtin"
+            Whitespace " "
+            Ident "cmd"
+            Newline "\n"
+            WordText "extern-up"
+            WordEnd
+            Whitespace " "
+            WordText "eth0"
+            WordEnd
+            Newline "\n"
+            WordText "extern.sh"
+            WordEnd
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "extern"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
+fn quote_escapes_what_a_double_quoted_string_must() {
+    for (after, value) in trsh_lexer::ESCAPES {
+        assert_eq!(trsh_lexer::quote(value), format!("\"\\{after}\""));
+    }
+    assert_eq!(trsh_lexer::quote("plain 'text'"), r#""plain 'text'""#);
+    assert_eq!(trsh_lexer::quote("\u{1b}"), r#""\u{1b}""#);
+}
+
+/// A quoted text lexes as one string that stands for the text again.
+#[test]
+fn quote_round_trips_through_the_lexer() {
+    let texts = [
+        "",
+        "builtin",
+        "$x and ${y} and $(z)",
+        r#"a "quoted" \ backslash"#,
+        "line\tand tab",
+        "two
+lines",
+    ];
+    for text in texts {
+        let src = format!("let x = {}", trsh_lexer::quote(text));
+        let lexed = common::lex(&src);
+        let mut offset = 0;
+        let mut value = String::new();
+        for token in &lexed.tokens {
+            let token_text = &src[offset..offset + token.len as usize];
+            if token.kind == TokenKind::StrText {
+                value.push_str(token_text);
+            } else if token.kind == TokenKind::Escape {
+                value.push_str(trsh_lexer::unescape(token_text));
+            }
+            offset += token.len as usize;
+        }
+        assert!(common::errors(&lexed).is_empty(), "{src}");
+        assert_eq!(value, text, "{src}");
+    }
+}

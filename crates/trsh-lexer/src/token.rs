@@ -126,6 +126,14 @@
 //!
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
+//!
+//! # Extern declarations
+//!
+//! After an `extern` that leads a line come blanks, comments and strings, the ABI as in
+//! `extern "builtin" cmd cd dir`, lexed as in an expression. The first other token is lexed as
+//! if it started the line, if it is a statement keyword (`cmd`, `fn`, `let`, …), and the rest
+//! of the line is in that keyword's mode, so a `cmd`'s signature is lexed as one. Anything else
+//! there starts an expression, which the rest of the line is.
 
 use crate::StmtKeyword;
 
@@ -186,6 +194,7 @@ pub enum TokenKind {
     WithKw,
     FinallyKw,
     DefaultKw,
+    ExternKw,
     AndKw,
     OrKw,
     NotKw,
@@ -328,6 +337,7 @@ impl TokenKind {
             | TokenKind::WithKw
             | TokenKind::FinallyKw
             | TokenKind::DefaultKw
+            | TokenKind::ExternKw
             | TokenKind::AndKw
             | TokenKind::OrKw
             | TokenKind::NotKw
@@ -416,6 +426,7 @@ impl TokenKind {
             TokenKind::WithKw => "`with`",
             TokenKind::FinallyKw => "`finally`",
             TokenKind::DefaultKw => "`default`",
+            TokenKind::ExternKw => "`extern`",
             TokenKind::AndKw => "`and`",
             TokenKind::OrKw => "`or`",
             TokenKind::NotKw => "`not`",

@@ -14,9 +14,9 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::hir::{
-    Access, Arg, Block, Body, CallArg, CommandLine, CommandRes, CompClause, Def, DefBody, DefKind,
-    Expr, Fd, File, FileId, HeadTarget, Literal, Param, Place, PlaceRoot, Redirect, RedirectOp,
-    SigName, SigParam, Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
+    Abi, Access, Arg, Block, Body, BodyKind, CallArg, Code, CommandLine, CommandRes, CompClause,
+    Def, DefKind, Expr, Fd, File, FileId, HeadTarget, Literal, Param, Place, PlaceRoot, Redirect,
+    RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, DefId, ExprId, PlaceId, StmtId};
 use crate::{Lowered, Prelude};
@@ -59,11 +59,10 @@ impl<'a> Printer<'a> {
         writeln!(self.out, "{}{}", "    ".repeat(self.indent), text).unwrap();
     }
 
-    /// A body's statements, at this level.
-    fn body(&mut self, id: BodyId) {
+    /// The body `id`, counted as printed.
+    fn body(&mut self, id: BodyId) -> &'a Body {
         self.bodies += 1;
-        let body = &self.file.bodies[id];
-        self.statements(body, body.block.as_ref().ok());
+        &self.file.bodies[id]
     }
 
     /// A block's statements, one level deeper.
@@ -158,8 +157,12 @@ impl<'a> Printer<'a> {
             }
             Stmt::Def(def) => self.def(*def),
             Stmt::Default(default) => {
+                let body = self.body(*default);
+                let BodyKind::Default { block, .. } = &body.kind else {
+                    panic!("a `default` statement's body is a `default` block");
+                };
                 self.line("default");
-                self.indented(|p| p.body(*default));
+                self.block(body, block.as_ref().ok());
             }
         }
     }
@@ -171,11 +174,10 @@ impl<'a> Printer<'a> {
             "a script's statement defines in the script"
         );
         let def = &self.file.defs[id.local];
-        let body_id = match def.body {
-            DefBody::Body(body) => body,
-            DefBody::Builtin => panic!("a script's definition has a body"),
+        let body = self.body(def.body);
+        let BodyKind::Def { code, .. } = &body.kind else {
+            panic!("a definition's body is a definition's");
         };
-        let body = &self.file.bodies[body_id];
         let s = Show {
             prelude: self.prelude,
             file: self.file,
@@ -186,11 +188,22 @@ impl<'a> Printer<'a> {
                 format!("cmd {}{}", s.def_name(id), s.signature(signature))
             }
             DefKind::Fn(params) => format!("fn {}({})", s.def_name(id), s.params(params)),
-            DefKind::Global => panic!("a script defines only cmds and fns"),
+            DefKind::Global => format!("let {}", s.def_name(id)),
         };
         let header = header + &s.captures(def);
-        self.line(&header);
-        self.indented(|p| p.body(body_id));
+        match code {
+            Code::Block(block) => {
+                self.line(&header);
+                self.block(body, block.as_ref().ok());
+            }
+            Code::Extern(abi) => {
+                let abi = match abi {
+                    Ok(Abi::Builtin) => "\"builtin\"",
+                    Err(_) => "<error>",
+                };
+                self.line(&format!("extern {abi} {header}"));
+            }
+        }
     }
 }
 
