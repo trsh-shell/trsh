@@ -252,17 +252,16 @@ fn a_walk_visits_in_source_order() {
                   Expr(4)
                     binding 3
                 Arg(2)
-                  Expr(7)
+                  Expr(6)
                     Expr(5)
-                    Expr(6)
                       binding 3
                 Arg(3)
           Stmt(4)
             Place(1)
               Place(0)
                 binding 1
-              Expr(9)
-            Expr(8)
+              Expr(8)
+            Expr(7)
     "]]
     .assert_eq(&walk(&lowered.script).log);
 }

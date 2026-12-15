@@ -7,8 +7,9 @@ use ustr::{Ustr, ustr};
 
 use super::Lowerer;
 use super::stmt::{ident, var_name};
+use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
-use crate::ids::ExprId;
+use crate::ids::{DefId, ExprId};
 
 impl<'t> Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: ast::Expr<'t>) -> ExprId {
@@ -180,13 +181,43 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_call(&mut self, expr: ast::CallExpr<'t>) -> ExprId {
-        let callee = self.lower_expr(expr.callee());
+        let callee = self.lower_callee(expr.callee());
         let args = expr
             .args()
             .args()
             .map(|arg| self.lower_call_arg(arg))
             .collect();
         self.alloc_expr(Expr::Call { callee, args }, expr.syntax())
+    }
+
+    /// A call's callee, which must be the name of a `fn`: a function is not a value. Any other
+    /// callee is one error, and isn't lowered, so names inside it aren't resolved.
+    fn lower_callee(&mut self, callee: ast::Expr<'t>) -> Result<DefId, ErrorEmitted> {
+        let name = match callee {
+            ast::Expr::Name(name) => name,
+            ast::Expr::Var(var) => return Err(var.emitted()),
+            ast::Expr::Literal(_)
+            | ast::Expr::DqString(_)
+            | ast::Expr::SqString(_)
+            | ast::Expr::Subst(_)
+            | ast::Expr::Paren(_)
+            | ast::Expr::List(_)
+            | ast::Expr::ListComp(_)
+            | ast::Expr::Map(_)
+            | ast::Expr::If(_)
+            | ast::Expr::Prefix(_)
+            | ast::Expr::Binary(_)
+            | ast::Expr::Fallback(_)
+            | ast::Expr::Field(_)
+            | ast::Expr::Index(_)
+            | ast::Expr::Call(_) => {
+                let range = callee.syntax().range();
+                return Err(self.report(LowerErrorKind::CalleeNotAName, range, None));
+            }
+        };
+        let token = name.name();
+        self.resolve_callee(ustr(token.text()))
+            .map_err(|unresolved| self.unresolved(unresolved, name.syntax().range(), None))
     }
 
     fn lower_call_arg(&mut self, arg: Required<'t, ast::CallArg<'t>>) -> CallArg {

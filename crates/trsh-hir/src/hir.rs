@@ -409,7 +409,8 @@ pub enum Fd {
 pub enum Expr {
     Err(ErrorEmitted),
     Literal(Literal),
-    /// A bare name, or a `$name` in an expression, a word or a string.
+    /// A bare name, or a `$name` in an expression, a word or a string: a variable or a global,
+    /// never a `fn`, which is only ever called.
     Name(ValueRes),
     /// A string, `"…"` or `'…'`, or a map's bare key.
     String(Box<[StringPart]>),
@@ -449,8 +450,10 @@ pub enum Expr {
         base: ExprId,
         index: ExprId,
     },
+    /// `f(args)`: a call of the `fn` named `f`. A function is not a value, so a callee is
+    /// always a `fn`'s name.
     Call {
-        callee: ExprId,
+        callee: Result<DefId, ErrorEmitted>,
         args: Box<[CallArg]>,
     },
 }

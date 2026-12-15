@@ -606,7 +606,10 @@ impl<'hir> Visit<'hir> for Expr {
                 index.visit_with(cx, v)
             }
             Expr::Call { callee, args } => {
-                callee.visit_with(cx, v)?;
+                match callee {
+                    Ok(_) => {}
+                    Err(error) => error.visit_with(cx, v)?,
+                }
                 args.visit_with(cx, v)
             }
         }

@@ -179,20 +179,20 @@ fn if_expr() {
 #[test]
 fn field_index_call() {
     check(
-        indoc! {"
-            let a = {b: [len]}
-            let x = a.b[0](a, n = 1)
+        indoc! {r#"
+            let a = {b: ["c"]}
+            let x = len(a.b[0], n = 1)[0].d
             let y = a.
             let z = a[]
-        "},
+        "#},
         &expect![[r#"
             cmd main@d0
-                let a#0 = {"b": [len@prelude]}
-                let x#1 = a#0.b[0](a#0, n = 1)
+                let a#0 = {"b": ["c"]}
+                let x#1 = len@prelude(a#0.b[0], n = 1)[0].d
                 let y#2 = a#0.<error>
                 let z#3 = a#0[<error>]
-            error 75..75: expected a field name, found the end of the line
-            error 90..90: expected an expression, found `]`
+            error 82..82: expected a field name, found the end of the line
+            error 97..97: expected an expression, found `]`
         "#]],
     );
 }
