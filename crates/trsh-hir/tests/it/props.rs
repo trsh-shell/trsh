@@ -1,6 +1,6 @@
 //! Properties of lowering any source.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use proptest::prelude::*;
 use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Prelude, Stmt};
@@ -20,35 +20,16 @@ fn token(kind: TokenKind) -> SyntaxKind {
     SyntaxKind::Token(kind)
 }
 
-/// A pointer to each element of a tree, gathered in one walk, so checking many pointers takes
-/// time linear in the tree rather than a walk from the root for each.
-struct Elements(HashSet<SyntaxPtr>);
-
-impl Elements {
-    fn of(tree: &SyntaxTree) -> Elements {
-        let mut elements = HashSet::new();
-        let mut open = vec![SyntaxElement::Node(tree.root())];
-        while let Some(element) = open.pop() {
-            elements.insert(SyntaxPtr::new(element));
-            if let SyntaxElement::Node(node) = element {
-                open.extend(node.children());
-            }
-        }
-        Elements(elements)
-    }
-}
-
-/// `ptr` points to an element of the tree, and its kind is one of `expected`.
-fn check_ptr(src: &str, elements: &Elements, ptr: SyntaxPtr, expected: &[SyntaxKind], what: &str) {
+/// `ptr` resolves to an element of its kind and range, and its kind is one of `expected`.
+fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKind], what: &str) {
     assert!(
         expected.contains(&ptr.kind()),
         "{what} points to {ptr:?}, not one of {expected:?}, in {src:?}"
     );
-    let Elements(elements) = elements;
-    assert!(
-        elements.contains(&ptr),
-        "{what}'s {ptr:?} is in the tree, in {src:?}"
-    );
+    let element = ptr
+        .resolve(tree)
+        .unwrap_or_else(|| panic!("{what}'s {ptr:?} resolves, in {src:?}"));
+    assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
 }
 
 fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
@@ -119,37 +100,36 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 }
 
 /// Each entry of `body` points to an element of a kind it can be lowered from.
-fn check_body(src: &str, elements: &Elements, body: &Body, map: &BodySourceMap) {
+fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.stmts.len(), map.stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.commands.len(), map.commands.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
     for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
-        check_ptr(src, elements, ptr, &nodes(stmt_kinds(stmt)), "a statement");
+        check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
     }
     for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {
-        check_ptr(src, elements, ptr, &expr_kinds(expr), "an expression");
+        check_ptr(src, tree, ptr, &expr_kinds(expr), "an expression");
     }
     for &ptr in &map.commands {
-        check_ptr(src, elements, ptr, &[node(NodeKind::Command)], "a command");
+        check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
     }
     for (arg, &ptr) in body.args.iter().zip(&map.args) {
-        check_ptr(src, elements, ptr, &[node(arg_kind(arg))], "an argument");
+        check_ptr(src, tree, ptr, &[node(arg_kind(arg))], "an argument");
     }
     for (place, &ptr) in body.places.iter().zip(&map.places) {
-        check_ptr(src, elements, ptr, &nodes(place_kinds(place)), "a place");
+        check_ptr(src, tree, ptr, &nodes(place_kinds(place)), "a place");
     }
 }
 
 /// Every id of the script has a source, an element of a kind it can be lowered from.
 fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let (script, map) = (&lowered.script, &lowered.source_map);
-    let elements = Elements::of(tree);
     assert_eq!(script.defs.len(), map.defs.len());
     for &ptr in &map.defs {
         let expected = [node(NodeKind::CmdDef), node(NodeKind::FnDef)];
-        check_ptr(src, &elements, ptr, &expected, "a definition");
+        check_ptr(src, tree, ptr, &expected, "a definition");
     }
     assert_eq!(script.bindings.len(), map.bindings.len());
     for &ptr in &map.bindings {
@@ -158,11 +138,11 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
             token(TokenKind::SigName),
             token(TokenKind::LongFlag),
         ];
-        check_ptr(src, &elements, ptr, &expected, "a binding");
+        check_ptr(src, tree, ptr, &expected, "a binding");
     }
     assert_eq!(script.bodies.len(), map.bodies.len());
     for (body, body_map) in script.bodies.iter().zip(&map.bodies) {
-        check_body(src, &elements, body, body_map);
+        check_body(src, tree, body, body_map);
     }
 }
 
