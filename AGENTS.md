@@ -5,6 +5,7 @@ trsh is a scripting shell in Rust: commands and pipes look like a shell, values 
 ## Build and test
 
 - `cargo nextest run --workspace` (always nextest, not `cargo test`), `cargo fmt --all`, and `cargo clippy --workspace --all-targets -- -D warnings`. Run all three before committing.
+- A test must finish within 10 s: `.config/nextest.toml` stops it then. Make a slow test faster; don't raise the limit.
 - Lints are configured in the root `Cargo.toml`. Silence one locally with `#[expect(clippy::..., reason = "...")]`, not `#[allow]`.
 - Snapshot tests use `expect-test`. Update them with `UPDATE_EXPECT=1 cargo nextest run`, then review every changed snapshot by eye before committing.
 
