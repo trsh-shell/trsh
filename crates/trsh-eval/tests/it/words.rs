@@ -119,6 +119,21 @@ fn a_map_key_may_be_interpolated() {
 }
 
 #[test]
+fn a_repeated_key_keeps_its_place_and_its_last_value() {
+    check(
+        indoc! {r#"
+            let k = 'a'
+            echo "${{a: 1, b: 2, a: 3}}"
+            echo "${{"$k": 1, b: 2, "${k}": 3, 'a': 4}}"
+        "#},
+        &expect![[r"
+            {a: 3, b: 2}
+            {a: 4, b: 2}
+        "]],
+    );
+}
+
+#[test]
 fn an_unquoted_number_is_an_error() {
     check(
         indoc! {"

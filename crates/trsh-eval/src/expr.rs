@@ -94,11 +94,7 @@ impl<'hir> Interp<'hir> {
             let mut text = String::new();
             self.push_string(cx, parts, &mut text).await?;
             let value = self.eval_expr(cx, value).await?;
-            let key: Rc<str> = text.into();
-            if map.contains_key(&key) {
-                todo!("a map with a duplicate key");
-            }
-            map.insert(key, value);
+            map.insert(Rc::from(text), value);
         }
         Ok(Value::Map(Rc::new(map)))
     }
