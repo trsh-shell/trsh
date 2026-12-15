@@ -286,6 +286,25 @@ fn a_broken_extern_with_a_block_keeps_its_name() {
     );
 }
 
+/// In a `cmd`'s block too, a broken `extern` with a block under it still defines its name.
+#[test]
+fn a_broken_local_extern_with_a_block_keeps_its_name() {
+    check(
+        indoc! {r#"
+            extern "x" fn f(x) junk
+                echo hi
+            f(1)
+        "#},
+        &expect![[r#"
+            cmd main@d0
+                extern <error> fn f@d1(x#0)
+                f@d1(1)
+            error 32..36: expected the end of the line, found a name
+            lower error 20..23: `"x"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+        "#]],
+    );
+}
+
 #[test]
 fn an_extern_fn_main() {
     check_file(

@@ -736,6 +736,87 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
     );
 }
 
+/// A block under a line the lexer cut is part of the cut's error.
+#[test]
+fn block_under_a_cut_extern_is_part_of_the_cut() {
+    check_file(
+        indoc! {r#"
+            extern "builtin" cmd c --sep="abc
+                echo hi
+            cmd main
+                c
+        "#},
+        &expect![[r#"
+            SourceFile
+              ExternCmd
+                ExternKw "extern"
+                Whitespace " "
+                DqString
+                  DoubleQuote "\""
+                  StrText "builtin"
+                  DoubleQuote "\""
+                Whitespace " "
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "c"
+                  WordEnd ""
+                Whitespace " "
+                Signature
+                  OptionParam
+                    LongFlag "--sep"
+                    Eq "="
+                    WordParts
+                      DqString
+                        DoubleQuote "\""
+                        StrText "abc"
+                        Cut "" -> lex error 0
+                    WordEnd ""
+                Newline "\n"
+                Error -> lex error 0
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    CommandStmt
+                      FallbackChain
+                        Pipeline
+                          Command
+                            CommandHead
+                              Word
+                                WordText "echo"
+                                WordEnd ""
+                            Whitespace " "
+                            Word
+                              WordText "hi"
+                              WordEnd ""
+                      Newline "\n"
+                    Dedent ""
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "c"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 29..30: this string must be closed with a matching quote on the same line
+        "#]],
+    );
+}
+
 /// A lexer error that doesn't end the line leaves the body to be reported too.
 #[test]
 fn extern_with_a_body_and_a_lex_error() {
