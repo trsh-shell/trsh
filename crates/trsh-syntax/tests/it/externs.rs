@@ -736,6 +736,140 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
     );
 }
 
+/// A lexer error that doesn't end the line leaves the body to be reported too.
+#[test]
+fn extern_with_a_body_and_a_lex_error() {
+    check_file(
+        indoc! {r#"
+            extern "\q" fn f(x)
+                return 1
+        "#},
+        &expect![[r#"
+            SourceFile
+              ExternFn
+                ExternKw "extern"
+                Whitespace " "
+                DqString
+                  DoubleQuote "\""
+                  Error "\\q" -> lex error 0
+                  DoubleQuote "\""
+                Whitespace " "
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Newline "\n"
+                Error -> parse error 0
+                  Block
+                    Indent ""
+                    Whitespace "    "
+                    ReturnStmt
+                      ReturnKw "return"
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                      Newline "\n"
+                    Dedent ""
+            lex error 8..10: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            error 20..24: an `extern` declaration must not have a body: what it declares is defined elsewhere
+        "#]],
+    );
+}
+
+/// Without an ABI, `extern` is still a definition in a `cmd`'s block.
+#[test]
+fn plain_extern_in_a_cmd_block() {
+    check(
+        indoc! {"
+            extern cmd ls ...args
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExternCmd
+                    ExternKw "extern"
+                    Whitespace " "
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "ls"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      RestParam
+                        DotDotDot "..."
+                        SigName "args"
+                        WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+/// `extern(` leads a line as `cmd(` does: the keyword ends at `(`.
+#[test]
+fn extern_followed_by_a_paren() {
+    check_file(
+        indoc! {"
+            extern(x)
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                ExternKw "extern"
+                Error -> parse error 0
+                  LParen "("
+                  Ident "x"
+                  RParen ")"
+                Newline "\n"
+            error 6..9: expected an ABI string, or `cmd`, `fn` or `let`, found `(`
+        "#]],
+    );
+}
+
+#[test]
+fn extern_with_an_empty_abi() {
+    check_file(
+        indoc! {"
+            extern '' fn f()
+        "},
+        &expect![[r#"
+            SourceFile
+              ExternFn
+                ExternKw "extern"
+                Whitespace " "
+                SqString
+                  SingleQuote "'"
+                  SingleQuote "'"
+                Whitespace " "
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  RParen ")"
+                Newline "\n"
+        "#]],
+    );
+}
+
 #[test]
 fn extern_with_an_unterminated_abi() {
     check_file(

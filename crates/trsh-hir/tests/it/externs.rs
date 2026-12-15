@@ -266,6 +266,75 @@ fn a_broken_extern_with_a_block_keeps_its_name() {
     );
 }
 
+#[test]
+fn an_extern_fn_main() {
+    check_file(
+        indoc! {r#"
+            extern "builtin" fn main()
+        "#},
+        &expect![[r#"
+            extern <error> fn main@d0()
+            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            lower error 20..24: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
+        "#]],
+    );
+}
+
+#[test]
+fn an_extern_let_and_a_fn_of_one_name() {
+    check_file(
+        indoc! {r#"
+            extern "builtin" let f
+            fn f()
+                return 1
+            cmd main
+                f()
+        "#},
+        &expect![[r#"
+            extern <error> let f@d0
+            fn f@d1()
+                return 1
+            cmd main@d2
+                f@d0()
+            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            lower error 26..27: the script already defines a `fn` named `f`: names must be unique at the top level
+              related 21..22
+        "#]],
+    );
+}
+
+#[test]
+fn an_empty_abi() {
+    check_file(
+        indoc! {"
+            extern '' fn f()
+            cmd main
+                f()
+        "},
+        &expect![[r#"
+            extern <error> fn f@d0()
+            cmd main@d1
+                f@d0()
+            lower error 7..9: `""` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+        "#]],
+    );
+}
+
+/// `--sep=` and `--sep=,` are options with defaults, which an `extern cmd` may have.
+#[test]
+fn an_extern_cmd_with_options() {
+    check_prelude(
+        indoc! {r#"
+            extern "builtin" cmd join --sep= ...words
+            extern "builtin" cmd split --sep=, text
+        "#},
+        &expect![[r"
+            join: builtin
+            split: builtin
+        "]],
+    );
+}
+
 /// Lowers `src` as the prelude, and prints each definition's name and body, then every
 /// diagnostic.
 fn check_prelude(src: &str, expect: &Expect) {
