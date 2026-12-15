@@ -419,3 +419,191 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
         "]],
     );
 }
+
+/// With nothing of its name in scope, a command head above a local `cmd` of its name is an
+/// error, not the program on `PATH`.
+#[test]
+fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
+    check_file(
+        indoc! {"
+            cmd main
+                git status
+                cmd git
+                    echo no
+        "},
+        &expect![[r"
+            cmd main@d0
+                <error> status
+                cmd git@d1
+                    echo@prelude no
+            lower error 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used
+              related 32..35
+        "]],
+    );
+}
+
+#[test]
+fn a_prelude_command_above_a_local_cmd_of_its_name_is_the_prelude_one() {
+    check_file(
+        indoc! {"
+            cmd main
+                echo hi
+                cmd echo
+                    printf hi
+                echo hi
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude hi
+                cmd echo@d1
+                    printf@path hi
+                echo@d1 hi
+        "]],
+    );
+}
+
+/// `c` is defined below `a` in `main`'s block, so `b`, in `a`, can't run it.
+#[test]
+fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
+    check_file(
+        indoc! {"
+            cmd main
+                cmd a
+                    cmd b
+                        c
+                    b
+                cmd c
+                    echo c
+                a
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd a@d1
+                    cmd b@d3
+                        <error>
+                    b@d3
+                cmd c@d2
+                    echo@prelude c
+                a@d1
+            lower error 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used
+              related 65..66
+        "]],
+    );
+}
+
+#[test]
+fn a_signature_default_does_not_see_a_variable_declared_below_its_cmd() {
+    check_file(
+        indoc! {r#"
+            cmd main
+                cmd deploy --host=$fallback
+                    echo $host
+                let fallback = "localhost"
+                deploy
+        "#},
+        &expect![[r#"
+            cmd main@d0
+                cmd deploy@d1 --host:host#0=${<error>}
+                    echo@prelude ${host#0}
+                let fallback#1 = "localhost"
+                deploy@d1
+            lower error 31..40: `fallback` is not defined here: a name must be declared before it is used
+        "#]],
+    );
+}
+
+#[test]
+fn a_local_fn_used_as_a_value_above_its_definition_is_an_error() {
+    check_file(
+        indoc! {"
+            cmd main
+                let g = f
+                fn f()
+                    return 1
+        "},
+        &expect![[r"
+            cmd main@d0
+                let g#0 = <error>
+                fn f@d1()
+                    return 1
+            lower error 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
+              related 30..31
+        "]],
+    );
+}
+
+#[test]
+fn a_local_cmd_runs_itself() {
+    check_file(
+        indoc! {"
+            cmd main
+                cmd retry n
+                    if n > 0
+                        retry (n - 1)
+                retry 3
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd retry@d1 n#0
+                    if (n#0 > 0)
+                        retry@d1 ((n#0 - 1))
+                retry@d1 3
+        "]],
+    );
+}
+
+/// `c` reads and sets `main`'s `x` through `a` and `b`: the same variable.
+#[test]
+fn a_nested_cmd_captures_a_variable_of_an_outer_block() {
+    check_file(
+        indoc! {"
+            cmd main
+                let x = 1
+                cmd a
+                    cmd b
+                        cmd c
+                            echo $x
+                            set x = x + 1
+                        c
+                    b
+                a
+                echo $x
+        "},
+        &expect![[r"
+            cmd main@d0
+                let x#0 = 1
+                cmd a@d1
+                    cmd b@d2
+                        cmd c@d3  [captures x#0, set x#0]
+                            echo@prelude ${x#0}
+                            set x#0 = (x#0 + 1)
+                        c@d3
+                    b@d2
+                a@d1
+                echo@prelude ${x#0}
+        "]],
+    );
+}
+
+/// The `fn` shadows the variable from its definition on.
+#[test]
+fn a_local_fn_shadows_a_variable_of_its_name_from_its_definition() {
+    check_file(
+        indoc! {"
+            cmd main
+                let f = 1
+                echo (f)
+                fn f()
+                    return 2
+                echo (f())
+        "},
+        &expect![[r"
+            cmd main@d0
+                let f#0 = 1
+                echo@prelude (f#0)
+                fn f@d1()
+                    return 2
+                echo@prelude (f@d1())
+        "]],
+    );
+}
