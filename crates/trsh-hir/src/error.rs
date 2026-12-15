@@ -4,6 +4,7 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
+use trsh_syntax::quote;
 use ustr::Ustr;
 
 use crate::ids::LowerErrorIdx;
@@ -189,8 +190,8 @@ fn builtin_outside_prelude() -> String {
 
 fn unknown_abi(abi: Ustr) -> String {
     format!(
-        "`{:?}` is not an ABI trsh supports: the only one is `\"builtin\"`, for the prelude",
-        abi.as_str()
+        "`{}` is not an ABI trsh supports: the only one is `\"builtin\"`, for the prelude",
+        quote(&abi)
     )
 }
 

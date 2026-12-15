@@ -35,7 +35,7 @@ pub use frames::Bracket;
 pub use keyword::StmtKeyword;
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
-pub use strings::{ESCAPES, unescape};
+pub use strings::{ESCAPES, quote, unescape};
 pub use token::{Token, TokenKind};
 
 #[derive(Debug, Clone, PartialEq, Eq)]

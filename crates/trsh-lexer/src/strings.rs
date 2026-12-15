@@ -101,3 +101,24 @@ pub fn unescape(escape: &str) -> &'static str {
     };
     value.unwrap_or_else(|| panic!("an `Escape` token is a valid escape: {escape:?}"))
 }
+
+/// `text` as a double-quoted string that stands for it, as a message shows a value: `\`, `"`,
+/// `$`, a newline and a tab are [escaped](ESCAPES). A control character trsh has no escape for
+/// is written as `\u{…}`, which only a person reads.
+pub fn quote(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for c in text.chars() {
+        let mut buf = [0; 4];
+        let value = c.encode_utf8(&mut buf);
+        match ESCAPES.iter().find(|&&(_, escaped)| escaped == value) {
+            Some(&(after, _)) => {
+                quoted.push('\\');
+                quoted.push(after);
+            }
+            None if c.is_control() => quoted.extend(c.escape_default()),
+            None => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}

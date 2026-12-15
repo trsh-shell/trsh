@@ -440,6 +440,26 @@ fn a_prelude_must_not_declare_an_unknown_abi() {
     );
 }
 
+/// An unknown ABI is shown as a trsh string that stands for it, so a `$` in a raw string is
+/// escaped, and a control character is shown, not printed.
+#[test]
+fn an_unknown_abi_is_shown_as_a_string() {
+    let src = indoc! {"
+        extern '$x' fn f()
+        extern 'CONTROL' fn g()
+    "}
+    .replace("CONTROL", "\u{1b}");
+    check_prelude(
+        &src,
+        &expect![[r#"
+        f: error
+        g: error
+        lower error 7..11: `"\$x"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+        lower error 26..29: `"\u{1b}"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+    "#]],
+    );
+}
+
 #[test]
 fn the_prelude_lowers_without_diagnostics() {
     let prelude = Prelude::new();

@@ -1717,3 +1717,43 @@ echo extern
         "#]],
     );
 }
+
+#[test]
+fn quote_escapes_what_a_double_quoted_string_must() {
+    for (after, value) in trsh_lexer::ESCAPES {
+        assert_eq!(trsh_lexer::quote(value), format!("\"\\{after}\""));
+    }
+    assert_eq!(trsh_lexer::quote("plain 'text'"), r#""plain 'text'""#);
+    assert_eq!(trsh_lexer::quote("\u{1b}"), r#""\u{1b}""#);
+}
+
+/// A quoted text lexes as one string that stands for the text again.
+#[test]
+fn quote_round_trips_through_the_lexer() {
+    let texts = [
+        "",
+        "builtin",
+        "$x and ${y} and $(z)",
+        r#"a "quoted" \ backslash"#,
+        "line\tand tab",
+        "two
+lines",
+    ];
+    for text in texts {
+        let src = format!("let x = {}", trsh_lexer::quote(text));
+        let lexed = common::lex(&src);
+        let mut offset = 0;
+        let mut value = String::new();
+        for token in &lexed.tokens {
+            let token_text = &src[offset..offset + token.len as usize];
+            if token.kind == TokenKind::StrText {
+                value.push_str(token_text);
+            } else if token.kind == TokenKind::Escape {
+                value.push_str(trsh_lexer::unescape(token_text));
+            }
+            offset += token.len as usize;
+        }
+        assert!(common::errors(&lexed).is_empty(), "{src}");
+        assert_eq!(value, text, "{src}");
+    }
+}
