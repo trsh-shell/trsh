@@ -1,3 +1,4 @@
+use std::fmt;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
@@ -15,6 +16,46 @@ pub enum Value {
     Map(Map),
     /// A command's output that is not valid UTF-8.
     Bytes(Rc<[u8]>),
+}
+
+impl Value {
+    pub fn kind(&self) -> ValueKind {
+        match self {
+            Value::Str(_) => ValueKind::Str,
+            Value::Num(_) => ValueKind::Num,
+            Value::Bool(_) => ValueKind::Bool,
+            Value::Null => ValueKind::Null,
+            Value::List(_) => ValueKind::List,
+            Value::Map(_) => ValueKind::Map,
+            Value::Bytes(_) => ValueKind::Bytes,
+        }
+    }
+}
+
+/// What kind of value a [`Value`] is. It displays as a message names it: "a string".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ValueKind {
+    Str,
+    Num,
+    Bool,
+    Null,
+    List,
+    Map,
+    Bytes,
+}
+
+impl fmt::Display for ValueKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            ValueKind::Str => "a string",
+            ValueKind::Num => "a number",
+            ValueKind::Bool => "a bool",
+            ValueKind::Null => "null",
+            ValueKind::List => "a list",
+            ValueKind::Map => "a map",
+            ValueKind::Bytes => "bytes",
+        })
+    }
 }
 
 pub type List = Rc<[Value]>;
