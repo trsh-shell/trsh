@@ -64,23 +64,33 @@ impl<'t> Lowerer<'_> {
         self.top_scope().set_hoisted(start..end);
     }
 
-    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none,
-    /// a `fn main` is reported at its name; with neither, the script is, at its start.
+    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none, a
+    /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
+    /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
+    /// start, the first place a reader looks.
     pub(super) fn main(&mut self) -> Result<DefId, ErrorGuaranteed> {
         let main = ustr("main");
+        let mut unnamed_cmd = None;
         let mut fn_main = None;
         for (local, slot) in self.defs.iter_enumerated() {
-            if slot.parent.is_some() || slot.name != Ok(main) {
+            if slot.parent.is_some() {
                 continue;
             }
-            match slot.kind {
-                SlotKind::Cmd { .. } => return Ok(DefId::script(local)),
-                SlotKind::Fn => fn_main = fn_main.or(Some(slot.name_range.clone())),
+            match (&slot.kind, slot.name) {
+                (SlotKind::Cmd { .. }, Ok(name)) if name == main => {
+                    return Ok(DefId::script(local));
+                }
+                (SlotKind::Cmd { .. }, Err(error)) => unnamed_cmd = unnamed_cmd.or(Some(error)),
+                (SlotKind::Fn, Ok(name)) if name == main => {
+                    fn_main = fn_main.or(Some(slot.name_range.clone()));
+                }
+                (SlotKind::Cmd { .. } | SlotKind::Fn, _) => {}
             }
         }
-        Err(match fn_main {
-            Some(range) => self.report(LowerErrorKind::FnMain, range, None),
-            None => self.report(LowerErrorKind::MissingMain, 0..0, None),
+        Err(match (unnamed_cmd, fn_main) {
+            (Some(error), _) => error,
+            (None, Some(range)) => self.report(LowerErrorKind::FnMain, range, None),
+            (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
         })
     }
 

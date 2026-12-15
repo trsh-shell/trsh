@@ -450,3 +450,34 @@ fn main_defined_twice() {
         "]],
     );
 }
+
+/// A top-level `cmd` whose name is an error may be `main`: nothing more is reported.
+#[test]
+fn no_main_is_reported_when_a_cmd_name_is_an_error() {
+    check_file(
+        indoc! {"
+            cmd
+                echo
+        "},
+        &expect![[r"
+            cmd <error>@d0
+                echo@prelude
+            error 3..3: expected a name, found the end of the line
+        "]],
+    );
+    check_file(
+        indoc! {"
+            cmd $main
+                echo
+            fn main()
+                return 1
+        "},
+        &expect![[r"
+            cmd <error>@d0
+                echo@prelude
+            fn main@d1()
+                return 1
+            lex error 4..9: unexpected `$` in a signature: each word must be a name, `...name` or a flag
+        "]],
+    );
+}
