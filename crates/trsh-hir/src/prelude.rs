@@ -4,8 +4,6 @@
 //! scope, with no `cmd main`, and the only file whose `extern "builtin"` declarations, as
 //! `extern "builtin" fn len(value)`, are builtins, which the interpreter implements.
 
-use std::fmt::Write as _;
-
 use trsh_syntax::SyntaxTree;
 use ustr::Ustr;
 
@@ -40,17 +38,18 @@ impl Prelude {
             source_map,
             errors,
         } = lower_prelude(&tree);
-        let mut diagnostics = String::new();
-        for diagnostic in tree.diagnostics() {
-            let range = diagnostic.range();
-            writeln!(diagnostics, "{range:?}: {diagnostic}").unwrap();
-        }
-        for (_, error) in errors.in_order_by_key(|error| error.range.start) {
-            writeln!(diagnostics, "{:?}: {error}", error.range).unwrap();
-        }
+        let syntax = tree
+            .diagnostics()
+            .into_iter()
+            .map(|diagnostic| format!("{:?}: {diagnostic}", diagnostic.range()));
+        let lowering = errors
+            .in_order_by_key(|error| error.range.start)
+            .into_iter()
+            .map(|(_, error)| format!("{:?}: {error}", error.range));
+        let diagnostics: Vec<String> = syntax.chain(lowering).collect();
         assert!(
             diagnostics.is_empty(),
-            "the prelude must have no diagnostics:\n{diagnostics}"
+            "the prelude must have no diagnostics: {diagnostics:#?}"
         );
         Prelude { file, source_map }
     }

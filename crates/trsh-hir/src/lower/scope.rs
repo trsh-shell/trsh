@@ -156,7 +156,7 @@ impl Lowerer<'_> {
             Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
                 LowerErrorKind::NotAVariable(name, mutation),
             )),
-            // A global is declared outside every definition.
+            // A global is never declared in a `fn`, which holds no definitions.
             Some(ValueRes::Def(_)) if self.sets_from_fn(None) => Err(Unresolved::new(
                 LowerErrorKind::SetOutsideFn(name, mutation),
             )),
