@@ -5,8 +5,8 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use trsh_eval::{Num, Value};
 
-pub fn str(text: &str) -> Value {
-    Value::Str(text.into())
+pub fn text(contents: &str) -> Value {
+    Value::Str(contents.into())
 }
 
 pub fn int(int: i64) -> Value {

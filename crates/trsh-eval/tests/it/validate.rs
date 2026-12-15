@@ -30,6 +30,16 @@ fn a_script_with_an_error_is_not_valid() {
 }
 
 #[test]
+fn a_script_with_a_syntax_error_is_not_valid() {
+    let lowered = lower(indoc! {"
+        cmd main
+            let x =
+    "});
+    let error = validate(&lowered).expect_err("the `let` has no value");
+    assert_eq!(Some(error), lowered.tainted_by_errors);
+}
+
+#[test]
 fn a_script_with_no_main_is_not_valid() {
     let lowered = lower(indoc! {"
         fn f()

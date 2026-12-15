@@ -2,20 +2,20 @@
 
 use trsh_eval::Value;
 
-use crate::values::{bytes, float, int, list, map, str};
+use crate::values::{bytes, float, int, list, map, text};
 
 #[test]
 fn equal_values() {
     let pairs = [
-        (str("a"), str("a")),
+        (text("a"), text("a")),
         (int(3), int(3)),
         (float(3.5), float(3.5)),
         (Value::Bool(true), Value::Bool(true)),
         (Value::Null, Value::Null),
         (bytes(b"\xff"), bytes(b"\xff")),
         (
-            list([int(1), list([str("x")])]),
-            list([int(1), list([str("x")])]),
+            list([int(1), list([text("x")])]),
+            list([int(1), list([text("x")])]),
         ),
         (map([("a", int(1))]), map([("a", int(1))])),
     ];
@@ -27,7 +27,7 @@ fn equal_values() {
 #[test]
 fn values_of_different_types_are_not_equal() {
     let values = [
-        str("1"),
+        text("1"),
         int(1),
         Value::Bool(true),
         Value::Null,
@@ -40,7 +40,7 @@ fn values_of_different_types_are_not_equal() {
             assert_eq!(a == b, i == j, "{a:?} == {b:?}");
         }
     }
-    assert_ne!(str(""), Value::Null);
+    assert_ne!(text(""), Value::Null);
     assert_ne!(list([]), map([]));
 }
 
@@ -61,6 +61,21 @@ fn an_int_equals_the_float_of_the_same_number() {
 #[test]
 fn nan_is_not_equal_to_itself() {
     assert_ne!(float(f64::NAN), float(f64::NAN));
+    assert_ne!(list([float(f64::NAN)]), list([float(f64::NAN)]));
+    assert_ne!(map([("a", float(f64::NAN))]), map([("a", float(f64::NAN))]));
+}
+
+#[test]
+fn zero_equals_negative_zero() {
+    assert_eq!(float(0.0), float(-0.0));
+}
+
+#[test]
+fn nested_ints_equal_the_floats_of_the_same_numbers() {
+    assert_eq!(
+        map([("a", list([int(1), map([("b", int(2))])]))]),
+        map([("a", list([float(1.0), map([("b", float(2.0))])]))]),
+    );
 }
 
 #[test]

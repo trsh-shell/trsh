@@ -3,9 +3,8 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 
 /// A value. Values are copied, not shared: a clone is cheap, as a list, a map, a string or
-/// bytes is behind an [`Rc`], and changing a list or map copies it first if another value
-/// still holds it ([`Rc::make_mut`]). The interpreter is single-threaded, so values need not
-/// be `Send`.
+/// bytes is behind an [`Rc`]. The interpreter is single-threaded, so values need not be
+/// `Send`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Str(Rc<str>),
