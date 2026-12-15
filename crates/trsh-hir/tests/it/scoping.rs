@@ -225,7 +225,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_use_between() {
                 echo@prelude (f@d1())
                 fn f@d2()
                     return 2
-                echo@prelude (f@d2())
+                echo@prelude (f@d1())
             lower error 59..60: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
         "]],
@@ -390,7 +390,7 @@ fn a_local_cmd_defined_twice_is_an_error_even_with_a_use_between() {
                 greet@d1
                 cmd greet@d2
                     echo@prelude hello
-                greet@d2
+                greet@d1
             lower error 57..62: this `cmd` already defines a `cmd` named `greet`: names must be unique in a `cmd`
               related 17..22
         "]],

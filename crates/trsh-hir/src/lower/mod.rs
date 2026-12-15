@@ -6,8 +6,9 @@
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
 //! `let`, a loop variable, a parameter, and a `cmd` or `fn` in a `cmd`'s block, which is in
 //! scope in its own body too. So a definition sees what is declared above it, and a name
-//! declared again shadows the earlier one. A use of a name whose definition is below reads
-//! the block's definitions not yet reached, to say so.
+//! declared again shadows the earlier one, but for a second definition of a name in one
+//! block, which is reported and never enters scope. A use of a name whose definition is below
+//! reads the block's definitions not yet reached, to say so.
 
 mod command;
 mod def;
@@ -72,6 +73,9 @@ struct DefSlot {
     name_range: Range<u32>,
     kind: SlotKind,
     parent: Option<DefId>,
+    /// The error reported for an earlier definition of its name in its block, if there is
+    /// one. Such a duplicate never enters scope.
+    duplicate: Option<ErrorGuaranteed>,
     /// Its kind and body, once lowered.
     lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.

@@ -8,7 +8,7 @@ use ustr::Ustr;
 
 use super::{Lowerer, SlotKind};
 use crate::Prelude;
-use crate::error::{DefPlace, LowerErrorKind, Mutation};
+use crate::error::{LowerErrorKind, Mutation};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::prelude::PreludeName;
@@ -37,17 +37,10 @@ fn undefined(name: Ustr) -> Unresolved {
 pub(super) struct Scope {
     values: HashMap<Ustr, ValueRes>,
     commands: HashMap<Ustr, DefId>,
-    /// A block's definitions, allocated when it is entered; `None` for a scope that isn't a
-    /// block's.
-    defs: Option<BlockDefs>,
-}
-
-/// A block's definitions: where the block is, and those not yet reached, in order. They are
-/// allocated one after another, so they are a range.
-#[derive(Debug)]
-pub(super) struct BlockDefs {
-    pub(super) place: DefPlace,
-    pub(super) unreached: Range<LocalDefId>,
+    /// A block's definitions not yet reached, in order; `None` for a scope that isn't a
+    /// block's or is the file's, whose definitions are hoisted. They are allocated one after
+    /// another when the block is entered, so they are a range.
+    unreached: Option<Range<LocalDefId>>,
 }
 
 impl Scope {
@@ -66,35 +59,30 @@ impl Scope {
         scope
     }
 
-    /// Records the block's definitions, to be reached in order.
-    pub(super) fn set_defs(&mut self, defs: BlockDefs) {
-        assert!(
-            self.defs.is_none(),
-            "a block's definitions are allocated once"
-        );
-        self.defs = Some(defs);
+    /// Records the block's definitions, `defs`, to be reached in order.
+    pub(super) fn set_unreached(&mut self, defs: Range<LocalDefId>) {
+        let first = self.unreached.replace(defs);
+        assert_eq!(first, None, "a block's definitions are allocated once");
     }
 
-    /// The next of the block's definitions, which is being reached, and where the block is.
-    pub(super) fn next_def(&mut self) -> (LocalDefId, DefPlace) {
-        let defs = self
-            .defs
+    /// The next of the block's definitions, which is being reached.
+    pub(super) fn next_unreached(&mut self) -> LocalDefId {
+        let unreached = self
+            .unreached
             .as_mut()
-            .expect("a definition is reached in its block's scope");
-        let next = defs.unreached.start;
+            .expect("a definition in a `cmd` is reached in its block's scope");
+        let next = unreached.start;
         assert!(
-            next < defs.unreached.end,
+            next < unreached.end,
             "a definition is allocated when its block is entered"
         );
-        defs.unreached.start = next + 1;
-        (next, defs.place)
+        unreached.start = next + 1;
+        next
     }
 
     /// Whether every one of the block's definitions has been reached.
-    pub(super) fn defs_all_reached(&self) -> bool {
-        self.defs
-            .as_ref()
-            .is_some_and(|defs| defs.unreached.is_empty())
+    pub(super) fn all_reached(&self) -> bool {
+        self.unreached.as_ref().is_some_and(Range::is_empty)
     }
 
     /// Declares the variable `binding`, shadowing anything of its name.
@@ -190,19 +178,21 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The error for a use of `name` in `namespace` above its definition in an enclosing
-    /// block, the innermost, if there is one: a definition in a `cmd` is in scope from where
-    /// it is defined.
+    /// The error for a use of `name` in `namespace`, in no scope, above its definition in an
+    /// enclosing `cmd`'s block, the innermost, if there is one: such a definition is in
+    /// scope from where it is defined. The file's definitions are hoisted, so never below.
     fn defined_below(&self, namespace: Namespace, name: Ustr) -> Option<Unresolved> {
         let slot = self
             .scopes
             .iter()
             .rev()
-            .filter_map(|scope| scope.defs.as_ref())
-            .find_map(|defs| {
-                self.defs[defs.unreached.clone()]
-                    .iter()
-                    .find(|slot| slot.name == Ok(name) && slot.kind.namespace() == namespace)
+            .filter_map(|scope| scope.unreached.clone())
+            .find_map(|unreached| {
+                self.defs[unreached].iter().find(|slot| {
+                    slot.name == Ok(name)
+                        && slot.duplicate.is_none()
+                        && slot.kind.namespace() == namespace
+                })
             })?;
         Some(Unresolved {
             kind: LowerErrorKind::DefinedBelow { name, namespace },

@@ -6,41 +6,34 @@ use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
+use super::def::def_ids;
 use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, DefId, PlaceId, StmtId};
+use crate::ids::{BindingId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into.
     pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
         self.with_scope(|l| {
-            l.alloc_defs(items.clone());
+            let defs = l.alloc_defs(items.clone());
+            l.hoist(defs.clone());
+            let mut defs = def_ids(defs);
             for item in items {
-                l.lower_item(item);
+                let local = defs.next().expect("each item is allocated");
+                l.nested(|l| l.lower_def_item(item, local));
             }
-            assert!(
-                l.top_scope().defs_all_reached(),
-                "every definition is lowered"
-            );
+            assert_eq!(defs.next(), None, "every definition is lowered");
         });
     }
 
-    fn lower_item(&mut self, item: ast::Item<'t>) -> DefId {
-        self.nested(|l| match item {
-            ast::Item::Cmd(def) => l.lower_cmd_def(def),
-            ast::Item::Fn(def) => l.lower_fn_def(def),
-        })
-    }
-
-    /// A block's statements, in a scope of their own that its definitions are defined in.
+    /// A block's statements, in a scope of their own that its definitions enter as each is
+    /// reached.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            l.alloc_defs(stmts.clone().filter_map(stmt_item));
+            let defs = l.alloc_defs(stmts.clone().filter_map(stmt_item));
+            l.top_scope().set_unreached(defs);
             let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
-            assert!(
-                l.top_scope().defs_all_reached(),
-                "every definition is lowered"
-            );
+            assert!(l.top_scope().all_reached(), "every definition is lowered");
             Block { stmts }
         })
     }
@@ -74,8 +67,8 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_cmd_def(def)),
-                ast::Stmt::Fn(def) => Stmt::Def(l.lower_fn_def(def)),
+                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Item::Cmd(def))),
+                ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Item::Fn(def))),
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())
