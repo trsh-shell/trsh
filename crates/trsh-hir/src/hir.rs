@@ -455,10 +455,11 @@ pub enum Expr {
     },
 }
 
-/// A literal, its number as written: how numbers are represented is still open.
+/// A literal. An int is its value; a float is as written: how floats are represented is still
+/// open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Literal {
-    Int(Box<str>),
+    Int(i64),
     Float(Box<str>),
     Bool(bool),
     Null,

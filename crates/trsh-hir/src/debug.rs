@@ -639,7 +639,8 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     fn literal(&mut self, literal: &Literal) -> Flow {
         match literal {
-            Literal::Int(text) | Literal::Float(text) => out!(self, "{text}"),
+            Literal::Int(int) => out!(self, "{int}"),
+            Literal::Float(text) => out!(self, "{text}"),
             Literal::Bool(value) => out!(self, "{value}"),
             Literal::Null => out!(self, "null"),
         }

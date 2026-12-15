@@ -55,8 +55,11 @@ fn expr_kinds(expr: &Expr) -> Vec<SyntaxKind> {
         token(TokenKind::Var),
     ];
     match expr {
-        // A missing expression, or a name that is undefined.
-        Expr::Err(_) => [node(NodeKind::Missing)].into_iter().chain(uses).collect(),
+        // A missing expression, a name that is undefined, or an int literal too large.
+        Expr::Err(_) => [node(NodeKind::Missing), node(NodeKind::Literal)]
+            .into_iter()
+            .chain(uses)
+            .collect(),
         Expr::Name(_) => uses.to_vec(),
         Expr::Literal(_) => vec![node(NodeKind::Literal)],
         Expr::String(_) => vec![

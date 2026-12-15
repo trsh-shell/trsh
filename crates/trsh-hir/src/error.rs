@@ -55,6 +55,8 @@ pub enum LowerErrorKind {
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
+    /// An int literal past `i64`.
+    IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
     MissingMain,
     /// A `fn main` in a script with no `cmd main`.
@@ -119,6 +121,7 @@ impl fmt::Display for LowerErrorKind {
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
+            Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
             Self::BuiltinOutsidePrelude => builtin_outside_prelude(),
@@ -204,6 +207,10 @@ fn flag_redefined(flag: Ustr) -> String {
 
 fn fd_too_large() -> String {
     format!("a file descriptor must be at most {}", u32::MAX)
+}
+
+fn int_too_large() -> String {
+    format!("an int must be at most {}", i64::MAX)
 }
 
 fn missing_main() -> String {

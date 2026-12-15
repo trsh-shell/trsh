@@ -17,6 +17,37 @@ fn literals() {
 }
 
 #[test]
+fn int_literal_range() {
+    check(
+        indoc! {r#"
+            let max = 9223372036854775807
+            let past = 9223372036854775808
+            let huge = 123456789012345678901234567890
+            let sum = 1 + 9223372036854775808 * 2
+            let min = -9223372036854775808
+            let s = "n${9223372036854775808}"
+            echo (9223372036854775808) 9223372036854775808
+        "#},
+        &expect![[r#"
+            cmd main@d0
+                let max#0 = 9223372036854775807
+                let past#1 = <error>
+                let huge#2 = <error>
+                let sum#3 = (1 + (<error> * 2))
+                let min#4 = (-<error>)
+                let s#5 = "n${<error>}"
+                echo@prelude (<error>) 9223372036854775808
+            lower error 58..77: an int must be at most 9223372036854775807
+            lower error 93..123: an int must be at most 9223372036854775807
+            lower error 142..161: an int must be at most 9223372036854775807
+            lower error 181..200: an int must be at most 9223372036854775807
+            lower error 217..236: an int must be at most 9223372036854775807
+            lower error 249..268: an int must be at most 9223372036854775807
+        "#]],
+    );
+}
+
+#[test]
 fn operators() {
     check(
         indoc! {"

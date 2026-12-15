@@ -1,5 +1,8 @@
 //! Lowering expressions and strings.
 
+use std::num::IntErrorKind;
+use std::ops::Range;
+
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
@@ -15,7 +18,8 @@ impl<'t> Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: ast::Expr<'t>) -> ExprId {
         self.nested(|l| match expr {
             ast::Expr::Literal(literal) => {
-                l.alloc_expr(Expr::Literal(lower_literal(literal)), literal.syntax())
+                let lowered = l.lower_literal(literal);
+                l.alloc_expr(lowered, literal.syntax())
             }
             ast::Expr::Name(name) => {
                 let token = name.name();
@@ -257,6 +261,37 @@ impl<'t> Lowerer<'_> {
         self.alloc_expr(Expr::String(parts), string.syntax())
     }
 
+    fn lower_literal(&mut self, literal: ast::Literal<'t>) -> Expr {
+        let token = literal.token();
+        let literal = match token.kind() {
+            LiteralKind::Int => return self.lower_int(token.text(), token.range()),
+            LiteralKind::Float => Literal::Float(token.text().into()),
+            LiteralKind::True => Literal::Bool(true),
+            LiteralKind::False => Literal::Bool(false),
+            LiteralKind::Null => Literal::Null,
+        };
+        Expr::Literal(literal)
+    }
+
+    /// The int literal `digits`, at `range`; reported if it is too large.
+    fn lower_int(&mut self, digits: &str, range: Range<u32>) -> Expr {
+        assert!(
+            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
+            "an int literal is digits: {digits:?}"
+        );
+        match digits.parse() {
+            Ok(int) => Expr::Literal(Literal::Int(int)),
+            Err(error) => {
+                assert_eq!(
+                    *error.kind(),
+                    IntErrorKind::PosOverflow,
+                    "digits only fail to parse by overflowing"
+                );
+                Expr::Err(self.report(LowerErrorKind::IntTooLarge, range, None))
+            }
+        }
+    }
+
     /// A `"…"` string's parts, its text and escapes joined into runs of text.
     pub(super) fn lower_string_parts(
         &mut self,
@@ -280,17 +315,6 @@ impl<'t> Lowerer<'_> {
             }
         }
         lowered.finish()
-    }
-}
-
-fn lower_literal(literal: ast::Literal<'_>) -> Literal {
-    let token = literal.token();
-    match token.kind() {
-        LiteralKind::Int => Literal::Int(token.text().into()),
-        LiteralKind::Float => Literal::Float(token.text().into()),
-        LiteralKind::True => Literal::Bool(true),
-        LiteralKind::False => Literal::Bool(false),
-        LiteralKind::Null => Literal::Null,
     }
 }
 
