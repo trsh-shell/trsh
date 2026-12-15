@@ -547,6 +547,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "trsh-eval"
+version = "0.1.0"
+dependencies = [
+ "expect-test",
+ "indoc",
+ "trsh-diag",
+ "trsh-hir",
+ "trsh-syntax",
+ "trsh-test-support",
+]
+
+[[package]]
 name = "trsh-hir"
 version = "0.1.0"
 dependencies = [
