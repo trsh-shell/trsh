@@ -68,4 +68,7 @@ pub struct Lowered {
     pub main: Result<DefId, ErrorEmitted>,
     pub source_map: SourceMap,
     pub errors: Emitted<LowerErrorIdx, LowerError>,
+    /// An error if the lexer, the parser or lowering reported one. The script's HIR holds an
+    /// error value only if this is `Some`.
+    pub tainted_by_errors: Option<ErrorEmitted>,
 }

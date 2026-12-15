@@ -72,6 +72,13 @@ impl SyntaxTree {
         })
     }
 
+    /// An error if the lexer or the parser reported one.
+    pub fn tainted_by_errors(&self) -> Option<ErrorEmitted> {
+        self.lex_errors
+            .tainted_by_errors()
+            .or(self.parse_errors.tainted_by_errors())
+    }
+
     /// The source.
     pub fn text(&self) -> &str {
         &self.text

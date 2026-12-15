@@ -44,15 +44,16 @@ impl<I: Idx> DiagId<I> {
 #[derive(Debug)]
 pub struct Diagnostics<I: Idx, D> {
     emitted: IndexVec<I, D>,
-    /// The proof made by the first emit, which ids handed out later share.
-    proof: Option<ErrorEmitted>,
+    /// The error the first emit made, which every id handed out shares: `Some` once anything
+    /// is emitted.
+    tainted_by_errors: Option<ErrorEmitted>,
 }
 
 impl<I: Idx, D> Default for Diagnostics<I, D> {
     fn default() -> Self {
         Diagnostics {
             emitted: IndexVec::new(),
-            proof: None,
+            tainted_by_errors: None,
         }
     }
 }
@@ -66,7 +67,7 @@ impl<I: Idx, D> Diagnostics<I, D> {
     /// one place an [`ErrorEmitted`] is made.
     pub fn emit(&mut self, diagnostic: D) -> DiagId<I> {
         let index = self.emitted.push(diagnostic);
-        let emitted = *self.proof.get_or_insert(ErrorEmitted(()));
+        let emitted = *self.tainted_by_errors.get_or_insert(ErrorEmitted(()));
         DiagId { index, emitted }
     }
 
@@ -83,7 +84,7 @@ impl<I: Idx, D> Diagnostics<I, D> {
     pub fn finish(mut self) -> Emitted<I, D> {
         Emitted {
             emitted: std::mem::take(&mut self.emitted),
-            proof: self.proof,
+            tainted_by_errors: self.tainted_by_errors,
         }
     }
 }
@@ -105,10 +106,15 @@ impl<I: Idx, D> Drop for Diagnostics<I, D> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Emitted<I: Idx, D> {
     emitted: IndexVec<I, D>,
-    proof: Option<ErrorEmitted>,
+    tainted_by_errors: Option<ErrorEmitted>,
 }
 
 impl<I: Idx, D> Emitted<I, D> {
+    /// The error every diagnostic here shares: `Some` exactly when there is one.
+    pub fn tainted_by_errors(&self) -> Option<ErrorEmitted> {
+        self.tainted_by_errors
+    }
+
     pub fn get(&self, id: DiagId<I>) -> &D {
         &self.emitted[id.index]
     }
@@ -116,7 +122,7 @@ impl<I: Idx, D> Emitted<I, D> {
     /// Each diagnostic with its id, in the order they were emitted.
     pub fn with_ids(&self) -> impl Iterator<Item = (DiagId<I>, &D)> {
         self.emitted.iter_enumerated().map(|(index, diagnostic)| {
-            let emitted = self.proof.expect("a diagnostic was emitted");
+            let emitted = self.tainted_by_errors.expect("a diagnostic was emitted");
             (DiagId { index, emitted }, diagnostic)
         })
     }

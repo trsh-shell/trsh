@@ -23,6 +23,15 @@ fn ids_name_what_was_emitted() {
 }
 
 #[test]
+fn the_first_emit_taints_the_collector() {
+    assert_eq!(collector::<&str>().finish().tainted_by_errors(), None);
+    let mut diagnostics = collector();
+    let id = diagnostics.emit("first");
+    diagnostics.emit("second");
+    assert_eq!(diagnostics.finish().tainted_by_errors(), Some(id.emitted()));
+}
+
+#[test]
 #[should_panic = "diagnostics must be finished into the phase's result, not dropped"]
 fn dropping_emitted_diagnostics_panics() {
     let mut diagnostics = collector();

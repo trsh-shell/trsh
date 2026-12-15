@@ -51,6 +51,15 @@ fn definitions_record_their_parent_children_and_body() {
 }
 
 #[test]
+fn a_script_is_tainted_by_any_phase_s_errors() {
+    let tainted = |src: &str| lower(&parse(&in_main(src))).tainted_by_errors.is_some();
+    assert!(!tainted("echo hi\n"));
+    assert!(tainted("echo (1\n"), "a lexer error");
+    assert!(tainted("let x = [1 2]\n"), "a parser error");
+    assert!(tainted("echo $nope\n"), "a lowering error");
+}
+
+#[test]
 fn every_id_maps_to_its_source() {
     let src = "let xs = [1]\nfor x in xs\n    echo $x (x) >f\nset xs[0] = 2\n";
     let lowered = lower(&parse(&in_main(src)));

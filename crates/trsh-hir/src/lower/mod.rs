@@ -54,11 +54,13 @@ pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
         source_map,
         errors,
     } = lowerer.finish();
+    let tainted_by_errors = tree.tainted_by_errors().or(errors.tainted_by_errors());
     Lowered {
         script: file,
         main,
         source_map,
         errors,
+        tainted_by_errors,
     }
 }
 
