@@ -41,8 +41,8 @@ fn a_script_must_not_declare_an_unknown_abi() {
             cmd main@d2
                 ls@d0 a
                 f@d1()
-            lower error 7..10: `"c"` is not an ABI trsh supports: define a `cmd` or `fn` instead
-            lower error 33..36: `"c"` is not an ABI trsh supports: define a `cmd` or `fn` instead
+            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 33..36: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
         "#]],
     );
 }
@@ -291,14 +291,17 @@ fn a_prelude_must_not_declare_an_unknown_abi() {
             extern "c" fn f(x)
             extern cmd ls
             extern "$x" let g
+            extern "a\tb" fn h()
         "#},
         &expect![[r#"
             f: error
             ls: error
             g: error
-            lower error 7..10: `"c"` is not an ABI trsh supports: the prelude's builtins must be declared `extern "builtin"`
+            h: error
+            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
             lower error 19..25: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
             lower error 40..44: an ABI must be plain text, as `"builtin"`
+            lower error 58..64: `"a\tb"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
         "#]],
     );
 }

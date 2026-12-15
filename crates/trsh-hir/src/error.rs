@@ -6,7 +6,7 @@ use std::ops::Range;
 use trsh_diag::DiagId;
 use ustr::Ustr;
 
-use crate::hir::{FileId, Namespace};
+use crate::hir::Namespace;
 use crate::ids::LowerErrorIdx;
 
 /// A lowering error, by its index in [`Lowered::errors`](crate::Lowered::errors).
@@ -52,8 +52,8 @@ pub enum LowerErrorKind {
     FnMain,
     /// `extern "builtin"` outside the prelude.
     BuiltinOutsidePrelude,
-    /// An `extern` whose ABI is a string trsh doesn't know, in `file`.
-    UnknownAbi { abi: Ustr, file: FileId },
+    /// An `extern` whose ABI is a string trsh doesn't know.
+    UnknownAbi(Ustr),
     /// An `extern` whose ABI string isn't plain text, as `"$abi"`.
     AbiNotText,
     /// An `extern` without an ABI, which would declare a program on `PATH`.
@@ -103,7 +103,7 @@ impl fmt::Display for LowerErrorKind {
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
             Self::BuiltinOutsidePrelude => builtin_outside_prelude(),
-            Self::UnknownAbi { abi, file } => unknown_abi(abi, file),
+            Self::UnknownAbi(abi) => unknown_abi(abi),
             Self::AbiNotText => abi_not_text(),
             Self::ExternWithoutAbi => extern_without_abi(),
         };
@@ -180,12 +180,11 @@ fn builtin_outside_prelude() -> String {
     "only the prelude may declare `extern \"builtin\"`: define a `cmd` or `fn` instead".to_owned()
 }
 
-fn unknown_abi(abi: Ustr, file: FileId) -> String {
-    let rule = match file {
-        FileId::Prelude => "the prelude's builtins must be declared `extern \"builtin\"`",
-        FileId::Script => "define a `cmd` or `fn` instead",
-    };
-    format!("`\"{abi}\"` is not an ABI trsh supports: {rule}")
+fn unknown_abi(abi: Ustr) -> String {
+    format!(
+        "`{:?}` is not an ABI trsh supports: the only one is `\"builtin\"`, for the prelude",
+        abi.as_str()
+    )
 }
 
 fn abi_not_text() -> String {

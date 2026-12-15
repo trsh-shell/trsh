@@ -297,14 +297,10 @@ impl<'t> Lowerer<'_> {
             AbiText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
             AbiText::Invalid(error) => return Err(error),
         };
-        let file = self.role.file();
-        let kind = match (abi_named(&text), file) {
+        let kind = match (abi_named(&text), self.role.file()) {
             (Some(Abi::Builtin), FileId::Prelude) => return Ok(Abi::Builtin),
             (Some(Abi::Builtin), FileId::Script) => LowerErrorKind::BuiltinOutsidePrelude,
-            (None, FileId::Prelude | FileId::Script) => LowerErrorKind::UnknownAbi {
-                abi: ustr(&text),
-                file,
-            },
+            (None, FileId::Prelude | FileId::Script) => LowerErrorKind::UnknownAbi(ustr(&text)),
         };
         Err(self.report(kind, range, None))
     }
