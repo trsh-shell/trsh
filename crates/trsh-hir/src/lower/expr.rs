@@ -190,7 +190,8 @@ impl<'t> Lowerer<'_> {
         self.alloc_expr(Expr::Call { callee, args }, expr.syntax())
     }
 
-    /// A call's callee, which must be the name of a `fn`: a function is not a value.
+    /// A call's callee, which must be the name of a `fn`: a function is not a value. Any other
+    /// callee is one error, and isn't lowered, so names inside it aren't resolved.
     fn lower_callee(&mut self, callee: ast::Expr<'t>) -> Result<DefId, ErrorEmitted> {
         let name = match callee {
             ast::Expr::Name(name) => name,

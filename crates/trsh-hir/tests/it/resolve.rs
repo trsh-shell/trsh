@@ -100,8 +100,8 @@ fn a_cmd_is_not_a_value() {
                     echo@prelude
                 let d#0 = <error>
                 echo@prelude ${<error>}
-            lower error 49..55: `deploy` is not defined here: a name must be declared before it is used
-            lower error 65..72: `deploy` is not defined here: a name must be declared before it is used
+            lower error 49..55: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            lower error 65..72: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
         "]],
     );
 }

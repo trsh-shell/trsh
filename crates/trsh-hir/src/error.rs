@@ -29,7 +29,9 @@ pub enum LowerErrorKind {
     /// A `fn`'s name used as a value, not called: a function is not a value.
     FnNotCalled(Ustr),
     /// A call of a name that is a variable or a global, not a `fn`.
-    NotAFn(Ustr),
+    NotAFn(Ustr, NotAFn),
+    /// A `cmd`'s name in an expression, as a value or called: a `cmd` runs as a command.
+    CmdInExpr(Ustr),
     /// A call of something other than a name, as `xs[0](1)`.
     CalleeNotAName,
     /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
@@ -65,6 +67,14 @@ pub enum LowerErrorKind {
     AbiNotText,
     /// An `extern` without an ABI, which would declare a program on `PATH`.
     ExternWithoutAbi,
+}
+
+/// What a name called is, if it is not a `fn`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotAFn {
+    Variable,
+    /// An `extern … let`.
+    Global,
 }
 
 /// What a definition is, as a message names it.
@@ -105,7 +115,8 @@ impl fmt::Display for LowerErrorKind {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
             Self::FnNotCalled(name) => fn_not_called(name),
-            Self::NotAFn(name) => not_a_fn(name),
+            Self::NotAFn(name, what) => not_a_fn(name, what),
+            Self::CmdInExpr(name) => cmd_in_expr(name),
             Self::CalleeNotAName => callee_not_a_name(),
             Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
@@ -131,11 +142,21 @@ fn undefined(name: Ustr) -> String {
 }
 
 fn fn_not_called(name: Ustr) -> String {
-    format!("`{name}` is a `fn` and must be called, as `{name}(…)`: a function is not a value")
+    format!("`{name}` is a `fn` and must be called: a function is not a value")
 }
 
-fn not_a_fn(name: Ustr) -> String {
-    format!("`{name}` is a variable, not a `fn`: only a `fn` can be called")
+fn not_a_fn(name: Ustr, what: NotAFn) -> String {
+    let what = match what {
+        NotAFn::Variable => "a variable",
+        NotAFn::Global => "a `let` global",
+    };
+    format!("`{name}` is {what}, not a `fn`: only a `fn` can be called")
+}
+
+fn cmd_in_expr(name: Ustr) -> String {
+    format!(
+        "`{name}` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$({name} …)`"
+    )
 }
 
 fn callee_not_a_name() -> String {

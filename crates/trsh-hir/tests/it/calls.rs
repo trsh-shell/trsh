@@ -51,18 +51,18 @@ fn a_fn_used_as_a_value() {
                 let same#3 = (<error> == <error>)
                 echo@prelude ${<error>} ${<error>} ${<error>} (<error>)
                 let z#4 = len@prelude(<error>)
-            lower error 49..50: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 65..66: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 72..73: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 88..89: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 94..95: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 114..115: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 119..120: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 130..132: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 134..136: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 141..142: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 146..147: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
-            lower error 165..166: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
+            lower error 49..50: `f` is a `fn` and must be called: a function is not a value
+            lower error 65..66: `f` is a `fn` and must be called: a function is not a value
+            lower error 72..73: `f` is a `fn` and must be called: a function is not a value
+            lower error 88..89: `f` is a `fn` and must be called: a function is not a value
+            lower error 94..95: `f` is a `fn` and must be called: a function is not a value
+            lower error 114..115: `f` is a `fn` and must be called: a function is not a value
+            lower error 119..120: `f` is a `fn` and must be called: a function is not a value
+            lower error 130..132: `f` is a `fn` and must be called: a function is not a value
+            lower error 134..136: `f` is a `fn` and must be called: a function is not a value
+            lower error 141..142: `f` is a `fn` and must be called: a function is not a value
+            lower error 146..147: `f` is a `fn` and must be called: a function is not a value
+            lower error 165..166: `f` is a `fn` and must be called: a function is not a value
         "#]],
     );
 }
@@ -85,7 +85,73 @@ fn a_fn_returned() {
                 return <error>
             cmd main@d2
                 echo@prelude (g@d1())
-            lower error 38..39: `f` is a `fn` and must be called, as `f(…)`: a function is not a value
+            lower error 38..39: `f` is a `fn` and must be called: a function is not a value
+        "]],
+    );
+}
+
+#[test]
+fn a_prelude_fn_used_as_a_value() {
+    check(
+        "let g = len\n",
+        &expect![[r"
+        cmd main@d0
+            let g#0 = <error>
+        lower error 21..24: `len` is a `fn` and must be called: a function is not a value
+    "]],
+    );
+}
+
+#[test]
+fn a_cmd_in_an_expression() {
+    check_file(
+        indoc! {"
+            cmd deploy
+                echo hi
+            cmd main
+                let g = deploy
+                let h = deploy(1)
+                let e = echo
+                cmd sub
+                    echo hi
+                echo (sub()) $sub
+        "},
+        &expect![[r"
+            cmd deploy@d0
+                echo@prelude hi
+            cmd main@d1
+                let g#0 = <error>
+                let h#1 = <error>(1)
+                let e#2 = <error>
+                cmd sub@d2
+                    echo@prelude hi
+                echo@prelude (<error>()) ${<error>}
+            lower error 44..50: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            lower error 63..69: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            lower error 85..89: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
+            lower error 128..131: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
+            lower error 135..139: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_calls_a_sibling_that_captures() {
+    check(
+        indoc! {"
+            let x = 1
+            fn f()
+                return x
+            fn g()
+                return f()
+        "},
+        &expect![[r"
+            cmd main@d0
+                let x#0 = 1
+                fn f@d1()  [captures x#0]
+                    return x#0
+                fn g@d2()
+                    return f@d1()
         "]],
     );
 }
@@ -117,7 +183,7 @@ fn a_call_of_a_variable() {
               related 48..49
             lower error 102..103: `i` is a variable, not a `fn`: only a `fn` can be called
               related 79..80
-            lower error 119..122: `env` is a variable, not a `fn`: only a `fn` can be called
+            lower error 119..122: `env` is a `let` global, not a `fn`: only a `fn` can be called
         "]],
     );
 }
