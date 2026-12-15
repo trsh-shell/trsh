@@ -77,15 +77,16 @@ fn misplaced_run(
         (_, Misplaced::Reported(cause)) => (cause, None),
     };
     let m = p.start();
-    let mut progress = Progress::default();
-    let mut outcome;
-    loop {
-        progress.advanced(p);
-        outcome = stmt_and_moved_block(p);
-        if end(p) || ends_run(body, line_kind(p)) {
-            break;
+    let outcome = p.misplaced(|p| {
+        let mut progress = Progress::default();
+        loop {
+            progress.advanced(p);
+            let outcome = stmt_and_moved_block(p);
+            if end(p) || ends_run(body, line_kind(p)) {
+                break outcome;
+            }
         }
-    }
+    });
     m.complete_error(p, error);
     if let Some(error) = lost_block {
         p.extend_error(error);

@@ -4,7 +4,7 @@ use super::command::{self, WORD_PART};
 use super::{
     Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name,
 };
-use crate::parser::{CompletedMarker, Marker, Parser, Progress};
+use crate::parser::{CompletedMarker, Marker, Parser, Placement, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 
@@ -112,20 +112,23 @@ fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> Stmt {
 }
 
 /// Ends an `extern` declaration's line. A block under it is inside the declaration, in an
-/// `Error` node: part of the line's error if it ended in one, and otherwise the body it must
+/// `Error` node: part of the line's error if it ended in one, and otherwise the block it must
 /// not have, reported at the block's indentation. Either way the declaration keeps its name.
+/// On a line its block doesn't allow, a block under a clean line is left to the run of such
+/// lines, whose error it is part of.
 fn extern_end(p: &mut Parser) -> Outcome {
     let line = line_end(p);
     if !p.at(TokenKind::Indent) {
         return line.outcome();
     }
-    let cause = match line {
-        LineEnd::Clean => {
+    let cause = match (line, p.placement()) {
+        (LineEnd::Clean, Placement::Misplaced) => return Outcome::Clean,
+        (LineEnd::Clean, Placement::Allowed) => {
             let range = p.indentation_before(1);
             ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithBody))
         }
-        LineEnd::Error(cause) => cause,
-        LineEnd::Cut(cut) => ErrorCause::Lex(cut),
+        (LineEnd::Error(cause), _) => cause,
+        (LineEnd::Cut(cut), _) => ErrorCause::Lex(cut),
     };
     let m = p.start();
     block(p, Body::InError);

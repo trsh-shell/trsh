@@ -188,6 +188,122 @@ fn extern_in_a_cmd_block() {
     );
 }
 
+/// A misplaced `extern` with a block reports only where it is, as the block is part of that
+/// error. In a block inside the error, where an `extern` is allowed, its block is reported.
+#[test]
+fn misplaced_extern_with_a_block() {
+    check(
+        indoc! {r#"
+            if x
+                extern "builtin" fn f(x)
+                    return 1
+                cmd c
+                    extern "builtin" fn g(x)
+                        return 2
+        "#},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  IfStmt
+                    IfKw "if"
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      Error -> parse error 0
+                        ExternFn
+                          ExternKw "extern"
+                          Whitespace " "
+                          DqString
+                            DoubleQuote "\""
+                            StrText "builtin"
+                            DoubleQuote "\""
+                          Whitespace " "
+                          FnKw "fn"
+                          Whitespace " "
+                          Name
+                            Ident "f"
+                          ParamList
+                            LParen "("
+                            Param
+                              Name
+                                Ident "x"
+                            RParen ")"
+                          Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          ReturnStmt
+                            ReturnKw "return"
+                            Whitespace " "
+                            Literal
+                              Int "1"
+                            Newline "\n"
+                          Dedent ""
+                        Whitespace "        "
+                        CmdDef
+                          CmdKw "cmd"
+                          Whitespace " "
+                          CmdName
+                            SigName "c"
+                            WordEnd ""
+                          Signature
+                          Newline "\n"
+                          Block
+                            Indent ""
+                            Whitespace "            "
+                            ExternFn
+                              ExternKw "extern"
+                              Whitespace " "
+                              DqString
+                                DoubleQuote "\""
+                                StrText "builtin"
+                                DoubleQuote "\""
+                              Whitespace " "
+                              FnKw "fn"
+                              Whitespace " "
+                              Name
+                                Ident "g"
+                              ParamList
+                                LParen "("
+                                Param
+                                  Name
+                                    Ident "x"
+                                RParen ")"
+                              Newline "\n"
+                              Error -> parse error 1
+                                Block
+                                  Indent ""
+                                  Whitespace "                "
+                                  ReturnStmt
+                                    ReturnKw "return"
+                                    Whitespace " "
+                                    Literal
+                                      Int "2"
+                                    Newline "\n"
+                                  Dedent ""
+                            Dedent ""
+                      Dedent ""
+                  Dedent ""
+            error 26..32: a definition must be at the top level or directly in a `cmd`, not in another block
+            error 123..139: an `extern` declaration must not have a body: what it declares is defined elsewhere
+        "#]],
+    );
+}
+
 #[test]
 fn extern_in_another_block() {
     check(

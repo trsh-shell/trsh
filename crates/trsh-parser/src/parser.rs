@@ -43,6 +43,14 @@ index_vec::define_index_type! {
     MAX_INDEX = u32::MAX as usize;
 }
 
+/// Whether the lines being parsed are ones their block doesn't allow, in an `Error` node that
+/// stands for that, so a block under one of them is part of the error and reports nothing more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Placement {
+    Allowed,
+    Misplaced,
+}
+
 /// A construct the parser is inside of, that the lexer counts toward its nesting budget.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Nest {
@@ -80,6 +88,8 @@ pub(crate) struct Parser {
     last_error_node: Option<ErrorNodeEnd>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
+    /// Whether the lines being parsed are ones their block doesn't allow.
+    placement: Placement,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
     open: IndexVec<OpenIdx, Reach>,
     /// The recursion level the parser is at.
@@ -218,6 +228,7 @@ impl Parser {
             mark: None,
             last_error_node: None,
             nesting: Vec::new(),
+            placement: Placement::Allowed,
             open: IndexVec::new(),
             level: Level {
                 depth: 1,
@@ -358,14 +369,38 @@ impl Parser {
 
     // Nesting
 
-    /// Parses a block, from its `Indent`, one level deeper.
+    /// Parses a block, from its `Indent`, one level deeper. Its lines are placed as its own
+    /// header allows, whatever the lines around it.
     pub(crate) fn in_block<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
         debug_assert!(self.at(TokenKind::Indent), "a block starts at an Indent");
         assert!(
             self.level.depth <= MAX_NESTING,
             "blocks nest only in blocks, which the lexer keeps within MAX_NESTING"
         );
-        self.nested(Nest::Block, |p| p.next_level(parse))
+        self.placed(Placement::Allowed, |p| {
+            p.nested(Nest::Block, |p| p.next_level(parse))
+        })
+    }
+
+    /// Parses lines their block doesn't allow, which an `Error` node reported already.
+    pub(crate) fn misplaced<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
+        self.placed(Placement::Misplaced, parse)
+    }
+
+    /// Whether the lines being parsed are ones their block doesn't allow.
+    pub(crate) fn placement(&self) -> Placement {
+        self.placement
+    }
+
+    fn placed<T>(&mut self, placement: Placement, parse: impl FnOnce(&mut Parser) -> T) -> T {
+        let outer = std::mem::replace(&mut self.placement, placement);
+        let parsed = parse(self);
+        assert_eq!(
+            self.placement, placement,
+            "placements are left innermost first"
+        );
+        self.placement = outer;
+        parsed
     }
 
     /// Parses a bracketed construct closed by `closer`, from its opener, one bracket deeper.
