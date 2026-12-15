@@ -55,7 +55,7 @@ pub enum LowerErrorKind {
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
-    /// An int literal past `i64`.
+    /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
     MissingMain,
@@ -210,7 +210,7 @@ fn fd_too_large() -> String {
 }
 
 fn int_too_large() -> String {
-    format!("an int must be at most {}", i64::MAX)
+    format!("an int must be between {} and {}", i64::MIN, i64::MAX)
 }
 
 fn missing_main() -> String {

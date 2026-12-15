@@ -1,8 +1,5 @@
 //! Lowering expressions and strings.
 
-use std::num::IntErrorKind;
-use std::ops::Range;
-
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
@@ -263,32 +260,20 @@ impl<'t> Lowerer<'_> {
 
     fn lower_literal(&mut self, literal: ast::Literal<'t>) -> Expr {
         let token = literal.token();
-        let literal = match token.kind() {
-            LiteralKind::Int => return self.lower_int(token.text(), token.range()),
-            LiteralKind::Float => Literal::Float(token.text().into()),
-            LiteralKind::True => Literal::Bool(true),
-            LiteralKind::False => Literal::Bool(false),
-            LiteralKind::Null => Literal::Null,
-        };
-        Expr::Literal(literal)
+        match token.kind() {
+            LiteralKind::Int => self.lower_int(token.text(), token.range().start),
+            LiteralKind::Float => Expr::Literal(Literal::Float(token.text().into())),
+            LiteralKind::True => Expr::Literal(Literal::Bool(true)),
+            LiteralKind::False => Expr::Literal(Literal::Bool(false)),
+            LiteralKind::Null => Expr::Literal(Literal::Null),
+        }
     }
 
-    /// The int literal `digits`, at `range`; reported if it is too large.
-    fn lower_int(&mut self, digits: &str, range: Range<u32>) -> Expr {
-        assert!(
-            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
-            "an int literal is digits: {digits:?}"
-        );
-        match digits.parse() {
+    /// The int literal `digits`, at `start`; reported if it is too large.
+    fn lower_int(&mut self, digits: &str, start: u32) -> Expr {
+        match self.lower_digits(digits, start, LowerErrorKind::IntTooLarge) {
             Ok(int) => Expr::Literal(Literal::Int(int)),
-            Err(error) => {
-                assert_eq!(
-                    *error.kind(),
-                    IntErrorKind::PosOverflow,
-                    "digits only fail to parse by overflowing"
-                );
-                Expr::Err(self.report(LowerErrorKind::IntTooLarge, range, None))
-            }
+            Err(error) => Expr::Err(error),
         }
     }
 

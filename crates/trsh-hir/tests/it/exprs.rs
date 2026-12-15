@@ -27,6 +27,16 @@ fn int_literal_range() {
             let min = -9223372036854775808
             let s = "n${9223372036854775808}"
             echo (9223372036854775808) 9223372036854775808
+            echo a${9223372036854775808}b
+            let xs = [1, 9223372036854775808]
+            let m = {k: 9223372036854775808}
+            let i = xs[9223372036854775808]
+            set xs[9223372036854775808] = 1
+            let f = 9223372036854775808.5
+            fn g(a = 9223372036854775808)
+                return a
+            cmd c --n=9223372036854775808
+                echo $n
         "#},
         &expect![[r#"
             cmd main@d0
@@ -37,12 +47,28 @@ fn int_literal_range() {
                 let min#4 = (-<error>)
                 let s#5 = "n${<error>}"
                 echo@prelude (<error>) 9223372036854775808
-            lower error 58..77: an int must be at most 9223372036854775807
-            lower error 93..123: an int must be at most 9223372036854775807
-            lower error 142..161: an int must be at most 9223372036854775807
-            lower error 181..200: an int must be at most 9223372036854775807
-            lower error 217..236: an int must be at most 9223372036854775807
-            lower error 249..268: an int must be at most 9223372036854775807
+                echo@prelude a${<error>}b
+                let xs#6 = [1, <error>]
+                let m#7 = {"k": <error>}
+                let i#8 = xs#6[<error>]
+                set xs#6[<error>] = 1
+                let f#9 = 9223372036854775808.5
+                fn g@d1(a#10 = <error>)
+                    return a#10
+                cmd c@d2 --n:n#11=9223372036854775808
+                    echo@prelude ${n#11}
+            lower error 58..77: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 93..123: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 142..161: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 181..200: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 217..236: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 249..268: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 302..321: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 341..360: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 378..397: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 414..433: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 446..465: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error 518..537: an int must be between -9223372036854775808 and 9223372036854775807
         "#]],
     );
 }

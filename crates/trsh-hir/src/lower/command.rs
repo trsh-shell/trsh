@@ -168,16 +168,9 @@ impl<'t> Lowerer<'_> {
 
     /// The file descriptor `digits`, at `start`, names; reported if it is too large.
     fn fd(&mut self, digits: &str, start: u32) -> Fd {
-        assert!(
-            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
-            "a file descriptor is digits: {digits:?}"
-        );
-        match digits.parse() {
+        match self.lower_digits(digits, start, LowerErrorKind::FdTooLarge) {
             Ok(fd) => Fd::Number(fd),
-            Err(_) => {
-                let range = start..start + digits.len() as u32;
-                Fd::Err(self.report(LowerErrorKind::FdTooLarge, range, None))
-            }
+            Err(error) => Fd::Err(error),
         }
     }
 
