@@ -156,6 +156,26 @@ fn an_extern_used_above_it_in_a_cmd_block() {
     );
 }
 
+/// A local `extern let` is in scope from where it is declared, and a use above it says what it
+/// is.
+#[test]
+fn an_extern_let_used_above_it_in_a_cmd_block() {
+    check(
+        indoc! {r#"
+            echo $g
+            extern "builtin" let g
+        "#},
+        &expect![[r#"
+            cmd main@d0
+                echo@prelude ${<error>}
+                extern <error> let g@d1
+            lower error 18..20: `g` is defined below: a `let` global in a `cmd` must be defined before it is used
+              related 46..47
+            lower error 32..41: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+        "#]],
+    );
+}
+
 #[test]
 fn an_extern_defined_twice() {
     check_file(

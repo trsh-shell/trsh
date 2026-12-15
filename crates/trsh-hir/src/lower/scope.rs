@@ -193,7 +193,10 @@ impl Lowerer<'_> {
                 })
             })?;
         Some(Unresolved {
-            kind: LowerErrorKind::DefinedBelow { name, namespace },
+            kind: LowerErrorKind::DefinedBelow {
+                name,
+                what: slot.kind.what(),
+            },
             related: Some(slot.name_range.clone()),
         })
     }

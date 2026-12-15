@@ -6,7 +6,6 @@ use std::ops::Range;
 use trsh_diag::DiagId;
 use ustr::Ustr;
 
-use crate::hir::Namespace;
 use crate::ids::LowerErrorIdx;
 
 /// A lowering error, by its index in [`Lowered::errors`](crate::Lowered::errors).
@@ -26,8 +25,8 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
-    /// A use of a `cmd` or `fn` above its definition in a `cmd`'s block.
-    DefinedBelow { name: Ustr, namespace: Namespace },
+    /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
+    DefinedBelow { name: Ustr, what: DefWhat },
     /// A second definition of one name, in one namespace, in one place; `first` is what the
     /// first one is.
     DefinedTwice {
@@ -98,7 +97,7 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
-            Self::DefinedBelow { name, namespace } => defined_below(name, namespace),
+            Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name, mutation) => not_a_variable(name, mutation),
@@ -121,28 +120,26 @@ fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
 }
 
-fn defined_below(name: Ustr, namespace: Namespace) -> String {
-    let what = def_keyword(namespace);
+fn defined_below(name: Ustr, what: DefWhat) -> String {
     let message = format!(
-        "`{name}` is defined below: a `{what}` in a `cmd` must be defined before it is used"
+        "`{name}` is defined below: {} in a `cmd` must be defined before it is used",
+        def_what(what)
     );
-    match namespace {
-        Namespace::Value => message,
-        Namespace::Command => format!("{message}; to run the program, write `env {name}`"),
+    match what {
+        DefWhat::Fn | DefWhat::Global => message,
+        DefWhat::Cmd => format!("{message}; to run the program, write `env {name}`"),
     }
 }
 
 fn defined_twice(name: Ustr, first: DefWhat, place: DefPlace) -> String {
-    let what = match first {
-        DefWhat::Cmd => "a `cmd`",
-        DefWhat::Fn => "a `fn`",
-        DefWhat::Global => "a `let` global",
-    };
     let (here, rule) = match place {
         DefPlace::File => ("the script already defines", "at the top level"),
         DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
     };
-    format!("{here} {what} named `{name}`: names must be unique {rule}")
+    format!(
+        "{here} {} named `{name}`: names must be unique {rule}",
+        def_what(first)
+    )
 }
 
 fn bound_twice(name: Ustr) -> String {
@@ -205,10 +202,11 @@ fn extern_without_abi() -> String {
     "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
 }
 
-fn def_keyword(namespace: Namespace) -> &'static str {
-    match namespace {
-        Namespace::Value => "fn",
-        Namespace::Command => "cmd",
+fn def_what(what: DefWhat) -> &'static str {
+    match what {
+        DefWhat::Cmd => "a `cmd`",
+        DefWhat::Fn => "a `fn`",
+        DefWhat::Global => "a `let` global",
     }
 }
 
