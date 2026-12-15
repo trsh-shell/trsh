@@ -2,7 +2,7 @@
 //! and commands.
 
 use index_vec::IndexVec;
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
@@ -40,7 +40,7 @@ pub enum Namespace {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Def {
     /// The name, as written: a `cmd`'s keeps its dashes, as `deploy-prod`.
-    pub name: Result<Ustr, ErrorGuaranteed>,
+    pub name: Result<Ustr, ErrorEmitted>,
     pub kind: DefKind,
     /// The `cmd` whose block holds this one; `None` at the top level.
     pub parent: Option<DefId>,
@@ -60,7 +60,7 @@ pub enum DefKind {
     /// A `cmd`: its signature, whose defaults are in its body.
     Cmd(Signature),
     /// A `fn`: its parameters, whose defaults are in its body.
-    Fn(Result<Box<[Param]>, ErrorGuaranteed>),
+    Fn(Result<Box<[Param]>, ErrorEmitted>),
     /// A variable declared `extern … let`, as the prelude's `env`, which `set` and `unset`
     /// can change outside a `fn`.
     Global,
@@ -79,9 +79,9 @@ impl DefKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Code {
     /// Its block: a definition's, or a `default` block's.
-    Block(Result<Block, ErrorGuaranteed>),
+    Block(Result<Block, ErrorEmitted>),
     /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
-    Extern(Result<Abi, ErrorGuaranteed>),
+    Extern(Result<Abi, ErrorEmitted>),
 }
 
 /// What implements an `extern` declaration.
@@ -134,7 +134,7 @@ pub enum BodyKind {
     /// A `default` block, in a definition.
     Default {
         def: DefId,
-        block: Result<Block, ErrorGuaranteed>,
+        block: Result<Block, ErrorEmitted>,
     },
 }
 
@@ -160,31 +160,31 @@ pub struct Block {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stmt {
     Let {
-        binding: Result<BindingId, ErrorGuaranteed>,
+        binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,
     },
     Set {
-        place: Result<PlaceId, ErrorGuaranteed>,
+        place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
     },
     Unset {
-        place: Result<PlaceId, ErrorGuaranteed>,
+        place: Result<PlaceId, ErrorEmitted>,
     },
     Expr(ExprId),
     Command(CommandLine),
     /// `if`, then `elif`s: one branch each, in order.
     If {
         branches: Box<[Branch]>,
-        else_block: Option<Result<Block, ErrorGuaranteed>>,
+        else_block: Option<Result<Block, ErrorEmitted>>,
     },
     For {
-        binding: Result<BindingId, ErrorGuaranteed>,
+        binding: Result<BindingId, ErrorEmitted>,
         iterable: ExprId,
-        block: Result<Block, ErrorGuaranteed>,
+        block: Result<Block, ErrorEmitted>,
     },
     While {
         condition: ExprId,
-        block: Result<Block, ErrorGuaranteed>,
+        block: Result<Block, ErrorEmitted>,
     },
     Return(Option<ExprId>),
     /// A `cmd` or `fn`, in its block's scope from here on.
@@ -196,7 +196,7 @@ pub enum Stmt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Branch {
     pub condition: ExprId,
-    pub block: Result<Block, ErrorGuaranteed>,
+    pub block: Result<Block, ErrorEmitted>,
 }
 
 /// A `cmd`'s parameters.
@@ -210,16 +210,16 @@ pub enum SigParam {
     /// `stage`
     Positional(SigName),
     /// `...hosts`
-    Rest(Result<SigName, ErrorGuaranteed>),
+    Rest(Result<SigName, ErrorEmitted>),
     /// `-v/--verbose`
     Switch {
         short: Option<Ustr>,
-        long: Result<SigName, ErrorGuaranteed>,
+        long: Result<SigName, ErrorEmitted>,
     },
     /// `-r/--region=us-east-1`
     Option {
         short: Option<Ustr>,
-        long: Result<SigName, ErrorGuaranteed>,
+        long: Result<SigName, ErrorEmitted>,
         /// `None` for `--sep=`, whose default is the empty string.
         default: Option<Word>,
     },
@@ -235,7 +235,7 @@ pub struct SigName {
 /// A `fn`'s parameter.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Param {
-    pub binding: Result<BindingId, ErrorGuaranteed>,
+    pub binding: Result<BindingId, ErrorEmitted>,
     pub default: Option<ExprId>,
 }
 
@@ -246,7 +246,7 @@ pub enum Place {
     Root(PlaceRoot),
     Field {
         base: PlaceId,
-        field: Result<Ustr, ErrorGuaranteed>,
+        field: Result<Ustr, ErrorEmitted>,
     },
     Index {
         base: PlaceId,
@@ -258,7 +258,7 @@ pub enum Place {
 pub enum PlaceRoot {
     Local(BindingId),
     Global(DefId),
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }
 
 /// A command line: pipelines joined by `||`.
@@ -277,7 +277,7 @@ pub struct Pipeline {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Command {
     pub env_assigns: Box<[EnvAssign]>,
-    pub head: Result<Head, ErrorGuaranteed>,
+    pub head: Result<Head, ErrorEmitted>,
     /// The arguments after the head, redirects aside.
     pub args: Box<[ArgId]>,
     /// Every redirect, in source order, those misplaced before the head included.
@@ -314,7 +314,7 @@ pub enum CommandRes {
     /// Not a definition in scope: a program found on `PATH` when it runs.
     External(Ustr),
     /// A name that can't be resolved.
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }
 
 /// What a name in an expression, or a `$name`, is.
@@ -355,14 +355,14 @@ pub enum WordPart {
     Quoted(Box<str>),
     /// `$name`, `$(…)` or `${…}`, alone or in a string.
     Expr(ExprId),
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Redirect {
     pub op: RedirectOp,
     /// `None` for `N>&M`, which has none.
-    pub target: Option<Result<ArgId, ErrorGuaranteed>>,
+    pub target: Option<Result<ArgId, ErrorEmitted>>,
 }
 
 /// A redirect's operator, with the file descriptors it names or implies.
@@ -386,19 +386,19 @@ pub enum RedirectOp {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fd {
     Number(u32),
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Expr {
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
     Literal(Literal),
     /// A bare name, or a `$name` in an expression, a word or a string.
     Name(ValueRes),
     /// A string, `"…"` or `'…'`, or a map's bare key.
     String(Box<[StringPart]>),
     /// `$(…)`
-    Subst(Result<CommandLine, ErrorGuaranteed>),
+    Subst(Result<CommandLine, ErrorEmitted>),
     List(Box<[ExprId]>),
     ListComp {
         element: ExprId,
@@ -427,7 +427,7 @@ pub enum Expr {
     },
     Field {
         base: ExprId,
-        field: Result<Ustr, ErrorGuaranteed>,
+        field: Result<Ustr, ErrorEmitted>,
     },
     Index {
         base: ExprId,
@@ -454,13 +454,13 @@ pub enum StringPart {
     Text(Box<str>),
     /// `$name`, `$(…)` or `${…}`.
     Expr(ExprId),
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CompClause {
     For {
-        binding: Result<BindingId, ErrorGuaranteed>,
+        binding: Result<BindingId, ErrorEmitted>,
         iterable: ExprId,
     },
     If(ExprId),
@@ -481,5 +481,5 @@ pub enum CallArg {
         name: Ustr,
         value: ExprId,
     },
-    Err(ErrorGuaranteed),
+    Err(ErrorEmitted),
 }

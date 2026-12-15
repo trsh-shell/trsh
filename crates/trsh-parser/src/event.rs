@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use index_vec::{IndexSlice, IndexVec};
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_lexer::{LexErrorId, Token, TokenIdx, TokenKind};
 
 use crate::parser::MAX_TREE_DEPTH;
@@ -100,10 +100,10 @@ pub enum ErrorCause {
 impl ErrorCause {
     /// The proof the error was emitted, for what a later phase builds from it, as a view's
     /// missing piece.
-    pub fn guaranteed(self) -> ErrorGuaranteed {
+    pub fn emitted(self) -> ErrorEmitted {
         match self {
-            ErrorCause::Lex(error) => error.guaranteed(),
-            ErrorCause::Parse(error) => error.guaranteed(),
+            ErrorCause::Lex(error) => error.emitted(),
+            ErrorCause::Parse(error) => error.emitted(),
         }
     }
 }

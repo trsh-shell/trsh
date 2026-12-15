@@ -161,7 +161,7 @@ fn a_missing_node_leads_to_its_diagnostic() {
         panic!("a missing expression is the parser's error");
     };
     expect!["expected an expression, found the end of the line"].assert_eq(&error.to_string());
-    let _: trsh_diag::ErrorGuaranteed = cause.guaranteed();
+    let _: trsh_diag::ErrorEmitted = cause.emitted();
 }
 
 #[test]

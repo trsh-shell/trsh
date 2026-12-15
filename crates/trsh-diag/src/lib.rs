@@ -1,6 +1,6 @@
 //! Diagnostics, and proof that one was emitted.
 //!
-//! An error token, node or value is built from an [`ErrorGuaranteed`], as rustc does with its
+//! An error token, node or value is built from an [`ErrorEmitted`], as rustc does with its
 //! `ErrorGuaranteed`. Only [`Diagnostics::emit`] makes one, and a collector that has emitted
 //! anything must be [finished](Diagnostics::finish) into the phase's result: dropping it
 //! panics. So every error built in a phase has a diagnostic in that phase's result, and code
@@ -15,7 +15,7 @@ use index_vec::{Idx, IndexSlice, IndexVec};
 /// Proof that a diagnostic was emitted. Its field is private, and only [`Diagnostics::emit`]
 /// makes one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ErrorGuaranteed(());
+pub struct ErrorEmitted(());
 
 /// A diagnostic emitted into a [`Diagnostics<I, D>`], by its index `I` there. Only emitting
 /// one makes an id, so an id is also proof that it was emitted. An `I` alone can be made by
@@ -23,7 +23,7 @@ pub struct ErrorGuaranteed(());
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DiagId<I> {
     index: I,
-    guaranteed: ErrorGuaranteed,
+    emitted: ErrorEmitted,
 }
 
 impl<I: Idx> DiagId<I> {
@@ -32,8 +32,8 @@ impl<I: Idx> DiagId<I> {
         self.index
     }
 
-    pub fn guaranteed(self) -> ErrorGuaranteed {
-        self.guaranteed
+    pub fn emitted(self) -> ErrorEmitted {
+        self.emitted
     }
 }
 
@@ -44,7 +44,7 @@ impl<I: Idx> DiagId<I> {
 pub struct Diagnostics<I: Idx, D> {
     emitted: IndexVec<I, D>,
     /// The proof made by the first emit, which ids handed out later share.
-    proof: Option<ErrorGuaranteed>,
+    proof: Option<ErrorEmitted>,
 }
 
 impl<I: Idx, D> Default for Diagnostics<I, D> {
@@ -62,11 +62,11 @@ impl<I: Idx, D> Diagnostics<I, D> {
     }
 
     /// Records `diagnostic`. The id it returns is the proof that it was emitted: this is the
-    /// one place an [`ErrorGuaranteed`] is made.
+    /// one place an [`ErrorEmitted`] is made.
     pub fn emit(&mut self, diagnostic: D) -> DiagId<I> {
         let index = self.emitted.push(diagnostic);
-        let guaranteed = *self.proof.get_or_insert(ErrorGuaranteed(()));
-        DiagId { index, guaranteed }
+        let emitted = *self.proof.get_or_insert(ErrorEmitted(()));
+        DiagId { index, emitted }
     }
 
     pub fn get(&self, id: DiagId<I>) -> &D {
@@ -104,7 +104,7 @@ impl<I: Idx, D> Drop for Diagnostics<I, D> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Emitted<I: Idx, D> {
     emitted: IndexVec<I, D>,
-    proof: Option<ErrorGuaranteed>,
+    proof: Option<ErrorEmitted>,
 }
 
 impl<I: Idx, D> Emitted<I, D> {
@@ -115,8 +115,8 @@ impl<I: Idx, D> Emitted<I, D> {
     /// Each diagnostic with its id, in the order they were emitted.
     pub fn with_ids(&self) -> impl Iterator<Item = (DiagId<I>, &D)> {
         self.emitted.iter_enumerated().map(|(index, diagnostic)| {
-            let guaranteed = self.proof.expect("a diagnostic was emitted");
-            (DiagId { index, guaranteed }, diagnostic)
+            let emitted = self.proof.expect("a diagnostic was emitted");
+            (DiagId { index, emitted }, diagnostic)
         })
     }
 

@@ -1,6 +1,6 @@
 //! Lowering blocks, statements and places.
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
@@ -41,10 +41,10 @@ impl<'t> Lowerer<'_> {
     pub(super) fn lower_block(
         &mut self,
         block: Required<'t, ast::Block<'t>>,
-    ) -> Result<Block, ErrorGuaranteed> {
+    ) -> Result<Block, ErrorEmitted> {
         match block {
             Required::Present(block) => Ok(self.lower_statements(block.statements())),
-            Required::Missing(missing) => Err(missing.guaranteed()),
+            Required::Missing(missing) => Err(missing.emitted()),
         }
     }
 
@@ -144,8 +144,8 @@ impl<'t> Lowerer<'_> {
         &mut self,
         name: Required<'t, ast::Name<'t>>,
         kind: BindingKind,
-    ) -> Result<BindingId, ErrorGuaranteed> {
-        let name = name.into_result().map_err(MissingPiece::guaranteed)?;
+    ) -> Result<BindingId, ErrorEmitted> {
+        let name = name.into_result().map_err(MissingPiece::emitted)?;
         Ok(self.declare(name_text(name), kind, name.syntax()))
     }
 
@@ -155,8 +155,8 @@ impl<'t> Lowerer<'_> {
         &mut self,
         place: Required<'t, ast::Place<'t>>,
         mutation: Mutation,
-    ) -> Result<PlaceId, ErrorGuaranteed> {
-        let place = place.into_result().map_err(MissingPiece::guaranteed)?;
+    ) -> Result<PlaceId, ErrorEmitted> {
+        let place = place.into_result().map_err(MissingPiece::emitted)?;
         Ok(self.lower_place_target(place.target(), mutation))
     }
 
@@ -167,7 +167,7 @@ impl<'t> Lowerer<'_> {
                 l.lower_place_root(text, name.syntax(), mutation, None)
             }
             ast::PlaceTarget::Var(var) => {
-                let reported = Some(var.guaranteed());
+                let reported = Some(var.emitted());
                 l.lower_place_root(var_name(var.name()), var.syntax(), mutation, reported)
             }
             ast::PlaceTarget::Field(field) => {
@@ -196,7 +196,7 @@ impl<'t> Lowerer<'_> {
         name: Ustr,
         node: SyntaxNode<'t>,
         mutation: Mutation,
-        reported: Option<ErrorGuaranteed>,
+        reported: Option<ErrorEmitted>,
     ) -> PlaceId {
         let root = match self.resolve_settable(name, mutation) {
             Ok(ValueRes::Local(binding)) => PlaceRoot::Local(binding),
@@ -227,11 +227,11 @@ pub(super) fn var_name(token: SyntaxToken<'_>) -> Ustr {
 }
 
 /// The text of an `Ident` piece, if it is there.
-pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorGuaranteed> {
+pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorEmitted> {
     piece
         .into_result()
         .map(|token| ustr(token.text()))
-        .map_err(MissingPiece::guaranteed)
+        .map_err(MissingPiece::emitted)
 }
 
 /// The definition a statement is, if it is one.

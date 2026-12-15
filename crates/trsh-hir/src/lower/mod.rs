@@ -25,7 +25,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use index_vec::{Idx, IndexVec};
-use trsh_diag::{Diagnostics, ErrorGuaranteed};
+use trsh_diag::{Diagnostics, ErrorEmitted};
 use trsh_syntax::ast::{self, AstNode, Required};
 use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxTree};
 use ustr::Ustr;
@@ -119,14 +119,14 @@ struct Lowerer<'p> {
 
 /// A definition, from when its block is entered until its statement is reached and lowered.
 struct DefSlot {
-    name: Result<Ustr, ErrorGuaranteed>,
+    name: Result<Ustr, ErrorEmitted>,
     /// Its name's range, or its missing name's.
     name_range: Range<u32>,
     kind: SlotKind,
     parent: Option<DefId>,
     /// The error reported for an earlier definition of its name in its block, if there is
     /// one. Such a duplicate never enters scope.
-    duplicate: Option<ErrorGuaranteed>,
+    duplicate: Option<ErrorEmitted>,
     /// Its kind and body, once lowered.
     lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.
@@ -356,7 +356,7 @@ impl<'t, 'p> Lowerer<'p> {
 
     /// The expression for a missing one.
     fn missing_expr(&mut self, missing: ast::MissingPiece<'t>) -> ExprId {
-        self.alloc_expr(Expr::Err(missing.guaranteed()), missing.node())
+        self.alloc_expr(Expr::Err(missing.emitted()), missing.node())
     }
 
     /// `expr`, or an error for it if it is missing.
@@ -374,13 +374,13 @@ impl<'t, 'p> Lowerer<'p> {
         kind: LowerErrorKind,
         range: Range<u32>,
         related: Option<Range<u32>>,
-    ) -> ErrorGuaranteed {
+    ) -> ErrorEmitted {
         let error = LowerError {
             range,
             kind,
             related,
         };
-        self.errors.emit(error).guaranteed()
+        self.errors.emit(error).emitted()
     }
 }
 

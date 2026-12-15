@@ -19,7 +19,7 @@
 //! back to the node or token it came from.
 //!
 //! A missing piece or an invalid token lowers to an error value made from the syntax tree's
-//! [`ErrorGuaranteed`](trsh_diag::ErrorGuaranteed), with no diagnostic of its own; lowering
+//! [`ErrorEmitted`](trsh_diag::ErrorEmitted), with no diagnostic of its own; lowering
 //! reports only the mistakes it finds, in [`Lowered::errors`].
 //!
 //! Lowering also simplifies, keeping a source for every id:
@@ -40,7 +40,7 @@ mod lower;
 mod prelude;
 mod source_map;
 
-use trsh_diag::{Emitted, ErrorGuaranteed};
+use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, Mutation};
 pub use hir::*;
@@ -65,7 +65,7 @@ pub struct LoweredFile {
 pub struct Lowered {
     pub script: File,
     /// The script's `cmd main`, which runs it; an error if it has none.
-    pub main: Result<DefId, ErrorGuaranteed>,
+    pub main: Result<DefId, ErrorEmitted>,
     pub source_map: SourceMap,
     pub errors: Emitted<LowerErrorIdx, LowerError>,
 }

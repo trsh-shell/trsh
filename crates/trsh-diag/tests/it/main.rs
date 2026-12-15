@@ -18,7 +18,7 @@ fn ids_name_what_was_emitted() {
     assert_eq!(*diagnostics.get(first), "first");
     *diagnostics.get_mut(second) = "changed";
     assert_eq!(*diagnostics.get(second), "changed");
-    assert_eq!(first.guaranteed(), second.guaranteed());
+    assert_eq!(first.emitted(), second.emitted());
     diagnostics.finish();
 }
 

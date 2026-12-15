@@ -4,7 +4,7 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
@@ -27,7 +27,7 @@ type FirstDefs = HashMap<(Namespace, Ustr), LocalDefId>;
 /// A switch's or an option's flags, lowered.
 struct Flags {
     short: Option<Ustr>,
-    long: Result<SigName, ErrorGuaranteed>,
+    long: Result<SigName, ErrorEmitted>,
 }
 
 /// A signature being lowered: the `cmd` it is of, the names it has bound so far, and its short
@@ -85,7 +85,7 @@ impl<'t> Lowerer<'_> {
     /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
     /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
     /// start, the first place a reader looks.
-    pub(super) fn main(&mut self) -> Result<DefId, ErrorGuaranteed> {
+    pub(super) fn main(&mut self) -> Result<DefId, ErrorEmitted> {
         let main = ustr("main");
         let mut unnamed_cmd = None;
         let mut fn_main = None;
@@ -119,7 +119,7 @@ impl<'t> Lowerer<'_> {
     ) -> LocalDefId {
         let (name, name_range) = match name {
             Required::Present((name, node)) => (Ok(name), node.range()),
-            Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
+            Required::Missing(missing) => (Err(missing.emitted()), missing.node().range()),
         };
         if let Some(parent) = self.def {
             assert!(
@@ -248,7 +248,7 @@ impl<'t> Lowerer<'_> {
         let params = params
             .into_result()
             .map(|params| self.lower_params(params))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted);
         DefKind::Fn(params)
     }
 
@@ -284,7 +284,7 @@ impl<'t> Lowerer<'_> {
         &mut self,
         node: SyntaxNode<'t>,
         abi: Option<ast::Abi<'t>>,
-    ) -> Result<Abi, ErrorGuaranteed> {
+    ) -> Result<Abi, ErrorEmitted> {
         let Some(abi) = abi else {
             let range = node
                 .first_child_token(TokenKind::ExternKw)
@@ -330,7 +330,7 @@ impl<'t> Lowerer<'_> {
                     .name()
                     .into_result()
                     .map(|name| self.bind_sig_name(name, &mut sig.bound))
-                    .map_err(MissingPiece::guaranteed),
+                    .map_err(MissingPiece::emitted),
             ),
             ast::SigParam::Switch(param) => {
                 let flags = self.lower_flags(param.syntax(), param.short(), param.long(), sig);
@@ -367,7 +367,7 @@ impl<'t> Lowerer<'_> {
         sig: &mut SigLowering,
     ) -> Flags {
         let short = short.map(|token| (ustr(token.text()), token.range()));
-        let long = long.into_result().map_err(MissingPiece::guaranteed);
+        let long = long.into_result().map_err(MissingPiece::emitted);
         let flags = short
             .iter()
             .cloned()
@@ -397,7 +397,7 @@ impl<'t> Lowerer<'_> {
     fn flag_conflict(
         &self,
         short: Option<&(Ustr, Range<u32>)>,
-        long: &Result<SyntaxToken<'t>, ErrorGuaranteed>,
+        long: &Result<SyntaxToken<'t>, ErrorEmitted>,
         flags: &[(Ustr, Range<u32>)],
         sig: &SigLowering,
     ) -> Option<(LowerErrorKind, Range<u32>)> {
@@ -461,7 +461,7 @@ impl<'t> Lowerer<'_> {
             .name()
             .into_result()
             .map(|name| self.bind_param(name_text(name), BindingKind::Param, name.syntax(), bound))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted);
         Param { binding, default }
     }
 
@@ -522,7 +522,7 @@ enum AbiText {
     /// Code, as `$abi` or `${…}`, which an ABI must not be.
     Code,
     /// An invalid token, which this error reports.
-    Invalid(ErrorGuaranteed),
+    Invalid(ErrorEmitted),
 }
 
 fn abi_text(abi: ast::Abi<'_>) -> AbiText {
@@ -540,7 +540,7 @@ fn abi_text(abi: ast::Abi<'_>) -> AbiText {
             ast::StringPart::Var(_) | ast::StringPart::Subst(_) | ast::StringPart::Interp(_) => {
                 return AbiText::Code;
             }
-            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.guaranteed()),
+            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.emitted()),
         }
     }
     AbiText::Text(text)

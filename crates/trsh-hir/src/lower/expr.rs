@@ -1,6 +1,6 @@
 //! Lowering expressions and strings.
 
-use trsh_diag::ErrorGuaranteed;
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
@@ -21,7 +21,7 @@ impl<'t> Lowerer<'_> {
                 l.lower_name(ustr(token.text()), name.syntax(), None)
             }
             ast::Expr::Var(var) => {
-                l.lower_name(var_name(var.name()), var.syntax(), Some(var.guaranteed()))
+                l.lower_name(var_name(var.name()), var.syntax(), Some(var.emitted()))
             }
             ast::Expr::DqString(string) => l.lower_dq_string(string),
             ast::Expr::SqString(string) => l.lower_sq_string(string),
@@ -46,7 +46,7 @@ impl<'t> Lowerer<'_> {
         &mut self,
         name: Ustr,
         from: impl Into<SyntaxElement<'a>>,
-        reported: Option<ErrorGuaranteed>,
+        reported: Option<ErrorEmitted>,
     ) -> ExprId {
         let from = from.into();
         let expr = match self.resolve_value(name) {
@@ -198,7 +198,7 @@ impl<'t> Lowerer<'_> {
                 name: ustr(arg.name().name().text()),
                 value: self.lower_required_expr(arg.value()),
             },
-            Required::Missing(missing) => CallArg::Err(missing.guaranteed()),
+            Required::Missing(missing) => CallArg::Err(missing.emitted()),
         }
     }
 
@@ -209,7 +209,7 @@ impl<'t> Lowerer<'_> {
             .chain()
             .into_result()
             .map(|chain| self.lower_command_line(chain))
-            .map_err(MissingPiece::guaranteed);
+            .map_err(MissingPiece::emitted);
         self.alloc_expr(Expr::Subst(line), subst.syntax())
     }
 
@@ -244,7 +244,7 @@ impl<'t> Lowerer<'_> {
                     lowered.part(StringPart::Expr(self.lower_required_expr(interp.expr())));
                 }
                 ast::StringPart::Invalid(token) => {
-                    lowered.part(StringPart::Err(token.guaranteed()));
+                    lowered.part(StringPart::Err(token.emitted()));
                 }
             }
         }
