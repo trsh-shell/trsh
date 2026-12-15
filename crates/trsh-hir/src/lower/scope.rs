@@ -160,7 +160,9 @@ impl Lowerer<'_> {
                 LowerErrorKind::SetOutsideFn(name, mutation),
             )),
             Some(ValueRes::Def(def)) => Ok(ValueRes::Def(def)),
-            Some(ValueRes::Local(binding)) if self.sets_from_fn(self.bindings[binding].def) => {
+            Some(ValueRes::Local(binding))
+                if self.sets_from_fn(Some(self.bindings[binding].def)) =>
+            {
                 Err(Unresolved {
                     kind: LowerErrorKind::SetOutsideFn(name, mutation),
                     related: Some(self.source_map.bindings[binding].range()),
@@ -199,27 +201,22 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether setting a variable declared in `declared_in` here would set it from inside a
-    /// `fn` it is declared outside of: whether a `fn` is among the definitions from here out to
-    /// `declared_in`.
+    /// Whether setting a variable declared in `declared_in`, or outside every definition if
+    /// `None`, would set it from inside a `fn` it is declared outside of. A `fn` holds no
+    /// definitions, so that `fn` can only be the definition being lowered.
     fn sets_from_fn(&self, declared_in: Option<DefId>) -> bool {
-        let mut at = self.def;
-        while at != declared_in {
-            let def = at.expect("a variable in scope is declared in an enclosing definition");
-            let slot = &self.defs[def.local];
-            match slot.kind {
-                SlotKind::Fn => return true,
-                SlotKind::Cmd { .. } => at = slot.parent,
-            }
+        let def = self.def_lowered();
+        match self.defs[def.local].kind {
+            SlotKind::Fn => declared_in != Some(def),
+            SlotKind::Cmd { .. } => false,
         }
-        false
     }
 
     /// Records that the definition being lowered reads or sets `binding`, if it is declared
     /// outside it.
     fn note_capture(&mut self, binding: BindingId, access: Access) {
-        let Some(def) = self.def else { return };
-        if self.bindings[binding].def == Some(def) {
+        let def = self.def_lowered();
+        if self.bindings[binding].def == def {
             return;
         }
         self.defs[def.local]

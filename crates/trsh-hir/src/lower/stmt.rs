@@ -8,29 +8,27 @@ use ustr::{Ustr, ustr};
 use super::Lowerer;
 use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, PlaceId, StmtId};
+use crate::ids::{BindingId, DefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into.
-    pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) -> Block {
+    pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
         self.with_scope(|l| {
             l.hoist(items.clone());
-            let stmts = items.map(|item| l.lower_item(item)).collect();
+            for item in items {
+                l.lower_item(item);
+            }
             assert!(
                 l.top_scope().hoisted_all_reached(),
                 "every hoisted definition is lowered"
             );
-            Block { stmts }
-        })
+        });
     }
 
-    fn lower_item(&mut self, item: ast::Item<'t>) -> StmtId {
-        self.nested(|l| {
-            let (lowered, node) = match item {
-                ast::Item::Cmd(def) => (l.lower_cmd_def(def), def.syntax()),
-                ast::Item::Fn(def) => (l.lower_fn_def(def), def.syntax()),
-            };
-            l.alloc_stmt(lowered, node)
+    fn lower_item(&mut self, item: ast::Item<'t>) -> DefId {
+        self.nested(|l| match item {
+            ast::Item::Cmd(def) => l.lower_cmd_def(def),
+            ast::Item::Fn(def) => l.lower_fn_def(def),
         })
     }
 
@@ -76,8 +74,8 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Cmd(def) => l.lower_cmd_def(def),
-                ast::Stmt::Fn(def) => l.lower_fn_def(def),
+                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_cmd_def(def)),
+                ast::Stmt::Fn(def) => Stmt::Def(l.lower_fn_def(def)),
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
             l.alloc_stmt(lowered, stmt.syntax())
@@ -132,7 +130,9 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
-        let owner = BodyOwner::Default { def: self.def };
+        let owner = BodyOwner::Default {
+            def: self.def_lowered(),
+        };
         Stmt::Default(self.with_body(owner, |l| l.lower_block(block.block())))
     }
 

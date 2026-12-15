@@ -8,7 +8,8 @@ use ustr::Ustr;
 
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, PlaceId, StmtId};
 
-/// The definitions, bindings and bodies of one file: the script, or the prelude.
+/// The definitions, bindings and bodies of one file: the script, or the prelude. A script's
+/// top level holds only definitions, those with no parent, in the order of their ids.
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
     pub defs: IndexVec<LocalDefId, Def>,
@@ -41,7 +42,7 @@ pub struct Def {
     /// The name, as written: a `cmd`'s keeps its dashes, as `deploy-prod`.
     pub name: Result<Ustr, ErrorGuaranteed>,
     pub kind: DefKind,
-    /// The definition whose body holds this one, in any of its blocks; `None` at the top level.
+    /// The `cmd` whose block holds this one; `None` at the top level.
     pub parent: Option<DefId>,
     /// The definitions whose parent this one is, in the order they were hoisted. A `cmd`'s
     /// `cmd`s are its subcommands.
@@ -102,8 +103,8 @@ pub struct Binding {
     /// The name it is bound as: a flag's `--dry-run` binds `dry_run`.
     pub name: Ustr,
     pub kind: BindingKind,
-    /// The definition it is declared in; `None` at the top level.
-    pub def: Option<DefId>,
+    /// The definition it is declared in.
+    pub def: DefId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -120,17 +121,15 @@ pub enum BindingKind {
 /// What a body belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BodyOwner {
-    /// The script's top level.
-    Script,
     Def(DefId),
-    /// A `default` block, inside a definition or at the top level.
+    /// A `default` block, in a definition.
     Default {
-        def: Option<DefId>,
+        def: DefId,
     },
 }
 
-/// Code that runs as one unit, with its own arenas: the script's top level, a definition's
-/// body, a `default` block. Its statements, expressions, commands, arguments and places are
+/// Code that runs as one unit, with its own arenas: a definition's body, or a `default`
+/// block. Its statements, expressions, commands, arguments and places are
 /// indices into them, and only into them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {

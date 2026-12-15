@@ -157,9 +157,5 @@ fn sig_name(file: &mut File, def: DefId, spelling: &str) -> SigName {
 }
 
 fn bind(file: &mut File, def: DefId, name: Ustr, kind: BindingKind) -> BindingId {
-    file.bindings.push(Binding {
-        name,
-        kind,
-        def: Some(def),
-    })
+    file.bindings.push(Binding { name, kind, def })
 }

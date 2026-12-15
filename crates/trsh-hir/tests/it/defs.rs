@@ -3,7 +3,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::check;
+use crate::common::{check, check_file};
 
 #[test]
 fn hoisted_definitions_are_called_before_them() {
@@ -340,6 +340,113 @@ fn a_short_flag_twice_in_a_signature() {
               related 70..72
             lower error 149..156: `-w` is already a short flag here: each short flag must name one parameter
               related 141..143
+        "]],
+    );
+}
+
+/// `cmd main` runs the script; its subcommands are the script's.
+#[test]
+fn main_and_its_subcommands() {
+    check_file(
+        indoc! {"
+            cmd main stage
+                cmd rollback
+                    echo $stage
+                deploy $stage
+            cmd deploy to
+                echo $to
+            fn main()
+                return 1
+        "},
+        &expect![[r"
+            cmd main@d0 stage#0
+                cmd rollback@d3  [captures stage#0]
+                    echo@prelude ${stage#0}
+                deploy@d1 ${stage#0}
+            cmd deploy@d1 to#1
+                echo@prelude ${to#1}
+            fn main@d2()
+                return 1
+        "]],
+    );
+}
+
+#[test]
+fn a_script_without_main() {
+    check_file(
+        indoc! {"
+            cmd build
+                cmd main
+                    echo
+        "},
+        &expect![[r"
+            cmd build@d0
+                cmd main@d1
+                    echo@prelude
+            lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+        "]],
+    );
+}
+
+#[test]
+fn an_empty_script_has_no_main() {
+    check_file(
+        "",
+        &expect![[r"
+        lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+    "]],
+    );
+}
+
+/// A script of only statements is reported for them, and for having no `main`.
+#[test]
+fn a_script_of_statements_has_no_main() {
+    check_file(
+        "echo hi\n",
+        &expect![[r"
+        error 0..4: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`
+        lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+    "]],
+    );
+}
+
+#[test]
+fn main_must_be_a_cmd() {
+    check_file(
+        indoc! {"
+            fn main()
+                return 1
+            fn main()
+                return 2
+        "},
+        &expect![[r"
+            fn main@d0()
+                return 1
+            fn main@d1()
+                return 2
+            lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
+            lower error 26..30: this block already defines a `fn` named `main`: names must be unique in a block
+              related 3..7
+        "]],
+    );
+}
+
+#[test]
+fn main_defined_twice() {
+    check_file(
+        indoc! {"
+            cmd main
+                echo 1
+            cmd main
+                echo 2
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude 1
+            cmd main@d1
+                echo@prelude 2
+            lower error 24..28: this block already defines a `cmd` named `main`: names must be unique in a block
+              related 4..8
         "]],
     );
 }

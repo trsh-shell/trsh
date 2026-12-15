@@ -31,7 +31,11 @@ impl Lowered {
             indent: 0,
             bodies: 0,
         };
-        printer.body(self.root);
+        for (local, def) in self.script.defs.iter_enumerated() {
+            if def.parent.is_none() {
+                printer.def(DefId::script(local));
+            }
+        }
         assert_eq!(
             printer.bodies,
             self.script.bodies.len(),

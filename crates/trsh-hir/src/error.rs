@@ -39,6 +39,10 @@ pub enum LowerErrorKind {
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
+    /// A script with no `cmd main` and no `fn main`, reported at its start.
+    MissingMain,
+    /// A `fn main` in a script with no `cmd main`.
+    FnMain,
 }
 
 /// Which statement changes a place.
@@ -67,6 +71,8 @@ impl fmt::Display for LowerErrorKind {
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
+            Self::MissingMain => missing_main(),
+            Self::FnMain => fn_main(),
         };
         f.write_str(&message)
     }
@@ -114,6 +120,15 @@ fn flag_redefined(flag: Ustr) -> String {
 
 fn fd_too_large() -> String {
     format!("a file descriptor must be at most {}", u32::MAX)
+}
+
+fn missing_main() -> String {
+    "a script must define `cmd main`, which runs it: its signature parses the script's arguments"
+        .to_owned()
+}
+
+fn fn_main() -> String {
+    "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
 }
 
 fn keyword(mutation: Mutation) -> &'static str {

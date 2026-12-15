@@ -10,10 +10,10 @@ use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, SlotKind, script_def};
+use super::{DefSlot, Lowerer, SlotKind};
 use crate::error::LowerErrorKind;
 use crate::hir::{
-    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature, Stmt,
+    BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
 use crate::ids::{BindingId, DefId};
 
@@ -64,6 +64,26 @@ impl<'t> Lowerer<'_> {
         self.top_scope().set_hoisted(start..end);
     }
 
+    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none,
+    /// a `fn main` is reported at its name; with neither, the script is, at its start.
+    pub(super) fn main(&mut self) -> Result<DefId, ErrorGuaranteed> {
+        let main = ustr("main");
+        let mut fn_main = None;
+        for (local, slot) in self.defs.iter_enumerated() {
+            if slot.parent.is_some() || slot.name != Ok(main) {
+                continue;
+            }
+            match slot.kind {
+                SlotKind::Cmd { .. } => return Ok(DefId::script(local)),
+                SlotKind::Fn => fn_main = fn_main.or(Some(slot.name_range.clone())),
+            }
+        }
+        Err(match fn_main {
+            Some(range) => self.report(LowerErrorKind::FnMain, range, None),
+            None => self.report(LowerErrorKind::MissingMain, 0..0, None),
+        })
+    }
+
     fn hoist_def(
         &mut self,
         node: SyntaxNode<'t>,
@@ -74,6 +94,12 @@ impl<'t> Lowerer<'_> {
             Required::Present((name, node)) => (Ok(name), node.range()),
             Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
         };
+        if let Some(parent) = self.def {
+            assert!(
+                matches!(self.defs[parent.local].kind, SlotKind::Cmd { .. }),
+                "only a `cmd`'s block holds definitions"
+            );
+        }
         let slot = DefSlot {
             name,
             name_range: name_range.clone(),
@@ -84,7 +110,9 @@ impl<'t> Lowerer<'_> {
         };
         let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
         if let Ok(name) = name
-            && let Some(first) = self.top_scope().define(namespace, name, script_def(local))
+            && let Some(first) = self
+                .top_scope()
+                .define(namespace, name, DefId::script(local))
         {
             let related = self.defs[first.local].name_range.clone();
             let kind = LowerErrorKind::DefinedTwice(name, namespace);
@@ -92,7 +120,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
+    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> DefId {
         self.lower_def(def.syntax(), |l| {
             let cmd = l.def.expect("a `cmd` is lowered as a definition");
             let signature = l.lower_signature(def.signature(), cmd);
@@ -100,7 +128,7 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> Stmt {
+    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> DefId {
         self.lower_def(def.syntax(), |l| {
             let params = def
                 .params()
@@ -117,21 +145,21 @@ impl<'t> Lowerer<'_> {
         &mut self,
         node: SyntaxNode<'t>,
         f: impl FnOnce(&mut Self) -> (DefKind, Result<Block, ErrorGuaranteed>),
-    ) -> Stmt {
+    ) -> DefId {
         let local = self.top_scope().next_hoisted();
         assert_eq!(
             self.source_map.defs[local],
             SyntaxPtr::new(node),
             "a definition is lowered from the statement it was hoisted from"
         );
-        let def = script_def(local);
+        let def = DefId::script(local);
         let (kind, body) = self.with_def(def, |l| {
             l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))
         });
         let slot = &mut self.defs[local];
         assert!(slot.lowered.is_none(), "a definition is lowered once");
         slot.lowered = Some((kind, body));
-        Stmt::Def(def)
+        def
     }
 
     /// The signature of `cmd`, its names bound in the innermost scope.
@@ -257,7 +285,7 @@ impl<'t> Lowerer<'_> {
                         return Some(range.clone());
                     }
                 }
-                SlotKind::Fn => return None,
+                SlotKind::Fn => unreachable!("a `fn` holds no definitions"),
             }
             at = slot.parent;
         }
