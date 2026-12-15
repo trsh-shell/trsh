@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_hir::{DefBody, Prelude, lower_prelude};
+use trsh_hir::{Abi, Code, Prelude, lower_prelude};
 
 use crate::common::{check, check_file, parse};
 
@@ -179,27 +179,42 @@ fn an_extern_defined_twice() {
     );
 }
 
-/// An `extern` has no body to run a default in.
+/// An `extern`'s defaults are in its body, as any definition's are, and resolve as theirs do.
 #[test]
-fn an_extern_must_not_have_defaults() {
+fn an_extern_has_defaults() {
     check_file(
         indoc! {r#"
             extern "builtin" fn f(x, y = 1, z = )
-            extern "builtin" cmd c --sep=, --dry
+            extern "builtin" cmd c --empty= --sep=, --sub=${len([])} --dry
             cmd main
                 c
         "#},
         &expect![[r#"
-            extern <error> fn f@d0(<error>)
-            extern <error> cmd c@d1 --sep:sep#3=<error> --dry:dry#4
+            extern <error> fn f@d0(x#0, y#1 = 1, z#2 = <error>)
+            extern <error> cmd c@d1 --empty:empty#3= --sep:sep#4=, --sub:sub#5=${len@prelude([])} --dry:dry#6
             cmd main@d2
                 c@d1
             error 35..35: expected an expression, found `)`
             lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 29..30: a parameter of an `extern` declaration must not have a default
             lower error 45..54: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 61..68: a parameter of an `extern` declaration must not have a default
         "#]],
+    );
+}
+
+#[test]
+fn a_prelude_extern_has_defaults() {
+    check_prelude(
+        indoc! {r#"
+            extern "builtin" fn len(x)
+            extern "builtin" fn f(x, y = 1, z = )
+            extern "builtin" cmd c --empty= --sep=, --sub=${len([])} --dry
+        "#},
+        &expect![[r"
+            len: builtin
+            f: builtin
+            c: builtin
+            error 62..62: expected an expression, found `)`
+        "]],
     );
 }
 
@@ -226,10 +241,10 @@ fn check_prelude(src: &str, expect: &Expect) {
         let name = def
             .name
             .map_or("<error>".to_owned(), |name| name.to_string());
-        let body = match def.body {
-            DefBody::Body(_) => "body",
-            DefBody::Builtin => "builtin",
-            DefBody::Err(_) => "error",
+        let body = match lowered.file.bodies[def.body].code {
+            Code::Block(_) => "body",
+            Code::Extern(Ok(Abi::Builtin)) => "builtin",
+            Code::Extern(Err(_)) => "error",
         };
         writeln!(out, "{name}: {body}").unwrap();
     }

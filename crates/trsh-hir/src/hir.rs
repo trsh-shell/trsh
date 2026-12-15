@@ -47,7 +47,9 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    pub body: DefBody,
+    /// Its body: its block, or for an `extern` declaration, what implements it. It holds the
+    /// definition's defaults either way.
+    pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
     pub captures: Box<[Capture]>,
@@ -73,16 +75,20 @@ impl DefKind {
     }
 }
 
-/// What runs a definition.
+/// What a body runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Code {
+    /// Its block: a definition's, or a `default` block's.
+    Block(Result<Block, ErrorGuaranteed>),
+    /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
+    Extern(Result<Abi, ErrorGuaranteed>),
+}
+
+/// What implements an `extern` declaration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DefBody {
-    /// Its body in its file.
-    Body(BodyId),
-    /// None: the interpreter implements it, as a prelude definition declared
-    /// `extern "builtin"`.
+pub enum Abi {
+    /// The interpreter, as a prelude definition declared `extern "builtin"`.
     Builtin,
-    /// None, as an `extern` declaration whose ABI is reported.
-    Err(ErrorGuaranteed),
 }
 
 /// A variable declared outside a definition that its body reads or sets.
@@ -130,13 +136,13 @@ pub enum BodyOwner {
     },
 }
 
-/// Code that runs as one unit, with its own arenas: a definition's body, or a `default`
-/// block. Its statements, expressions, commands, arguments and places are
+/// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
+/// it, or a `default` block. Its statements, expressions, commands, arguments and places are
 /// indices into them, and only into them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub owner: BodyOwner,
-    pub block: Result<Block, ErrorGuaranteed>,
+    pub code: Code,
     pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub commands: IndexVec<CommandId, Command>,

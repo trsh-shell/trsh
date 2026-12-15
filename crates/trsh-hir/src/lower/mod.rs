@@ -1,10 +1,10 @@
 //! Lowering a script's or the prelude's syntax tree to HIR, resolving names as it goes.
 //!
 //! Scopes are lexical, so names are resolved in one walk over the tree with a stack of scopes,
-//! for a script the prelude's at the bottom. Entering a block pushes a scope and allocates the block's `cmd`s
-//! and `fn`s, then lowers its statements in order. The script's top-level definitions are
+//! for a script the prelude's at the bottom. Entering a block pushes a scope and allocates the
+//! block's definitions, then lowers its statements in order. The script's top-level definitions are
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
-//! `let`, a loop variable, a parameter, and a `cmd` or `fn` in a `cmd`'s block, which is in
+//! `let`, a loop variable, a parameter, and a definition in a `cmd`'s block, which is in
 //! scope in its own body too. So a definition sees what is declared above it, and a name
 //! declared again shadows the earlier one, but for a second definition of a name in one
 //! block, which is reported and never enters scope. A use of a name whose definition is below
@@ -12,7 +12,8 @@
 //!
 //! The prelude is lowered the same way, in no scope and with no `cmd main`; it is the only
 //! file whose `extern "builtin"` declarations are builtins. An `extern` that can't be one is
-//! reported, and still defines its name, with a body that is an error.
+//! reported, and still defines its name, its ABI an error. An `extern`'s body holds only its
+//! defaults.
 
 mod command;
 mod def;
@@ -31,8 +32,8 @@ use ustr::Ustr;
 
 use crate::error::{LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Command, Def, DefBody, DefKind,
-    Expr, File, FileId, Namespace, Place, Stmt,
+    Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Code, Command, Def, DefKind, Expr,
+    File, FileId, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
@@ -127,7 +128,7 @@ struct DefSlot {
     /// one. Such a duplicate never enters scope.
     duplicate: Option<ErrorGuaranteed>,
     /// Its kind and body, once lowered.
-    lowered: Option<(DefKind, DefBody)>,
+    lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.
     captures: BTreeSet<Capture>,
 }
@@ -246,22 +247,22 @@ impl<'t, 'p> Lowerer<'p> {
         owner: BodyOwner,
         f: impl FnOnce(&mut Self) -> Result<Block, ErrorGuaranteed>,
     ) -> BodyId {
-        let ((), body) = self.with_body_and(owner, |l| ((), f(l)));
+        let ((), body) = self.with_body_and(owner, |l| ((), Code::Block(f(l))));
         body
     }
 
-    /// Runs `f` lowering a new body of `owner`, which `f` returns the block of, with a result.
+    /// Runs `f` lowering a new body of `owner`, which `f` returns the code of, with a result.
     fn with_body_and<R>(
         &mut self,
         owner: BodyOwner,
-        f: impl FnOnce(&mut Self) -> (R, Result<Block, ErrorGuaranteed>),
+        f: impl FnOnce(&mut Self) -> (R, Code),
     ) -> (R, BodyId) {
         self.open.push(OpenBody::new(owner));
         let depth = self.open.len();
-        let (result, block) = f(self);
+        let (result, code) = f(self);
         assert_eq!(self.open.len(), depth, "inner bodies are closed");
         let open = self.open.pop().expect("the body is open");
-        let (body, map) = open.finish(block);
+        let (body, map) = open.finish(code);
         let id = self.bodies.push(body);
         let map_id = self.source_map.bodies.push(map);
         assert_eq!(id, map_id, "each body has a source map");
@@ -425,10 +426,10 @@ impl OpenBody {
         }
     }
 
-    fn finish(self, block: Result<Block, ErrorGuaranteed>) -> (Body, BodySourceMap) {
+    fn finish(self, code: Code) -> (Body, BodySourceMap) {
         let body = Body {
             owner: self.owner,
-            block,
+            code,
             stmts: self.stmts,
             exprs: self.exprs,
             commands: self.commands,

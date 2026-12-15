@@ -58,8 +58,6 @@ pub enum LowerErrorKind {
     AbiNotText,
     /// An `extern` without an ABI, which would declare a program on `PATH`.
     ExternWithoutAbi,
-    /// A default of an `extern` declaration's parameter, which has no body to run it in.
-    ExternDefault,
 }
 
 /// Where definitions are: the only two places that hold them.
@@ -108,7 +106,6 @@ impl fmt::Display for LowerErrorKind {
             Self::UnknownAbi { abi, file } => unknown_abi(abi, file),
             Self::AbiNotText => abi_not_text(),
             Self::ExternWithoutAbi => extern_without_abi(),
-            Self::ExternDefault => extern_default(),
         };
         f.write_str(&message)
     }
@@ -197,10 +194,6 @@ fn abi_not_text() -> String {
 
 fn extern_without_abi() -> String {
     "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
-}
-
-fn extern_default() -> String {
-    "a parameter of an `extern` declaration must not have a default".to_owned()
 }
 
 fn def_keyword(namespace: Namespace) -> &'static str {
