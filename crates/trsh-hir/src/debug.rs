@@ -363,6 +363,7 @@ impl Show<'_> {
             Ok(head) => match head.target {
                 HeadTarget::Named(CommandRes::Def(def)) => self.def_name(def),
                 HeadTarget::Named(CommandRes::External(name)) => format!("{name}@path"),
+                HeadTarget::Named(CommandRes::Err(_)) => "<error>".to_owned(),
                 HeadTarget::Dynamic => self.arg(head.arg),
             },
             Err(_) => "<error>".to_owned(),

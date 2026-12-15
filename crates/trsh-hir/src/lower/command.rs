@@ -6,8 +6,8 @@ use ustr::ustr;
 use super::Lowerer;
 use crate::error::LowerErrorKind;
 use crate::hir::{
-    Arg, Command, CommandLine, EnvAssign, Fd, Head, HeadTarget, Pipeline, Redirect, RedirectOp,
-    Spread, StringPart, Word, WordPart,
+    Arg, Command, CommandLine, CommandRes, EnvAssign, Fd, Head, HeadTarget, Pipeline, Redirect,
+    RedirectOp, Spread, StringPart, Word, WordPart,
 };
 use crate::ids::{ArgId, CommandId};
 
@@ -75,17 +75,25 @@ impl<'t> Lowerer<'_> {
     /// runs.
     fn lower_head(&mut self, arg: ast::HeadArg<'t>) -> Head {
         let (arg, target) = match arg {
-            ast::HeadArg::Word(word) => (self.lower_word_arg(word), self.head_target(word)),
+            ast::HeadArg::Word(word) => {
+                let target = self.head_target(word);
+                (self.lower_word_arg(word), target)
+            }
             ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), HeadTarget::Dynamic),
             ast::HeadArg::Spread(spread) => (self.lower_spread(spread), HeadTarget::Dynamic),
         };
         Head { arg, target }
     }
 
-    fn head_target(&self, word: ast::Word<'t>) -> HeadTarget {
+    fn head_target(&mut self, word: ast::Word<'t>) -> HeadTarget {
         let mut parts = word.parts();
         if let (Some(ast::WordPart::Text(text)), None) = (parts.next(), parts.next()) {
-            HeadTarget::Named(self.resolve_command(ustr(text.text())))
+            let res = self
+                .resolve_command(ustr(text.text()))
+                .unwrap_or_else(|unresolved| {
+                    CommandRes::Err(self.unresolved(unresolved, text.range(), None))
+                });
+            HeadTarget::Named(res)
         } else {
             HeadTarget::Dynamic
         }

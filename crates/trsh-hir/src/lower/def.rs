@@ -1,4 +1,4 @@
-//! Lowering definitions: hoisting them, their signatures and parameters, and their bodies.
+//! Lowering definitions: allocating them, their signatures and parameters, and their bodies.
 
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeSet, HashMap};
@@ -9,16 +9,20 @@ use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken};
 use ustr::{Ustr, ustr};
 
+use super::scope::BlockDefs;
 use super::stmt::name_text;
 use super::{DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
     BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
-use crate::ids::{BindingId, DefId};
+use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
+
+/// The first definition of each name in a block so far.
+type FirstDefs = HashMap<(Namespace, Ustr), LocalDefId>;
 
 /// A switch's or an option's flags, lowered.
 struct Flags {
@@ -41,27 +45,34 @@ pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
 }
 
 impl<'t> Lowerer<'_> {
-    /// Defines a block's or the file's `cmd`s and `fn`s, `defs`, in its scope, the innermost,
-    /// for [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
-    /// take in order.
-    pub(super) fn hoist(&mut self, defs: impl Iterator<Item = ast::Item<'t>>) {
+    /// Allocates a block's or the file's `cmd`s and `fn`s, `defs`, for
+    /// [`lower_cmd_def`](Self::lower_cmd_def) and [`lower_fn_def`](Self::lower_fn_def) to
+    /// take in order. The file's are hoisted: defined in its scope, the innermost, now. A
+    /// `cmd`'s are defined as each is reached.
+    pub(super) fn alloc_defs(&mut self, defs: impl Iterator<Item = ast::Item<'t>>) {
+        let place = match self.def {
+            None => DefPlace::File,
+            Some(_) => DefPlace::Cmd,
+        };
         let start = self.defs.next_idx();
+        let mut first = FirstDefs::new();
         for def in defs {
-            match def {
+            let local = match def {
                 ast::Item::Cmd(def) => {
                     let name = def
                         .name()
                         .map(|name| (ustr(name.name().text()), name.syntax()));
-                    self.hoist_def(def.syntax(), Namespace::Command, name);
+                    self.alloc_def(def.syntax(), Namespace::Command, name)
                 }
                 ast::Item::Fn(def) => {
                     let name = def.name().map(|name| (name_text(name), name.syntax()));
-                    self.hoist_def(def.syntax(), Namespace::Value, name);
+                    self.alloc_def(def.syntax(), Namespace::Value, name)
                 }
-            }
+            };
+            self.check_first(local, place, &mut first);
         }
-        let end = self.defs.next_idx();
-        self.top_scope().set_hoisted(start..end);
+        let unreached = start..self.defs.next_idx();
+        self.top_scope().set_defs(BlockDefs { place, unreached });
     }
 
     /// The script's `cmd main`, which runs it, once its definitions are lowered. With none, a
@@ -94,12 +105,12 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    fn hoist_def(
+    fn alloc_def(
         &mut self,
         node: SyntaxNode<'t>,
         namespace: Namespace,
         name: Required<'t, (Ustr, SyntaxNode<'t>)>,
-    ) {
+    ) -> LocalDefId {
         let (name, name_range) = match name {
             Required::Present((name, node)) => (Ok(name), node.range()),
             Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
@@ -112,29 +123,51 @@ impl<'t> Lowerer<'_> {
         }
         let slot = DefSlot {
             name,
-            name_range: name_range.clone(),
+            name_range,
             kind: SlotKind::new(namespace),
             parent: self.def,
             lowered: None,
             captures: BTreeSet::new(),
         };
-        let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
-        if let Ok(name) = name
-            && let Some(first) = self
-                .top_scope()
-                .define(namespace, name, DefId::script(local))
-        {
-            let related = self.defs[first.local].name_range.clone();
-            let place = match self.def {
-                None => DefPlace::File,
-                Some(_) => DefPlace::Cmd,
-            };
-            let kind = LowerErrorKind::DefinedTwice {
-                name,
-                namespace,
-                place,
-            };
-            self.report(kind, name_range, Some(related));
+        super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node)
+    }
+
+    /// Reports `local` if a definition before it in its block, `first`, has its name, else
+    /// records it there, and defines it now if the block's definitions are hoisted.
+    fn check_first(&mut self, local: LocalDefId, place: DefPlace, first: &mut FirstDefs) {
+        let slot = &self.defs[local];
+        let Ok(name) = slot.name else {
+            return;
+        };
+        let namespace = slot.kind.namespace();
+        match first.entry((namespace, name)) {
+            Entry::Occupied(earlier) => {
+                let related = self.defs[*earlier.get()].name_range.clone();
+                let range = slot.name_range.clone();
+                let kind = LowerErrorKind::DefinedTwice {
+                    name,
+                    namespace,
+                    place,
+                };
+                self.report(kind, range, Some(related));
+            }
+            Entry::Vacant(entry) => {
+                entry.insert(local);
+                match place {
+                    DefPlace::File => self.define(local),
+                    DefPlace::Cmd => {}
+                }
+            }
+        }
+    }
+
+    /// Puts `local` in scope, the innermost, shadowing anything of its name.
+    fn define(&mut self, local: LocalDefId) {
+        let slot = &self.defs[local];
+        if let Ok(name) = slot.name {
+            let namespace = slot.kind.namespace();
+            self.top_scope()
+                .define(namespace, name, DefId::script(local));
         }
     }
 
@@ -157,19 +190,24 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    /// Lowers the next definition hoisted into the block, from `node`, whose kind and block
-    /// `f` lowers, in a scope of its own for its parameters.
+    /// Lowers the block's next definition, from `node`, whose kind and block `f` lowers, in a
+    /// scope of its own for its parameters. One in a `cmd`'s block is in scope from here, in
+    /// its own body too.
     fn lower_def(
         &mut self,
         node: SyntaxNode<'t>,
         f: impl FnOnce(&mut Self) -> (DefKind, Result<Block, ErrorGuaranteed>),
     ) -> DefId {
-        let local = self.top_scope().next_hoisted();
+        let (local, place) = self.top_scope().next_def();
         assert_eq!(
             self.source_map.defs[local],
             SyntaxPtr::new(node),
-            "a definition is lowered from the statement it was hoisted from"
+            "a definition is lowered from the statement it was allocated from"
         );
+        match place {
+            DefPlace::File => {}
+            DefPlace::Cmd => self.define(local),
+        }
         let def = DefId::script(local);
         let (kind, body) = self.with_def(def, |l| {
             l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))

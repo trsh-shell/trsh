@@ -161,6 +161,8 @@ fn set_and_unset_of_undefined_names() {
     );
 }
 
+/// Each definition is still in scope from where it is defined, so a use below them all is
+/// of the last.
 #[test]
 fn defined_twice() {
     check(
@@ -190,8 +192,8 @@ fn defined_twice() {
                     echo@prelude
                 cmd c@d5
                     echo@prelude
-                f@d1()
-                c@d4
+                f@d3()
+                c@d5
             lower error 44..45: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
             lower error 72..73: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`

@@ -14,13 +14,13 @@ impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into.
     pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
         self.with_scope(|l| {
-            l.hoist(items.clone());
+            l.alloc_defs(items.clone());
             for item in items {
                 l.lower_item(item);
             }
             assert!(
-                l.top_scope().hoisted_all_reached(),
-                "every hoisted definition is lowered"
+                l.top_scope().defs_all_reached(),
+                "every definition is lowered"
             );
         });
     }
@@ -32,14 +32,14 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    /// A block's statements, in a scope of their own that its definitions are hoisted into.
+    /// A block's statements, in a scope of their own that its definitions are defined in.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            l.hoist(stmts.clone().filter_map(stmt_item));
+            l.alloc_defs(stmts.clone().filter_map(stmt_item));
             let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
             assert!(
-                l.top_scope().hoisted_all_reached(),
-                "every hoisted definition is lowered"
+                l.top_scope().defs_all_reached(),
+                "every definition is lowered"
             );
             Block { stmts }
         })
