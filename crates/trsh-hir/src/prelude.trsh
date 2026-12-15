@@ -1,0 +1,18 @@
+# The prelude: the definitions in scope in every script, around its own. The interpreter
+# implements each one declared `extern "builtin"`.
+
+extern "builtin" fn len(value)
+extern "builtin" fn lines(text)
+extern "builtin" fn trim(text)
+extern "builtin" fn num(text)
+extern "builtin" fn to_json(value)
+extern "builtin" fn from_json(text)
+extern "builtin" fn stdin_lines()
+
+extern "builtin" cmd cd dir
+extern "builtin" cmd echo ...words
+extern "builtin" cmd exit code
+extern "builtin" cmd fail message
+
+# The environment variables, which `set env.NAME = value` changes.
+extern "builtin" let env

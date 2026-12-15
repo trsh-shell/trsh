@@ -40,7 +40,6 @@ use crate::ids::{
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Lowered, LoweredFile, Prelude};
 
-pub(crate) use def::sig_binding_name;
 use scope::Scope;
 
 /// Lowers the script `tree` holds, in scope of `prelude`'s definitions. Never fails: broken
@@ -63,7 +62,7 @@ pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
 }
 
 /// Lowers `tree` as the prelude: in no scope, with no `cmd main`, and its `extern "builtin"`
-/// declarations builtins.
+/// declarations builtins. [`Prelude::new`] lowers the prelude's own source; this lowers any.
 pub fn lower_prelude(tree: &SyntaxTree) -> LoweredFile {
     let mut lowerer = Lowerer::new(Role::Prelude);
     lowerer.lower_items(source_file(tree).items());

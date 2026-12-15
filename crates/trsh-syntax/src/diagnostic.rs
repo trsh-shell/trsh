@@ -1,5 +1,6 @@
 //! The lexer's and the parser's diagnostics, together.
 
+use std::fmt;
 use std::ops::Range;
 
 use trsh_lexer::{LexError, LexErrorId};
@@ -31,6 +32,15 @@ impl Diagnostic<'_> {
         match self {
             Diagnostic::Lex { error, .. } => error.range.clone(),
             Diagnostic::Parse { error, .. } => error.range.clone(),
+        }
+    }
+}
+
+impl fmt::Display for Diagnostic<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Diagnostic::Lex { error, .. } => error.fmt(f),
+            Diagnostic::Parse { error, .. } => error.fmt(f),
         }
     }
 }

@@ -11,8 +11,9 @@
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
 //! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
 //! [`Prelude`]'s definitions are in scope around the script's, in a file of their own, so a
-//! [`DefId`] names its file. A prelude source is lowered by [`lower_prelude`], the same way
-//! but in no scope and with no `cmd main`; its `extern "builtin"` declarations are builtins.
+//! [`DefId`] names its file. The prelude is trsh source too, which [`lower_prelude`] lowers
+//! the same way, but in no scope and with no `cmd main`; its `extern "builtin"` declarations
+//! are the builtins, which the interpreter implements.
 //!
 //! Every id of the script has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in the [`SourceMap`],
 //! back to the node or token it came from.

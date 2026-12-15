@@ -50,7 +50,7 @@ enum Defaults {
 
 /// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
 /// `my-stage`.
-pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
+fn sig_binding_name(spelling: &str) -> Ustr {
     ustr(&spelling.trim_start_matches('-').replace('-', "_"))
 }
 

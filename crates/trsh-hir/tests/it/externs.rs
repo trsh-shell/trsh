@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_hir::{DefBody, lower_prelude};
+use trsh_hir::{DefBody, Prelude, lower_prelude};
 
 use crate::common::{check, check_file, parse};
 
@@ -286,4 +286,15 @@ fn a_prelude_must_not_declare_an_unknown_abi() {
             lower error 40..44: an ABI must be plain text, as `"builtin"`
         "#]],
     );
+}
+
+#[test]
+fn the_prelude_lowers_without_diagnostics() {
+    let prelude = Prelude::new();
+    let tree = parse(prelude.source());
+    let lowered = lower_prelude(&tree);
+    assert_eq!(tree.debug_diagnostics(), Vec::<String>::new());
+    assert_eq!(lowered.errors.with_ids().count(), 0);
+    assert_eq!(lowered.file, *prelude.file());
+    assert_eq!(prelude.source_map().defs.len(), prelude.file().defs.len());
 }
