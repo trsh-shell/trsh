@@ -3,16 +3,15 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use trsh_diag::ErrorGuaranteed;
 use ustr::Ustr;
 
-use super::Lowerer;
+use super::{Lowerer, SlotKind};
 use crate::Prelude;
-use crate::prelude::PreludeName;
-use trsh_diag::ErrorGuaranteed;
-
 use crate::error::{LowerErrorKind, Mutation};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
-use crate::ids::{BindingId, DefId};
+use crate::ids::{BindingId, DefId, LocalDefId};
+use crate::prelude::PreludeName;
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
 pub(super) struct Unresolved {
@@ -34,6 +33,10 @@ impl Unresolved {
 pub(super) struct Scope {
     values: HashMap<Ustr, ValueRes>,
     commands: HashMap<Ustr, DefId>,
+    /// A block's definitions hoisted into it and not yet reached, in order; `None` for a
+    /// scope that isn't a block's. Hoisting allocates a block's definitions one after
+    /// another, so they are a range.
+    hoisted: Option<Range<LocalDefId>>,
 }
 
 impl Scope {
@@ -50,6 +53,32 @@ impl Scope {
             assert_eq!(first, None, "the prelude defines `{name}` once");
         }
         scope
+    }
+
+    /// Records that the block's definitions are `hoisted`, to be reached in order.
+    pub(super) fn set_hoisted(&mut self, hoisted: Range<LocalDefId>) {
+        let first = self.hoisted.replace(hoisted);
+        assert_eq!(first, None, "a block is hoisted once");
+    }
+
+    /// The next of the block's hoisted definitions, which is being reached.
+    pub(super) fn next_hoisted(&mut self) -> LocalDefId {
+        let hoisted = self
+            .hoisted
+            .as_mut()
+            .expect("a definition is reached in its block's scope");
+        let next = hoisted.start;
+        assert!(
+            next < hoisted.end,
+            "a definition is hoisted when its block is entered"
+        );
+        hoisted.start = next + 1;
+        next
+    }
+
+    /// Whether every hoisted definition has been reached.
+    pub(super) fn hoisted_all_reached(&self) -> bool {
+        self.hoisted.as_ref().is_some_and(Range::is_empty)
     }
 
     /// Declares the variable `binding`, shadowing anything of its name.
@@ -178,9 +207,9 @@ impl Lowerer<'_> {
         while at != declared_in {
             let def = at.expect("a variable in scope is declared in an enclosing definition");
             let slot = &self.defs[def.local];
-            match slot.namespace {
-                Namespace::Value => return true,
-                Namespace::Command => at = slot.parent,
+            match slot.kind {
+                SlotKind::Fn => return true,
+                SlotKind::Cmd { .. } => at = slot.parent,
             }
         }
         false

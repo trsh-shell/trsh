@@ -68,14 +68,32 @@ struct DefSlot {
     name: Result<Ustr, ErrorGuaranteed>,
     /// Its name's range, or its missing name's.
     name_range: Range<u32>,
-    namespace: Namespace,
+    kind: SlotKind,
     parent: Option<DefId>,
     /// Its kind and body, once lowered.
     lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.
     captures: BTreeSet<Capture>,
-    /// A `cmd`'s flags, long and short, and where, as its signature declares them.
-    flags: HashMap<Ustr, Range<u32>>,
+}
+
+/// Whether a definition is a `cmd` or a `fn`, before its kind is lowered.
+enum SlotKind {
+    /// A `cmd`, with its flags, long and short, and where, as its signature declares them.
+    Cmd {
+        flags: HashMap<Ustr, Range<u32>>,
+    },
+    Fn,
+}
+
+impl SlotKind {
+    fn new(namespace: Namespace) -> SlotKind {
+        match namespace {
+            Namespace::Command => SlotKind::Cmd {
+                flags: HashMap::new(),
+            },
+            Namespace::Value => SlotKind::Fn,
+        }
+    }
 }
 
 /// A body being lowered: its arenas, and where each entry came from.

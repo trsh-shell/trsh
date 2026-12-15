@@ -9,15 +9,18 @@ use super::Lowerer;
 use super::def::SigOwner;
 use crate::error::Mutation;
 use crate::hir::{BindingKind, Block, BodyOwner, Branch, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, LocalDefId, PlaceId, StmtId};
+use crate::ids::{BindingId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
     /// A block's statements, in a scope of their own that its definitions are hoisted into.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            let mut hoisted = l.hoist(stmts.clone()).into_iter();
-            let stmts = stmts.map(|stmt| l.lower_stmt(stmt, &mut hoisted)).collect();
-            assert_eq!(hoisted.next(), None, "every hoisted definition is lowered");
+            l.hoist(stmts.clone());
+            let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
+            assert!(
+                l.top_scope().hoisted_all_reached(),
+                "every hoisted definition is lowered"
+            );
             Block { stmts }
         })
     }
@@ -32,12 +35,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// A statement. `hoisted` are the block's definitions after it, in order.
-    fn lower_stmt(
-        &mut self,
-        stmt: ast::Stmt<'t>,
-        hoisted: &mut impl Iterator<Item = LocalDefId>,
-    ) -> StmtId {
+    fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
         self.nested(|l| {
             let lowered = match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
@@ -56,8 +54,8 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Cmd(def) => l.lower_cmd_def(def, next_hoisted(hoisted)),
-                ast::Stmt::Fn(def) => l.lower_fn_def(def, next_hoisted(hoisted)),
+                ast::Stmt::Cmd(def) => l.lower_cmd_def(def),
+                ast::Stmt::Fn(def) => l.lower_fn_def(def),
                 ast::Stmt::Args(decl) => {
                     Stmt::Args(l.lower_signature(decl.signature(), SigOwner::Args))
                 }
@@ -212,10 +210,4 @@ pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorG
         .into_result()
         .map(|token| ustr(token.text()))
         .map_err(MissingPiece::guaranteed)
-}
-
-fn next_hoisted(hoisted: &mut impl Iterator<Item = LocalDefId>) -> LocalDefId {
-    hoisted
-        .next()
-        .expect("a definition is hoisted when its block is entered")
 }
