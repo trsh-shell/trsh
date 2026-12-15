@@ -11,7 +11,10 @@ use crate::values::{bytes, float, int, list, map, str};
 fn check(values: &[Value], expect: &Expect) {
     let mut out = String::new();
     for value in values {
-        writeln!(out, "{value}").unwrap();
+        match value.to_text() {
+            Ok(text) => writeln!(out, "{text}").unwrap(),
+            Err(error) => writeln!(out, "error: {error:?}").unwrap(),
+        }
     }
     expect.assert_eq(&out);
 }
@@ -53,8 +56,8 @@ fn a_string_on_its_own_is_its_raw_text() {
             é ✓
         "#]],
     );
-    assert_eq!(str("tab\t").to_string(), "tab\t");
-    assert_eq!(str("two\n").to_string(), "two\n");
+    assert_eq!(str("tab\t").to_text(), Ok("tab\t".to_owned()));
+    assert_eq!(str("two\n").to_text(), Ok("two\n".to_owned()));
 }
 
 #[test]
@@ -156,35 +159,60 @@ fn a_string_in_a_list_or_map_is_escaped() {
                 str("newline\n"),
             ]),
             list([str("$name ${x} é ✓")]),
-            map([("a b", str("key with a space")), ("", str("empty key"))]),
         ],
         &expect![[r#"
             ["say \"hi\"", "back\\slash", "\ttab", "newline\n"]
-            ["$name ${x} é ✓"]
-            {a b: "key with a space", : "empty key"}
+            ["\$name \${x} é ✓"]
         "#]],
-    );
-    assert_eq!(
-        list([str("cr\r bell\u{7}")]).to_string(),
-        "[\"cr\r bell\u{7}\"]",
-        "other control characters are as they are",
     );
 }
 
 #[test]
-fn bytes_are_written_as_python_writes_them() {
+fn other_control_characters_are_escaped_as_rust_escapes_them() {
+    check(
+        &[list([str("cr\r bell\u{7}")])],
+        &expect![[r#"
+            ["cr\r bell\u{7}"]
+        "#]],
+    );
+}
+
+#[test]
+fn a_map_key_is_bare_if_it_is_a_name_and_quoted_otherwise() {
+    check(
+        &[map([
+            ("port", int(80)),
+            ("_tmp2", int(1)),
+            ("Content-Type", str("json")),
+            ("a b", int(2)),
+            ("", int(3)),
+            ("2x", int(4)),
+            ("if", int(5)),
+            ("null", int(6)),
+            ("cmd", int(7)),
+            ("$x", int(8)),
+            ("é", int(9)),
+        ])],
+        &expect![[r#"
+            {port: 80, _tmp2: 1, "Content-Type": "json", "a b": 2, "": 3, "2x": 4, "if": 5, "null": 6, cmd: 7, "\$x": 8, "é": 9}
+        "#]],
+    );
+}
+
+#[test]
+fn bytes_have_no_text() {
     check(
         &[
             bytes(b""),
             bytes(b"plain text"),
-            bytes(b"\xff\x00\x7f\x80 \"q\" \\ \t\n"),
-            list([bytes(b"\xfe")]),
+            list([str("a"), bytes(b"x")]),
+            map([("k", list([bytes(b"x")]))]),
         ],
-        &expect![[r#"
-            b""
-            b"plain text"
-            b"\xff\x00\x7f\x80 \"q\" \\ \t\n"
-            [b"\xfe"]
-        "#]],
+        &expect![[r"
+            error: Bytes
+            error: Bytes
+            error: Bytes
+            error: Bytes
+        "]],
     );
 }

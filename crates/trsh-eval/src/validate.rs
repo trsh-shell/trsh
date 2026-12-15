@@ -2,7 +2,7 @@ use trsh_diag::ErrorEmitted;
 use trsh_hir::{DefId, Lowered};
 
 /// A script that no phase reported an error in, so its HIR holds no error value. Only
-/// [`check`] makes one.
+/// [`validate`] makes one.
 #[derive(Debug, Clone, Copy)]
 pub struct Valid<'hir> {
     lowered: &'hir Lowered,
@@ -21,7 +21,7 @@ impl<'hir> Valid<'hir> {
 }
 
 /// The script, if no phase reported an error in it; else the error, which was reported.
-pub fn check(lowered: &Lowered) -> Result<Valid<'_>, ErrorEmitted> {
+pub fn validate(lowered: &Lowered) -> Result<Valid<'_>, ErrorEmitted> {
     if let Some(error) = lowered.tainted_by_errors {
         return Err(error);
     }

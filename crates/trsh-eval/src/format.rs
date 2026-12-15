@@ -1,104 +1,83 @@
 //! A value as text inside quotes, as Python's `str`: a string is its raw text, strings inside
-//! a list or map are quoted, map keys are bare, and `true`, `false` and `null` are words.
+//! a list or map are quoted, a map key is bare if it is a name and quoted otherwise, and
+//! `true`, `false` and `null` are words. Bytes have no text: they must be decoded first.
 
 use std::fmt::{self, Display, Formatter, Write as _};
 use std::rc::Rc;
 
 use indexmap::IndexMap;
+use trsh_lexer::{is_name, quote};
 
 use crate::value::{Num, Value};
 
-impl Display for Value {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+/// Why a value has no text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TextError {
+    /// Bytes, on their own or inside a list or map.
+    Bytes,
+}
+
+impl Value {
+    /// The value as text inside quotes.
+    pub fn to_text(&self) -> Result<String, TextError> {
+        let mut out = String::new();
         match self {
-            Value::Str(text) => f.write_str(text),
-            Value::Num(_)
-            | Value::Bool(_)
-            | Value::Null
-            | Value::List(_)
-            | Value::Map(_)
-            | Value::Bytes(_) => Nested(self).fmt(f),
+            Value::Str(text) => out.push_str(text),
+            Value::Num(_) | Value::Bool(_) | Value::Null | Value::List(_) | Value::Map(_) => {
+                write_nested(&mut out, self)?;
+            }
+            Value::Bytes(_) => return Err(TextError::Bytes),
         }
+        Ok(out)
     }
 }
 
 /// A value inside a list or map, where a string is quoted.
-struct Nested<'a>(&'a Value);
-
-impl Display for Nested<'_> {
-    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
-        let Nested(value) = *self;
-        match value {
-            Value::Str(text) => write_quoted(f, text),
-            Value::Num(num) => num.fmt(f),
-            Value::Bool(bool) => bool.fmt(f),
-            Value::Null => f.write_str("null"),
-            Value::List(items) => write_list(f, items),
-            Value::Map(entries) => write_map(f, entries),
-            Value::Bytes(bytes) => write_bytes(f, bytes),
-        }
+fn write_nested(out: &mut String, value: &Value) -> Result<(), TextError> {
+    match value {
+        Value::Str(text) => out.push_str(&quote(text)),
+        Value::Num(num) => write_infallible(out, num),
+        Value::Bool(bool) => write_infallible(out, bool),
+        Value::Null => out.push_str("null"),
+        Value::List(items) => write_list(out, items)?,
+        Value::Map(entries) => write_map(out, entries)?,
+        Value::Bytes(_) => return Err(TextError::Bytes),
     }
+    Ok(())
 }
 
-fn write_list(f: &mut Formatter<'_>, items: &[Value]) -> fmt::Result {
-    f.write_char('[')?;
+fn write_list(out: &mut String, items: &[Value]) -> Result<(), TextError> {
+    out.push('[');
     for (i, item) in items.iter().enumerate() {
         if i > 0 {
-            f.write_str(", ")?;
+            out.push_str(", ");
         }
-        Nested(item).fmt(f)?;
+        write_nested(out, item)?;
     }
-    f.write_char(']')
+    out.push(']');
+    Ok(())
 }
 
-fn write_map(f: &mut Formatter<'_>, entries: &IndexMap<Rc<str>, Value>) -> fmt::Result {
-    f.write_char('{')?;
+fn write_map(out: &mut String, entries: &IndexMap<Rc<str>, Value>) -> Result<(), TextError> {
+    out.push('{');
     for (i, (key, value)) in entries.iter().enumerate() {
         if i > 0 {
-            f.write_str(", ")?;
+            out.push_str(", ");
         }
-        write!(f, "{key}: {}", Nested(value))?;
+        if is_name(key) {
+            out.push_str(key);
+        } else {
+            out.push_str(&quote(key));
+        }
+        out.push_str(": ");
+        write_nested(out, value)?;
     }
-    f.write_char('}')
+    out.push('}');
+    Ok(())
 }
 
-/// A string in double quotes, with `\` and `"` escaped, and newlines and tabs as `\n` and
-/// `\t`, so it stays on one line. Other characters are as they are.
-fn write_quoted(f: &mut Formatter<'_>, text: &str) -> fmt::Result {
-    f.write_char('"')?;
-    for c in text.chars() {
-        match quoted_escape(c) {
-            Some(escape) => f.write_str(escape)?,
-            None => f.write_char(c)?,
-        }
-    }
-    f.write_char('"')
-}
-
-/// Bytes as `b"…"`, as Python writes them: printable ASCII as it is, but for `\` and `"`,
-/// which are escaped as in a string, and any other byte as `\xNN`.
-fn write_bytes(f: &mut Formatter<'_>, bytes: &[u8]) -> fmt::Result {
-    f.write_str("b\"")?;
-    for &byte in bytes {
-        let c = char::from(byte);
-        match quoted_escape(c) {
-            Some(escape) => f.write_str(escape)?,
-            None if byte.is_ascii_graphic() || byte == b' ' => f.write_char(c)?,
-            None => write!(f, "\\x{byte:02x}")?,
-        }
-    }
-    f.write_char('"')
-}
-
-/// The escape that stands for `c` in a quoted string, if it needs one.
-fn quoted_escape(c: char) -> Option<&'static str> {
-    match c {
-        '\\' => Some(r"\\"),
-        '"' => Some(r#"\""#),
-        '\n' => Some(r"\n"),
-        '\t' => Some(r"\t"),
-        _ => None,
-    }
+fn write_infallible(out: &mut String, value: &impl Display) {
+    write!(out, "{value}").expect("writing to a String never fails");
 }
 
 impl Display for Num {

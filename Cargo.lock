@@ -555,6 +555,7 @@ dependencies = [
  "indoc",
  "trsh-diag",
  "trsh-hir",
+ "trsh-lexer",
  "trsh-syntax",
  "trsh-test-support",
 ]
