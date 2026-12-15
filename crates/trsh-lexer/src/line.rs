@@ -31,7 +31,7 @@ impl Lexer<'_> {
 
     /// The line rule. A statement keyword leads the line when it ends there (see
     /// [`Self::ends_keyword_at`]): `if x`, `if(x > 1)` and `else` start statements, while
-    /// `if-up`, `if:x`, `match.sh` and `args=1` start commands. Otherwise a line whose first name
+    /// `if-up`, `if:x`, `match.sh` and `for=1` start commands. Otherwise a line whose first name
     /// is followed directly by `(` is a call, and any other line is a command.
     fn classify(&self) -> Lead {
         let len = self.cursor.ident_len();

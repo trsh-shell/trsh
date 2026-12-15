@@ -625,8 +625,6 @@ else
 ",
     r"default
 ",
-    r"args
-",
     r"cmd c -v -w/ --dry -x/--long -y/=1 -z=2 --sep= ...rest ...2 name
     echo
 ",

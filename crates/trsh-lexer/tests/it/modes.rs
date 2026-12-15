@@ -13,7 +13,7 @@ f (x)
 iffy thing
 if-up eth0
 match.sh
-args=1 cmd
+for=1 cmd
 ",
         &expect![[r#"
             LetKw "let"
@@ -52,7 +52,7 @@ args=1 cmd
             WordText "match.sh"
             WordEnd
             Newline "\n"
-            EnvName "args"
+            EnvName "for"
             Eq "="
             WordText "1"
             WordEnd
@@ -1551,4 +1551,43 @@ fn every_escape_unescapes_to_its_value() {
     }
     assert_eq!(trsh_lexer::unescape("\\\n"), "");
     assert_eq!(trsh_lexer::unescape("\\\r\n"), "");
+}
+
+/// `args` is no keyword: an ordinary name, in an expression, a command and a signature.
+#[test]
+fn args_is_an_ordinary_name() {
+    check(
+        r"let args = 1
+args one two
+cmd c ...args
+",
+        &expect![[r#"
+            LetKw "let"
+            Whitespace " "
+            Ident "args"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Int "1"
+            Newline "\n"
+            WordText "args"
+            WordEnd
+            Whitespace " "
+            WordText "one"
+            WordEnd
+            Whitespace " "
+            WordText "two"
+            WordEnd
+            Newline "\n"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "c"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "args"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
 }
