@@ -1,8 +1,7 @@
 //! Lowering expressions and strings.
 
-use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{Diagnostic, SyntaxElement, SyntaxToken};
+use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
@@ -231,10 +230,7 @@ impl<'t> Lowerer<'t, '_> {
         for part in parts {
             match part {
                 ast::StringPart::Text(text) => lowered.text(text.text()),
-                ast::StringPart::Escape(escape) => match self.decode_escape(escape) {
-                    Ok(text) => lowered.text(text),
-                    Err(guaranteed) => lowered.part(StringPart::Err(guaranteed)),
-                },
+                ast::StringPart::Escape(escape) => lowered.text(unescape(escape.text())),
                 ast::StringPart::Var(var) => lowered.part(StringPart::Expr(self.lower_var(var))),
                 ast::StringPart::Subst(subst) => {
                     lowered.part(StringPart::Expr(self.lower_subst(subst)));
@@ -249,37 +245,6 @@ impl<'t> Lowerer<'t, '_> {
         }
         lowered.finish()
     }
-
-    /// What an escape stands for. An invalid one was reported by the lexer.
-    fn decode_escape(&self, escape: SyntaxToken<'t>) -> Result<&'static str, ErrorGuaranteed> {
-        match escape.text() {
-            r"\n" => Ok("\n"),
-            r"\t" => Ok("\t"),
-            r"\\" => Ok("\\"),
-            r#"\""# => Ok("\""),
-            r"\$" => Ok("$"),
-            text if text.strip_prefix('\\').is_some_and(is_line_break) => Ok(""),
-            _ => Err(self.lex_error_at(escape)),
-        }
-    }
-
-    /// The lexer's error over `token`, which stands for one without being an `Error` token.
-    fn lex_error_at(&self, token: SyntaxToken<'t>) -> ErrorGuaranteed {
-        self.tree
-            .diagnostics()
-            .into_iter()
-            .find(|diagnostic| match diagnostic {
-                Diagnostic::Lex { error, .. } => error.range == token.range(),
-                Diagnostic::Parse { .. } => false,
-            })
-            .unwrap_or_else(|| panic!("the lexer reported {token:?}"))
-            .id()
-            .guaranteed()
-    }
-}
-
-fn is_line_break(text: &str) -> bool {
-    matches!(text, "\n" | "\r\n")
 }
 
 fn lower_literal(literal: ast::Literal<'_>) -> Literal {

@@ -39,7 +39,7 @@ use scope::Scope;
 /// code lowers to error values, built from the syntax tree's own diagnostics.
 pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
     let root = ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile");
-    let mut lowerer = Lowerer::new(prelude, tree);
+    let mut lowerer = Lowerer::new(prelude);
     let ((), root) = lowerer.with_body(BodyOwner::Script, |l| {
         ((), Ok(l.lower_statements(root.statements())))
     });
@@ -47,7 +47,6 @@ pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
 }
 
 struct Lowerer<'t, 'p> {
-    tree: &'t SyntaxTree,
     prelude: &'p Prelude,
     defs: IndexVec<LocalDefId, DefSlot>,
     bindings: IndexVec<BindingId, Binding>,
@@ -91,9 +90,8 @@ struct OpenBody {
 }
 
 impl<'t, 'p> Lowerer<'t, 'p> {
-    fn new(prelude: &'p Prelude, tree: &'t SyntaxTree) -> Self {
+    fn new(prelude: &'p Prelude) -> Self {
         Lowerer {
-            tree,
             prelude,
             defs: IndexVec::new(),
             bindings: IndexVec::new(),

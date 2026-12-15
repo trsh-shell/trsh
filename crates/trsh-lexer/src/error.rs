@@ -2,6 +2,7 @@ use std::fmt;
 
 use crate::frames::Bracket;
 use crate::nesting::MAX_NESTING;
+use crate::strings::ESCAPES;
 use crate::{LexError, LexErrorKind};
 
 /// Where a `$` appeared, so the message can say how to write a literal one.
@@ -78,9 +79,11 @@ fn unterminated_string() -> String {
 }
 
 fn invalid_escape(found: char) -> String {
+    let escapes: Vec<String> = ESCAPES.iter().map(|(after, _)| after.to_string()).collect();
     format!(
-        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by n, t, \\, \", $ or a line break",
-        found.escape_debug()
+        "`\\{}` isn't an escape: in a double-quoted string, `\\` must be followed by {} or a line break",
+        found.escape_debug(),
+        escapes.join(", ")
     )
 }
 

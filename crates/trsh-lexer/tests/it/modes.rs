@@ -1541,3 +1541,12 @@ fn every_keyword_lexes_as_its_token() {
         );
     }
 }
+
+#[test]
+fn every_escape_unescapes_to_its_value() {
+    for (after, value) in trsh_lexer::ESCAPES {
+        assert_eq!(trsh_lexer::unescape(&format!("\\{after}")), value);
+    }
+    assert_eq!(trsh_lexer::unescape("\\\n"), "");
+    assert_eq!(trsh_lexer::unescape("\\\r\n"), "");
+}
