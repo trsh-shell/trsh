@@ -334,10 +334,11 @@ fn an_extern_let_and_a_fn_of_one_name() {
             fn f@d1() <duplicate>
                 return 1
             cmd main@d2
-                f@d0()
+                <error>()
             lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
             lower error 26..27: the script already defines a `let` global named `f`: names must be unique at the top level
               related 21..22
+            lower error 56..57: `f` is a variable, not a `fn`: only a `fn` can be called
         "#]],
     );
 }

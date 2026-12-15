@@ -802,8 +802,16 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.bracketed(cx, index)
     }
 
-    fn call(&mut self, cx: Cx<'hir>, callee: ExprId, args: &'hir [CallArg]) -> Flow {
-        self.visit_expr(cx, callee)?;
+    fn call(
+        &mut self,
+        cx: Cx<'hir>,
+        callee: Result<DefId, ErrorEmitted>,
+        args: &'hir [CallArg],
+    ) -> Flow {
+        match callee {
+            Ok(def) => self.def_name(cx, def)?,
+            Err(error) => self.visit_error(cx, error)?,
+        }
         out!(self, "(");
         self.separated(args, ", ", |v, &arg| v.call_arg(cx, arg))?;
         self.write(format_args!(")"))

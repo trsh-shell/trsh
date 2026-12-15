@@ -26,6 +26,12 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
+    /// A `fn`'s name used as a value, not called: a function is not a value.
+    FnNotCalled(Ustr),
+    /// A call of a name that is a variable or a global, not a `fn`.
+    NotAFn(Ustr),
+    /// A call of something other than a name, as `xs[0](1)`.
+    CalleeNotAName,
     /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
     DefinedBelow { name: Ustr, what: DefWhat },
     /// A second definition of one name, in one namespace, in one place; `first` is what the
@@ -98,6 +104,9 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
+            Self::FnNotCalled(name) => fn_not_called(name),
+            Self::NotAFn(name) => not_a_fn(name),
+            Self::CalleeNotAName => callee_not_a_name(),
             Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
@@ -119,6 +128,18 @@ impl fmt::Display for LowerErrorKind {
 
 fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
+}
+
+fn fn_not_called(name: Ustr) -> String {
+    format!("`{name}` is a `fn` and must be called, as `{name}(…)`: a function is not a value")
+}
+
+fn not_a_fn(name: Ustr) -> String {
+    format!("`{name}` is a variable, not a `fn`: only a `fn` can be called")
+}
+
+fn callee_not_a_name() -> String {
+    "a call must name the `fn` it calls, as `f(x)`: a function is not a value".to_owned()
 }
 
 fn defined_below(name: Ustr, what: DefWhat) -> String {

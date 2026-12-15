@@ -6,6 +6,7 @@
 //! set `PROPTEST_CASES`, e.g. `PROPTEST_CASES=100000 cargo test -p trsh-hir props::`.
 
 mod api;
+mod calls;
 mod commands;
 mod common;
 mod defs;

@@ -147,7 +147,8 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
 }
 
 /// Each use of a name outside `Error` nodes, a bare name, a `$name` in an expression or a
-/// `$name` in a word or string, is lowered once, to an expression or a place.
+/// `$name` in a word or string, is lowered once, to an expression or a place. A call's
+/// callee is lowered as part of its call, which holds the `fn` it names.
 fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let mut lowered_uses: HashMap<SyntaxPtr, usize> = HashMap::new();
     for map in &lowered.source_map.bodies {
@@ -160,6 +161,11 @@ fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
         for child in parent.children() {
             let is_use = match child {
                 SyntaxElement::Node(node) if node.kind() == NodeKind::Error => continue,
+                SyntaxElement::Node(node)
+                    if parent.kind() == NodeKind::CallExpr && node.kind() != NodeKind::ArgList =>
+                {
+                    continue;
+                }
                 SyntaxElement::Node(node) => {
                     open.push(node);
                     matches!(node.kind(), NodeKind::NameRef | NodeKind::VarRef)

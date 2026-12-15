@@ -8,7 +8,7 @@ use ustr::Ustr;
 
 use super::{Lowerer, Role, SlotKind};
 use crate::Prelude;
-use crate::error::{LowerErrorKind, Mutation};
+use crate::error::{DefWhat, LowerErrorKind, Mutation};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::prelude::PreludeName;
@@ -136,11 +136,35 @@ impl Lowerer<'_> {
                 self.note_capture(binding, Access::Read);
                 Ok(ValueRes::Local(binding))
             }
-            Some(res @ ValueRes::Def(_)) => Ok(res),
-            None => Err(self
-                .defined_below(Namespace::Value, name)
-                .unwrap_or_else(|| undefined(name))),
+            Some(ValueRes::Def(def)) => match self.def_what(def) {
+                DefWhat::Global => Ok(ValueRes::Def(def)),
+                DefWhat::Fn => Err(Unresolved::new(LowerErrorKind::FnNotCalled(name))),
+                DefWhat::Cmd => unreachable!("a `cmd` is not in the value namespace"),
+            },
+            None => Err(self.unresolved_value(name)),
         }
+    }
+
+    /// The `fn` that `name` calls here.
+    pub(super) fn resolve_callee(&mut self, name: Ustr) -> Result<DefId, Unresolved> {
+        match self.lookup_value(name) {
+            Some(ValueRes::Local(binding)) => Err(Unresolved {
+                kind: LowerErrorKind::NotAFn(name),
+                related: Some(self.source_map.bindings[binding].range()),
+            }),
+            Some(ValueRes::Def(def)) => match self.def_what(def) {
+                DefWhat::Fn => Ok(def),
+                DefWhat::Global => Err(Unresolved::new(LowerErrorKind::NotAFn(name))),
+                DefWhat::Cmd => unreachable!("a `cmd` is not in the value namespace"),
+            },
+            None => Err(self.unresolved_value(name)),
+        }
+    }
+
+    /// The error for a name that no value in scope has.
+    fn unresolved_value(&self, name: Ustr) -> Unresolved {
+        self.defined_below(Namespace::Value, name)
+            .unwrap_or_else(|| undefined(name))
     }
 
     /// What `set` or `unset` of `name` here changes: a variable, or a settable global of the
@@ -218,16 +242,19 @@ impl Lowerer<'_> {
     /// Whether `def` is a global, which `set` and `unset` can change: declared `extern … let`
     /// in the file being lowered, or in the prelude around it.
     fn is_global(&self, def: DefId) -> bool {
+        self.def_what(def) == DefWhat::Global
+    }
+
+    /// What `def` is: a definition of the file being lowered, or of the prelude around it.
+    fn def_what(&self, def: DefId) -> DefWhat {
         match (self.role, def.file) {
             (Role::Script(_), FileId::Script) | (Role::Prelude, FileId::Prelude) => {
-                match self.defs[def.local].kind {
-                    SlotKind::Global => true,
-                    SlotKind::Cmd { .. } | SlotKind::Fn => false,
-                }
+                self.defs[def.local].kind.what()
             }
             (Role::Script(prelude), FileId::Prelude) => match prelude.def(def.local).kind {
-                DefKind::Global => true,
-                DefKind::Cmd(_) | DefKind::Fn(_) => false,
+                DefKind::Cmd(_) => DefWhat::Cmd,
+                DefKind::Fn(_) => DefWhat::Fn,
+                DefKind::Global => DefWhat::Global,
             },
             (Role::Prelude, FileId::Script) => unreachable!("the prelude is in no script's scope"),
         }
