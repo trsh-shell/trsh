@@ -3,4 +3,5 @@
 
 mod check;
 mod equality;
+mod format;
 mod values;

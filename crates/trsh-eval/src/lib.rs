@@ -7,6 +7,7 @@
 //! map and bytes. Functions are not values.
 
 mod check;
+mod format;
 mod value;
 
 pub use check::{Valid, check};
