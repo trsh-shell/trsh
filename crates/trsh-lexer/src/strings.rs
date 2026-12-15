@@ -34,17 +34,18 @@ impl Lexer<'_> {
             self.bump(TokenKind::Escape, len);
             return;
         }
-        match self.cursor.peek_at(1) {
-            Some(byte) if escaped_by(byte).is_some() => {
-                self.bump(TokenKind::Escape, 2);
-            }
+        if self.cursor.peek_at(1).is_none() {
+            self.bump(TokenKind::StrText, 1);
+            return;
+        }
+        let after = self.cursor.char_at(1);
+        let len = 1 + after.len_utf8() as u32;
+        match escaped_by(after) {
             Some(_) => {
-                let found = self.cursor.char_at(1);
-                let len = 1 + found.len_utf8() as u32;
-                self.bump_error(len, LexErrorKind::InvalidEscape(found));
+                self.bump(TokenKind::Escape, len);
             }
             None => {
-                self.bump(TokenKind::StrText, 1);
+                self.bump_error(len, LexErrorKind::InvalidEscape(after));
             }
         }
     }
@@ -76,11 +77,11 @@ pub const ESCAPES: [(char, &str); 5] = [
     ('$', "$"),
 ];
 
-/// What `\` and `byte` stand for, if they are an escape.
-fn escaped_by(byte: u8) -> Option<&'static str> {
+/// What `\` and `after` stand for, if they are an escape.
+fn escaped_by(after: char) -> Option<&'static str> {
     ESCAPES
         .iter()
-        .find(|&&(after, _)| after == char::from(byte))
+        .find(|&&(escape, _)| escape == after)
         .map(|&(_, value)| value)
 }
 
@@ -95,10 +96,7 @@ pub fn unescape(escape: &str) -> &'static str {
     }
     let mut chars = after.chars();
     let value = match (chars.next(), chars.next()) {
-        (Some(after), None) => ESCAPES
-            .iter()
-            .find(|&&(escape, _)| escape == after)
-            .map(|&(_, value)| value),
+        (Some(after), None) => escaped_by(after),
         (Some(_), Some(_)) | (None, _) => None,
     };
     value.unwrap_or_else(|| panic!("an `Escape` token is a valid escape: {escape:?}"))
