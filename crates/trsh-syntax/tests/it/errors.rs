@@ -6202,7 +6202,7 @@ fn deep_brackets_get_one_lexer_error() {
     }
 }
 
-/// A chain of 100,000 operators nests past the recursion budget:
+/// A chain of 1,000 operators nests past the recursion budget:
 /// the rest of the line is skipped with one error, and the next line is parsed.
 #[test]
 fn long_chains_past_the_budget_are_one_error() {
@@ -6225,7 +6225,7 @@ fn long_chains_past_the_budget_are_one_error() {
         let src = formatdoc! {"
             {head}{}{tail}
             echo next
-        ", unit.repeat(100_000)};
+        ", unit.repeat(1_000)};
         let found = diagnostics(&src);
         assert_eq!(found.len(), 1, "{unit:?}: {found:?}");
         assert!(

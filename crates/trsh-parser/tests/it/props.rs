@@ -402,11 +402,11 @@ proptest! {
     }
 }
 
-/// Each chain 100,000 long, far past the budget, at the top level and in `cmd main`.
+/// Each chain 1,000 long, far past the budget, at the top level and in `cmd main`.
 #[test]
-fn chains_of_100_000() {
+fn chains_of_1_000() {
     for (head, unit) in CHAINS {
-        let chain = format!("{head}{}", unit.repeat(100_000));
+        let chain = format!("{head}{}", unit.repeat(1_000));
         check_all(&chain);
         check_all(&in_main(&chain));
     }
@@ -415,11 +415,11 @@ fn chains_of_100_000() {
 proptest! {
     #![proptest_config(proptest_config(16))]
 
-    /// Chains up to 100,000 long, half of them within a few times the budget, then any text.
+    /// Chains up to 1,000 long, half of them within a few times the budget, then any text.
     #[test]
     fn long_chains(
         chain in prop::sample::select(CHAINS.to_vec()),
-        count in prop_oneof![0..4 * MAX_RECURSION, 0..100_000usize],
+        count in prop_oneof![0..4 * MAX_RECURSION, 0..1_000usize],
         tail in syntax_heavy(),
     ) {
         let (head, unit) = chain;

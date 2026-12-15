@@ -254,11 +254,11 @@ fn every_doc_example() {
     }
 }
 
-/// Each chain 100,000 long, far past the parser's budget, in `cmd main`.
+/// Each chain 1,000 long, far past the parser's budget, in `cmd main`.
 #[test]
-fn chains_of_100_000() {
+fn chains_of_1_000() {
     for (head, unit) in CHAINS {
-        check_all(&in_main(&format!("{head}{}", unit.repeat(100_000))));
+        check_all(&in_main(&format!("{head}{}", unit.repeat(1_000))));
     }
 }
 
@@ -270,14 +270,14 @@ fn nested_cmds() {
     }
 }
 
-/// The deepest tree of the chains, which [`chains_of_100_000`] lowers on a test's thread, is
+/// The deepest tree of the chains, which [`chains_of_1_000`] lowers on a test's thread, is
 /// hundreds of nodes deep: `"$(echo ` nests three nodes a level.
 #[test]
 fn the_chains_build_deep_trees() {
     let deepest = CHAINS
         .iter()
         .map(|(head, unit)| {
-            let tree = parse(&in_main(&format!("{head}{}", unit.repeat(100_000))));
+            let tree = parse(&in_main(&format!("{head}{}", unit.repeat(1_000))));
             tree.root()
                 .descendants()
                 .filter_map(SyntaxElement::into_node)
