@@ -16,8 +16,9 @@ pub type LowerErrorId = DiagId<LowerErrorIdx>;
 pub struct LowerError {
     pub range: Range<u32>,
     pub kind: LowerErrorKind,
-    /// Another span the error is about: the first definition of a name defined twice, or the
-    /// declaration of a variable a `fn` sets, or the parent's flag a subcommand redefines.
+    /// Another span the error is about: the first definition of a name defined twice, the
+    /// definition of a name used above it, the declaration of a variable a `fn` sets, or the
+    /// parent's flag a subcommand redefines.
     pub related: Option<Range<u32>>,
 }
 
@@ -25,6 +26,8 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
+    /// A use of a `cmd` or `fn` above its definition in a `cmd`'s block.
+    DefinedBelow { name: Ustr, namespace: Namespace },
     /// A second `cmd`, or a second `fn`, of one name in one place.
     DefinedTwice {
         name: Ustr,
@@ -77,6 +80,7 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
+            Self::DefinedBelow { name, namespace } => defined_below(name, namespace),
             Self::DefinedTwice {
                 name,
                 namespace,
@@ -99,11 +103,19 @@ fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
 }
 
+fn defined_below(name: Ustr, namespace: Namespace) -> String {
+    let what = def_keyword(namespace);
+    let message = format!(
+        "`{name}` is defined below: a `{what}` in a `cmd` must be defined before it is used"
+    );
+    match namespace {
+        Namespace::Value => message,
+        Namespace::Command => format!("{message}; to run the program, write `env {name}`"),
+    }
+}
+
 fn defined_twice(name: Ustr, namespace: Namespace, place: DefPlace) -> String {
-    let what = match namespace {
-        Namespace::Value => "fn",
-        Namespace::Command => "cmd",
-    };
+    let what = def_keyword(namespace);
     let (here, rule) = match place {
         DefPlace::File => ("the script already defines", "at the top level"),
         DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
@@ -150,6 +162,13 @@ fn missing_main() -> String {
 
 fn fn_main() -> String {
     "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
+}
+
+fn def_keyword(namespace: Namespace) -> &'static str {
+    match namespace {
+        Namespace::Value => "fn",
+        Namespace::Command => "cmd",
+    }
 }
 
 fn keyword(mutation: Mutation) -> &'static str {

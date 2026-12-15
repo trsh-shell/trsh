@@ -28,15 +28,19 @@ impl Unresolved {
     }
 }
 
+fn undefined(name: Ustr) -> Unresolved {
+    Unresolved::new(LowerErrorKind::Undefined(name))
+}
+
 /// The names a block, a definition's parameters, a loop or a comprehension declares.
 #[derive(Debug, Default)]
 pub(super) struct Scope {
     values: HashMap<Ustr, ValueRes>,
     commands: HashMap<Ustr, DefId>,
-    /// A block's definitions hoisted into it and not yet reached, in order; `None` for a
-    /// scope that isn't a block's. Hoisting allocates a block's definitions one after
-    /// another, so they are a range.
-    hoisted: Option<Range<LocalDefId>>,
+    /// A block's definitions not yet reached, in order; `None` for a scope that isn't a
+    /// block's or is the file's, whose definitions are hoisted. They are allocated one after
+    /// another when the block is entered, so they are a range.
+    unreached: Option<Range<LocalDefId>>,
 }
 
 impl Scope {
@@ -49,36 +53,36 @@ impl Scope {
             def,
         } in prelude.names()
         {
-            let first = scope.define(namespace, name, def);
-            assert_eq!(first, None, "the prelude defines `{name}` once");
+            let shadows = scope.define(namespace, name, def);
+            assert!(!shadows, "the prelude defines `{name}` once");
         }
         scope
     }
 
-    /// Records that the block's definitions are `hoisted`, to be reached in order.
-    pub(super) fn set_hoisted(&mut self, hoisted: Range<LocalDefId>) {
-        let first = self.hoisted.replace(hoisted);
-        assert_eq!(first, None, "a block is hoisted once");
+    /// Records the block's definitions, `defs`, to be reached in order.
+    pub(super) fn set_unreached(&mut self, defs: Range<LocalDefId>) {
+        let first = self.unreached.replace(defs);
+        assert_eq!(first, None, "a block's definitions are allocated once");
     }
 
-    /// The next of the block's hoisted definitions, which is being reached.
-    pub(super) fn next_hoisted(&mut self) -> LocalDefId {
-        let hoisted = self
-            .hoisted
+    /// The next of the block's definitions, which is being reached.
+    pub(super) fn next_unreached(&mut self) -> LocalDefId {
+        let unreached = self
+            .unreached
             .as_mut()
-            .expect("a definition is reached in its block's scope");
-        let next = hoisted.start;
+            .expect("a definition in a `cmd` is reached in its block's scope");
+        let next = unreached.start;
         assert!(
-            next < hoisted.end,
-            "a definition is hoisted when its block is entered"
+            next < unreached.end,
+            "a definition is allocated when its block is entered"
         );
-        hoisted.start = next + 1;
+        unreached.start = next + 1;
         next
     }
 
-    /// Whether every hoisted definition has been reached.
-    pub(super) fn hoisted_all_reached(&self) -> bool {
-        self.hoisted.as_ref().is_some_and(Range::is_empty)
+    /// Whether every one of the block's definitions has been reached.
+    pub(super) fn all_reached(&self) -> bool {
+        self.unreached.as_ref().is_some_and(Range::is_empty)
     }
 
     /// Declares the variable `binding`, shadowing anything of its name.
@@ -86,24 +90,12 @@ impl Scope {
         self.values.insert(name, ValueRes::Local(binding));
     }
 
-    /// Defines `def` in `namespace`, unless this scope already defines a `cmd` or `fn` of
-    /// its name there; returns that one.
-    pub(super) fn define(&mut self, namespace: Namespace, name: Ustr, def: DefId) -> Option<DefId> {
+    /// Defines `def` in `namespace`, shadowing anything of its name there; returns whether
+    /// this scope already had something of its name there.
+    pub(super) fn define(&mut self, namespace: Namespace, name: Ustr, def: DefId) -> bool {
         match namespace {
-            Namespace::Value => match self.values.get(&name) {
-                Some(&ValueRes::Def(first)) => Some(first),
-                Some(ValueRes::Local(_)) | None => {
-                    self.values.insert(name, ValueRes::Def(def));
-                    None
-                }
-            },
-            Namespace::Command => match self.commands.get(&name) {
-                Some(&first) => Some(first),
-                None => {
-                    self.commands.insert(name, def);
-                    None
-                }
-            },
+            Namespace::Value => self.values.insert(name, ValueRes::Def(def)).is_some(),
+            Namespace::Command => self.commands.insert(name, def).is_some(),
         }
     }
 }
@@ -122,13 +114,21 @@ impl Lowerer<'_> {
             .find_map(|scope| scope.values.get(&name).copied())
     }
 
-    /// What the command `name` is: a definition in scope, or a program on `PATH`.
-    pub(super) fn resolve_command(&self, name: Ustr) -> CommandRes {
-        self.scopes
+    /// What the command `name` is: a definition in scope, or a program on `PATH` unless a
+    /// `cmd` of its name is defined below.
+    pub(super) fn resolve_command(&self, name: Ustr) -> Result<CommandRes, Unresolved> {
+        let def = self
+            .scopes
             .iter()
             .rev()
-            .find_map(|scope| scope.commands.get(&name).copied())
-            .map_or(CommandRes::External(name), CommandRes::Def)
+            .find_map(|scope| scope.commands.get(&name).copied());
+        if let Some(def) = def {
+            return Ok(CommandRes::Def(def));
+        }
+        match self.defined_below(Namespace::Command, name) {
+            Some(below) => Err(below),
+            None => Ok(CommandRes::External(name)),
+        }
     }
 
     /// What `name` is, read here.
@@ -139,7 +139,9 @@ impl Lowerer<'_> {
                 Ok(ValueRes::Local(binding))
             }
             Some(res @ ValueRes::Def(_)) => Ok(res),
-            None => Err(Unresolved::new(LowerErrorKind::Undefined(name))),
+            None => Err(self
+                .defined_below(Namespace::Value, name)
+                .unwrap_or_else(|| undefined(name))),
         }
     }
 
@@ -151,7 +153,8 @@ impl Lowerer<'_> {
         mutation: Mutation,
     ) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
-            None => Err(Unresolved::new(LowerErrorKind::Undefined(name))),
+            // A `fn` defined below isn't settable either, so it isn't mentioned.
+            None => Err(undefined(name)),
             Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
                 LowerErrorKind::NotAVariable(name, mutation),
             )),
@@ -173,6 +176,28 @@ impl Lowerer<'_> {
                 Ok(ValueRes::Local(binding))
             }
         }
+    }
+
+    /// The error for a use of `name` in `namespace`, in no scope, above its definition in an
+    /// enclosing `cmd`'s block, the innermost, if there is one: such a definition is in
+    /// scope from where it is defined. The file's definitions are hoisted, so never below.
+    fn defined_below(&self, namespace: Namespace, name: Ustr) -> Option<Unresolved> {
+        let slot = self
+            .scopes
+            .iter()
+            .rev()
+            .filter_map(|scope| scope.unreached.clone())
+            .find_map(|unreached| {
+                self.defs[unreached].iter().find(|slot| {
+                    slot.name == Ok(name)
+                        && slot.duplicate.is_none()
+                        && slot.kind.namespace() == namespace
+                })
+            })?;
+        Some(Unresolved {
+            kind: LowerErrorKind::DefinedBelow { name, namespace },
+            related: Some(slot.name_range.clone()),
+        })
     }
 
     /// The error for a name at `range` that couldn't be resolved: `reported`, if an error is

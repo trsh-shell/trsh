@@ -44,7 +44,7 @@ pub struct Def {
     pub kind: DefKind,
     /// The `cmd` whose block holds this one; `None` at the top level.
     pub parent: Option<DefId>,
-    /// The definitions whose parent this one is, in the order they were hoisted. A `cmd`'s
+    /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
     pub body: DefBody,
@@ -178,7 +178,7 @@ pub enum Stmt {
         block: Result<Block, ErrorGuaranteed>,
     },
     Return(Option<ExprId>),
-    /// A `cmd` or `fn`, hoisted into its block's scope.
+    /// A `cmd` or `fn`, in its block's scope from here on.
     Def(DefId),
     /// `default` and its body.
     Default(BodyId),
@@ -304,6 +304,8 @@ pub enum CommandRes {
     Def(DefId),
     /// Not a definition in scope: a program found on `PATH` when it runs.
     External(Ustr),
+    /// A name that can't be resolved.
+    Err(ErrorGuaranteed),
 }
 
 /// What a name in an expression, or a `$name`, is.

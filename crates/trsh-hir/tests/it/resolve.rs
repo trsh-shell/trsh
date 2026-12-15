@@ -161,6 +161,7 @@ fn set_and_unset_of_undefined_names() {
     );
 }
 
+/// The first definition of a name wins: a duplicate never enters scope.
 #[test]
 fn defined_twice() {
     check(

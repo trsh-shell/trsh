@@ -1,16 +1,18 @@
-//! Definitions: hoisting, signatures, parameters, subcommands and captures.
+//! Definitions: top-level hoisting, signatures, parameters, subcommands and captures.
 
 use expect_test::expect;
 use indoc::indoc;
 
 use crate::common::{check, check_file};
 
+/// The script's top-level definitions are hoisted: in scope throughout it.
 #[test]
-fn hoisted_definitions_are_called_before_them() {
-    check(
+fn top_level_definitions_are_called_above_them() {
+    check_file(
         indoc! {"
-            greet
-            let x = twice(2)
+            cmd main
+                greet
+                let x = twice(2)
             cmd greet
                 echo hi
             fn twice(n)
@@ -20,10 +22,10 @@ fn hoisted_definitions_are_called_before_them() {
             cmd main@d0
                 greet@d1
                 let x#0 = twice@d2(2)
-                cmd greet@d1
-                    echo@prelude hi
-                fn twice@d2(n#1)
-                    return (n#1 * 2)
+            cmd greet@d1
+                echo@prelude hi
+            fn twice@d2(n#1)
+                return (n#1 * 2)
         "]],
     );
 }

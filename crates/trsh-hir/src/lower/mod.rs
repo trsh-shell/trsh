@@ -1,10 +1,14 @@
 //! Lowering a script's syntax tree to HIR, resolving names as it goes.
 //!
 //! Scopes are lexical, so names are resolved in one walk over the tree with a stack of scopes,
-//! the prelude's at the bottom. Entering a block pushes a scope and first hoists the block's
-//! `cmd`s and `fn`s into it, then lowers its statements in order: a `let`, a loop variable or a
-//! parameter is in scope from where it is declared, so a definition sees the variables
-//! declared above it, and a name declared again shadows the earlier one.
+//! the prelude's at the bottom. Entering a block pushes a scope and allocates the block's `cmd`s
+//! and `fn`s, then lowers its statements in order. The script's top-level definitions are
+//! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
+//! `let`, a loop variable, a parameter, and a `cmd` or `fn` in a `cmd`'s block, which is in
+//! scope in its own body too. So a definition sees what is declared above it, and a name
+//! declared again shadows the earlier one, but for a second definition of a name in one
+//! block, which is reported and never enters scope. A use of a name whose definition is below
+//! reads the block's definitions not yet reached, to say so.
 
 mod command;
 mod def;
@@ -62,13 +66,16 @@ struct Lowerer<'p> {
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
-/// A definition, from when its block hoists it until its statement is reached and lowered.
+/// A definition, from when its block is entered until its statement is reached and lowered.
 struct DefSlot {
     name: Result<Ustr, ErrorGuaranteed>,
     /// Its name's range, or its missing name's.
     name_range: Range<u32>,
     kind: SlotKind,
     parent: Option<DefId>,
+    /// The error reported for an earlier definition of its name in its block, if there is
+    /// one. Such a duplicate never enters scope.
+    duplicate: Option<ErrorGuaranteed>,
     /// Its kind and body, once lowered.
     lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.
@@ -91,6 +98,13 @@ impl SlotKind {
                 flags: HashMap::new(),
             },
             Namespace::Value => SlotKind::Fn,
+        }
+    }
+
+    fn namespace(&self) -> Namespace {
+        match self {
+            SlotKind::Cmd { .. } => Namespace::Command,
+            SlotKind::Fn => Namespace::Value,
         }
     }
 }
