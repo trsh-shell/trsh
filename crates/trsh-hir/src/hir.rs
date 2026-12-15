@@ -47,8 +47,8 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    /// Its body: its block, or for an `extern` declaration, what implements it. It holds the
-    /// definition's defaults either way.
+    /// Its body, which holds its defaults, and its code: its block, or for an `extern`
+    /// declaration, [`Code::Extern`].
     pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.

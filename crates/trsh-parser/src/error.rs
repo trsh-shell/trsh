@@ -66,7 +66,7 @@ pub enum ParseErrorKind {
     /// A `cmd`, `fn` or `extern` in a block other than a `cmd`'s.
     DefinitionInBlock,
     /// An indented block under an `extern` declaration.
-    ExternWithBody,
+    ExternWithBlock,
     /// `extern … let name = value`.
     ExternWithValue,
 }
@@ -224,8 +224,8 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::DefinitionInBlock => f.write_str(
                 "a definition must be at the top level or directly in a `cmd`, not in another block",
             ),
-            ParseErrorKind::ExternWithBody => f.write_str(
-                "an `extern` declaration must not have a body: what it declares is defined elsewhere",
+            ParseErrorKind::ExternWithBlock => f.write_str(
+                "an `extern` declaration must not have a block: what it declares is defined elsewhere",
             ),
             ParseErrorKind::ExternWithValue => f.write_str(
                 "an `extern let` must not have a value: what it declares is defined elsewhere",

@@ -49,7 +49,7 @@ fn fn_header(p: &mut Parser) {
     }
 }
 
-/// `extern "abi"` and a `cmd`, `fn` or `let` header, with no body: it declares something
+/// `extern "abi"` and a `cmd`, `fn` or `let` header, with no block: it declares something
 /// defined elsewhere. The ABI string is optional here; which ABIs there are is for lowering
 /// to say. With no `cmd`, `fn` or `let`, the line is skipped, and is an `Error` node.
 pub(super) fn extern_decl(p: &mut Parser) -> Stmt {
@@ -125,7 +125,7 @@ fn extern_end(p: &mut Parser) -> Outcome {
         (LineEnd::Clean, Placement::Misplaced) => return Outcome::Clean,
         (LineEnd::Clean, Placement::Allowed) => {
             let range = p.indentation_before(1);
-            ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithBody))
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithBlock))
         }
         (LineEnd::Error(cause), _) => cause,
         (LineEnd::Cut(cut), _) => ErrorCause::Lex(cut),

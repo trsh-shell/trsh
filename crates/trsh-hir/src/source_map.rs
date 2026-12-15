@@ -8,7 +8,7 @@ use crate::ids::{ArgId, BindingId, BodyId, CommandId, ExprId, LocalDefId, PlaceI
 /// For each id of a script's HIR, the node or token it was lowered from.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SourceMap {
-    /// The `CmdDef` or `FnDef`.
+    /// The `CmdDef`, `FnDef`, `ExternCmd`, `ExternFn` or `ExternLet`.
     pub defs: IndexVec<LocalDefId, SyntaxPtr>,
     /// The `Name` bound, or the `SigName` or `LongFlag` token of a signature's parameter.
     pub bindings: IndexVec<BindingId, SyntaxPtr>,

@@ -1,4 +1,4 @@
-//! `extern` declarations: a `cmd`, `fn` or `let` header with an ABI and no body.
+//! `extern` declarations: a `cmd`, `fn` or `let` header with an ABI and no block.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -299,7 +299,7 @@ fn misplaced_extern_with_a_block() {
                       Dedent ""
                   Dedent ""
             error 26..32: a definition must be at the top level or directly in a `cmd`, not in another block
-            error 123..139: an `extern` declaration must not have a body: what it declares is defined elsewhere
+            error 123..139: an `extern` declaration must not have a block: what it declares is defined elsewhere
         "#]],
     );
 }
@@ -361,7 +361,7 @@ fn extern_in_another_block() {
 }
 
 #[test]
-fn extern_with_a_body() {
+fn extern_with_a_block() {
     check_file(
         indoc! {r#"
             extern "builtin" fn len(x)
@@ -476,8 +476,8 @@ fn extern_with_a_body() {
                               WordEnd ""
                     Newline "\n"
                   Dedent ""
-            error 27..31: an `extern` declaration must not have a body: what it declares is defined elsewhere
-            error 68..72: an `extern` declaration must not have a body: what it declares is defined elsewhere
+            error 27..31: an `extern` declaration must not have a block: what it declares is defined elsewhere
+            error 68..72: an `extern` declaration must not have a block: what it declares is defined elsewhere
         "#]],
     );
 }
@@ -935,7 +935,7 @@ fn block_under_a_cut_extern_is_part_of_the_cut() {
 
 /// A lexer error that doesn't end the line leaves the body to be reported too.
 #[test]
-fn extern_with_a_body_and_a_lex_error() {
+fn extern_with_a_block_and_a_lex_error() {
     check_file(
         indoc! {r#"
             extern "\q" fn f(x)
@@ -974,7 +974,7 @@ fn extern_with_a_body_and_a_lex_error() {
                       Newline "\n"
                     Dedent ""
             lex error 8..10: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
-            error 20..24: an `extern` declaration must not have a body: what it declares is defined elsewhere
+            error 20..24: an `extern` declaration must not have a block: what it declares is defined elsewhere
         "#]],
     );
 }
