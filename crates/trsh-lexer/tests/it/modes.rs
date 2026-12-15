@@ -1479,7 +1479,6 @@ fn every_keyword_lexes_as_its_token() {
     let statement = [
         ("let", TokenKind::LetKw),
         ("set", TokenKind::SetKw),
-        ("unset", TokenKind::UnsetKw),
         ("if", TokenKind::IfKw),
         ("elif", TokenKind::ElifKw),
         ("else", TokenKind::ElseKw),

@@ -50,7 +50,6 @@ keywords! {
     pub enum StmtKeyword {
         Let = "let" => LetKw,
         Set = "set" => SetKw,
-        Unset = "unset" => UnsetKw,
         If = "if" => IfKw,
         Elif = "elif" => ElifKw,
         Else = "else" => ElseKw,
@@ -116,7 +115,6 @@ impl StmtKeyword {
         match self {
             Self::Let
             | Self::Set
-            | Self::Unset
             | Self::If
             | Self::Elif
             | Self::Else

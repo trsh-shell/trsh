@@ -142,21 +142,18 @@ fn a_variable_declared_below_a_fn_is_not_in_its_scope() {
 }
 
 #[test]
-fn set_and_unset_of_undefined_names() {
+fn set_of_undefined_names() {
     check(
         indoc! {"
             set nope = 1
-            unset nope
             set $nope.x = 1
         "},
         &expect![[r"
             cmd main@d0
                 set <error> = 1
-                unset <error>
                 set <error>.x = 1
-            error 49..54: use a bare name here: write `name`, not `$name`
+            error 34..39: use a bare name here: write `name`, not `$name`
             lower error 17..21: `nope` is not defined here: a name must be declared before it is used
-            lower error 36..40: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -300,28 +297,22 @@ fn set_of_what_is_not_a_variable() {
             fn f()
                 return 1
             set f = 1
-            unset f
             set len = 1
             set len.x[0] = 1
             set trim.x = 1
-            unset to_json
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
                     return 1
                 set <error> = 1
-                unset <error>
                 set <error> = 1
                 set <error>.x[0] = 1
                 set <error>.x = 1
-                unset <error>
             lower error 45..46: `set` must change a variable, and `f` is not one
-            lower error 61..62: `unset` must change a variable, and `f` is not one
-            lower error 71..74: `set` must change a variable, and `len` is not one
-            lower error 87..90: `set` must change a variable, and `len` is not one
-            lower error 108..112: `set` must change a variable, and `trim` is not one
-            lower error 129..136: `unset` must change a variable, and `to_json` is not one
+            lower error 59..62: `set` must change a variable, and `len` is not one
+            lower error 75..78: `set` must change a variable, and `len` is not one
+            lower error 96..100: `set` must change a variable, and `trim` is not one
         "]],
     );
 }
@@ -331,13 +322,11 @@ fn set_of_a_settable_global() {
     check(
         indoc! {"
             set env.A = \"1\"
-            unset env.A
             set env = {}
         "},
         &expect![[r#"
             cmd main@d0
                 set env@prelude.A = "1"
-                unset env@prelude.A
                 set env@prelude = {}
         "#]],
     );
@@ -352,7 +341,6 @@ fn a_fn_must_not_set_an_outer_variable() {
             fn f()
                 set count = 1
                 set cfg.a = 2
-                unset count
         "},
         &expect![[r#"
             cmd main@d0
@@ -361,13 +349,10 @@ fn a_fn_must_not_set_an_outer_variable() {
                 fn f@d1()
                     set <error> = 1
                     set <error>.a = 2
-                    unset <error>
             lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
               related 17..22
             lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
               related 35..38
-            lower error 117..122: a `fn` must not `unset` `count`, a variable declared outside it: return the new value, or use a `cmd`
-              related 17..22
         "#]],
     );
 }
@@ -504,7 +489,6 @@ fn a_fn_must_not_set_env() {
             set env.A = 1
             fn f()
                 set env.B = 2
-                unset env.C
                 return env.D
             cmd c
                 set env.E = 3
@@ -514,12 +498,10 @@ fn a_fn_must_not_set_env() {
                 set env@prelude.A = 1
                 fn f@d1()
                     set <error>.B = 2
-                    unset <error>.C
                     return env@prelude.D
                 cmd c@d2
                     set env@prelude.E = 3
             lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
-            lower error 74..77: a `fn` must not `unset` `env`, a variable declared outside it: return the new value, or use a `cmd`
         "]],
     );
 }

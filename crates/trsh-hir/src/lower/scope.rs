@@ -8,7 +8,7 @@ use ustr::Ustr;
 
 use super::{Lowerer, Role, SlotKind};
 use crate::Prelude;
-use crate::error::{DefWhat, LowerErrorKind, Mutation, NotAFn};
+use crate::error::{DefWhat, LowerErrorKind, NotAFn};
 use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::prelude::PreludeName;
@@ -189,29 +189,24 @@ impl Lowerer<'_> {
         }
     }
 
-    /// What `set` or `unset` of `name` here changes: a variable, or a settable global of the
-    /// prelude.
-    pub(super) fn resolve_settable(
-        &mut self,
-        name: Ustr,
-        mutation: Mutation,
-    ) -> Result<ValueRes, Unresolved> {
+    /// What `set` of `name` here changes: a variable, or a settable global of the prelude.
+    pub(super) fn resolve_settable(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
             // A `fn` defined below isn't settable either, so it isn't mentioned.
             None => Err(undefined(name)),
-            Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
-                LowerErrorKind::NotAVariable(name, mutation),
-            )),
+            Some(ValueRes::Def(def)) if !self.is_global(def) => {
+                Err(Unresolved::new(LowerErrorKind::NotAVariable(name)))
+            }
             // A global is never declared in a `fn`, which holds no definitions.
-            Some(ValueRes::Def(_)) if self.sets_from_fn(None) => Err(Unresolved::new(
-                LowerErrorKind::SetOutsideFn(name, mutation),
-            )),
+            Some(ValueRes::Def(_)) if self.sets_from_fn(None) => {
+                Err(Unresolved::new(LowerErrorKind::SetOutsideFn(name)))
+            }
             Some(ValueRes::Def(def)) => Ok(ValueRes::Def(def)),
             Some(ValueRes::Local(binding))
                 if self.sets_from_fn(Some(self.bindings[binding].def)) =>
             {
                 Err(Unresolved {
-                    kind: LowerErrorKind::SetOutsideFn(name, mutation),
+                    kind: LowerErrorKind::SetOutsideFn(name),
                     related: Some(self.source_map.bindings[binding].range()),
                 })
             }
@@ -261,7 +256,7 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `def` is a global, which `set` and `unset` can change: declared `extern … let`
+    /// Whether `def` is a global, which `set` can change: declared `extern … let`
     /// in the file being lowered, or in the prelude around it.
     fn is_global(&self, def: DefId) -> bool {
         self.def_what(def) == DefWhat::Global

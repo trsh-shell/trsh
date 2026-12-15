@@ -43,7 +43,7 @@ mod visit;
 
 use trsh_diag::{Emitted, ErrorEmitted};
 
-pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, Mutation, NotAFn};
+pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,

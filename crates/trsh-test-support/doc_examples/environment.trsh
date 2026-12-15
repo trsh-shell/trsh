@@ -1,5 +1,4 @@
 echo ${env.HOME}
 let editor = env.EDITOR || "vi"
 set env.RUST_LOG = "debug"
-unset env.RUST_LOG
 RUST_LOG=debug cargo run        # for one command only

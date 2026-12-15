@@ -23,23 +23,47 @@ fn let_and_shadowing() {
 }
 
 #[test]
-fn set_and_unset_places() {
+fn set_places() {
     check(
         indoc! {"
             let cfg = {a: [1, 2]}
             set cfg.a[0] = 3
-            unset cfg.a
             set cfg = {}
-            unset cfg
         "},
         &expect![[r#"
             cmd main@d0
                 let cfg#0 = {"a": [1, 2]}
                 set cfg#0.a[0] = 3
-                unset cfg#0.a
                 set cfg#0 = {}
-                unset cfg#0
         "#]],
+    );
+}
+
+#[test]
+fn unset_is_a_command() {
+    check(
+        indoc! {"
+            unset x
+        "},
+        &expect![[r"
+            cmd main@d0
+                unset@path x
+        "]],
+    );
+}
+
+#[test]
+fn unset_is_a_variable_name() {
+    check(
+        indoc! {"
+            let unset = 1
+            set unset = unset + 1
+        "},
+        &expect![[r"
+            cmd main@d0
+                let unset#0 = 1
+                set unset#0 = (unset#0 + 1)
+        "]],
     );
 }
 
@@ -172,7 +196,6 @@ fn missing_pieces() {
         indoc! {"
             let
             set
-            unset
             if
             for in
             while
@@ -182,7 +205,6 @@ fn missing_pieces() {
             cmd main@d0
                 let <error> = <error>
                 set <error> = <error>
-                unset <error>
                 if <error>
                     <error>
                 for <error> in <error>
@@ -192,15 +214,14 @@ fn missing_pieces() {
                 return <error>
             error 16..16: expected a name, found the end of the line
             error 24..24: expected a name, found the end of the line
-            error 34..34: expected a name, found the end of the line
-            error 41..41: expected an expression, found the end of the line
-            error 42..42: expected an indented block, found `for`
-            error 49..49: expected a name, found `in`
+            error 31..31: expected an expression, found the end of the line
+            error 32..32: expected an indented block, found `for`
+            error 39..39: expected a name, found `in`
+            error 42..42: expected an expression, found the end of the line
+            error 43..43: expected an indented block, found `while`
             error 52..52: expected an expression, found the end of the line
-            error 53..53: expected an indented block, found `while`
-            error 62..62: expected an expression, found the end of the line
-            error 63..63: expected an indented block, found `return`
-            lex error 74..75: this `)` doesn't close any open bracket
+            error 53..53: expected an indented block, found `return`
+            lex error 64..65: this `)` doesn't close any open bracket
         "]],
     );
 }
@@ -243,17 +264,17 @@ fn error_nodes_in_places() {
             let a = 1
             set a() = 1
             set a.b. = 1
-            unset a[]
+            set a[] = 1
         "},
         &expect![[r"
             cmd main@d0
                 let a#0 = 1
                 set <error> = 1
                 set a#0.b.<error> = 1
-                unset a#0[<error>]
+                set a#0[<error>] = 1
             error 31..34: the target must be a name, a field or an index
             error 51..51: expected a field name, found `=`
-            error 68..68: expected an expression, found `]`
+            error 66..66: expected an expression, found `]`
         "]],
     );
 }

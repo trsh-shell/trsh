@@ -404,18 +404,15 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
         indoc! {"
             cmd main
                 set f = 1
-                unset f
                 fn f()
                     return 1
         "},
         &expect![[r"
             cmd main@d0
                 set <error> = 1
-                unset <error>
                 fn f@d1()
                     return 1
             lower error 17..18: `f` is not defined here: a name must be declared before it is used
-            lower error 33..34: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }

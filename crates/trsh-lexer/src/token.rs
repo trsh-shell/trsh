@@ -178,7 +178,6 @@ pub enum TokenKind {
     // Statement and expression keywords
     LetKw,
     SetKw,
-    UnsetKw,
     IfKw,
     ElifKw,
     ElseKw,
@@ -321,7 +320,6 @@ impl TokenKind {
             | TokenKind::Cut
             | TokenKind::LetKw
             | TokenKind::SetKw
-            | TokenKind::UnsetKw
             | TokenKind::IfKw
             | TokenKind::ElifKw
             | TokenKind::ElseKw
@@ -410,7 +408,6 @@ impl TokenKind {
             TokenKind::Cut => "the end of an unclosed bracket or string",
             TokenKind::LetKw => "`let`",
             TokenKind::SetKw => "`set`",
-            TokenKind::UnsetKw => "`unset`",
             TokenKind::IfKw => "`if`",
             TokenKind::ElifKw => "`elif`",
             TokenKind::ElseKw => "`else`",

@@ -35,7 +35,6 @@ ast! {
     enum Stmt {
         Let(LetStmt),
         Set(SetStmt),
-        Unset(UnsetStmt),
         Expr(ExprStmt),
         Command(CommandStmt),
         If(IfStmt),
@@ -61,12 +60,6 @@ ast! {
     struct SetStmt {
         place: Required<Place>,
         value: Required<Expr>,
-    }
-
-    /// `unset place`: removes a variable, or a field or element of one, as
-    /// `unset env.RUST_LOG`.
-    struct UnsetStmt {
-        place: Required<Place>,
     }
 
     /// A line starting with `name(`: an expression, a function call, run for its effects.
@@ -118,7 +111,7 @@ ast! {
         value: Option<Required<Expr>>,
     }
 
-    /// What `set` and `unset` change: a variable, then `.field` and `[index]` steps. It always
+    /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
     /// holds a valid target: an invalid one is an `Error` node, and the place is `Missing`.
     struct Place {
         target: PlaceTarget,
