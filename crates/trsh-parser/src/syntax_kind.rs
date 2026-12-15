@@ -111,7 +111,8 @@ pub enum NodeKind {
     // Expressions
     Literal,
     NameRef,
-    /// `$name` in an expression: an error, kept for recovery.
+    /// `$name` in an expression: kept for recovery, and standing for the error that says to
+    /// write a bare name.
     VarRef,
     ParenExpr,
     ListExpr,
@@ -141,4 +142,18 @@ pub enum NodeKind {
     ThenBranch,
     /// `else` and an expression.
     ElseBranch,
+}
+
+impl NodeKind {
+    /// Whether a node of this kind stands for a diagnostic, which its `cause` names: a
+    /// [recovery](NodeKind::is_recovery) node, or a `VarRef`, which is always reported.
+    pub fn stands_for_error(self) -> bool {
+        self.is_recovery() || matches!(self, NodeKind::VarRef)
+    }
+
+    /// Whether a node of this kind is made by error recovery, in place of what should have
+    /// been there: an `Error` or `Missing` node. A line that ends in one ends in an error.
+    pub fn is_recovery(self) -> bool {
+        matches!(self, NodeKind::Error | NodeKind::Missing)
+    }
 }

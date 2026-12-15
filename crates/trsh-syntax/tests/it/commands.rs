@@ -855,7 +855,7 @@ fn strings_are_never_split() {
                         DqString
                           DoubleQuote "\""
                           StrText "a"
-                          Escape "\\q"
+                          Error "\\q" -> lex error 0
                           StrText " b"
                           DoubleQuote "\""
                         WordEnd ""

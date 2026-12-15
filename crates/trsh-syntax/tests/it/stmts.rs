@@ -778,7 +778,7 @@ fn keyword_followed_by_an_expression_start() {
                   Dedent ""
               ReturnStmt
                 ReturnKw "return"
-                VarRef
+                VarRef -> parse error 0
                   Var "$x"
                 Newline "\n"
               CommandStmt

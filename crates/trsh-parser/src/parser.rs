@@ -76,7 +76,7 @@ pub(crate) struct Parser {
     errors: Diagnostics<ParseErrorIdx, ParseError>,
     /// What reported something at the parser's spot, if anything did.
     mark: Option<Mark>,
-    /// The last `Error` or `Missing` node completed, where it ended.
+    /// The last recovery node, `Error` or `Missing`, completed, where it ended.
     last_error_node: Option<ErrorNodeEnd>,
     /// Open blocks and brackets, innermost last.
     nesting: Vec<Nest>,
@@ -135,8 +135,9 @@ struct Mark {
     by: ErrorCause,
 }
 
-/// Where an `Error` or `Missing` node ended, at the spot then, and the error it stands for. A
-/// line whose last node is one ended in an error, whether or not its spot is marked.
+/// Where a recovery node, `Error` or `Missing`, ended, at the spot then, and the error it
+/// stands for. A line whose last node is one ended in an error, whether or not its spot is
+/// marked; a `VarRef`, which also stands for an error, doesn't count.
 #[derive(Debug, Clone, Copy)]
 struct ErrorNodeEnd {
     spot: u32,
@@ -499,7 +500,7 @@ impl Parser {
         self.prev_range().end
     }
 
-    /// Records that an `Error` or `Missing` node standing for `cause` ends at the spot.
+    /// Records that a recovery node standing for `cause` ends at the spot.
     fn error_node_ends(&mut self, cause: ErrorCause) {
         let spot = self.spot();
         self.last_error_node = Some(ErrorNodeEnd { spot, cause });
@@ -518,8 +519,8 @@ impl Parser {
             .map(|mark| mark.by)
     }
 
-    /// The error of an `Error` or `Missing` node ending at the parser's spot, if one does: the
-    /// code up to here ended in an error.
+    /// The error of a recovery node ending at the parser's spot, if one does: the code up to
+    /// here ended in an error.
     pub(crate) fn error_node_here(&self) -> Option<ErrorCause> {
         let spot = self.spot();
         self.last_error_node
@@ -1101,7 +1102,8 @@ impl Marker {
             }
         }
         p.events.push(RawEvent::Close);
-        if let Some(cause) = node.cause() {
+        if node.kind().is_recovery() {
+            let cause = node.cause().expect("a recovery node stands for its error");
             p.error_node_ends(cause);
         }
         CompletedMarker {

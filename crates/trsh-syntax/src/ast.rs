@@ -151,6 +151,16 @@ impl<'a> MissingPiece<'a> {
     }
 }
 
+impl VarRef<'_> {
+    /// Proof that its error was emitted, for a later phase to build its error value from.
+    pub fn guaranteed(self) -> ErrorGuaranteed {
+        self.syntax()
+            .cause()
+            .expect("a VarRef stands for its error")
+            .guaranteed()
+    }
+}
+
 /// An invalid token as a piece, such as the `(1)` of the word `report(1).pdf`: an `Error`
 /// token, standing for the lexer's diagnostic that covers it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

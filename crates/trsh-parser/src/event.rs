@@ -28,8 +28,9 @@ pub enum Event {
     Token,
 }
 
-/// A node of the tree: its kind, and if it is an `Error` or `Missing` node, the error it stands
-/// for. Only an error's id makes one of those, so every one has a diagnostic that explains it.
+/// A node of the tree: its kind, and if its kind [stands for an
+/// error](NodeKind::stands_for_error) (an `Error`, `Missing` or `VarRef` node), that error. Only
+/// an error's id makes one of those, so every one has a diagnostic that explains it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Node {
     kind: NodeKind,
@@ -37,14 +38,27 @@ pub struct Node {
 }
 
 impl Node {
-    /// A node of `kind`, which must not be `Error` or `Missing`: only the parser makes those,
-    /// each from its error.
+    /// A node of `kind`, which must not stand for an error: only the parser makes those, each
+    /// from its error.
     pub fn new(kind: NodeKind) -> Node {
         assert!(
-            !matches!(kind, NodeKind::Error | NodeKind::Missing),
+            !kind.stands_for_error(),
             "an {kind:?} node is made from its error"
         );
         Node { kind, error: None }
+    }
+
+    /// A node of `kind`, which stands for `error`, as a `VarRef` does. Only the parser makes
+    /// one.
+    pub(crate) fn reported(kind: NodeKind, error: ErrorCause) -> Node {
+        assert!(
+            kind.stands_for_error(),
+            "an {kind:?} node stands for no error"
+        );
+        Node {
+            kind,
+            error: Some(error),
+        }
     }
 
     /// An `Error` node, standing for `error`. Only the parser makes one.
@@ -68,14 +82,14 @@ impl Node {
         self.kind
     }
 
-    /// The error an `Error` or `Missing` node stands for; `None` for any other node.
+    /// The error a node stands for, if its kind [stands for one](NodeKind::stands_for_error).
     pub fn cause(self) -> Option<ErrorCause> {
         self.error
     }
 }
 
-/// The diagnostic an `Error` or `Missing` node stands for: the parser's, or the lexer's for an invalid
-/// token or a cut the node is there because of. Each is an index into the errors of the
+/// The diagnostic an `Error`, `Missing` or `VarRef` node stands for: the parser's, or the
+/// lexer's for an invalid token or a cut the node is there because of. Each is an index into the errors of the
 /// [`Parse`](crate::Parse) or the [`Lexed`](trsh_lexer::Lexed).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ErrorCause {

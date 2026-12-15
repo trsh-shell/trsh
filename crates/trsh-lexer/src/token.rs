@@ -65,8 +65,9 @@
 //!
 //! # Strings
 //!
-//! A `"` string is `DoubleQuote`, then `StrText`, `Escape`, `Var`, `DollarParen … RParen` and
-//! `DollarBrace … RBrace` parts, then its closing `DoubleQuote` or a `Cut`. A `'` string is
+//! A `"` string is `DoubleQuote`, then `StrText`, `Escape`, `Var`, `DollarParen … RParen`,
+//! `DollarBrace … RBrace` and `Error` parts (an invalid escape, or a `$` with no name), then
+//! its closing `DoubleQuote` or a `Cut`. A `'` string is
 //! raw: `SingleQuote`, its text as one `StrText` unless it is empty, then its closing
 //! `SingleQuote` or a `Cut`.
 //!
@@ -239,9 +240,10 @@ pub enum TokenKind {
     SingleQuote,
     /// Literal text inside a string.
     StrText,
-    /// `\n`, `\t`, `\\`, `\"` or `\$` inside a double-quoted string, or `\` and a line break,
-    /// which joins the next line and stands for nothing. An invalid escape such as `\q` is
-    /// also an `Escape`, with a `LexError` over it, so the string stays whole.
+    /// An escape inside a double-quoted string, `\n`, `\t`, `\\`, `\"` or `\$` (see
+    /// [`ESCAPES`](crate::ESCAPES)), or `\` and a line break, which joins the next line and
+    /// stands for nothing; [`unescape`](crate::unescape) decodes it. An invalid escape such as
+    /// `\q` is an `Error` token.
     Escape,
 
     // Command mode

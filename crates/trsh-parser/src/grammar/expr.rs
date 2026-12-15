@@ -4,7 +4,7 @@ use super::stmt::RESERVED;
 use super::{ListStep, comma_list, command, name, separator, var_in_expression};
 use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
-use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind, Reserved};
+use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind, Reserved};
 
 const LITERAL: TokenSet = TokenSet::new(&[
     TokenKind::Int,
@@ -281,7 +281,7 @@ fn operators(
 /// first child, and its second expression child, if any, is the one after the operator or `[`.
 fn wrap_operand(p: &mut Parser, lhs: CompletedMarker) -> Marker {
     debug_assert!(
-        !matches!(lhs.kind(), NodeKind::Error | NodeKind::Missing),
+        !lhs.kind().is_recovery(),
         "an operator follows an expression"
     );
     lhs.precede(p)
@@ -560,11 +560,14 @@ fn token_node(p: &mut Parser, kind: NodeKind) -> CompletedMarker {
     m.complete(p, kind)
 }
 
-/// `$name` in an expression: kept as a node, with an error.
+/// `$name` in an expression: kept as a node, which stands for its error.
 fn var_ref(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
-    var_in_expression(p);
-    m.complete(p, NodeKind::VarRef)
+    let error = var_in_expression(p);
+    m.complete_node(
+        p,
+        Node::reported(NodeKind::VarRef, ErrorCause::Parse(error)),
+    )
 }
 
 /// A reserved keyword in an expression: the rest of the construct, up to the end of the line

@@ -363,7 +363,8 @@ ast! {
     enum StringPart {
         Text(token(StrText)),
         /// `\n`, `\t`, `\\`, `\"`, `\$`, or `\` and a line break, which joins the lines and
-        /// stands for nothing. An invalid escape is reported by the lexer.
+        /// stands for nothing: [`unescape`](crate::unescape) decodes it. An invalid escape is
+        /// an `Invalid` part.
         Escape(token(Escape)),
         /// `$name`, a variable.
         Var(token(Var)),
@@ -418,7 +419,8 @@ ast! {
     }
 
     /// `$name` in an expression, which is reported: names are bare there. Kept so that what
-    /// it names is still known.
+    /// it names is still known; it stands for its error, which
+    /// [`guaranteed`](VarRef::guaranteed) gives.
     struct VarRef {
         name: token(Var),
     }

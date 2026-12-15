@@ -26,26 +26,26 @@ impl Lexer<'_> {
         }
     }
 
-    /// `\n`, `\t`, `\\`, `\"`, `\$`, or `\` and a line break, which joins the next line and
-    /// stands for nothing. Any other escape is an error, but stays an `Escape` so the string
-    /// stays whole.
+    /// An [escape](ESCAPES), or `\` and a line break, which joins the next line and stands for
+    /// nothing. Any other escape is an `Error` token, a part of the string like any other, so
+    /// the string stays whole.
     fn lex_escape(&mut self) {
         if let Some(len) = self.cursor.line_cont_len() {
             self.bump(TokenKind::Escape, len);
             return;
         }
-        match self.cursor.peek_at(1) {
-            Some(b'n' | b't' | b'\\' | b'"' | b'$') => {
-                self.bump(TokenKind::Escape, 2);
-            }
+        if self.cursor.peek_at(1).is_none() {
+            self.bump(TokenKind::StrText, 1);
+            return;
+        }
+        let after = self.cursor.char_at(1);
+        let len = 1 + after.len_utf8() as u32;
+        match escaped_by(after) {
             Some(_) => {
-                let found = self.cursor.char_at(1);
-                let len = 1 + found.len_utf8() as u32;
-                self.error(self.cursor.pos(), len, LexErrorKind::InvalidEscape(found));
                 self.bump(TokenKind::Escape, len);
             }
             None => {
-                self.bump(TokenKind::StrText, 1);
+                self.bump_error(len, LexErrorKind::InvalidEscape(after));
             }
         }
     }
@@ -65,4 +65,39 @@ impl Lexer<'_> {
             },
         }
     }
+}
+
+/// The escapes of a double-quoted string: the character after the `\`, and what the escape
+/// stands for.
+pub const ESCAPES: [(char, &str); 5] = [
+    ('n', "\n"),
+    ('t', "\t"),
+    ('\\', "\\"),
+    ('"', "\""),
+    ('$', "$"),
+];
+
+/// What `\` and `after` stand for, if they are an escape.
+fn escaped_by(after: char) -> Option<&'static str> {
+    ESCAPES
+        .iter()
+        .find(|&&(escape, _)| escape == after)
+        .map(|&(_, value)| value)
+}
+
+/// What the text of an `Escape` token stands for: an [escape](ESCAPES)'s value, or nothing for
+/// `\` and a line break.
+pub fn unescape(escape: &str) -> &'static str {
+    let after = escape
+        .strip_prefix('\\')
+        .unwrap_or_else(|| panic!("an escape starts with `\\`: {escape:?}"));
+    if matches!(after, "\n" | "\r\n") {
+        return "";
+    }
+    let mut chars = after.chars();
+    let value = match (chars.next(), chars.next()) {
+        (Some(after), None) => escaped_by(after),
+        (Some(_), Some(_)) | (None, _) => None,
+    };
+    value.unwrap_or_else(|| panic!("an `Escape` token is a valid escape: {escape:?}"))
 }

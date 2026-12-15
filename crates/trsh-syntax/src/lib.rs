@@ -12,7 +12,7 @@
 //! A [`SyntaxTree`] is `Send` but not `Sync`: syntree keeps each value in a `Cell`, so a tree
 //! can move to another thread but not be shared between threads.
 //!
-//! An `Error` or `Missing` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
+//! An `Error`, `Missing` or `VarRef` node, and an `Error`, `Cut` or `CutBlock` token, stands for a
 //! diagnostic, which its `cause` names: [`SyntaxTree::diagnostic`] gets it, and its
 //! [`ErrorCause::guaranteed`] is the proof it was emitted.
 
@@ -20,6 +20,7 @@ pub mod ast;
 mod build;
 mod debug;
 mod diagnostic;
+mod ptr;
 mod syntax;
 
 use std::fmt;
@@ -31,10 +32,11 @@ use trsh_lexer::{LexErrorIdx, Lexed, Source};
 use trsh_parser::{Parse, ParseErrorIdx};
 
 pub use diagnostic::Diagnostic;
+pub use ptr::SyntaxPtr;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
 pub use trsh_diag::ErrorGuaranteed;
-pub use trsh_lexer::{LexError, LexErrorId, SourceTooLarge, TokenKind};
-pub use trsh_parser::{ErrorCause, NodeKind, ParseError, ParseErrorId, SyntaxKind};
+pub use trsh_lexer::{ESCAPES, LexError, LexErrorId, SourceTooLarge, TokenKind, unescape};
+pub use trsh_parser::{ErrorCause, MAX_TREE_DEPTH, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
 /// A source and its concrete syntax tree, with every diagnostic the lexer and the parser
 /// emitted for it.
@@ -150,7 +152,7 @@ impl SyntaxTree {
         all
     }
 
-    /// The diagnostic `cause` names, as an `Error` or `Missing` node's does.
+    /// The diagnostic `cause` names, as an `Error`, `Missing` or `VarRef` node's does.
     pub fn diagnostic(&self, cause: ErrorCause) -> Diagnostic<'_> {
         match cause {
             ErrorCause::Lex(id) => Diagnostic::Lex {

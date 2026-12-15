@@ -1,0 +1,477 @@
+//! The HIR's types: definitions, bindings, and the bodies that hold statements, expressions
+//! and commands.
+
+use index_vec::IndexVec;
+use trsh_diag::ErrorGuaranteed;
+use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
+use ustr::Ustr;
+
+use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, PlaceId, StmtId};
+
+/// The definitions, bindings and bodies of one file: the script, or the prelude.
+#[derive(Debug, Clone, PartialEq)]
+pub struct File {
+    pub defs: IndexVec<LocalDefId, Def>,
+    pub bindings: IndexVec<BindingId, Binding>,
+    /// Every body, each after the bodies nested in it.
+    pub bodies: IndexVec<BodyId, Body>,
+}
+
+/// Which file a definition is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum FileId {
+    /// The definitions in scope in every script, around its own.
+    Prelude,
+    Script,
+}
+
+/// The two namespaces names are looked up in. A command line's head is looked up among
+/// commands; a name in an expression, or a `$name`, among values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Namespace {
+    /// Variables and functions.
+    Value,
+    /// `cmd`s; a command found in neither is an external program.
+    Command,
+}
+
+/// A `cmd` or `fn`, or a global of the prelude.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Def {
+    /// The name, as written: a `cmd`'s keeps its dashes, as `deploy-prod`.
+    pub name: Result<Ustr, ErrorGuaranteed>,
+    pub kind: DefKind,
+    /// The definition whose body holds this one, in any of its blocks; `None` at the top level.
+    pub parent: Option<DefId>,
+    /// The definitions whose parent this one is, in the order they were hoisted. A `cmd`'s
+    /// `cmd`s are its subcommands.
+    pub children: Box<[DefId]>,
+    pub body: DefBody,
+    /// The variables declared outside the definition that its own body, nested definitions
+    /// aside, reads or sets, each once per access, in the order they are declared.
+    pub captures: Box<[Capture]>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DefKind {
+    /// A `cmd`: its signature, whose defaults are in its body.
+    Cmd(Signature),
+    /// A `fn`: its parameters, whose defaults are in its body.
+    Fn(Result<Box<[Param]>, ErrorGuaranteed>),
+    /// A variable of the prelude, as `env`, which `set` and `unset` can change outside a
+    /// `fn`.
+    Global,
+}
+
+impl DefKind {
+    pub fn namespace(&self) -> Namespace {
+        match self {
+            DefKind::Cmd(_) => Namespace::Command,
+            DefKind::Fn(_) | DefKind::Global => Namespace::Value,
+        }
+    }
+}
+
+/// What runs a definition.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DefBody {
+    /// Its body in its file.
+    Body(BodyId),
+    /// None: the interpreter implements it, as a prelude definition declared
+    /// `extern "builtin"`.
+    Builtin,
+}
+
+/// A variable declared outside a definition that its body reads or sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Capture {
+    pub binding: BindingId,
+    pub access: Access,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Access {
+    Read,
+    /// By `set` or `unset`, which only a `cmd` may do.
+    Set,
+}
+
+/// A variable: what a `let`, a loop, a comprehension or a parameter declares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Binding {
+    /// The name it is bound as: a flag's `--dry-run` binds `dry_run`.
+    pub name: Ustr,
+    pub kind: BindingKind,
+    /// The definition it is declared in; `None` at the top level.
+    pub def: Option<DefId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BindingKind {
+    Let,
+    For,
+    Comprehension,
+    /// A `fn`'s parameter.
+    Param,
+    /// A signature's positional, rest positional, switch or option.
+    SigParam,
+}
+
+/// What a body belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BodyOwner {
+    /// The script's top level.
+    Script,
+    Def(DefId),
+    /// A `default` block, inside a definition or at the top level.
+    Default {
+        def: Option<DefId>,
+    },
+}
+
+/// Code that runs as one unit, with its own arenas: the script's top level, a definition's
+/// body, a `default` block. Its statements, expressions, commands, arguments and places are
+/// indices into them, and only into them.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Body {
+    pub owner: BodyOwner,
+    pub block: Result<Block, ErrorGuaranteed>,
+    pub stmts: IndexVec<StmtId, Stmt>,
+    pub exprs: IndexVec<ExprId, Expr>,
+    pub commands: IndexVec<CommandId, Command>,
+    pub args: IndexVec<ArgId, Arg>,
+    pub places: IndexVec<PlaceId, Place>,
+}
+
+/// An indented block's statements, or the script's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    pub stmts: Box<[StmtId]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stmt {
+    Let {
+        binding: Result<BindingId, ErrorGuaranteed>,
+        value: ExprId,
+    },
+    Set {
+        place: Result<PlaceId, ErrorGuaranteed>,
+        value: ExprId,
+    },
+    Unset {
+        place: Result<PlaceId, ErrorGuaranteed>,
+    },
+    Expr(ExprId),
+    Command(CommandLine),
+    /// `if`, then `elif`s: one branch each, in order.
+    If {
+        branches: Box<[Branch]>,
+        else_block: Option<Result<Block, ErrorGuaranteed>>,
+    },
+    For {
+        binding: Result<BindingId, ErrorGuaranteed>,
+        iterable: ExprId,
+        block: Result<Block, ErrorGuaranteed>,
+    },
+    While {
+        condition: ExprId,
+        block: Result<Block, ErrorGuaranteed>,
+    },
+    Return(Option<ExprId>),
+    /// A `cmd` or `fn`, hoisted into its block's scope.
+    Def(DefId),
+    /// `args`: the script's signature, whose defaults are in this body.
+    Args(Signature),
+    /// `default` and its body.
+    Default(BodyId),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Branch {
+    pub condition: ExprId,
+    pub block: Result<Block, ErrorGuaranteed>,
+}
+
+/// A `cmd`'s or `args`' parameters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signature {
+    pub params: Box<[SigParam]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SigParam {
+    /// `stage`
+    Positional(SigName),
+    /// `...hosts`
+    Rest(Result<SigName, ErrorGuaranteed>),
+    /// `-v/--verbose`
+    Switch {
+        short: Option<Ustr>,
+        long: Result<SigName, ErrorGuaranteed>,
+    },
+    /// `-r/--region=us-east-1`
+    Option {
+        short: Option<Ustr>,
+        long: Result<SigName, ErrorGuaranteed>,
+        /// `None` for `--sep=`, whose default is the empty string.
+        default: Option<Word>,
+    },
+}
+
+/// A signature's name as written, as `--dry-run`, and the variable it binds, `dry_run`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SigName {
+    pub spelling: Ustr,
+    pub binding: BindingId,
+}
+
+/// A `fn`'s parameter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Param {
+    pub binding: Result<BindingId, ErrorGuaranteed>,
+    pub default: Option<ExprId>,
+}
+
+/// What `set` and `unset` change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Place {
+    /// A variable, or a settable global of the prelude.
+    Root(PlaceRoot),
+    Field {
+        base: PlaceId,
+        field: Result<Ustr, ErrorGuaranteed>,
+    },
+    Index {
+        base: PlaceId,
+        index: ExprId,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlaceRoot {
+    Local(BindingId),
+    Global(DefId),
+    Err(ErrorGuaranteed),
+}
+
+/// A command line: pipelines joined by `||`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandLine {
+    /// One or more.
+    pub pipelines: Box<[Pipeline]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pipeline {
+    /// One or more.
+    pub commands: Box<[CommandId]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Command {
+    pub env_assigns: Box<[EnvAssign]>,
+    pub head: Result<Head, ErrorGuaranteed>,
+    /// The arguments after the head, redirects aside.
+    pub args: Box<[ArgId]>,
+    /// Every redirect, in source order, those misplaced before the head included.
+    pub redirects: Box<[Redirect]>,
+}
+
+/// `NAME=value` before a command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EnvAssign {
+    pub name: Ustr,
+    /// `None` for `NAME=`, the empty string.
+    pub value: Option<Word>,
+}
+
+/// A command's head: the argument, and what it names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Head {
+    pub arg: ArgId,
+    pub target: HeadTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HeadTarget {
+    /// A head of plain text, looked up among commands.
+    Named(CommandRes),
+    /// Any other head, as `$cmd` or `...$argv`, known only when it runs.
+    Dynamic,
+}
+
+/// What a command's name is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CommandRes {
+    Def(DefId),
+    /// Not a definition in scope: a program found on `PATH` when it runs.
+    External(Ustr),
+}
+
+/// What a name in an expression, or a `$name`, is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ValueRes {
+    Local(BindingId),
+    Def(DefId),
+}
+
+/// A command's argument.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Arg {
+    Word(Word),
+    /// `(expr)`
+    Expr(ExprId),
+    /// `...$xs`, `...(expr)`
+    Spread(Spread),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Spread {
+    Word(Word),
+    Expr(ExprId),
+}
+
+/// A word: its parts, quoted and not. One or more, but for an option's or environment
+/// assignment's value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Word {
+    pub parts: Box<[WordPart]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WordPart {
+    /// Unquoted text.
+    Bare(Box<str>),
+    /// The text of a string, escapes decoded; empty for `''` and `""`.
+    Quoted(Box<str>),
+    /// `$name`, `$(…)` or `${…}`, alone or in a string.
+    Expr(ExprId),
+    Err(ErrorGuaranteed),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Redirect {
+    pub op: RedirectOp,
+    /// `None` for `N>&M`, which has none.
+    pub target: Option<Result<ArgId, ErrorGuaranteed>>,
+}
+
+/// A redirect's operator, with the file descriptors it names or implies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RedirectOp {
+    /// `>`, `N>`
+    Out(Fd),
+    /// `>>`, `N>>`
+    Append(Fd),
+    /// `<`
+    In,
+    /// `<<<`
+    HereString,
+    /// `&>`
+    All,
+    /// `N>&M`
+    Dup { from: Fd, to: Fd },
+}
+
+/// A file descriptor: `2` in `2>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Fd {
+    Number(u32),
+    Err(ErrorGuaranteed),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Expr {
+    Err(ErrorGuaranteed),
+    Literal(Literal),
+    /// A bare name, or a `$name` in an expression, a word or a string.
+    Name(ValueRes),
+    /// A string, `"…"` or `'…'`, or a map's bare key.
+    String(Box<[StringPart]>),
+    /// `$(…)`
+    Subst(Result<CommandLine, ErrorGuaranteed>),
+    List(Box<[ExprId]>),
+    ListComp {
+        element: ExprId,
+        /// The first is a `for`.
+        clauses: Box<[CompClause]>,
+    },
+    Map(Box<[MapEntry]>),
+    If {
+        condition: ExprId,
+        then_branch: ExprId,
+        else_branch: ExprId,
+    },
+    Prefix {
+        op: PrefixOpKind,
+        operand: ExprId,
+    },
+    Binary {
+        lhs: ExprId,
+        op: BinaryOpKind,
+        rhs: ExprId,
+    },
+    /// `value || fallback`
+    Fallback {
+        value: ExprId,
+        fallback: ExprId,
+    },
+    Field {
+        base: ExprId,
+        field: Result<Ustr, ErrorGuaranteed>,
+    },
+    Index {
+        base: ExprId,
+        index: ExprId,
+    },
+    Call {
+        callee: ExprId,
+        args: Box<[CallArg]>,
+    },
+}
+
+/// A literal, its number as written: how numbers are represented is still open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Literal {
+    Int(Box<str>),
+    Float(Box<str>),
+    Bool(bool),
+    Null,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StringPart {
+    /// Text, escapes decoded.
+    Text(Box<str>),
+    /// `$name`, `$(…)` or `${…}`.
+    Expr(ExprId),
+    Err(ErrorGuaranteed),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CompClause {
+    For {
+        binding: Result<BindingId, ErrorGuaranteed>,
+        iterable: ExprId,
+    },
+    If(ExprId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct MapEntry {
+    /// A string: a bare key is lowered to one.
+    pub key: ExprId,
+    pub value: ExprId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CallArg {
+    Positional(ExprId),
+    /// `name = value`: `name` is a parameter of the function called.
+    Named {
+        name: Ustr,
+        value: ExprId,
+    },
+    Err(ErrorGuaranteed),
+}

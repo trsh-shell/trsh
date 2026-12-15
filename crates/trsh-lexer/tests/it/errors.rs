@@ -434,9 +434,9 @@ fn invalid_escape() {
             Whitespace " "
             DoubleQuote "\""
             StrText "a"
-            Escape "\\q"
+            Error "\\q"
             StrText "b"
-            Escape "\\é"
+            Error "\\é"
             DoubleQuote "\""
             WordEnd
             Newline "\n"

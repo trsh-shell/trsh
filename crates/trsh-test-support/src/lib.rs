@@ -91,3 +91,66 @@ pub fn doc_example_with_inserted_text() -> impl Strategy<Value = String> {
         insert_wrapped(examples[index % examples.len()].src, pos, &text)
     })
 }
+
+/// Text that nests deep: up to 3000 openers of brackets, strings, operators and blocks after a
+/// `let`, then [`syntax_heavy`] text.
+pub fn deep_nesting() -> impl Strategy<Value = String> {
+    let units = prop::sample::select(vec![
+        "(",
+        "[",
+        "{",
+        "$(",
+        "${",
+        "\"",
+        "-",
+        "not ",
+        "if a then ",
+        "echo (",
+        "\n    ",
+        "f(",
+        "a + ",
+        "a.",
+        "a[",
+        "if ",
+        "if a then 1 else ",
+        "{a: ",
+        "\"${",
+        "echo \"$(",
+    ]);
+    (prop::collection::vec(units, 0..3000), syntax_heavy())
+        .prop_map(|(units, tail)| format!("let x = {}{tail}", units.concat()))
+}
+
+/// `fn`s nested `depth` deep, the innermost reading and setting a variable declared outside
+/// all of them. Each level is indented one more, so a chain of them can't be one repeated
+/// unit as in [`CHAINS`].
+pub fn nested_fns(depth: usize) -> String {
+    let mut src = String::from("let x = 1\n");
+    for level in 0..depth {
+        src.push_str(&"    ".repeat(level));
+        src.push_str("fn f()\n");
+    }
+    for line in ["set x = x\n", "return x\n"] {
+        src.push_str(&"    ".repeat(depth));
+        src.push_str(line);
+    }
+    src
+}
+
+/// Lines that each repeat one unit, which nests one level deeper each time.
+pub const CHAINS: [(&str, &str); 14] = [
+    ("let x = ", "-"),
+    ("let x = ", "not "),
+    ("let x = a", " + a"),
+    ("let x = a", " * a + a"),
+    ("let x = a", " || a"),
+    ("let x = a", ".b"),
+    ("let x = a", "[0]"),
+    ("let x = f", "(1)"),
+    ("set a", ".b"),
+    ("let x = ", "if a then 1 else "),
+    ("let x = ", "if a then "),
+    ("let x = ", "if "),
+    ("echo ", "\"$(echo "),
+    ("if a\n", "    "),
+];
