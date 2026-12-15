@@ -40,7 +40,7 @@ mod source_map;
 
 use trsh_diag::{Emitted, ErrorGuaranteed};
 
-pub use error::{LowerError, LowerErrorId, LowerErrorKind, Mutation};
+pub use error::{DefPlace, LowerError, LowerErrorId, LowerErrorKind, Mutation};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,

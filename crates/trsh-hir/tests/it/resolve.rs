@@ -192,11 +192,11 @@ fn defined_twice() {
                     echo@prelude
                 f@d1()
                 c@d4
-            lower error 44..45: this block already defines a `fn` named `f`: names must be unique in a block
+            lower error 44..45: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
-            lower error 72..73: this block already defines a `fn` named `f`: names must be unique in a block
+            lower error 72..73: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
-            lower error 124..125: this block already defines a `cmd` named `c`: names must be unique in a block
+            lower error 124..125: this `cmd` already defines a `cmd` named `c`: names must be unique in a `cmd`
               related 101..102
         "]],
     );
@@ -219,7 +219,7 @@ fn defined_twice_among_subcommands() {
                         echo@prelude
                     cmd a@d3
                         echo@prelude
-            lower error 65..66: this block already defines a `cmd` named `a`: names must be unique in a block
+            lower error 65..66: this `cmd` already defines a `cmd` named `a`: names must be unique in a `cmd`
               related 34..35
         "]],
     );

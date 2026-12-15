@@ -11,7 +11,7 @@ use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
 use super::{DefSlot, Lowerer, SlotKind};
-use crate::error::LowerErrorKind;
+use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
     BindingKind, Block, BodyOwner, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
@@ -115,7 +115,15 @@ impl<'t> Lowerer<'_> {
                 .define(namespace, name, DefId::script(local))
         {
             let related = self.defs[first.local].name_range.clone();
-            let kind = LowerErrorKind::DefinedTwice(name, namespace);
+            let place = match self.def {
+                None => DefPlace::File,
+                Some(_) => DefPlace::Cmd,
+            };
+            let kind = LowerErrorKind::DefinedTwice {
+                name,
+                namespace,
+                place,
+            };
             self.report(kind, name_range, Some(related));
         }
     }
