@@ -86,6 +86,21 @@ fn comprehension_scopes() {
     );
 }
 
+/// The iterable of the first `for` is read outside the comprehension.
+#[test]
+fn a_comprehension_iterable_reads_the_outer_variable() {
+    check(
+        indoc! {"
+            let x = [1]
+            let y = [x for x in x]
+        "},
+        &expect![[r"
+            let x#0 = [1]
+            let y#2 = [x#1 for x#1 in x#0]
+        "]],
+    );
+}
+
 #[test]
 fn comprehension_missing_pieces() {
     check(
@@ -219,6 +234,16 @@ fn strings_and_escapes() {
             let s#1 = "a\tb\\c\"d$e\n${x#0}${(x#0 + 1)}${$(echo@prelude hi)}"
             let t#2 = "joined line"
         "#]],
+    );
+}
+
+#[test]
+fn a_line_continuation_with_crlf_in_a_string() {
+    check(
+        "let t = \"joined \\\r\nline\"\r\n",
+        &expect![[r#"
+        let t#0 = "joined line"
+    "#]],
     );
 }
 

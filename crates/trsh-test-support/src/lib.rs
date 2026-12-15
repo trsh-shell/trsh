@@ -121,6 +121,22 @@ pub fn deep_nesting() -> impl Strategy<Value = String> {
         .prop_map(|(units, tail)| format!("let x = {}{tail}", units.concat()))
 }
 
+/// `fn`s nested `depth` deep, the innermost reading and setting a variable declared outside
+/// all of them. Each level is indented one more, so a chain of them can't be one repeated
+/// unit as in [`CHAINS`].
+pub fn nested_fns(depth: usize) -> String {
+    let mut src = String::from("let x = 1\n");
+    for level in 0..depth {
+        src.push_str(&"    ".repeat(level));
+        src.push_str("fn f()\n");
+    }
+    for line in ["set x = x\n", "return x\n"] {
+        src.push_str(&"    ".repeat(depth));
+        src.push_str(line);
+    }
+    src
+}
+
 /// Lines that each repeat one unit, which nests one level deeper each time.
 pub const CHAINS: [(&str, &str); 14] = [
     ("let x = ", "-"),

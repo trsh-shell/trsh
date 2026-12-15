@@ -254,6 +254,14 @@ fn chains_of_100_000() {
     }
 }
 
+/// `fn`s nested a few levels deep, and far past the lexer's nesting limit.
+#[test]
+fn nested_fns() {
+    for depth in [1, 2, 3, 1000] {
+        check_all(&trsh_test_support::nested_fns(depth));
+    }
+}
+
 /// The deepest tree of the chains, which [`chains_of_100_000`] lowers on a test's thread, is
 /// hundreds of nodes deep: `"$(echo ` nests three nodes a level.
 #[test]

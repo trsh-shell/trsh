@@ -163,6 +163,40 @@ fn fn_param_defaults() {
     );
 }
 
+/// A parameter's default is read before the parameter is bound.
+#[test]
+fn a_param_default_reads_the_outer_variable() {
+    check(
+        indoc! {"
+            let a = 1
+            fn f(a = a)
+                return a
+        "},
+        &expect![[r"
+            let a#0 = 1
+            fn f@d0(a#1 = a#0)  [captures a#0]
+                return a#1
+        "]],
+    );
+}
+
+/// An option's default is read before its own flag is bound.
+#[test]
+fn an_option_default_reads_the_outer_variable() {
+    check(
+        indoc! {"
+            let a = 1
+            cmd c --a=$a
+                echo $a
+        "},
+        &expect![[r"
+            let a#0 = 1
+            cmd c@d0 --a:a#1=${a#0}  [captures a#0]
+                echo@prelude ${a#1}
+        "]],
+    );
+}
+
 #[test]
 fn broken_signatures() {
     check(
