@@ -367,11 +367,11 @@ const MISTAKES: [char; 24] = [
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
 /// doc example, as a script. A cut gives one error however many frames it cuts, so the worst
 /// are mistakes that turn other text into code: a line break inside a comment, after which its
-/// text is a `for` statement; one inside a string, after which its closing quote opens a new
-/// one; or one inside a bracket that dedents the rest of the line out of its block, which cuts
-/// the bracket and makes the rest a statement. A line break that dedents the rest of a line to
-/// column 1 also ends `cmd main` there, so the lines after it are at the top level, one more
-/// error, and misaligned with every block, one more for the next indented line.
+/// text is a `for` statement; or one inside a string, after which its closing quote opens a
+/// new one. The worst, 7, is such a line break in `cmd main`'s body that splits the rest of
+/// the line out to column 0 or 1: the lexer closes every block there, so the rest is a
+/// statement at the top level, one error; at column 1 it is also misaligned, one lexer error;
+/// and a later line back at its old column is misaligned with the blocks left open, one more.
 const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
 proptest! {
