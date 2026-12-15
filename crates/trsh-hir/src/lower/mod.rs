@@ -12,19 +12,19 @@ mod expr;
 mod scope;
 mod stmt;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use index_vec::{Idx, IndexVec};
 use trsh_diag::{Diagnostics, ErrorGuaranteed};
 use trsh_syntax::ast::{self, AstNode, Required};
-use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxTree};
+use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxTree};
 use ustr::Ustr;
 
 use crate::error::{LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Block, Body, BodyOwner, Capture, Command, Def, DefBody, DefKind,
-    Expr, File, Namespace, Place, Stmt,
+    Expr, File, FileId, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
@@ -40,13 +40,13 @@ use scope::Scope;
 pub fn lower(prelude: &Prelude, tree: &SyntaxTree) -> Lowered {
     let root = ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile");
     let mut lowerer = Lowerer::new(prelude);
-    let ((), root) = lowerer.with_body(BodyOwner::Script, |l| {
-        ((), Ok(l.lower_statements(root.statements())))
+    let root = lowerer.with_body(BodyOwner::Script, |l| {
+        Ok(l.lower_statements(root.statements()))
     });
     lowerer.finish(root)
 }
 
-struct Lowerer<'t, 'p> {
+struct Lowerer<'p> {
     prelude: &'p Prelude,
     defs: IndexVec<LocalDefId, DefSlot>,
     bindings: IndexVec<BindingId, Binding>,
@@ -56,8 +56,6 @@ struct Lowerer<'t, 'p> {
     open: Vec<OpenBody>,
     /// The scopes names are looked up in, the prelude's first.
     scopes: Vec<Scope>,
-    /// The definitions hoisted into a block's scope and not yet reached.
-    hoisted: HashMap<SyntaxNode<'t>, LocalDefId>,
     /// The definition being lowered; `None` at the top level.
     def: Option<DefId>,
     /// How many nodes deep the lowering recursion is.
@@ -74,8 +72,8 @@ struct DefSlot {
     parent: Option<DefId>,
     /// Its kind and body, once lowered.
     lowered: Option<(DefKind, BodyId)>,
-    captures: Vec<Capture>,
-    captured: HashSet<Capture>,
+    /// What it captures, in the order the variables are declared.
+    captures: BTreeSet<Capture>,
     /// A `cmd`'s flags, long and short, and where, as its signature declares them.
     flags: HashMap<Ustr, Range<u32>>,
 }
@@ -91,7 +89,7 @@ struct OpenBody {
     map: BodySourceMap,
 }
 
-impl<'t, 'p> Lowerer<'t, 'p> {
+impl<'t, 'p> Lowerer<'p> {
     fn new(prelude: &'p Prelude) -> Self {
         Lowerer {
             prelude,
@@ -101,7 +99,6 @@ impl<'t, 'p> Lowerer<'t, 'p> {
             source_map: SourceMap::default(),
             open: Vec::new(),
             scopes: vec![Scope::prelude(prelude)],
-            hoisted: HashMap::new(),
             def: None,
             depth: 0,
             errors: Diagnostics::new(),
@@ -111,10 +108,6 @@ impl<'t, 'p> Lowerer<'t, 'p> {
     fn finish(self, root: BodyId) -> Lowered {
         assert!(self.open.is_empty(), "every body is closed");
         assert_eq!(self.scopes.len(), 1, "only the prelude's scope is left");
-        assert!(
-            self.hoisted.is_empty(),
-            "every hoisted definition is lowered"
-        );
         assert_eq!(self.def, None);
         assert_eq!(self.depth, 0);
         let mut children: IndexVec<LocalDefId, Vec<DefId>> =
@@ -154,8 +147,18 @@ impl<'t, 'p> Lowerer<'t, 'p> {
         result
     }
 
+    /// Runs `f` lowering a new body of `owner`, which `f` returns the block of.
+    fn with_body(
+        &mut self,
+        owner: BodyOwner,
+        f: impl FnOnce(&mut Self) -> Result<Block, ErrorGuaranteed>,
+    ) -> BodyId {
+        let ((), body) = self.with_body_and(owner, |l| ((), f(l)));
+        body
+    }
+
     /// Runs `f` lowering a new body of `owner`, which `f` returns the block of, with a result.
-    fn with_body<R>(
+    fn with_body_and<R>(
         &mut self,
         owner: BodyOwner,
         f: impl FnOnce(&mut Self) -> (R, Result<Block, ErrorGuaranteed>),
@@ -296,7 +299,7 @@ fn alloc<'a, I: Idx, T>(
 
 fn script_def(local: LocalDefId) -> DefId {
     DefId {
-        file: crate::FileId::Script,
+        file: FileId::Script,
         local,
     }
 }
@@ -312,7 +315,7 @@ impl DefSlot {
             parent: self.parent,
             children: children.into(),
             body: DefBody::Body(body),
-            captures: self.captures.into(),
+            captures: self.captures.into_iter().collect(),
         }
     }
 }

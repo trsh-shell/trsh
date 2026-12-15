@@ -263,11 +263,11 @@ fn subcommands_and_captures() {
             let log#0 = []
             cmd tool@d0 --verbose:verbose#1
                 let n#2 = 1
-                cmd a@d1  [captures log#0, n#2, set log#0, verbose#1]
+                cmd a@d1  [captures log#0, set log#0, verbose#1, n#2]
                     set log#0 = (log#0 + [n#2])
                     echo@prelude ${verbose#1}
                 cmd b@d2
-                    fn inner@d3()  [captures n#2, log#0]
+                    fn inner@d3()  [captures log#0, n#2]
                         return (n#2 + len@prelude(log#0))
                     echo@prelude (inner@d3())
                 default

@@ -7,6 +7,7 @@ use ustr::Ustr;
 
 use super::Lowerer;
 use crate::Prelude;
+use crate::prelude::PreludeName;
 use trsh_diag::ErrorGuaranteed;
 
 use crate::error::{LowerErrorKind, Mutation};
@@ -39,7 +40,12 @@ impl Scope {
     /// The outermost scope: the prelude's definitions.
     pub(super) fn prelude(prelude: &Prelude) -> Scope {
         let mut scope = Scope::default();
-        for (namespace, name, def) in prelude.names() {
+        for PreludeName {
+            namespace,
+            name,
+            def,
+        } in prelude.names()
+        {
             let first = scope.define(namespace, name, def);
             assert_eq!(first, None, "the prelude defines `{name}` once");
         }
@@ -73,7 +79,7 @@ impl Scope {
     }
 }
 
-impl Lowerer<'_, '_> {
+impl Lowerer<'_> {
     pub(super) fn top_scope(&mut self) -> &mut Scope {
         self.scopes
             .last_mut()
@@ -187,10 +193,8 @@ impl Lowerer<'_, '_> {
         if self.bindings[binding].def == Some(def) {
             return;
         }
-        let capture = Capture { binding, access };
-        let slot = &mut self.defs[def.local];
-        if slot.captured.insert(capture) {
-            slot.captures.push(capture);
-        }
+        self.defs[def.local]
+            .captures
+            .insert(Capture { binding, access });
     }
 }

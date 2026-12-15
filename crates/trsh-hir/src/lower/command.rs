@@ -11,7 +11,7 @@ use crate::hir::{
 };
 use crate::ids::{ArgId, CommandId};
 
-impl<'t> Lowerer<'t, '_> {
+impl<'t> Lowerer<'_> {
     pub(super) fn lower_command_line(&mut self, chain: ast::FallbackChain<'t>) -> CommandLine {
         self.nested(|l| {
             let pipelines = chain

@@ -1,12 +1,12 @@
 //! Lowering definitions: hoisting them, their signatures and parameters, and their bodies.
 
-use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::collections::{BTreeSet, HashMap};
 use std::ops::Range;
 
 use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
@@ -41,20 +41,22 @@ pub(crate) fn sig_binding_name(spelling: &str) -> Ustr {
     ustr(&spelling.trim_start_matches('-').replace('-', "_"))
 }
 
-impl<'t> Lowerer<'t, '_> {
-    /// Defines the `cmd`s and `fn`s of a block's statements in its scope, the innermost.
-    pub(super) fn hoist(&mut self, stmts: Many<'t, ast::Stmt<'t>>) {
+impl<'t> Lowerer<'_> {
+    /// Defines the `cmd`s and `fn`s of a block's statements in its scope, the innermost, and
+    /// returns them in order.
+    pub(super) fn hoist(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Vec<LocalDefId> {
+        let mut hoisted = Vec::new();
         for stmt in stmts {
             match stmt {
                 ast::Stmt::Cmd(def) => {
                     let name = def
                         .name()
                         .map(|name| (ustr(name.name().text()), name.syntax()));
-                    self.hoist_def(def.syntax(), Namespace::Command, name);
+                    hoisted.push(self.hoist_def(def.syntax(), Namespace::Command, name));
                 }
                 ast::Stmt::Fn(def) => {
                     let name = def.name().map(|name| (name_text(name), name.syntax()));
-                    self.hoist_def(def.syntax(), Namespace::Value, name);
+                    hoisted.push(self.hoist_def(def.syntax(), Namespace::Value, name));
                 }
                 ast::Stmt::Let(_)
                 | ast::Stmt::Set(_)
@@ -69,6 +71,7 @@ impl<'t> Lowerer<'t, '_> {
                 | ast::Stmt::Default(_) => {}
             }
         }
+        hoisted
     }
 
     fn hoist_def(
@@ -76,7 +79,7 @@ impl<'t> Lowerer<'t, '_> {
         node: SyntaxNode<'t>,
         namespace: Namespace,
         name: Required<'t, (Ustr, SyntaxNode<'t>)>,
-    ) {
+    ) -> LocalDefId {
         let (name, name_range) = match name {
             Required::Present((name, node)) => (Ok(name), node.range()),
             Required::Missing(missing) => (Err(missing.guaranteed()), missing.node().range()),
@@ -87,31 +90,32 @@ impl<'t> Lowerer<'t, '_> {
             namespace,
             parent: self.def,
             lowered: None,
-            captures: Vec::new(),
-            captured: std::collections::HashSet::new(),
+            captures: BTreeSet::new(),
             flags: HashMap::new(),
         };
         let local = super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node);
-        let first = self.hoisted.insert(node, local);
-        assert_eq!(first, None, "a definition is hoisted once");
-        let Ok(name) = name else { return };
-        if let Some(first) = self.top_scope().define(namespace, name, script_def(local)) {
+        if let Ok(name) = name
+            && let Some(first) = self.top_scope().define(namespace, name, script_def(local))
+        {
             let related = self.defs[first.local].name_range.clone();
             let kind = LowerErrorKind::DefinedTwice(name, namespace);
             self.report(kind, name_range, Some(related));
         }
+        local
     }
 
-    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>) -> Stmt {
-        self.lower_def(def.syntax(), |l| {
+    /// The `cmd` hoisted as `local`.
+    pub(super) fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>, local: LocalDefId) -> Stmt {
+        self.lower_def(local, def.syntax(), |l| {
             let owner = SigOwner::Cmd(l.def.expect("a `cmd` is lowered as a definition"));
             let signature = l.lower_signature(def.signature(), owner);
             (DefKind::Cmd(signature), l.lower_block(def.block()))
         })
     }
 
-    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>) -> Stmt {
-        self.lower_def(def.syntax(), |l| {
+    /// The `fn` hoisted as `local`.
+    pub(super) fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> Stmt {
+        self.lower_def(local, def.syntax(), |l| {
             let params = def
                 .params()
                 .into_result()
@@ -121,28 +125,27 @@ impl<'t> Lowerer<'t, '_> {
         })
     }
 
-    /// Lowers the definition hoisted from `node`, whose kind and block `f` lowers, in a scope
-    /// of its own for its parameters.
+    /// Lowers the definition hoisted from `node` as `local`, whose kind and block `f` lowers,
+    /// in a scope of its own for its parameters.
     fn lower_def(
         &mut self,
+        local: LocalDefId,
         node: SyntaxNode<'t>,
         f: impl FnOnce(&mut Self) -> (DefKind, Result<Block, ErrorGuaranteed>),
     ) -> Stmt {
-        let local = self.take_hoisted(node);
+        assert_eq!(
+            self.source_map.defs[local],
+            SyntaxPtr::new(node),
+            "a definition is lowered from the statement it was hoisted from"
+        );
         let def = script_def(local);
         let (kind, body) = self.with_def(def, |l| {
-            l.with_body(BodyOwner::Def(def), |l| l.with_scope(f))
+            l.with_body_and(BodyOwner::Def(def), |l| l.with_scope(f))
         });
         let slot = &mut self.defs[local];
         assert!(slot.lowered.is_none(), "a definition is lowered once");
         slot.lowered = Some((kind, body));
         Stmt::Def(def)
-    }
-
-    fn take_hoisted(&mut self, node: SyntaxNode<'t>) -> LocalDefId {
-        self.hoisted
-            .remove(&node)
-            .expect("a definition is hoisted when its block is entered")
     }
 
     /// A signature, its names bound in the innermost scope.

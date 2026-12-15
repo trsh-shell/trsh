@@ -9,12 +9,14 @@
 
 use std::fmt::Write as _;
 
+use trsh_diag::ErrorGuaranteed;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
+use ustr::Ustr;
 
 use crate::hir::{
-    Access, Arg, Block, Body, CallArg, CommandLine, CommandRes, CompClause, Def, DefKind, Expr, Fd,
-    File, FileId, HeadTarget, Literal, Param, Place, PlaceRoot, Redirect, RedirectOp, SigName,
-    SigParam, Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
+    Access, Arg, Block, Body, CallArg, CommandLine, CommandRes, CompClause, Def, DefBody, DefKind,
+    Expr, Fd, File, FileId, HeadTarget, Literal, Param, Place, PlaceRoot, Redirect, RedirectOp,
+    SigName, SigParam, Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, DefId, ExprId, PlaceId, StmtId};
 use crate::{Lowered, Prelude};
@@ -170,8 +172,8 @@ impl<'a> Printer<'a> {
         );
         let def = &self.file.defs[id.local];
         let body_id = match def.body {
-            crate::DefBody::Body(body) => body,
-            crate::DefBody::Builtin => panic!("a script's definition has a body"),
+            DefBody::Body(body) => body,
+            DefBody::Builtin => panic!("a script's definition has a body"),
         };
         let body = &self.file.bodies[body_id];
         let s = Show {
@@ -205,7 +207,7 @@ impl Show<'_> {
         format!("{}#{}", self.file.bindings[id].name, id.index())
     }
 
-    fn binding_or_err(&self, binding: Result<BindingId, trsh_diag::ErrorGuaranteed>) -> String {
+    fn binding_or_err(&self, binding: Result<BindingId, ErrorGuaranteed>) -> String {
         binding.map_or_else(|_| "<error>".to_owned(), |id| self.binding(id))
     }
 
@@ -290,11 +292,11 @@ impl Show<'_> {
         }
     }
 
-    fn sig_name_or_err(&self, name: Result<SigName, trsh_diag::ErrorGuaranteed>) -> String {
+    fn sig_name_or_err(&self, name: Result<SigName, ErrorGuaranteed>) -> String {
         name.map_or_else(|_| "<error>".to_owned(), |name| self.sig_name(name))
     }
 
-    fn params(&self, params: &Result<Box<[Param]>, trsh_diag::ErrorGuaranteed>) -> String {
+    fn params(&self, params: &Result<Box<[Param]>, ErrorGuaranteed>) -> String {
         let Ok(params) = params else {
             return "<error>".to_owned();
         };
@@ -313,7 +315,7 @@ impl Show<'_> {
 
     // Places.
 
-    fn place_or_err(&self, place: Result<PlaceId, trsh_diag::ErrorGuaranteed>) -> String {
+    fn place_or_err(&self, place: Result<PlaceId, ErrorGuaranteed>) -> String {
         place.map_or_else(|_| "<error>".to_owned(), |place| self.place(place))
     }
 
@@ -508,7 +510,7 @@ impl Show<'_> {
     }
 }
 
-fn field_text(field: Result<ustr::Ustr, trsh_diag::ErrorGuaranteed>) -> String {
+fn field_text(field: Result<Ustr, ErrorGuaranteed>) -> String {
     field.map_or_else(|_| "<error>".to_owned(), |field| field.to_string())
 }
 

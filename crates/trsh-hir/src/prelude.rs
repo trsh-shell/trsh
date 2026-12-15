@@ -5,13 +5,13 @@
 //! [`EXTERNS`], a temporary table of signatures; only [`Prelude::new`] reads it.
 
 use index_vec::IndexVec;
-use ustr::ustr;
+use ustr::{Ustr, ustr};
 
 use crate::hir::{
     Binding, BindingKind, DefBody, DefKind, File, FileId, Namespace, Param, SigName, SigParam,
     Signature,
 };
-use crate::ids::DefId;
+use crate::ids::{BindingId, DefId};
 use crate::lower::sig_binding_name;
 use crate::{Def, LocalDefId};
 
@@ -84,21 +84,31 @@ impl Prelude {
         &self.file
     }
 
-    /// Each definition's name, its namespace and its id.
-    pub(crate) fn names(&self) -> impl Iterator<Item = (Namespace, ustr::Ustr, DefId)> + '_ {
-        self.file.defs.iter_enumerated().map(|(local, def)| {
-            let name = def.name.expect("a prelude definition has a name");
-            let id = DefId {
-                file: FileId::Prelude,
-                local,
-            };
-            (def.kind.namespace(), name, id)
-        })
+    /// Each definition's name.
+    pub(crate) fn names(&self) -> impl Iterator<Item = PreludeName> + '_ {
+        self.file
+            .defs
+            .iter_enumerated()
+            .map(|(local, def)| PreludeName {
+                namespace: def.kind.namespace(),
+                name: def.name.expect("a prelude definition has a name"),
+                def: DefId {
+                    file: FileId::Prelude,
+                    local,
+                },
+            })
     }
 
     pub fn def(&self, local: LocalDefId) -> &Def {
         &self.file.defs[local]
     }
+}
+
+/// A prelude definition's name, and the namespace it is in.
+pub(crate) struct PreludeName {
+    pub(crate) namespace: Namespace,
+    pub(crate) name: Ustr,
+    pub(crate) def: DefId,
 }
 
 fn build_def(file: &mut File, def: DefId, item: &Extern) -> Def {
@@ -146,7 +156,7 @@ fn sig_name(file: &mut File, def: DefId, spelling: &str) -> SigName {
     }
 }
 
-fn bind(file: &mut File, def: DefId, name: ustr::Ustr, kind: BindingKind) -> crate::BindingId {
+fn bind(file: &mut File, def: DefId, name: Ustr, kind: BindingKind) -> BindingId {
     file.bindings.push(Binding {
         name,
         kind,

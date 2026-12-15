@@ -48,7 +48,7 @@ pub struct Def {
     pub children: Box<[DefId]>,
     pub body: DefBody,
     /// The variables declared outside the definition that its own body, nested definitions
-    /// aside, reads or sets, each once per access, in the order first reached.
+    /// aside, reads or sets, each once per access, in the order they are declared.
     pub captures: Box<[Capture]>,
 }
 
@@ -83,13 +83,13 @@ pub enum DefBody {
 }
 
 /// A variable declared outside a definition that its body reads or sets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Capture {
     pub binding: BindingId,
     pub access: Access,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Access {
     Read,
     /// By `set` or `unset`, which only a `cmd` may do.

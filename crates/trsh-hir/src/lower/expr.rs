@@ -10,7 +10,7 @@ use super::stmt::{ident, var_name};
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::ExprId;
 
-impl<'t> Lowerer<'t, '_> {
+impl<'t> Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: ast::Expr<'t>) -> ExprId {
         self.nested(|l| match expr {
             ast::Expr::Literal(literal) => {
