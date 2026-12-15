@@ -128,9 +128,10 @@
 //! statements, and any other block statements. A line a place doesn't allow, told by its
 //! first token, is parsed anyway, so its code is still there for the tools. A run of such
 //! lines is one `Error` node, standing for the error reported at the first line's first
-//! token, or for the invalid token it starts with; lines that are errors anyway join the run.
-//! So a mistake that ends `cmd main` early is one error, not one for each line after it. A
-//! block that is part of an error allows anything.
+//! token, or for the invalid token it starts with; lines that are errors anyway join the run,
+//! and so do blocks under its lines. Right after a header reported without its block, the run
+//! is that block, and stands for that error. So a mistake that ends `cmd main` early is one
+//! error, not one for each line after it. A block that is part of an error allows anything.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an

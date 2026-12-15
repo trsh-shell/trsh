@@ -672,3 +672,40 @@ fn a_definition_in_a_block_under_an_error_is_not_reported_again() {
                 echo
     "}));
 }
+
+/// A block under a line of a misplaced run is more of the misplaced lines, not an unexpected
+/// indent.
+#[test]
+fn a_block_under_a_misplaced_line_is_part_of_the_run() {
+    expect![[r#"
+        [
+            "error 38..42: only `cmd` and `fn` definitions may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "lex error 60..64: this line's indentation must match an enclosing block",
+        ]
+    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+            cmd build
+                echo a
+        echo b
+                echo c
+            echo d
+    "}));
+}
+
+/// Lines right after a header reported without a block are the block it lost: they are part
+/// of that error, not misplaced as well.
+#[test]
+fn a_misplaced_run_after_a_header_without_its_block_is_that_error() {
+    expect![[r#"
+        [
+            "error 9..27: expected an indented block, found a word",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+        echo a
+            echo b
+        cmd other
+            echo c
+    "}));
+}

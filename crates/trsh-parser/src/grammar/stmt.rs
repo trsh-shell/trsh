@@ -43,35 +43,55 @@ pub(super) fn statements(p: &mut Parser, body: Body, end: impl Fn(&Parser) -> bo
 }
 
 /// Lines `body` doesn't allow, and any reported anyway among them, up to one it allows or
-/// `end`: parsed anyway, in one `Error` node
-/// that stands for the error reported at the first one's first token, or for the invalid token
-/// it starts with. So a mistake that moves many lines out of their block, as a dedent that
-/// ends `cmd main` early, is one error.
+/// `end`: parsed anyway, in one `Error` node that stands for one error, so a mistake that
+/// moves many lines out of their block, as a dedent that ends `cmd main` early, is one error.
+/// The error is the one reported at the first line's first token, or the invalid token it
+/// starts with; or, right after a header reported without a block, that error, as the lines
+/// are the block it lost. An indented block under a line of the run is more of the moved
+/// lines, and part of the run too.
 fn misplaced_run(
     p: &mut Parser,
     body: Body,
     first: Misplaced,
     end: &impl Fn(&Parser) -> bool,
-    mut before: Outcome,
+    before: Outcome,
 ) -> Outcome {
-    let error = match first {
-        Misplaced::New(kind) => {
-            let range = p.current_range();
-            ErrorCause::Parse(p.error(range, kind))
+    let (error, lost_block) = match (before, first) {
+        (Outcome::MissingBlock(error), Misplaced::New(_)) => {
+            (ErrorCause::Parse(error), Some(error))
         }
-        Misplaced::Reported(cause) => cause,
+        (_, Misplaced::New(kind)) => {
+            let range = p.current_range();
+            (ErrorCause::Parse(p.error(range, kind)), None)
+        }
+        (_, Misplaced::Reported(cause)) => (cause, None),
     };
     let m = p.start();
     let mut progress = Progress::default();
+    let mut outcome;
     loop {
         progress.advanced(p);
-        before = stmt_and_stray_block(p, before);
+        outcome = stmt_and_moved_block(p);
         if end(p) || ends_run(body, line_kind(p)) {
             break;
         }
     }
     m.complete_error(p, error);
-    before
+    if let Some(error) = lost_block {
+        p.extend_error(error);
+    }
+    outcome
+}
+
+/// A statement of a misplaced run, and an indented block under it, part of the run.
+fn stmt_and_moved_block(p: &mut Parser) -> Outcome {
+    let Stmt { outcome, .. } = stmt(p);
+    if p.at(TokenKind::Indent) {
+        block(p, Body::InError);
+        return Outcome::Clean;
+    }
+    p.eat(TokenKind::CutBlock);
+    outcome
 }
 
 /// A statement, and an indented block under it that no header opened, if the block is part
