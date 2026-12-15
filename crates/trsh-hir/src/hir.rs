@@ -58,22 +58,16 @@ pub enum DefKind {
     Cmd(Signature),
     /// A `fn`: its parameters, whose defaults are in its body.
     Fn(Result<Box<[Param]>, ErrorGuaranteed>),
-    /// A variable of the prelude, as `env`.
-    Global(Settable),
-}
-
-/// Whether a prelude global can be changed with `set` and `unset`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Settable {
-    Yes,
-    No,
+    /// A variable of the prelude, as `env`, which `set` and `unset` can change outside a
+    /// `fn`.
+    Global,
 }
 
 impl DefKind {
     pub fn namespace(&self) -> Namespace {
         match self {
             DefKind::Cmd(_) => Namespace::Command,
-            DefKind::Fn(_) | DefKind::Global(_) => Namespace::Value,
+            DefKind::Fn(_) | DefKind::Global => Namespace::Value,
         }
     }
 }

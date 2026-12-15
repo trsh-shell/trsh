@@ -8,8 +8,8 @@ use index_vec::IndexVec;
 use ustr::ustr;
 
 use crate::hir::{
-    Binding, BindingKind, DefBody, DefKind, File, FileId, Namespace, Param, Settable, SigName,
-    SigParam, Signature,
+    Binding, BindingKind, DefBody, DefKind, File, FileId, Namespace, Param, SigName, SigParam,
+    Signature,
 };
 use crate::ids::DefId;
 use crate::lower::sig_binding_name;
@@ -31,7 +31,7 @@ const EXTERNS: &[Extern] = &[
     Extern::Cmd("fail", &[SigWord::Positional("message")]),
     // `env` is a global map, which an `extern` declaration doesn't cover: how it is declared
     // is an open question.
-    Extern::Global("env", Settable::Yes),
+    Extern::Global("env"),
 ];
 
 /// A definition of [`EXTERNS`].
@@ -40,7 +40,7 @@ enum Extern {
     Fn(&'static str, &'static [&'static str]),
     /// `extern "builtin" cmd name signature`
     Cmd(&'static str, &'static [SigWord]),
-    Global(&'static str, Settable),
+    Global(&'static str),
 }
 
 /// A word of an [`Extern::Cmd`]'s signature.
@@ -105,7 +105,7 @@ fn build_def(file: &mut File, def: DefId, item: &Extern) -> Def {
     let (name, kind) = match *item {
         Extern::Fn(name, params) => (name, fn_kind(file, def, params)),
         Extern::Cmd(name, words) => (name, cmd_kind(file, def, words)),
-        Extern::Global(name, settable) => (name, DefKind::Global(settable)),
+        Extern::Global(name) => (name, DefKind::Global),
     };
     Def {
         name: Ok(ustr(name)),

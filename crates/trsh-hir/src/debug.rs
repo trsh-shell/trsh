@@ -184,7 +184,7 @@ impl<'a> Printer<'a> {
                 format!("cmd {}{}", s.def_name(id), s.signature(signature))
             }
             DefKind::Fn(params) => format!("fn {}({})", s.def_name(id), s.params(params)),
-            DefKind::Global(_) => panic!("a script defines only cmds and fns"),
+            DefKind::Global => panic!("a script defines only cmds and fns"),
         };
         let header = header + &s.captures(def);
         self.line(&header);

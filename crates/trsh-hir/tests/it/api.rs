@@ -87,7 +87,7 @@ fn the_prelude() {
                 let params = params.as_ref().expect("a prelude fn has its params");
                 format!("fn, {} params", params.len())
             }
-            DefKind::Global(settable) => format!("global, settable: {settable:?}"),
+            DefKind::Global => "global".to_owned(),
         };
         writeln!(out, "{name}: {kind}").unwrap();
     }
@@ -107,7 +107,7 @@ fn the_prelude() {
         echo: cmd, 1 params
         exit: cmd, 1 params
         fail: cmd, 1 params
-        env: global, settable: Yes
+        env: global
     "]]
     .assert_eq(&out);
 }

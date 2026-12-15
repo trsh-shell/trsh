@@ -453,3 +453,29 @@ fn a_var_where_a_name_belongs_is_reported_once() {
         "]],
     );
 }
+
+#[test]
+fn a_fn_must_not_set_env() {
+    check(
+        indoc! {"
+            set env.A = 1
+            fn f()
+                set env.B = 2
+                unset env.C
+                return env.D
+            cmd c
+                set env.E = 3
+        "},
+        &expect![[r"
+            set env@prelude.A = 1
+            fn f@d0()
+                set <error>.B = 2
+                unset <error>.C
+                return env@prelude.D
+            cmd c@d1
+                set env@prelude.E = 3
+            lower error 29..32: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error 49..52: a `fn` must not `unset` `env`, a variable declared outside it: return the new value, or use a `cmd`
+        "]],
+    );
+}

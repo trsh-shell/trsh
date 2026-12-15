@@ -10,7 +10,7 @@ use crate::Prelude;
 use trsh_diag::ErrorGuaranteed;
 
 use crate::error::{LowerErrorKind, Mutation};
-use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, Settable, ValueRes};
+use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId};
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
@@ -117,14 +117,20 @@ impl Lowerer<'_, '_> {
     ) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
             None => Err(Unresolved::new(LowerErrorKind::Undefined(name))),
-            Some(ValueRes::Def(def)) if self.is_settable(def) => Ok(ValueRes::Def(def)),
-            Some(ValueRes::Def(_)) => Err(Unresolved::new(LowerErrorKind::NotAVariable(
-                name, mutation,
-            ))),
-            Some(ValueRes::Local(binding)) if self.sets_outside_fn(binding) => Err(Unresolved {
-                kind: LowerErrorKind::SetOutsideFn(name, mutation),
-                related: Some(self.source_map.bindings[binding].range()),
-            }),
+            Some(ValueRes::Def(def)) if !self.is_global(def) => Err(Unresolved::new(
+                LowerErrorKind::NotAVariable(name, mutation),
+            )),
+            // A global is declared outside every definition.
+            Some(ValueRes::Def(_)) if self.sets_from_fn(None) => Err(Unresolved::new(
+                LowerErrorKind::SetOutsideFn(name, mutation),
+            )),
+            Some(ValueRes::Def(def)) => Ok(ValueRes::Def(def)),
+            Some(ValueRes::Local(binding)) if self.sets_from_fn(self.bindings[binding].def) => {
+                Err(Unresolved {
+                    kind: LowerErrorKind::SetOutsideFn(name, mutation),
+                    related: Some(self.source_map.bindings[binding].range()),
+                })
+            }
             Some(ValueRes::Local(binding)) => {
                 self.note_capture(binding, Access::Set);
                 Ok(ValueRes::Local(binding))
@@ -146,13 +152,11 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    fn is_settable(&self, def: DefId) -> bool {
+    /// Whether `def` is a global of the prelude, which `set` and `unset` can change.
+    fn is_global(&self, def: DefId) -> bool {
         match def.file {
             FileId::Prelude => match self.prelude.def(def.local).kind {
-                DefKind::Global(settable) => match settable {
-                    Settable::Yes => true,
-                    Settable::No => false,
-                },
+                DefKind::Global => true,
                 DefKind::Cmd(_) | DefKind::Fn(_) => false,
             },
             // A script defines only `cmd`s and `fn`s.
@@ -160,10 +164,10 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    /// Whether setting `binding` here would set it from inside a `fn` it is declared outside
-    /// of: whether a `fn` is among the definitions from here out to `binding`'s.
-    fn sets_outside_fn(&self, binding: BindingId) -> bool {
-        let declared_in = self.bindings[binding].def;
+    /// Whether setting a variable declared in `declared_in` here would set it from inside a
+    /// `fn` it is declared outside of: whether a `fn` is among the definitions from here out to
+    /// `declared_in`.
+    fn sets_from_fn(&self, declared_in: Option<DefId>) -> bool {
         let mut at = self.def;
         while at != declared_in {
             let def = at.expect("a variable in scope is declared in an enclosing definition");
