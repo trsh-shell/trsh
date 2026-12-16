@@ -31,7 +31,7 @@ ids! {
     PlaceId,
     /// A loading error's place in its [`LoadedFile::errors`](crate::LoadedFile::errors).
     LoadErrorIdx,
-    /// A lowering error's place in [`Lowered::errors`](crate::Lowered::errors).
+    /// A lowering error's place in its [`LoweredFile::errors`](crate::LoweredFile::errors).
     LowerErrorIdx,
 }
 

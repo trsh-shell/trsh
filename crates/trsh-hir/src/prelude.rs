@@ -1,8 +1,8 @@
 //! The prelude: the definitions in scope in every script, around its own.
 //!
-//! It is a trsh file, `prelude.trsh`, lowered like a script: in no scope, with no `cmd main`,
-//! and the only file whose `extern "builtin"` declarations, as `extern "builtin" fn len(value)`,
-//! are builtins, which the interpreter implements.
+//! It is a trsh file, `prelude.trsh`, lowered like any other: in no scope, with no `cmd main`.
+//! Most of it declares builtins, which the interpreter implements, as
+//! `extern "builtin" fn len(value)`.
 
 use trsh_syntax::SyntaxTree;
 

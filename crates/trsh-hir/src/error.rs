@@ -9,7 +9,7 @@ use ustr::Ustr;
 
 use crate::ids::LowerErrorIdx;
 
-/// A lowering error, by its index in [`Lowered::errors`](crate::Lowered::errors).
+/// A lowering error, by its index in its file's [`LoweredFile::errors`](crate::LoweredFile::errors).
 pub type LowerErrorId = DiagId<LowerErrorIdx>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
