@@ -266,6 +266,85 @@ fn calls_nest_at_most_1000_deep() {
     );
 }
 
+/// A default is evaluated where its `fn` is defined: a variable of the caller's with the same
+/// name isn't seen.
+#[test]
+fn a_default_reads_variables_where_the_fn_is_defined() {
+    check(
+        indoc! {r#"
+            let n = 'main'
+            fn show(x = n)
+                return x
+            fn caller(n)
+                return show()
+            echo "${caller('param')}"
+        "#},
+        &expect![[r"
+            main
+        "]],
+    );
+}
+
+/// `return` in a loop leaves the `fn`, and the loop its caller is in goes on.
+#[test]
+fn return_from_a_loop_in_a_loop_of_the_caller() {
+    check(
+        indoc! {r#"
+            fn f(x)
+                for y in [1, 2, 3]
+                    if y == x
+                        return y
+                return 0
+            for x in [1, 2, 5]
+                if x == 2
+                    continue
+                echo "${f(x)}"
+            echo done
+        "#},
+        &expect![[r"
+            1
+            0
+            done
+        "]],
+    );
+}
+
+/// A call in a default nests in the call whose default it is.
+#[test]
+fn calls_in_defaults_nest_at_most_1000_deep() {
+    check(
+        indoc! {r#"
+            fn f(n, x = if n == 0 then 0 else f(n - 1))
+                return x + 1
+            echo "${f(999)}"
+            echo "${f(1000)}"
+        "#},
+        &expect![[r"
+            1000
+            main.trsh: runtime error 47..55 `f(n - 1)`: calls must not nest more than 1000 deep
+        "]],
+    );
+}
+
+/// A builtin's call nests like any other.
+#[test]
+fn a_builtin_call_counts_toward_the_depth() {
+    check(
+        indoc! {r#"
+            fn deep(n)
+                if n == 1
+                    return len('ab')
+                return deep(n - 1)
+            echo "${deep(999)}"
+            echo "${deep(1000)}"
+        "#},
+        &expect![[r"
+            2
+            main.trsh: runtime error 61..70 `len('ab')`: calls must not nest more than 1000 deep
+        "]],
+    );
+}
+
 #[test]
 fn endless_recursion() {
     check_file(
