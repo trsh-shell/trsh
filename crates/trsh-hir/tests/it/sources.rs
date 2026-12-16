@@ -320,6 +320,37 @@ fn a_sourced_global_clashes_with_a_fn_of_its_name() {
     );
 }
 
+#[test]
+fn a_builtin_declared_in_a_sourced_file_is_used_from_the_root() {
+    check_files(
+        &[
+            (
+                ROOT,
+                indoc! {"
+                    source ./lib.trsh
+                    cmd main
+                        greet (shout('hi'))
+                "},
+            ),
+            (
+                "/script/lib.trsh",
+                indoc! {r#"
+                    extern "builtin" fn shout(text)
+                    extern "builtin" cmd greet name
+                "#},
+            ),
+        ],
+        &expect![[r#"
+            == f1 /script/lib.trsh
+            extern "builtin" fn shout@d0(text#0)
+            extern "builtin" cmd greet@d1 name#1
+            == f2 /script/main.trsh
+            cmd main@d0
+                greet@f1.d1 (shout@f1.d0("hi"))
+        "#]],
+    );
+}
+
 /// Two sources that source one file don't clash through it: neither brings its names in.
 /// The file is loaded and lowered once, before both.
 #[test]
