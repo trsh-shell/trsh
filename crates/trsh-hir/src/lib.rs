@@ -51,7 +51,7 @@ pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErr
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
-    LowerErrorIdx, PlaceId, StmtId,
+    LowerErrorIdx, ParamIdx, PlaceId, StmtId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,

@@ -564,6 +564,7 @@ impl OpenBody {
             commands: self.commands,
             args: self.args,
             places: self.places,
+            call_params: HashMap::new(),
         };
         (body, self.map)
     }

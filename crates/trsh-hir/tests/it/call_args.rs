@@ -5,7 +5,10 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check, check_file};
+use trsh_hir::{Expr, ParamIdx};
+use trsh_test_support::in_main;
+
+use crate::common::{check, check_file, load_fixture, lower};
 
 #[test]
 fn arguments_by_position_and_by_name() {
@@ -280,4 +283,34 @@ fn calls_with_errors_already_reported() {
             main.trsh: lower error 130..131: `g` has no parameter named `c`: a named argument must name a parameter of the `fn` called
         "]],
     );
+}
+
+/// Each argument of a call with no mistake is recorded with the parameter it passes.
+#[test]
+fn the_parameter_each_argument_passes() {
+    let loaded = load_fixture(&in_main(indoc! {"
+        fn f(a, b, c = 3)
+            return a
+        let x = f(1, c = 2, b = 3)
+        let y = f(c = 1, a = 2, b = 3)
+        let z = f(1)
+    "}));
+    let lowered = lower(&loaded);
+    let file = &lowered.root().file;
+    let main = &file.bodies[file.defs[lowered.main.unwrap().local].body];
+    let calls: Vec<Option<Vec<usize>>> = main
+        .exprs
+        .iter_enumerated()
+        .filter(|(_, expr)| matches!(expr, Expr::Call { .. }))
+        .map(|(id, _)| {
+            let params = main.call_params.get(&id)?;
+            Some(
+                params
+                    .iter()
+                    .map(|&param: &ParamIdx| param.index())
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(calls, [Some(vec![0, 2, 1]), Some(vec![2, 0, 1]), None]);
 }

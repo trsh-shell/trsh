@@ -293,6 +293,26 @@ fn check_errors(src: &str, lowered: &Lowered) {
     }
 }
 
+/// Each call with parameters recorded passes one for each of its arguments; in a file with
+/// no errors, every call has them.
+fn check_call_params(src: &str, lowered: &Lowered) {
+    let clean = lowered.tainted_by_errors.is_none();
+    for body in &lowered.root().file.bodies {
+        for (expr, lowered_expr) in body.exprs.iter_enumerated() {
+            let params = body.call_params.get(&expr);
+            if let Expr::Call { args, .. } = lowered_expr {
+                if let Some(params) = params {
+                    assert_eq!(params.len(), args.len(), "in {src:?}");
+                } else {
+                    assert!(!clean, "a call in {src:?} has no parameters recorded");
+                }
+            } else {
+                assert!(params.is_none(), "only a call has parameters, in {src:?}");
+            }
+        }
+    }
+}
+
 fn check_all(src: &str) {
     let loaded = load(src);
     let tree = &loaded.files[loaded.root].tree;
@@ -300,6 +320,7 @@ fn check_all(src: &str) {
     check_source_map(src, tree, &lowered);
     check_every_use_is_lowered(src, tree, &lowered);
     check_errors(src, &lowered);
+    check_call_params(src, &lowered);
     lowered.debug_text(lowered.root);
 }
 

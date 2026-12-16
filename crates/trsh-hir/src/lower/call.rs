@@ -7,13 +7,13 @@
 
 use std::ops::Range;
 
-use index_vec::IndexSlice;
+use index_vec::{IndexSlice, IndexVec};
 use ustr::Ustr;
 
 use super::Lowerer;
 use crate::error::LowerErrorKind;
 use crate::hir::{Binding, CallArg, DefKind, Expr, Param};
-use crate::ids::{BindingId, DefId, ExprId};
+use crate::ids::{BindingId, BodyId, DefId, ExprId, ParamIdx};
 use crate::source_map::BodySourceMap;
 
 /// A `fn` called, as its calls are checked against it.
@@ -42,6 +42,13 @@ enum ArgSite {
     Err,
 }
 
+/// What checking a call found: its mistakes, or if it has none, the parameter each argument
+/// passes, in order.
+struct Checked {
+    mistakes: Vec<Mistake>,
+    params: Option<Box<[ParamIdx]>>,
+}
+
 /// A mistake in a call's arguments, to be reported.
 struct Mistake {
     kind: LowerErrorKind,
@@ -52,9 +59,11 @@ struct Mistake {
 impl Lowerer<'_> {
     /// Checks every call of the file against the parameters of the `fn` it calls, reporting
     /// each argument that matches none, each parameter passed twice, and each one with no
-    /// default that a call doesn't pass.
+    /// default that a call doesn't pass. Records in its body the parameter each argument of a
+    /// call with no mistake passes.
     pub(super) fn check_calls(&mut self) {
         let mut mistakes = Vec::new();
+        let mut resolved: Vec<(BodyId, ExprId, Box<[ParamIdx]>)> = Vec::new();
         for (body, lowered) in self.bodies.iter_enumerated() {
             let map = &self.source_map.bodies[body];
             for (expr, lowered) in lowered.exprs.iter_enumerated() {
@@ -66,9 +75,15 @@ impl Lowerer<'_> {
                 {
                     let args: Vec<ArgSite> = args.iter().map(|&arg| arg_site(arg, map)).collect();
                     let call = map.exprs[expr].range();
-                    mistakes.extend(check_args(&callee, &args, call));
+                    let checked = check_args(&callee, &args, call);
+                    mistakes.extend(checked.mistakes);
+                    resolved.extend(checked.params.map(|params| (body, expr, params)));
                 }
             }
+        }
+        for (body, call, params) in resolved {
+            let earlier = self.bodies[body].call_params.insert(call, params);
+            assert!(earlier.is_none(), "a call is checked once");
         }
         for Mistake {
             kind,
@@ -139,8 +154,8 @@ fn arg_site(arg: CallArg, map: &BodySourceMap) -> ArgSite {
     }
 }
 
-/// The mistakes of the call at `call`, passing `args` to `callee`.
-fn check_args(callee: &Callee, args: &[ArgSite], call: Range<u32>) -> Vec<Mistake> {
+/// What checking the call at `call`, passing `args` to `callee`, finds.
+fn check_args(callee: &Callee, args: &[ArgSite], call: Range<u32>) -> Checked {
     let mut check = ArgCheck::new(callee);
     for arg in args {
         match arg {
@@ -156,9 +171,11 @@ fn check_args(callee: &Callee, args: &[ArgSite], call: Range<u32>) -> Vec<Mistak
 struct ArgCheck<'c> {
     callee: &'c Callee,
     /// For each parameter, the argument that passes it so far.
-    passed: Vec<Option<Range<u32>>>,
+    passed: IndexVec<ParamIdx, Option<Range<u32>>>,
+    /// The parameter each argument so far passes, if every one passes one.
+    params: Vec<ParamIdx>,
     /// The next parameter a positional argument passes.
-    next: usize,
+    next: ParamIdx,
     /// The positional arguments past the last parameter so far, from the first to the last.
     extra: Option<Range<u32>>,
     named_seen: NamedSeen,
@@ -184,8 +201,9 @@ impl<'c> ArgCheck<'c> {
     fn new(callee: &'c Callee) -> Self {
         ArgCheck {
             callee,
-            passed: vec![None; callee.params.len()],
-            next: 0,
+            passed: IndexVec::from_vec(vec![None; callee.params.len()]),
+            params: Vec::with_capacity(callee.params.len()),
+            next: ParamIdx::from_usize(0),
             extra: None,
             named_seen: NamedSeen::No,
             unknown: Unknown::None,
@@ -199,7 +217,10 @@ impl<'c> ArgCheck<'c> {
             "the parser puts a positional argument after a named one in an `Error` node"
         );
         match self.passed.get_mut(self.next) {
-            Some(passed) => *passed = Some(range),
+            Some(passed) => {
+                *passed = Some(range);
+                self.params.push(self.next);
+            }
             None => {
                 let start = self.extra.as_ref().map_or(range.start, |extra| extra.start);
                 self.extra = Some(start..range.end);
@@ -214,7 +235,8 @@ impl<'c> ArgCheck<'c> {
             .callee
             .params
             .iter()
-            .position(|param| param.name == name);
+            .position(|param| param.name == name)
+            .map(ParamIdx::from_usize);
         let Some(param) = param else {
             let callee = self.callee.name;
             self.mistake(LowerErrorKind::UnknownParam { callee, name }, range, None);
@@ -222,7 +244,10 @@ impl<'c> ArgCheck<'c> {
         };
         match self.passed[param].clone() {
             Some(earlier) => self.mistake(LowerErrorKind::PassedTwice(name), range, Some(earlier)),
-            None => self.passed[param] = Some(range),
+            None => {
+                self.passed[param] = Some(range);
+                self.params.push(param);
+            }
         }
     }
 
@@ -235,8 +260,9 @@ impl<'c> ArgCheck<'c> {
     }
 
     /// The mistakes, with the arguments past the last parameter and, unless an argument's
-    /// parameter isn't known, the parameters with no default that no argument passes.
-    fn finish(mut self, call: Range<u32>) -> Vec<Mistake> {
+    /// parameter isn't known, the parameters with no default that no argument passes; or if
+    /// there are none, the parameter each argument passes.
+    fn finish(mut self, call: Range<u32>) -> Checked {
         let callee = self.callee;
         if let Some(extra) = self.extra.take() {
             let params = callee.params.len();
@@ -247,7 +273,10 @@ impl<'c> ArgCheck<'c> {
             self.mistake(kind, extra, None);
         }
         if self.unknown == Unknown::Some {
-            return self.mistakes;
+            return Checked {
+                mistakes: self.mistakes,
+                params: None,
+            };
         }
         for (param, passed) in callee.params.iter().zip(&self.passed) {
             if passed.is_none() && param.default.is_none() {
@@ -262,7 +291,11 @@ impl<'c> ArgCheck<'c> {
                 });
             }
         }
-        self.mistakes
+        let params = self.mistakes.is_empty().then(|| self.params.into());
+        Checked {
+            mistakes: self.mistakes,
+            params,
+        }
     }
 
     fn mistake(&mut self, kind: LowerErrorKind, range: Range<u32>, related: Option<Range<u32>>) {

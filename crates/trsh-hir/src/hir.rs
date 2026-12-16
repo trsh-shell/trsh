@@ -1,13 +1,16 @@
 //! The HIR's types: definitions, bindings, and the bodies that hold statements, expressions
 //! and commands.
 
+use std::collections::HashMap;
+
 use index_vec::IndexVec;
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, ParamIdx, PlaceId,
+    StmtId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -157,6 +160,10 @@ pub struct Body {
     pub commands: IndexVec<CommandId, Command>,
     pub args: IndexVec<ArgId, Arg>,
     pub places: IndexVec<PlaceId, Place>,
+    /// For each call whose arguments match its `fn`'s parameters, the parameter each argument
+    /// passes, in the order of the arguments. A call with a mistake in its arguments, or of a
+    /// `fn` whose parameters hold an error, has none: either was reported.
+    pub call_params: HashMap<ExprId, Box<[ParamIdx]>>,
 }
 
 /// An indented block's statements, or the script's.

@@ -29,6 +29,8 @@ ids! {
     ArgId,
     /// A place's place in its [`Body::places`](crate::Body::places).
     PlaceId,
+    /// A parameter's place among its `fn`'s, in its [`DefKind::Fn`](crate::DefKind::Fn).
+    ParamIdx,
     /// A loading error's place in its [`LoadedFile::errors`](crate::LoadedFile::errors).
     LoadErrorIdx,
     /// A lowering error's place in its [`LoweredFile::errors`](crate::LoweredFile::errors).
