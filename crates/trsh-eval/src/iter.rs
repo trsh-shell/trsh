@@ -10,19 +10,19 @@ use crate::value::{List, Map, Value};
 /// The values a `for` loop runs over: a list's items, or a map's entries as `{key, value}`
 /// maps, in order. It holds the value as it was when the loop started, so a `set` in the loop
 /// never changes what it runs over.
-pub(crate) enum Items {
+pub(crate) enum ForIter {
     List { items: List, next: usize },
     Map { entries: Map, next: usize },
 }
 
 /// The values `for` runs over in `value`.
-pub(crate) fn items(value: &Value) -> Result<Items, RuntimeErrorKind> {
+pub(crate) fn for_iter(value: &Value) -> Result<ForIter, RuntimeErrorKind> {
     match value {
-        Value::List(items) => Ok(Items::List {
+        Value::List(items) => Ok(ForIter::List {
             items: Rc::clone(items),
             next: 0,
         }),
-        Value::Map(entries) => Ok(Items::Map {
+        Value::Map(entries) => Ok(ForIter::Map {
             entries: Rc::clone(entries),
             next: 0,
         }),
@@ -32,17 +32,17 @@ pub(crate) fn items(value: &Value) -> Result<Items, RuntimeErrorKind> {
     }
 }
 
-impl Iterator for Items {
+impl Iterator for ForIter {
     type Item = Value;
 
     fn next(&mut self) -> Option<Value> {
         match self {
-            Items::List { items, next } => {
+            ForIter::List { items, next } => {
                 let item = items.get(*next)?.clone();
                 *next += 1;
                 Some(item)
             }
-            Items::Map { entries, next } => {
+            ForIter::Map { entries, next } => {
                 let (key, value) = entries.get_index(*next)?;
                 let entry = entry(key, value);
                 *next += 1;

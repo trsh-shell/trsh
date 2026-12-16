@@ -21,7 +21,7 @@ mod error;
 mod expr;
 mod format;
 mod frame;
-mod items;
+mod iter;
 mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;

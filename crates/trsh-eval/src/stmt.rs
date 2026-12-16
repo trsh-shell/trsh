@@ -6,7 +6,7 @@ use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::error::{RuntimeError, Span};
-use crate::items;
+use crate::iter;
 use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::Value;
@@ -122,8 +122,8 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         let value = self.eval_expr(cx, iterable).await?;
-        let items =
-            items::items(&value).map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
+        let items = iter::for_iter(&value)
+            .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
         for item in items {
             self.declare(cx, binding, item);
             if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
