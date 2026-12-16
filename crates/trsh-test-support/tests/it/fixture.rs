@@ -6,6 +6,9 @@ use indoc::indoc;
 use trsh_test_support::{Fixture, MemoryFs};
 
 fn fixture(root: &str, files: &[(&str, &str)]) -> Fixture {
+    let files = files
+        .iter()
+        .map(|&(path, text)| (PathBuf::from(path), text.to_owned()));
     Fixture {
         fs: MemoryFs::new(files),
         root: PathBuf::from(root),
@@ -74,12 +77,21 @@ fn a_fixture_must_start_with_a_marker() {
 }
 
 #[test]
-#[should_panic = "the fixture has `/script/lib.trsh` twice"]
+#[should_panic = "a file system must not have `/script/lib.trsh` twice"]
 fn a_fixture_must_not_repeat_a_path() {
     Fixture::parse(indoc! {"
         #- lib.trsh
         #- main.trsh
         #- lib.trsh
+    "});
+}
+
+#[test]
+#[should_panic = "a file system must not have `/script/main.trsh` twice"]
+fn a_fixture_must_not_repeat_a_path_through_dot() {
+    Fixture::parse(indoc! {"
+        #- main.trsh
+        #- ./lib/../main.trsh
     "});
 }
 
@@ -90,4 +102,43 @@ fn a_marker_must_name_a_path() {
         #- main.trsh
         #-
     "});
+}
+
+#[test]
+fn dot_and_dot_dot_resolve_by_the_path_s_text() {
+    let text = indoc! {"
+        #- ./main.trsh
+        #- lib/./util.trsh
+        #- ../shared.trsh
+        #- /etc/../opt/x.trsh
+    "};
+    let files = [
+        ("/script/main.trsh", ""),
+        ("/script/lib/util.trsh", ""),
+        ("/shared.trsh", ""),
+        ("/opt/x.trsh", ""),
+    ];
+    assert_eq!(Fixture::parse(text), fixture("/script/main.trsh", &files));
+}
+
+#[test]
+fn a_marker_is_hash_dash_then_whitespace_or_the_end_of_the_line() {
+    let text = concat!(
+        "#-\tmain.trsh\n",
+        "#-x\n",
+        "# - x\n",
+        "#-   lib.trsh   \n",
+        "source ./main.trsh",
+    );
+    let files = [
+        ("/script/main.trsh", concat!("#-x\n", "# - x\n")),
+        ("/script/lib.trsh", "source ./main.trsh"),
+    ];
+    assert_eq!(Fixture::parse(text), fixture("/script/main.trsh", &files));
+}
+
+#[test]
+#[should_panic = "a fixture's marker must name a path"]
+fn a_marker_of_only_spaces_must_name_a_path() {
+    Fixture::parse(concat!("#- main.trsh\n", "#-   \n"));
 }

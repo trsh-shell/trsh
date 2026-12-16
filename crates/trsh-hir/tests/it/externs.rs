@@ -41,8 +41,8 @@ fn a_script_must_not_declare_an_unknown_abi() {
             cmd main@d2
                 ls@d0 a
                 f@d1()
-            lower error main.trsh 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
-            lower error main.trsh 33..36: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
+            main.trsh: lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
+            main.trsh: lower error 33..36: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -59,7 +59,7 @@ fn a_plain_extern_is_not_supported_yet() {
             extern <error> cmd ls@d0 ...args#0
             cmd main@d1
                 ls@d0 a
-            lower error main.trsh 0..6: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
+            main.trsh: lower error 0..6: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
         "]],
     );
 }
@@ -78,8 +78,8 @@ fn an_abi_must_be_plain_text() {
             extern <error> fn g@d1()
             cmd main@d2
                 f@d0()
-            lower error main.trsh 7..13: an ABI must be plain text, as `"builtin"`
-            lower error main.trsh 28..34: an ABI must be plain text, as `"builtin"`
+            main.trsh: lower error 7..13: an ABI must be plain text, as `"builtin"`
+            main.trsh: lower error 28..34: an ABI must be plain text, as `"builtin"`
         "#]],
     );
 }
@@ -97,7 +97,7 @@ fn an_abi_with_an_invalid_escape() {
             extern <error> fn f@d0()
             cmd main@d1
                 f@d0()
-            lex error main.trsh 8..10: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            main.trsh: lex error 8..10: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -146,8 +146,8 @@ fn an_extern_used_above_it_in_a_cmd_block() {
             cmd main@d0
                 <error>(1)
                 extern "builtin" fn f@d1(x#0)
-            lower error main.trsh 13..14: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
-              related 42..43
+            main.trsh: lower error 13..14: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh:   related 42..43
         "#]],
     );
 }
@@ -165,8 +165,8 @@ fn an_extern_let_used_above_it_in_a_cmd_block() {
             cmd main@d0
                 echo@prelude ${<error>}
                 extern "builtin" let g@d1
-            lower error main.trsh 18..20: `g` is defined below: a `let` global in a `cmd` must be defined before it is used
-              related 46..47
+            main.trsh: lower error 18..20: `g` is defined below: a `let` global in a `cmd` must be defined before it is used
+            main.trsh:   related 46..47
         "#]],
     );
 }
@@ -187,8 +187,8 @@ fn an_extern_defined_twice() {
                 return 1
             cmd main@d2
                 f@d0()
-            lower error main.trsh 28..29: this file already defines a `fn` named `f`: names must be unique at the top level
-              related 20..21
+            main.trsh: lower error 28..29: this file already defines a `fn` named `f`: names must be unique at the top level
+            main.trsh:   related 20..21
         "#]],
     );
 }
@@ -208,7 +208,7 @@ fn an_extern_has_defaults() {
             extern "builtin" cmd c@d1 --empty:empty#3= --sep:sep#4=, --sub:sub#5=${len@prelude([])} --dry:dry#6
             cmd main@d2
                 c@d1
-            error main.trsh 35..35: expected an expression, found `)`
+            main.trsh: error 35..35: expected an expression, found `)`
         "#]],
     );
 }
@@ -225,7 +225,7 @@ fn a_sourced_extern_has_defaults() {
             len: builtin
             f: builtin
             c: builtin
-            error lib.trsh 62..62: expected an expression, found `)`
+            lib.trsh: error 62..62: expected an expression, found `)`
         "]],
     );
 }
@@ -267,9 +267,9 @@ fn a_broken_extern_with_a_block_keeps_its_name() {
                 f@d0(1)
                 echo@prelude ${g@d1}
                 let n#1 = len@d2([])
-            error main.trsh 25..29: expected the end of the line, found a name
-            error main.trsh 65..68: an `extern let` must not have a value: what it declares is defined elsewhere
-            error main.trsh 104..104: expected a parameter list `(…)`, found the end of the line
+            main.trsh: error 25..29: expected the end of the line, found a name
+            main.trsh: error 65..68: an `extern let` must not have a value: what it declares is defined elsewhere
+            main.trsh: error 104..104: expected a parameter list `(…)`, found the end of the line
         "#]],
     );
 }
@@ -287,8 +287,8 @@ fn a_broken_local_extern_with_a_block_keeps_its_name() {
             cmd main@d0
                 extern <error> fn f@d1(x#0)
                 f@d1(1)
-            error main.trsh 32..36: expected the end of the line, found a name
-            lower error main.trsh 20..23: `"x"` is not an ABI trsh supports: the only one is `"builtin"`
+            main.trsh: error 32..36: expected the end of the line, found a name
+            main.trsh: lower error 20..23: `"x"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -301,7 +301,7 @@ fn an_extern_fn_main() {
         "#},
         &expect![[r#"
             extern "builtin" fn main@d0()
-            lower error main.trsh 20..24: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
+            main.trsh: lower error 20..24: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
         "#]],
     );
 }
@@ -322,9 +322,9 @@ fn an_extern_let_and_a_fn_of_one_name() {
                 return 1
             cmd main@d2
                 <error>()
-            lower error main.trsh 26..27: this file already defines a `let` global named `f`: names must be unique at the top level
-              related 21..22
-            lower error main.trsh 56..57: `f` is a `let` global, not a `fn`: only a `fn` can be called
+            main.trsh: lower error 26..27: this file already defines a `let` global named `f`: names must be unique at the top level
+            main.trsh:   related 21..22
+            main.trsh: lower error 56..57: `f` is a `let` global, not a `fn`: only a `fn` can be called
         "#]],
     );
 }
@@ -341,7 +341,7 @@ fn an_empty_abi() {
             extern <error> fn f@d0()
             cmd main@d1
                 f@d0()
-            lower error main.trsh 7..9: `""` is not an ABI trsh supports: the only one is `"builtin"`
+            main.trsh: lower error 7..9: `""` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -440,10 +440,10 @@ fn a_sourced_file_must_not_declare_an_unknown_abi() {
             ls: error
             g: error
             h: error
-            lower error lib.trsh 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
-            lower error lib.trsh 19..25: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
-            lower error lib.trsh 40..44: an ABI must be plain text, as `"builtin"`
-            lower error lib.trsh 58..64: `"a\tb"` is not an ABI trsh supports: the only one is `"builtin"`
+            lib.trsh: lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
+            lib.trsh: lower error 19..25: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
+            lib.trsh: lower error 40..44: an ABI must be plain text, as `"builtin"`
+            lib.trsh: lower error 58..64: `"a\tb"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -462,8 +462,8 @@ fn an_unknown_abi_is_shown_as_a_string() {
         &expect![[r#"
             f: error
             g: error
-            lower error lib.trsh 7..11: `"\$x"` is not an ABI trsh supports: the only one is `"builtin"`
-            lower error lib.trsh 26..29: `"\u{1b}"` is not an ABI trsh supports: the only one is `"builtin"`
+            lib.trsh: lower error 7..11: `"\$x"` is not an ABI trsh supports: the only one is `"builtin"`
+            lib.trsh: lower error 26..29: `"\u{1b}"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }

@@ -6,7 +6,7 @@ use trsh_eval::{Invalid, validate};
 use trsh_hir::Lowered;
 use trsh_test_support::{DocExample, Fixture};
 
-use crate::common::{check_file, check_files};
+use crate::common::check_file;
 
 /// Lowers the [fixture](Fixture::parse) `fixture`.
 fn lower(fixture: &str) -> Lowered {
@@ -102,11 +102,11 @@ fn a_script_must_not_declare_a_builtin_trsh_does_not_have() {
                 echo hi
         "#},
         &expect![[r#"
-            validate error main.trsh 0..26 `extern "builtin" cmd frob
+            main.trsh: validate error 0..26 `extern "builtin" cmd frob
             `: trsh has no builtin `cmd frob`: an `extern "builtin"` declaration must name one of its builtins
-            validate error main.trsh 26..58 `extern "builtin" fn echo(words)
+            main.trsh: validate error 26..58 `extern "builtin" fn echo(words)
             `: trsh has no builtin `fn echo`: an `extern "builtin"` declaration must name one of its builtins
-            validate error main.trsh 58..84 `extern "builtin" let nope
+            main.trsh: validate error 58..84 `extern "builtin" let nope
             `: trsh has no builtin `let nope`: an `extern "builtin"` declaration must name one of its builtins
         "#]],
     );
@@ -114,7 +114,7 @@ fn a_script_must_not_declare_a_builtin_trsh_does_not_have() {
 
 #[test]
 fn a_sourced_file_must_not_declare_a_builtin_trsh_does_not_have() {
-    check_files(
+    check_file(
         indoc! {r#"
             #- main.trsh
             source ./lib.trsh
@@ -124,7 +124,7 @@ fn a_sourced_file_must_not_declare_a_builtin_trsh_does_not_have() {
             extern "builtin" cmd frob
         "#},
         &expect![[r#"
-            validate error lib.trsh 0..26 `extern "builtin" cmd frob
+            lib.trsh: validate error 0..26 `extern "builtin" cmd frob
             `: trsh has no builtin `cmd frob`: an `extern "builtin"` declaration must name one of its builtins
         "#]],
     );

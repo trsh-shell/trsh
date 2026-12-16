@@ -3,7 +3,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check_file, check_files};
+use crate::common::check_file;
 
 #[test]
 fn running_a_script_runs_main() {
@@ -58,14 +58,14 @@ fn a_script_with_errors_does_not_run() {
                 echo $nope
         "},
         &expect![[r"
-            lower error main.trsh 34..39: `nope` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 34..39: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }
 
 #[test]
 fn main_runs_a_builtin_a_sourced_file_declares() {
-    check_files(
+    check_file(
         indoc! {r#"
             #- main.trsh
             source ./lib.trsh
@@ -82,7 +82,7 @@ fn main_runs_a_builtin_a_sourced_file_declares() {
 
 #[test]
 fn an_error_in_a_sourced_file_is_reported_in_it() {
-    check_files(
+    check_file(
         indoc! {"
             #- main.trsh
             source ./lib.trsh
@@ -93,7 +93,7 @@ fn an_error_in_a_sourced_file_is_reported_in_it() {
                 echo $nope
         "},
         &expect![[r"
-            lower error lib.trsh 19..24: `nope` is not defined here: a name must be declared before it is used
+            lib.trsh: lower error 19..24: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }

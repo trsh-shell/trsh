@@ -8,6 +8,7 @@ use std::path::Path;
 use expect_test::{Expect, expect};
 use indoc::indoc;
 use trsh_hir::{Disk, Loaded, ReadError};
+use trsh_test_support::{file_name, write_load_diagnostics};
 
 use crate::common::load_fixture;
 
@@ -15,10 +16,6 @@ use crate::common::load_fixture;
 fn print(loaded: &Loaded) -> String {
     let mut out = String::new();
     for (id, file) in loaded.files.iter_enumerated() {
-        let path = file
-            .path
-            .as_ref()
-            .map_or("<prelude>".to_owned(), |path| path.display().to_string());
         let sources: Vec<String> = file
             .sources
             .iter()
@@ -27,14 +24,9 @@ fn print(loaded: &Loaded) -> String {
                 Err(_) => "<error>".to_owned(),
             })
             .collect();
-        writeln!(out, "f{} {path}: [{}]", id.index(), sources.join(", ")).unwrap();
-        for line in file.tree.debug_diagnostics() {
-            writeln!(out, "  {line}").unwrap();
-        }
-        for (_, error) in file.errors.in_order_by_key(|error| error.range.start) {
-            let (start, end) = (error.range.start, error.range.end);
-            writeln!(out, "  load error {start}..{end}: {error}").unwrap();
-        }
+        let name = file_name(file);
+        writeln!(out, "f{} {name}: [{}]", id.index(), sources.join(", ")).unwrap();
+        write_load_diagnostics(&mut out, loaded, id);
     }
     writeln!(out, "tainted: {}", loaded.tainted_by_errors.is_some()).unwrap();
     out
@@ -49,10 +41,10 @@ fn a_script_with_no_sources() {
     check(
         "",
         &expect![[r"
-        f0 <prelude>: []
-        f1 /script/main.trsh: []
-        tainted: false
-    "]],
+            f0 <prelude>: []
+            f1 main.trsh: []
+            tainted: false
+        "]],
     );
 }
 
@@ -72,11 +64,11 @@ fn sources_load_before_the_files_that_source_them() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/lib/util.trsh: []
-            f2 /script/shared.trsh: []
-            f3 /script/lib/lib.trsh: [f1, f2]
-            f4 /script/other.trsh: []
-            f5 /script/main.trsh: [f3, f4]
+            f1 lib/util.trsh: []
+            f2 shared.trsh: []
+            f3 lib/lib.trsh: [f1, f2]
+            f4 other.trsh: []
+            f5 main.trsh: [f3, f4]
             tainted: false
         "]],
     );
@@ -99,10 +91,10 @@ fn a_file_reached_along_several_paths_is_loaded_once() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/util.trsh: []
-            f2 /script/a.trsh: [f1]
-            f3 /script/b.trsh: [f1]
-            f4 /script/main.trsh: [f2, f3, f1]
+            f1 util.trsh: []
+            f2 a.trsh: [f1]
+            f3 b.trsh: [f1]
+            f4 main.trsh: [f2, f3, f1]
             tainted: false
         "]],
     );
@@ -120,7 +112,7 @@ fn an_absolute_path_is_read_as_written() {
         &expect![[r"
             f0 <prelude>: []
             f1 /lib/shared.trsh: []
-            f2 /script/main.trsh: [f1]
+            f2 main.trsh: [f1]
             tainted: false
         "]],
     );
@@ -137,8 +129,8 @@ fn a_path_through_a_missing_directory_is_not_found() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/main.trsh: [<error>]
-              load error 7..23: can't read `nope/../lib.trsh`: entity not found
+            f1 main.trsh: [<error>]
+            main.trsh: load error 7..23: can't read `nope/../lib.trsh`: entity not found
             tainted: true
         "]],
     );
@@ -157,9 +149,9 @@ fn a_path_may_be_quoted() {
         "#},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/dir/$x.trsh: []
-            f2 /script/my lib.trsh: [f1]
-            f3 /script/main.trsh: [f2, f1]
+            f1 dir/$x.trsh: []
+            f2 my lib.trsh: [f1]
+            f3 main.trsh: [f2, f1]
             tainted: false
         "]],
     );
@@ -177,10 +169,10 @@ fn a_missing_file_is_an_error_at_its_source_line() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/lib.trsh: [<error>]
-              load error 7..24: can't read `../gone/util.trsh`: entity not found
-            f2 /script/main.trsh: [f1, <error>]
-              load error 25..36: can't read `./nope.trsh`: entity not found
+            f1 lib.trsh: [<error>]
+            lib.trsh: load error 7..24: can't read `../gone/util.trsh`: entity not found
+            f2 main.trsh: [f1, <error>]
+            main.trsh: load error 25..36: can't read `./nope.trsh`: entity not found
             tainted: true
         "]],
     );
@@ -200,11 +192,11 @@ fn a_cycle_is_an_error_at_the_source_line_that_closes_it() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/b.trsh: [<error>, <error>]
-              load error 7..15: `./a.trsh` sources this file, directly or through others: files must not source each other in a cycle
-              load error 23..34: `./main.trsh` sources this file, directly or through others: files must not source each other in a cycle
-            f2 /script/a.trsh: [f1]
-            f3 /script/main.trsh: [f2]
+            f1 b.trsh: [<error>, <error>]
+            b.trsh: load error 7..15: `./a.trsh` sources this file, directly or through others: files must not source each other in a cycle
+            b.trsh: load error 23..34: `./main.trsh` sources this file, directly or through others: files must not source each other in a cycle
+            f2 a.trsh: [f1]
+            f3 main.trsh: [f2]
             tainted: true
         "]],
     );
@@ -215,11 +207,11 @@ fn a_file_must_not_source_itself() {
     check(
         "source main.trsh\n",
         &expect![[r"
-        f0 <prelude>: []
-        f1 /script/main.trsh: [<error>]
-          load error 7..16: `main.trsh` sources this file, directly or through others: files must not source each other in a cycle
-        tainted: true
-    "]],
+            f0 <prelude>: []
+            f1 main.trsh: [<error>]
+            main.trsh: load error 7..16: `main.trsh` sources this file, directly or through others: files must not source each other in a cycle
+            tainted: true
+        "]],
     );
 }
 
@@ -234,10 +226,10 @@ fn a_path_with_an_error_reads_nothing() {
         "},
         &expect![[r"
             f0 <prelude>: []
-            f1 /script/main.trsh: [<error>, <error>, <error>]
-              error 7..20: a `source` path must be written out, not computed: every file is read before the script runs
-              error 27..27: expected a path, as `./lib.trsh`, found the end of the line
-              lex error 35..36: this string must be closed with a matching quote on the same line
+            f1 main.trsh: [<error>, <error>, <error>]
+            main.trsh: error 7..20: a `source` path must be written out, not computed: every file is read before the script runs
+            main.trsh: error 27..27: expected a path, as `./lib.trsh`, found the end of the line
+            main.trsh: lex error 35..36: this string must be closed with a matching quote on the same line
             tainted: true
         "]],
     );
@@ -264,7 +256,7 @@ fn files_on_disk() {
         f0 <prelude>: []
         f1 <dir>/lib.trsh: []
         f2 <dir>/main.trsh: [f1, f1, <error>]
-          load error 44..55: can't read `./nope.trsh`: No such file or directory (os error 2)
+        <dir>/main.trsh: load error 44..55: can't read `./nope.trsh`: No such file or directory (os error 2)
         tainted: true
     "]]
     .assert_eq(&out);

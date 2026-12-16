@@ -64,8 +64,8 @@ fn scoping() {
                 let mode#3 = (if fast#1 then "quick" else "full")
                 let path#4 = files#0[0]
                 let path#5 = <error>(path#4)
-            lower error main.trsh 73..78: `mode` is not defined here: a name must be declared before it is used
-            lower error main.trsh 253..259: `expand` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 73..78: `mode` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 253..259: `expand` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -97,12 +97,12 @@ fn expressions() {
                 let n#1 = (len@prelude(lines@prelude($(git@path log --oneline))) + 1)
                 let adults#3 = [u#2.name for u#2 in <error> if (u#2.age >= 18)]
                 rsync@path -a dist host:/srv/${<error>}-blue
-            lower error main.trsh 25..26: `a` is not defined here: a name must be declared before it is used
-            lower error main.trsh 29..30: `b` is not defined here: a name must be declared before it is used
-            lower error main.trsh 38..39: `n` is not defined here: a name must be declared before it is used
-            lower error main.trsh 48..49: `n` is not defined here: a name must be declared before it is used
-            lower error main.trsh 160..165: `users` is not defined here: a name must be declared before it is used
-            lower error main.trsh 212..217: `stage` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 25..26: `a` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 29..30: `b` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 38..39: `n` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 48..49: `n` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 160..165: `users` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 212..217: `stage` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -128,7 +128,7 @@ fn pipes() {
             cmd main@d0
                 git@path log --oneline | shout@path | head@path -n 5
                 sort@path <<<${<error>}
-            lower error main.trsh 64..70: `names` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 64..70: `names` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -145,11 +145,11 @@ fn strings() {
                 "total: ${(<error> + <error>)}"
                 "user: ${<error>.name}"
                 "${<error>}.txt"
-            lower error main.trsh 49..54: `name` is not defined here: a name must be declared before it is used
-            lower error main.trsh 113..114: `a` is not defined here: a name must be declared before it is used
-            lower error main.trsh 117..118: `b` is not defined here: a name must be declared before it is used
-            lower error main.trsh 134..138: `user` is not defined here: a name must be declared before it is used
-            lower error main.trsh 151..156: `file` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 49..54: `name` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 113..114: `a` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 117..118: `b` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 134..138: `user` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 151..156: `file` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -187,7 +187,7 @@ fn subcommands() {
                             echo@prelude "rolling back ${stage#1} to ${version#4}"
                     default
                         echo@prelude "usage: deploy [prod|rollback]"
-            lower error main.trsh 72..80: `host_for` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 72..80: `host_for` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -203,7 +203,7 @@ fn functions() {
                 fn host_for@d2(stage#3)
                     return trim@prelude($(lookup-host@path ${stage#3}))
                 let names#4 = adults@d1(<error>, min_age = 21)
-            lower error main.trsh 189..194: `users` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 189..194: `users` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -234,7 +234,7 @@ fn shorthands() {
                 fail@prelude "msg"
                 raise@path ${<error>}
                 exit@prelude 1
-            lower error main.trsh 74..76: `e` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 74..76: `e` is not defined here: a name must be declared before it is used
         "#]],
     );
 }

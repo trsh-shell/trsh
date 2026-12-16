@@ -639,7 +639,6 @@ dependencies = [
  "indoc",
  "proptest",
  "trsh-hir",
- "trsh-syntax",
 ]
 
 [[package]]

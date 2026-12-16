@@ -1,20 +1,22 @@
 //! Running a script from its source and printing what it gives.
 
-use std::fmt::Write as _;
+use std::fmt::{Display, Write as _};
 
 use expect_test::Expect;
 use tokio::io::AsyncWrite;
-use trsh_eval::{Invalid, Io, Span, UnknownBuiltin, run, validate};
+use trsh_eval::{Invalid, Io, RuntimeError, Span, UnknownBuiltin, run, validate};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
 
+/// A script that ran: its files, and the run's result.
+pub struct Ran {
+    pub loaded: Loaded,
+    pub result: Result<(), RuntimeError>,
+}
+
 /// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, writing its
-/// output to `stdout`. Gives every diagnostic of the phases before running, or else the run's
-/// result, its error printed with the file and the text it points at.
-pub fn run_to(
-    fixture: &str,
-    stdout: &mut (dyn AsyncWrite + Unpin),
-) -> Result<Result<(), String>, String> {
+/// output to `stdout`. Gives every diagnostic of the phases before running, or else what ran.
+pub fn run_to(fixture: &str, stdout: &mut (dyn AsyncWrite + Unpin)) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -25,25 +27,29 @@ pub fn run_to(
             return Err(print_unknown_builtins(&loaded, &unknown));
         }
     };
-    Ok(run(valid, Io { stdout }).map_err(|error| {
-        let span = print_span(&loaded, &error.span);
-        format!("runtime error {span}: {error}")
-    }))
+    let result = run(valid, Io { stdout });
+    Ok(Ran { loaded, result })
 }
 
-/// The file `span` is in, its range, and the text it points at.
-fn print_span(loaded: &Loaded, span: &Span) -> String {
+/// `error`, after the file it is in, with the text it points at.
+pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
+    print_at(loaded, &error.span, "runtime error", error)
+}
+
+/// `message`, after the file `span` is in, with `what`, the span's range and the text it
+/// points at.
+fn print_at(loaded: &Loaded, span: &Span, what: &str, message: &dyn Display) -> String {
     let file = &loaded.files[span.file];
     let range = &span.range;
     let text = &file.tree.text()[range.start as usize..range.end as usize];
-    format!("{} {range:?} `{text}`", file_name(file))
+    format!("{}: {what} {range:?} `{text}`: {message}", file_name(file))
 }
 
 fn print_unknown_builtins(loaded: &Loaded, unknown: &[UnknownBuiltin]) -> String {
     let mut out = String::new();
     for builtin in unknown {
-        let span = print_span(loaded, &builtin.span);
-        writeln!(out, "validate error {span}: {builtin}").unwrap();
+        let line = print_at(loaded, &builtin.span, "validate error", builtin);
+        writeln!(out, "{line}").unwrap();
     }
     out
 }
@@ -61,13 +67,13 @@ fn print_diagnostics(loaded: &Loaded, lowered: &Lowered) -> String {
 /// has errors.
 pub fn print(fixture: &str) -> String {
     let mut stdout = Vec::new();
-    let result = match run_to(fixture, &mut stdout) {
-        Ok(result) => result,
+    let ran = match run_to(fixture, &mut stdout) {
+        Ok(ran) => ran,
         Err(diagnostics) => return diagnostics,
     };
     let mut out = String::from_utf8(stdout).expect("the output is UTF-8");
-    if let Err(error) = result {
-        writeln!(out, "{error}").unwrap();
+    if let Err(error) = &ran.result {
+        writeln!(out, "{}", print_error(&ran.loaded, error)).unwrap();
     }
     out
 }
@@ -78,13 +84,8 @@ pub fn check(body: &str, expect: &Expect) {
     check_file(&in_main(body), expect);
 }
 
-/// Runs `src`, a whole script, and compares what [`print`] gives with `expect`.
-pub fn check_file(src: &str, expect: &Expect) {
-    check_files(src, expect);
-}
-
-/// Runs the [fixture](Fixture::parse) `fixture`, a script and the files it sources, and
+/// Runs the [fixture](Fixture::parse) `fixture`, a script and any files it sources, and
 /// compares what [`print`] gives with `expect`.
-pub fn check_files(fixture: &str, expect: &Expect) {
+pub fn check_file(fixture: &str, expect: &Expect) {
     expect.assert_eq(&print(fixture));
 }

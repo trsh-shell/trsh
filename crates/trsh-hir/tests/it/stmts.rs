@@ -90,7 +90,7 @@ fn if_elif_else_each_block_a_scope() {
                 else
                     let x#3 = 3
                 echo@prelude ${<error>}
-            lower error main.trsh 122..124: `x` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 122..124: `x` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -110,7 +110,7 @@ fn for_variable_is_local_to_the_loop() {
                 for x#1 in xs#0
                     echo@prelude ${x#1}
                 echo@prelude ${<error>}
-            lower error main.trsh 67..69: `x` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 67..69: `x` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -170,7 +170,7 @@ fn default_at_the_top_level() {
                     echo@prelude ${x#0}
                     let y#1 = 2
                 echo@prelude ${<error>}
-            lower error main.trsh 78..80: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 78..80: `y` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -212,16 +212,16 @@ fn missing_pieces() {
                 while <error>
                     <error>
                 return <error>
-            error main.trsh 16..16: expected a name, found the end of the line
-            error main.trsh 24..24: expected a name, found the end of the line
-            error main.trsh 31..31: expected an expression, found the end of the line
-            error main.trsh 32..32: expected an indented block, found `for`
-            error main.trsh 39..39: expected a name, found `in`
-            error main.trsh 42..42: expected an expression, found the end of the line
-            error main.trsh 43..43: expected an indented block, found `while`
-            error main.trsh 52..52: expected an expression, found the end of the line
-            error main.trsh 53..53: expected an indented block, found `return`
-            lex error main.trsh 64..65: this `)` doesn't close any open bracket
+            main.trsh: error 16..16: expected a name, found the end of the line
+            main.trsh: error 24..24: expected a name, found the end of the line
+            main.trsh: error 31..31: expected an expression, found the end of the line
+            main.trsh: error 32..32: expected an indented block, found `for`
+            main.trsh: error 39..39: expected a name, found `in`
+            main.trsh: error 42..42: expected an expression, found the end of the line
+            main.trsh: error 43..43: expected an indented block, found `while`
+            main.trsh: error 52..52: expected an expression, found the end of the line
+            main.trsh: error 53..53: expected an indented block, found `return`
+            main.trsh: lex error 64..65: this `)` doesn't close any open bracket
         "]],
     );
 }
@@ -248,11 +248,11 @@ fn missing_blocks() {
                     <error>
                 while true
                     <error>
-            error main.trsh 21..21: expected an indented block, found `elif`
-            error main.trsh 36..36: expected an indented block, found `else`
-            error main.trsh 45..45: expected an indented block, found `for`
-            error main.trsh 62..62: expected an indented block, found `while`
-            error main.trsh 77..77: expected an indented block, found the end of the block
+            main.trsh: error 21..21: expected an indented block, found `elif`
+            main.trsh: error 36..36: expected an indented block, found `else`
+            main.trsh: error 45..45: expected an indented block, found `for`
+            main.trsh: error 62..62: expected an indented block, found `while`
+            main.trsh: error 77..77: expected an indented block, found the end of the block
         "]],
     );
 }
@@ -272,9 +272,9 @@ fn error_nodes_in_places() {
                 set <error> = 1
                 set a#0.b.<error> = 1
                 set a#0[<error>] = 1
-            error main.trsh 31..34: the target must be a name, a field or an index
-            error main.trsh 51..51: expected a field name, found `=`
-            error main.trsh 66..66: expected an expression, found `]`
+            main.trsh: error 31..34: the target must be a name, a field or an index
+            main.trsh: error 51..51: expected a field name, found `=`
+            main.trsh: error 66..66: expected an expression, found `]`
         "]],
     );
 }
@@ -292,9 +292,9 @@ fn var_in_place_and_binding() {
                 let x#0 = 1
                 set x#0 = 2
                 set x#0.y = 3
-            error main.trsh 17..19: use a bare name here: write `name`, not `$name`
-            error main.trsh 32..34: use a bare name here: write `name`, not `$name`
-            error main.trsh 47..49: use a bare name here: write `name`, not `$name`
+            main.trsh: error 17..19: use a bare name here: write `name`, not `$name`
+            main.trsh: error 32..34: use a bare name here: write `name`, not `$name`
+            main.trsh: error 47..49: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
