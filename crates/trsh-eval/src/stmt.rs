@@ -3,8 +3,10 @@ use std::pin::Pin;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt, StmtId};
 
-use crate::error::RuntimeError;
+use crate::access::{self, AccessPart, Key, StepPart};
+use crate::error::{RuntimeError, Span};
 use crate::items;
+use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::Value;
 
@@ -167,6 +169,8 @@ impl<'hir> Interp<'hir> {
         cx.frame.declare(binding, value);
     }
 
+    /// Sets `place` to `value`. It evaluates `value` first, then the place's indexes from its
+    /// variable outward, and changes the variable only if all of that succeeds.
     async fn exec_set(
         &self,
         cx: BodyCx<'_, 'hir>,
@@ -174,15 +178,79 @@ impl<'hir> Interp<'hir> {
         value: ExprId,
     ) -> Result<(), RuntimeError> {
         let value = self.eval_expr(cx, value).await?;
-        match cx.body.places[place] {
-            Place::Root(PlaceRoot::Local(binding)) => {
-                self.frame_of(cx, binding).set(binding, value);
-            }
-            Place::Root(PlaceRoot::Global(_)) => todo!("`set` of a prelude global"),
-            Place::Root(PlaceRoot::Err(error)) => no_error(error),
-            Place::Field { .. } => todo!("`set` of a field"),
-            Place::Index { .. } => todo!("`set` of an index"),
+        let (root, steps) = self.eval_place(cx, place).await?;
+        match root {
+            PlaceRoot::Local(binding) => self
+                .frame_of(cx, binding)
+                .update(binding, |target| {
+                    access::set(target, steps.iter().map(|step| &step.key), value)
+                })
+                .map_err(|error| set_error(error, &steps)),
+            PlaceRoot::Global(_) => todo!("`set` of a prelude global"),
+            PlaceRoot::Err(error) => no_error(error),
         }
-        Ok(())
     }
+
+    /// The variable `place` changes, and the steps from it out to `place`, with each index
+    /// evaluated, from the variable outward.
+    async fn eval_place(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        place: PlaceId,
+    ) -> Result<(PlaceRoot, Vec<Step>), RuntimeError> {
+        let mut outward = Vec::new();
+        let mut current = place;
+        let root = loop {
+            match cx.body.places[current] {
+                Place::Root(root) => break root,
+                Place::Field { base, .. } | Place::Index { base, .. } => {
+                    outward.push(current);
+                    current = base;
+                }
+            }
+        };
+        outward.reverse();
+        let mut steps = Vec::with_capacity(outward.len());
+        for place in outward {
+            steps.push(self.eval_step(cx, place).await?);
+        }
+        Ok((root, steps))
+    }
+
+    /// The step to `place`, a field or an index, from its base.
+    async fn eval_step(&self, cx: BodyCx<'_, 'hir>, place: PlaceId) -> Result<Step, RuntimeError> {
+        match cx.body.places[place] {
+            Place::Field { base, field } => Ok(Step {
+                key: Key::Field(*valid(field.as_ref())),
+                base: cx.place_span(base),
+                key_span: cx.place_span(place),
+            }),
+            Place::Index { base, index } => Ok(Step {
+                key: Key::Index(self.eval_expr(cx, index).await?),
+                base: cx.place_span(base),
+                key_span: cx.expr_span(index),
+            }),
+            Place::Root(_) => panic!("a step of a place is a field or an index"),
+        }
+    }
+}
+
+/// A step of a place being set, from its base outward, and where its parts are.
+struct Step {
+    key: Key,
+    /// The base the step is from.
+    base: Span,
+    /// The index, or for a field, the whole field place, as reading a field points at.
+    key_span: Span,
+}
+
+/// `error` of a `set` through `steps`, at the part to blame.
+fn set_error(OpError { kind, blame }: OpError<StepPart>, steps: &[Step]) -> RuntimeError {
+    let StepPart { step, part } = blame;
+    let step = &steps[step];
+    let span = match part {
+        AccessPart::Base => step.base.clone(),
+        AccessPart::Key => step.key_span.clone(),
+    };
+    RuntimeError::new(kind, span)
 }

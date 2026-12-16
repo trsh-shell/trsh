@@ -6,6 +6,7 @@ use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
 use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
 
+use crate::access::Access;
 use crate::value::ValueKind;
 
 /// An error while a script runs: what went wrong, and where.
@@ -47,8 +48,8 @@ pub enum RuntimeErrorKind {
     ConditionNotBool(ValueKind),
     /// A `for` loop over a value that is neither a list nor a map.
     NotIterable(ValueKind),
-    /// A field read from a value that is not a map.
-    NoFields(ValueKind),
+    /// A field read from or set in a value that is not a map.
+    NoFields { found: ValueKind, access: Access },
     /// An index into a value that is neither a list nor a map.
     NotIndexable(ValueKind),
     /// A list's index that is not a number.
@@ -116,9 +117,7 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::NotIterable(found) => {
                 write!(f, "`for` must run over a list or a map, not {found}")
             }
-            RuntimeErrorKind::NoFields(found) => {
-                write!(f, "a field must be read from a map, not {found}")
-            }
+            RuntimeErrorKind::NoFields { found, access } => write_no_fields(f, *found, *access),
             RuntimeErrorKind::NotIndexable(found) => {
                 write!(f, "only a list or a map can be indexed, not {found}")
             }
@@ -166,6 +165,14 @@ fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt
         }
         ValueKind::Num | ValueKind::Bool | ValueKind::Null | ValueKind::Bytes => Ok(()),
     }
+}
+
+fn write_no_fields(f: &mut fmt::Formatter<'_>, found: ValueKind, access: Access) -> fmt::Result {
+    let accessed = match access {
+        Access::Read => "read from",
+        Access::Set => "set in",
+    };
+    write!(f, "a field must be {accessed} a map, not {found}")
 }
 
 fn write_index_out_of_range(f: &mut fmt::Formatter<'_>, index: i64, len: usize) -> fmt::Result {
@@ -230,7 +237,7 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::NeedleNotString { .. }
             | RuntimeErrorKind::ConditionNotBool(_)
             | RuntimeErrorKind::NotIterable(_)
-            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NoFields { .. }
             | RuntimeErrorKind::NotIndexable(_)
             | RuntimeErrorKind::ListIndexNotInt(_)
             | RuntimeErrorKind::ListIndexFloat

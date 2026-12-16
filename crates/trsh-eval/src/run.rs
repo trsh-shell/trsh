@@ -2,7 +2,7 @@ use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Binding, BindingId, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
-    DefKind, ExprId, File, FileId, SourceMap,
+    DefKind, ExprId, File, FileId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
@@ -43,6 +43,10 @@ pub(crate) struct BodyCx<'a, 'hir> {
 impl BodyCx<'_, '_> {
     pub(crate) fn expr_span(self, expr: ExprId) -> Span {
         self.span(self.source.exprs[expr])
+    }
+
+    pub(crate) fn place_span(self, place: PlaceId) -> Span {
+        self.span(self.source.places[place])
     }
 
     pub(crate) fn command_span(self, command: CommandId) -> Span {
