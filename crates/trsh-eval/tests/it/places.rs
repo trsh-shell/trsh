@@ -325,3 +325,59 @@ fn set_of_a_map_key_must_be_a_string() {
         "]],
     );
 }
+
+#[test]
+fn set_of_a_list_item_to_the_list_itself() {
+    check(
+        indoc! {r#"
+            let a = [1, 2]
+            set a[1] = a
+            echo "$a"
+            let m = {k: 1}
+            set m.self = m
+            echo "$m"
+        "#},
+        &expect![[r"
+            [1, [1, 2]]
+            {k: 1, self: {k: 1}}
+        "]],
+    );
+}
+
+#[test]
+fn set_of_an_index_at_the_ends_of_the_int_range() {
+    check_each(
+        &[
+            indoc! {"
+                let xs = [1]
+                set xs[9223372036854775807] = 2
+            "},
+            indoc! {"
+                let xs = [1]
+                set xs[-9223372036854775807 - 1] = 2
+            "},
+            indoc! {r#"
+                let xs = [1]
+                echo "${xs[9223372036854775807]}"
+            "#},
+            indoc! {r#"
+                let xs = [1]
+                echo "${xs[-9223372036854775807 - 1]}"
+            "#},
+        ],
+        &expect![[r#"
+            > let xs = [1]
+            > set xs[9223372036854775807] = 2
+            main.trsh: runtime error 37..56 `9223372036854775807`: index 9223372036854775807 is out of range: the list has 1 item
+            > let xs = [1]
+            > set xs[-9223372036854775807 - 1] = 2
+            main.trsh: runtime error 37..61 `-9223372036854775807 - 1`: index -9223372036854775808 is out of range: the list has 1 item
+            > let xs = [1]
+            > echo "${xs[9223372036854775807]}"
+            main.trsh: runtime error 41..60 `9223372036854775807`: index 9223372036854775807 is out of range: the list has 1 item
+            > let xs = [1]
+            > echo "${xs[-9223372036854775807 - 1]}"
+            main.trsh: runtime error 41..65 `-9223372036854775807 - 1`: index -9223372036854775808 is out of range: the list has 1 item
+        "#]],
+    );
+}

@@ -308,3 +308,57 @@ fn for_must_run_over_a_list_or_a_map() {
         "#]],
     );
 }
+
+#[test]
+fn for_over_a_map_runs_over_it_as_it_was_when_the_loop_started() {
+    check(
+        indoc! {r#"
+            let m = {a: 1, b: 2}
+            for entry in m
+                set m.c = 3
+                set m.a = 10
+                echo "${entry.key} ${entry.value}"
+            echo "$m"
+        "#},
+        &expect![[r"
+            a 1
+            b 2
+            {a: 10, b: 2, c: 3}
+        "]],
+    );
+}
+
+#[test]
+fn jumps_in_elif_and_else_branches() {
+    check(
+        indoc! {r#"
+            for n in [1, 2, 3, 4, 5]
+                if n == 1
+                    echo one
+                elif n == 2
+                    continue
+                elif n == 5
+                    echo unreachable
+                else
+                    if n == 4
+                        break
+                    echo "else $n"
+            let i = 0
+            while true
+                set i = i + 1
+                if i < 2
+                    continue
+                elif i == 2
+                    echo "elif $i"
+                else
+                    break
+            echo "after $i"
+        "#},
+        &expect![[r"
+            one
+            else 3
+            elif 2
+            after 3
+        "]],
+    );
+}
