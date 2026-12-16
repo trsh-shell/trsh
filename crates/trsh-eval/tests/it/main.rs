@@ -6,6 +6,7 @@ mod common;
 mod comparison;
 mod equality;
 mod format;
+mod indexing;
 mod logic;
 mod scripts;
 mod validate;

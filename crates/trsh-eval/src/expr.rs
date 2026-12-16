@@ -4,7 +4,9 @@ use std::rc::Rc;
 use indexmap::IndexMap;
 use trsh_hir::{BinaryOp, Expr, ExprId, Literal, LogicOp, MapEntry, StringPart, ValueRes};
 use trsh_syntax::ast::PrefixOpKind;
+use ustr::Ustr;
 
+use crate::access::{self, AccessPart};
 use crate::error::{Operator, RuntimeError};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
@@ -42,8 +44,11 @@ impl<'hir> Interp<'hir> {
             Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand).await,
             Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
-            Expr::Field { .. } => todo!("a field"),
-            Expr::Index { .. } => todo!("an index"),
+            Expr::Field { base, field } => {
+                self.eval_field(cx, expr, *base, *valid(field.as_ref()))
+                    .await
+            }
+            Expr::Index { base, index } => self.eval_index(cx, *base, *index).await,
             Expr::Call { .. } => todo!("a `fn` call"),
         }
     }
@@ -120,6 +125,29 @@ impl<'hir> Interp<'hir> {
         let right = self.eval_expr(cx, operands.rhs).await?;
         let right = op::boolean(Operator::Logic(op), &right, BinaryPart::Rhs).map_err(error)?;
         Ok(Value::Bool(right))
+    }
+
+    async fn eval_field(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+        base: ExprId,
+        name: Ustr,
+    ) -> Result<Value, RuntimeError> {
+        let value = self.eval_expr(cx, base).await?;
+        access::field(&value, name).map_err(|error| access_error(cx, error, base, expr))
+    }
+
+    async fn eval_index(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        base: ExprId,
+        index: ExprId,
+    ) -> Result<Value, RuntimeError> {
+        let base_value = self.eval_expr(cx, base).await?;
+        let index_value = self.eval_expr(cx, index).await?;
+        access::index(&base_value, &index_value)
+            .map_err(|error| access_error(cx, error, base, index))
     }
 
     /// Pushes a string's parts onto `text`, each value formatted as text.
@@ -201,6 +229,20 @@ fn binary_error(
         BinaryPart::Operator => cx.op_span(expr),
         BinaryPart::Lhs => cx.expr_span(lhs),
         BinaryPart::Rhs => cx.expr_span(rhs),
+    };
+    RuntimeError::new(kind, span)
+}
+
+/// `error` of a field or index read from `base`, at the part to blame.
+fn access_error(
+    cx: BodyCx<'_, '_>,
+    OpError { kind, blame }: OpError<AccessPart>,
+    base: ExprId,
+    key: ExprId,
+) -> RuntimeError {
+    let span = match blame {
+        AccessPart::Base => cx.expr_span(base),
+        AccessPart::Key => cx.expr_span(key),
     };
     RuntimeError::new(kind, span)
 }

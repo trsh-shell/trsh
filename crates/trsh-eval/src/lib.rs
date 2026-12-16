@@ -10,6 +10,7 @@
 //! The interpreter is async, on a single-threaded runtime, so nothing it holds needs to be
 //! `Send`. Each call of a definition gets a frame for the variables declared in it.
 
+mod access;
 mod arith;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod builtin;

@@ -1,7 +1,9 @@
 use std::ops::Range;
+use std::rc::Rc;
 use std::{fmt, io};
 
 use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
+use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
 
 use crate::value::ValueKind;
@@ -50,6 +52,20 @@ pub enum RuntimeErrorKind {
     IntOverflow(Operator),
     /// `/`, `//` or `%` by zero.
     DivisionByZero(ArithOp),
+    /// A field read from a value that is not a map.
+    NoFields(ValueKind),
+    /// An index into a value that is neither a list nor a map.
+    NotIndexable(ValueKind),
+    /// A list's index that is not a number.
+    ListIndexNotInt(ValueKind),
+    /// A list's index that is a float.
+    ListIndexFloat,
+    /// A map's index that is not a string.
+    MapKeyNotString(ValueKind),
+    /// A list's index past either end.
+    IndexOutOfRange { index: i64, len: usize },
+    /// A map's key that it does not have.
+    MissingKey(Rc<str>),
     /// `in` a string or a map, looking for something that is not a string.
     NeedleNotString {
         haystack: ValueKind,
@@ -112,6 +128,25 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::IntOverflow(op) => {
                 write!(f, "`{op}` overflows: an int must fit in 64 bits")
             }
+            RuntimeErrorKind::NoFields(found) => {
+                write!(f, "a field must be read from a map, not {found}")
+            }
+            RuntimeErrorKind::NotIndexable(found) => {
+                write!(f, "only a list or a map can be indexed, not {found}")
+            }
+            RuntimeErrorKind::ListIndexNotInt(found) => {
+                write!(f, "a list's index must be an int, not {found}")
+            }
+            RuntimeErrorKind::ListIndexFloat => {
+                f.write_str("a list's index must be an int, not a float")
+            }
+            RuntimeErrorKind::MapKeyNotString(found) => {
+                write!(f, "a map's key must be a string, not {found}")
+            }
+            RuntimeErrorKind::IndexOutOfRange { index, len } => {
+                write_index_out_of_range(f, *index, *len)
+            }
+            RuntimeErrorKind::MissingKey(key) => write!(f, "the map has no key {}", quote(key)),
             RuntimeErrorKind::NeedleNotString { haystack, found } => {
                 write!(f, "`in` {haystack} must look for a string, not {found}")
             }
@@ -133,6 +168,14 @@ fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Re
         }
         ValueKind::Str | ValueKind::Bytes => Ok(()),
     }
+}
+
+fn write_index_out_of_range(f: &mut fmt::Formatter<'_>, index: i64, len: usize) -> fmt::Result {
+    let items = if len == 1 { "item" } else { "items" };
+    write!(
+        f,
+        "index {index} is out of range: the list has {len} {items}"
+    )
 }
 
 fn write_operand_kind(f: &mut fmt::Formatter<'_>, op: Operator, found: ValueKind) -> fmt::Result {
@@ -189,7 +232,14 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::UnorderedItem { .. }
             | RuntimeErrorKind::IntOverflow(_)
             | RuntimeErrorKind::DivisionByZero(_)
-            | RuntimeErrorKind::NeedleNotString { .. } => None,
+            | RuntimeErrorKind::NeedleNotString { .. }
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::MissingKey(_) => None,
         }
     }
 }
