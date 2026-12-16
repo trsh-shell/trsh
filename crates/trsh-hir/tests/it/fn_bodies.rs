@@ -188,6 +188,8 @@ fn a_command_that_parses_as_an_expression_says_how_to_run_a_command() {
                 ls -la
             fn h(x)
                 x > out.txt
+            fn i(x)
+                cat /etc/hosts
         "},
         &expect![[r"
             cmd main@d0
@@ -197,13 +199,12 @@ fn a_command_that_parses_as_an_expression_says_how_to_run_a_command() {
                     { (<error> - <error>) }
                 fn h@d3(x#2)
                     { (x#2 > <error>.txt) }
+                fn i@d4(x#3)
+                    { ((<error> / <error>) / <error>) }
             main.trsh: lower error 29..31: `rm` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
-            main.trsh: lower error 33..35: `rf` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 37..40: `tmp` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 41..44: `foo` is not defined here: a name must be declared before it is used
             main.trsh: lower error 65..67: `ls` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
-            main.trsh: lower error 69..71: `la` is not defined here: a name must be declared before it is used
             main.trsh: lower error 96..99: `out` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 124..127: `cat` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
         "]],
     );
 }
@@ -653,6 +654,35 @@ fn a_last_if_one_of_whose_blocks_gives_a_value() {
                     { (if x#0 then { 1 } else (if x#0 then { set x#0 = 2; <error> } else { set x#0 = 3; <error> })) }
             main.trsh: lower error 75..84: a block in a `fn` must end with an expression: the value the block gives
             main.trsh: lower error 110..119: a block in a `fn` must end with an expression: the value the block gives
+        "]],
+    );
+}
+
+/// A line led by an undefined name that doesn't read as a command, with no flag or path after
+/// the name, gets the error for any undefined name, once for each.
+#[test]
+fn an_undefined_name_leading_an_expression_line() {
+    check(
+        indoc! {"
+            fn f(x)
+                y + 1
+            fn g(x)
+                y.z
+            fn h(x)
+                y - z
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (<error> + 1) }
+                fn g@d2(x#1)
+                    { <error>.z }
+                fn h@d3(x#2)
+                    { (<error> - <error>) }
+            main.trsh: lower error 29..30: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 55..56: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 79..80: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 83..84: `z` is not defined here: a name must be declared before it is used
         "]],
     );
 }
