@@ -14,3 +14,6 @@ doctest = false
 [dependencies]
 proptest.workspace = true
 trsh-hir.workspace = true
+
+[dev-dependencies]
+indoc.workspace = true

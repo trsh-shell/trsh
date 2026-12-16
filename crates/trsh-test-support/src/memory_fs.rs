@@ -8,17 +8,23 @@ use trsh_hir::FileSystem;
 
 /// Files in memory, each by its absolute path. Paths resolve as on the disk, with no symbolic
 /// links: a directory exists if some file is under it, and a `..` must leave one that does.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MemoryFs(HashMap<PathBuf, String>);
 
 impl MemoryFs {
-    /// The file system holding `files`, each an absolute path and its text.
-    pub fn new(files: &[(&str, &str)]) -> MemoryFs {
-        let files = files.iter().map(|&(path, text)| {
-            assert!(path.starts_with('/'), "`{path}` must be absolute");
-            (PathBuf::from(path), text.to_owned())
-        });
-        MemoryFs(files.collect())
+    /// The file system holding `files`, each an absolute path and its text. Panics if a path
+    /// is relative or there twice.
+    pub fn new(files: impl IntoIterator<Item = (PathBuf, String)>) -> MemoryFs {
+        let mut fs = HashMap::new();
+        for (path, text) in files {
+            assert!(path.is_absolute(), "`{}` must be absolute", path.display());
+            let display = path.display().to_string();
+            assert!(
+                fs.insert(path, text).is_none(),
+                "a file system must not have `{display}` twice"
+            );
+        }
+        MemoryFs(fs)
     }
 
     fn is_dir(&self, path: &Path) -> bool {

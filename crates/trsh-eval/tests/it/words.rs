@@ -144,7 +144,7 @@ fn a_bare_number_is_an_error() {
         "},
         &expect![[r"
             before
-            runtime error 48..50 `$n`: a `$` argument on its own must be a string, not a number: quote it to format it as text
+            main.trsh: runtime error 48..50 `$n`: a `$` argument on its own must be a string, not a number: quote it to format it as text
         "]],
     );
 }
@@ -157,7 +157,7 @@ fn a_bare_list_is_an_error() {
             echo $files
         "},
         &expect![[r"
-            runtime error 45..51 `$files`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
+            main.trsh: runtime error 45..51 `$files`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
         "]],
     );
 }
@@ -168,18 +168,20 @@ fn a_bare_value_of_each_kind_is_an_error() {
     for value in ["2.5", "true", "null", "{a: 1}", "[]"] {
         let src = in_main(&format!("let v = {value}\necho $v\n"));
         let mut stdout = Vec::new();
-        let error = run_to(&src, &mut stdout)
-            .expect("the script is valid")
+        let ran = run_to(&src, &mut stdout).expect("the script is valid");
+        let error = ran
+            .result
+            .as_ref()
             .expect_err("a bare `$v` must be a string");
         assert_eq!(stdout, b"");
-        writeln!(out, "{value}: {}", print_error(&src, &error)).unwrap();
+        writeln!(out, "{value}: {}", print_error(&ran.loaded, error)).unwrap();
     }
     expect![[r"
-        2.5: runtime error 34..36 `$v`: a `$` argument on its own must be a string, not a number: quote it to format it as text
-        true: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not a bool: quote it to format it as text
-        null: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not null: quote it to format it as text
-        {a: 1}: runtime error 37..39 `$v`: a `$` argument on its own must be a string, not a map: quote it to format it as text
-        []: runtime error 33..35 `$v`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
+        2.5: main.trsh: runtime error 34..36 `$v`: a `$` argument on its own must be a string, not a number: quote it to format it as text
+        true: main.trsh: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not a bool: quote it to format it as text
+        null: main.trsh: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not null: quote it to format it as text
+        {a: 1}: main.trsh: runtime error 37..39 `$v`: a `$` argument on its own must be a string, not a map: quote it to format it as text
+        []: main.trsh: runtime error 33..35 `$v`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
     "]].assert_eq(&out);
 }
 
@@ -202,11 +204,10 @@ fn a_failed_write_is_an_error_at_the_command() {
     let src = in_main("echo hi\n");
     let (mut stdout, reader) = duplex(64);
     drop(reader);
-    let error = run_to(&src, &mut stdout)
-        .expect("the script is valid")
-        .expect_err("the reader is gone");
+    let ran = run_to(&src, &mut stdout).expect("the script is valid");
+    let error = ran.result.as_ref().expect_err("the reader is gone");
     expect![[r"
-        runtime error 13..20 `echo hi`: can't write the output: broken pipe
+        main.trsh: runtime error 13..20 `echo hi`: can't write the output: broken pipe
     "]]
-    .assert_eq(&format!("{}\n", print_error(&src, &error)));
+    .assert_eq(&format!("{}\n", print_error(&ran.loaded, error)));
 }

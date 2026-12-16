@@ -51,18 +51,18 @@ fn a_fn_used_as_a_value() {
                 let same#3 = (<error> == <error>)
                 echo@prelude ${<error>} "${<error>}" "${<error>}" (<error>)
                 let z#4 = len@prelude(<error>)
-            lower error 49..50: `f` is a `fn` and must be called: a function is not a value
-            lower error 65..66: `f` is a `fn` and must be called: a function is not a value
-            lower error 72..73: `f` is a `fn` and must be called: a function is not a value
-            lower error 88..89: `f` is a `fn` and must be called: a function is not a value
-            lower error 94..95: `f` is a `fn` and must be called: a function is not a value
-            lower error 114..115: `f` is a `fn` and must be called: a function is not a value
-            lower error 119..120: `f` is a `fn` and must be called: a function is not a value
-            lower error 130..132: `f` is a `fn` and must be called: a function is not a value
-            lower error 134..136: `f` is a `fn` and must be called: a function is not a value
-            lower error 141..142: `f` is a `fn` and must be called: a function is not a value
-            lower error 146..147: `f` is a `fn` and must be called: a function is not a value
-            lower error 165..166: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 49..50: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 65..66: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 72..73: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 88..89: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 94..95: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 114..115: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 119..120: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 130..132: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 134..136: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 141..142: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 146..147: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 165..166: `f` is a `fn` and must be called: a function is not a value
         "#]],
     );
 }
@@ -85,7 +85,7 @@ fn a_fn_returned() {
                 return <error>
             cmd main@d2
                 echo@prelude (g@d1())
-            lower error 38..39: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 38..39: `f` is a `fn` and must be called: a function is not a value
         "]],
     );
 }
@@ -95,10 +95,10 @@ fn a_prelude_fn_used_as_a_value() {
     check(
         "let g = len\n",
         &expect![[r"
-        cmd main@d0
-            let g#0 = <error>
-        lower error 21..24: `len` is a `fn` and must be called: a function is not a value
-    "]],
+            cmd main@d0
+                let g#0 = <error>
+            main.trsh: lower error 21..24: `len` is a `fn` and must be called: a function is not a value
+        "]],
     );
 }
 
@@ -126,11 +126,11 @@ fn a_cmd_in_an_expression() {
                 cmd sub@d2
                     echo@prelude hi
                 echo@prelude (<error>()) ${<error>}
-            lower error 44..50: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
-            lower error 63..69: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
-            lower error 85..89: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
-            lower error 128..131: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
-            lower error 135..139: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
+            main.trsh: lower error 44..50: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            main.trsh: lower error 63..69: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            main.trsh: lower error 85..89: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
+            main.trsh: lower error 128..131: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
+            main.trsh: lower error 135..139: `sub` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(sub …)`
         "]],
     );
 }
@@ -177,13 +177,13 @@ fn a_call_of_a_variable() {
                 for i#3 in [1]
                     echo@prelude (<error>())
                 let z#4 = <error>()
-            lower error 35..36: `x` is a variable, not a `fn`: only a `fn` can be called
-              related 17..18
-            lower error 66..67: `p` is a variable, not a `fn`: only a `fn` can be called
-              related 48..49
-            lower error 102..103: `i` is a variable, not a `fn`: only a `fn` can be called
-              related 79..80
-            lower error 119..122: `env` is a `let` global, not a `fn`: only a `fn` can be called
+            main.trsh: lower error 35..36: `x` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 17..18
+            main.trsh: lower error 66..67: `p` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 48..49
+            main.trsh: lower error 102..103: `i` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 79..80
+            main.trsh: lower error 119..122: `env` is a `let` global, not a `fn`: only a `fn` can be called
         "]],
     );
 }
@@ -211,11 +211,11 @@ fn a_call_of_something_other_than_a_name() {
                 let c#3 = <error>()
                 let d#4 = <error>()
                 let e#5 = <error>()
-            error 123..125: use a bare name here: write `name`, not `$name`
-            lower error 66..71: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            lower error 87..90: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            lower error 105..108: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            lower error 140..143: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: error 123..125: use a bare name here: write `name`, not `$name`
+            main.trsh: lower error 66..71: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 87..90: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 105..108: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 140..143: a call must name the `fn` it calls, as `f(x)`: a function is not a value
         "]],
     );
 }
@@ -235,9 +235,9 @@ fn a_call_of_an_undefined_fn_or_one_defined_below() {
                 let b#1 = <error>(2)
                 fn later@d1(n#2)
                     return n#2
-            lower error 21..25: `nope` is not defined here: a name must be declared before it is used
-            lower error 41..46: `later` is defined below: a `fn` in a `cmd` must be defined before it is used
-              related 57..62
+            main.trsh: lower error 21..25: `nope` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 41..46: `later` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh:   related 57..62
         "]],
     );
 }

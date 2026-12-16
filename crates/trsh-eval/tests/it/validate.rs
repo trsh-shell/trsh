@@ -1,24 +1,17 @@
 //! Only a script with no errors, each of whose builtins the interpreter has, is valid.
 
-use std::path::Path;
-
 use expect_test::expect;
 use indoc::indoc;
 use trsh_eval::{Invalid, validate};
 use trsh_hir::Lowered;
-use trsh_test_support::{DocExample, MemoryFs};
+use trsh_test_support::{DocExample, Fixture};
 
 use crate::common::check_file;
 
-fn lower(src: &str) -> Lowered {
-    lower_with_lib(src, "")
-}
-
-/// Lowers `src` as the script, with `lib` beside it as `lib.trsh`.
-fn lower_with_lib(src: &str, lib: &str) -> Lowered {
-    let root = "/script/main.trsh";
-    let fs = MemoryFs::new(&[(root, src), ("/script/lib.trsh", lib)]);
-    let loaded = trsh_hir::load(&fs, Path::new(root)).expect("the script is there");
+/// Lowers the [fixture](Fixture::parse) `fixture`.
+fn lower(fixture: &str) -> Lowered {
+    let fixture = Fixture::parse(fixture);
+    let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     trsh_hir::lower(&loaded)
 }
 
@@ -68,16 +61,15 @@ fn a_script_with_no_main_is_not_valid() {
 
 #[test]
 fn a_script_with_an_error_in_a_sourced_file_is_not_valid() {
-    let script = indoc! {"
+    let lowered = lower(indoc! {"
+        #- main.trsh
         source ./lib.trsh
         cmd main
             greet
-    "};
-    let lib = indoc! {"
+        #- lib.trsh
         cmd greet
             echo $nope
-    "};
-    let lowered = lower_with_lib(script, lib);
+    "});
     let error = validate(&lowered).expect_err("`nope` is undefined in lib.trsh");
     assert_eq!(
         Some(error),
@@ -110,11 +102,11 @@ fn a_script_must_not_declare_a_builtin_trsh_does_not_have() {
                 echo hi
         "#},
         &expect![[r#"
-            validate error 0..26 `extern "builtin" cmd frob
+            main.trsh: validate error 0..26 `extern "builtin" cmd frob
             `: trsh has no builtin `cmd frob`: an `extern "builtin"` declaration must name one of its builtins
-            validate error 26..58 `extern "builtin" fn echo(words)
+            main.trsh: validate error 26..58 `extern "builtin" fn echo(words)
             `: trsh has no builtin `fn echo`: an `extern "builtin"` declaration must name one of its builtins
-            validate error 58..84 `extern "builtin" let nope
+            main.trsh: validate error 58..84 `extern "builtin" let nope
             `: trsh has no builtin `let nope`: an `extern "builtin"` declaration must name one of its builtins
         "#]],
     );
@@ -122,22 +114,18 @@ fn a_script_must_not_declare_a_builtin_trsh_does_not_have() {
 
 #[test]
 fn a_sourced_file_must_not_declare_a_builtin_trsh_does_not_have() {
-    let script = indoc! {"
-        source ./lib.trsh
-        cmd main
-            frob
-    "};
-    let lib = indoc! {r#"
-        extern "builtin" cmd frob
-    "#};
-    let lowered = lower_with_lib(script, lib);
-    let Err(Invalid::UnknownBuiltins(unknown)) = validate(&lowered) else {
-        panic!("`frob` is no builtin");
-    };
-    let [frob] = &*unknown else {
-        panic!("one declaration names no builtin: {unknown:?}");
-    };
-    assert_ne!(frob.span.file, lowered.root);
-    let range = frob.span.range.start as usize..frob.span.range.end as usize;
-    assert_eq!(&lib[range], lib, "the span is the declaration's line");
+    check_file(
+        indoc! {r#"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                frob
+            #- lib.trsh
+            extern "builtin" cmd frob
+        "#},
+        &expect![[r#"
+            lib.trsh: validate error 0..26 `extern "builtin" cmd frob
+            `: trsh has no builtin `cmd frob`: an `extern "builtin"` declaration must name one of its builtins
+        "#]],
+    );
 }

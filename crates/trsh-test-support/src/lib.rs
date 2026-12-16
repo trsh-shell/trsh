@@ -1,10 +1,14 @@
 //! Test data and helpers shared by the crates' integration tests. A dev-dependency only.
 
+mod diagnostics;
+mod fixture;
 mod memory_fs;
 
 use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;
 
+pub use diagnostics::{file_name, write_diagnostics, write_load_diagnostics};
+pub use fixture::Fixture;
 pub use memory_fs::MemoryFs;
 
 /// An example from the design doc, from `doc_examples/<name>.trsh`.

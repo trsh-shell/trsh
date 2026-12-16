@@ -55,7 +55,7 @@ fn misplaced_redirects() {
         &expect![[r"
             cmd main@d0
                 A=1 cmd@path x 1>f
-            error 17..19: a command must start with its name: put redirects after it, as in `echo hi > out`
+            main.trsh: error 17..19: a command must start with its name: put redirects after it, as in `echo hi > out`
         "]],
     );
 }
@@ -67,7 +67,7 @@ fn missing_redirect_target() {
         &expect![[r"
             cmd main@d0
                 echo@prelude 1><error>
-            error 19..19: expected a redirect target, found the end of the line
+            main.trsh: error 19..19: expected a redirect target, found the end of the line
         "]],
     );
 }
@@ -125,8 +125,8 @@ fn invalid_tokens() {
         &expect![[r#"
             cmd main@d0
                 echo@prelude report<error>.pdf "a<error>b"
-            lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
-            lex error 34..36: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            main.trsh: lex error 24..27: `(` must start a word, where it opens an `(expr)` argument; quote it inside a word, as in 'report(1).pdf'
+            main.trsh: lex error 34..36: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -138,8 +138,8 @@ fn interp_and_subst_without_content() {
         &expect![[r"
             cmd main@d0
                 echo@prelude ${<error>} ${$(<error>)}
-            error 20..20: expected an expression, found `}`
-            lex error 22..24: this `$(` must be closed with `)`
+            main.trsh: error 20..20: expected an expression, found `}`
+            main.trsh: lex error 22..24: this `$(` must be closed with `)`
         "]],
     );
 }
@@ -151,10 +151,10 @@ fn fd_too_large() {
         &expect![[r"
             cmd main@d0
                 echo@prelude <error>>f 2>&<error> 4294967295>g <error>>&<error> 7>>g
-            lower error 18..29: a file descriptor must be at most 4294967295
-            lower error 35..46: a file descriptor must be at most 4294967295
-            lower error 60..71: a file descriptor must be at most 4294967295
-            lower error 73..84: a file descriptor must be at most 4294967295
+            main.trsh: lower error 18..29: a file descriptor must be at most 4294967295
+            main.trsh: lower error 35..46: a file descriptor must be at most 4294967295
+            main.trsh: lower error 60..71: a file descriptor must be at most 4294967295
+            main.trsh: lower error 73..84: a file descriptor must be at most 4294967295
         "]],
     );
 }
