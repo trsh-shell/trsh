@@ -21,8 +21,8 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdStmt, Code, CommandLine,
-    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, FnBlock, FnStmt, Head,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, CmdStmt, CommandLine,
+    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, FnBlock, FnCode, FnStmt, Head,
     HeadTarget, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
     SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
@@ -104,20 +104,28 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
     fn visit_body(&mut self, file: &'hir File, id: BodyId) -> Flow {
         self.bodies += 1;
         let cx = Cx::new(file, id);
-        match &cx.body().kind {
-            BodyKind::Def {
-                code: Code::Block(block),
+        let kind = match &cx.body().kind {
+            BodyKind::Def { def } => &file.defs[def.local].kind,
+            BodyKind::Default { block, .. } => return self.block(cx, block),
+        };
+        match kind {
+            DefKind::Cmd {
+                code: CmdCode::Block(block),
                 ..
-            }
-            | BodyKind::Default { block, .. } => self.block(cx, block),
-            BodyKind::Def {
-                code: Code::Expr(expr),
+            } => self.block(cx, block),
+            DefKind::Fn {
+                code: FnCode::Expr(expr),
                 ..
             } => self.fn_body(cx, *expr),
-            BodyKind::Def {
-                code: Code::Extern(_),
+            DefKind::Cmd {
+                code: CmdCode::Extern(_),
                 ..
-            } => ControlFlow::Continue(()),
+            }
+            | DefKind::Fn {
+                code: FnCode::Extern(_),
+                ..
+            }
+            | DefKind::Global { .. } => ControlFlow::Continue(()),
         }
     }
 
@@ -320,16 +328,13 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     /// `cmd`, `fn` or `let`, its name, its parameters, what it captures, whether it is a
     /// duplicate; after `extern` and its ABI for an `extern` declaration.
     fn header(&mut self, cx: Cx<'hir>, id: DefId, def: &'hir Def) -> Flow {
-        let BodyKind::Def { code, .. } = &cx.body().kind else {
-            panic!("a definition's body is a definition's");
-        };
-        if let Code::Extern(abi) = code {
-            self.extern_abi(cx, *abi)?;
+        if let Some(abi) = def.kind.abi() {
+            self.extern_abi(cx, abi)?;
         }
         match &def.kind {
-            DefKind::Cmd(signature) => self.cmd_header(cx, id, signature)?,
-            DefKind::Fn(params) => self.fn_header(cx, id, params)?,
-            DefKind::Global => {
+            DefKind::Cmd { signature, .. } => self.cmd_header(cx, id, signature)?,
+            DefKind::Fn { params, .. } => self.fn_header(cx, id, params)?,
+            DefKind::Global { .. } => {
                 out!(self, "let ");
                 self.def_name(cx, id)?;
             }

@@ -46,8 +46,8 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Code, Command, Def, DefKind, Expr,
-    File, FnStmt, Namespace, Place,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Command, Def, DefKind, Expr, File,
+    FnStmt, Namespace, Place,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, FnStmtId, LocalDefId,
@@ -562,16 +562,6 @@ impl DefSlot {
 impl OpenBody {
     fn finish(self, kind: BodyKind) -> (Body, BodySourceMap) {
         assert!(self.loops.is_empty(), "every loop is left");
-        if let BodyKind::Def {
-            code: Code::Extern(_),
-            ..
-        } = kind
-        {
-            assert!(
-                self.cmd_stmts.is_empty() && self.fn_stmts.is_empty(),
-                "an `extern`'s body has no statements"
-            );
-        }
         let body = Body {
             kind,
             cmd_stmts: self.cmd_stmts,

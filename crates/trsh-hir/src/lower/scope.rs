@@ -60,9 +60,9 @@ fn undefined(name: Ustr) -> Unresolved {
 /// What a definition of `kind` is.
 fn what(kind: &DefKind) -> DefWhat {
     match kind {
-        DefKind::Cmd(_) => DefWhat::Cmd,
-        DefKind::Fn(_) => DefWhat::Fn,
-        DefKind::Global => DefWhat::Global,
+        DefKind::Cmd { .. } => DefWhat::Cmd,
+        DefKind::Fn { .. } => DefWhat::Fn,
+        DefKind::Global { .. } => DefWhat::Global,
     }
 }
 

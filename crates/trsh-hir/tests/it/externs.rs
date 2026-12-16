@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::{formatdoc, indoc};
-use trsh_hir::{Abi, BodyKind, Code};
+use trsh_hir::Abi;
 use trsh_test_support::write_diagnostics;
 
 use crate::common::{check, check_file, load, load_fixture, lower};
@@ -379,20 +379,10 @@ fn check_library(src: &str, expect: &Expect) {
         let name = def
             .name
             .map_or("<error>".to_owned(), |name| name.to_string());
-        let body = match &file.bodies[def.body].kind {
-            BodyKind::Def {
-                code: Code::Block(_) | Code::Expr(_),
-                ..
-            } => "body",
-            BodyKind::Def {
-                code: Code::Extern(Ok(Abi::Builtin)),
-                ..
-            } => "builtin",
-            BodyKind::Def {
-                code: Code::Extern(Err(_)),
-                ..
-            } => "error",
-            BodyKind::Default { .. } => panic!("a definition's body is a definition's"),
+        let body = match def.kind.abi() {
+            None => "body",
+            Some(Ok(Abi::Builtin)) => "builtin",
+            Some(Err(_)) => "error",
         };
         writeln!(out, "{name}: {body}").unwrap();
     }

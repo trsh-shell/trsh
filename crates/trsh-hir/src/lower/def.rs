@@ -14,7 +14,8 @@ use super::stmt::name_text;
 use super::{DefSlot, Lowerer, SlotKind, TopLevel};
 use crate::error::{DefPlace, DefWhat, LowerErrorKind};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
+    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName, SigParam,
+    Signature,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::text::{StringText, dq_text, sq_text};
@@ -204,65 +205,64 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>, local: LocalDefId) -> DefId {
-        self.lower_def(def.syntax(), local, |l| {
-            let signature = l.lower_cmd_signature(def.signature());
-            (signature, Code::Block(l.lower_block(def.block())))
+        self.lower_def(def.syntax(), local, |l| DefKind::Cmd {
+            signature: l.lower_cmd_signature(def.signature()),
+            code: CmdCode::Block(l.lower_block(def.block())),
         })
     }
 
     fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> DefId {
-        self.lower_def(def.syntax(), local, |l| {
-            let params = l.lower_fn_params(def.params());
-            (params, Code::Expr(l.lower_required_expr(def.body())))
+        self.lower_def(def.syntax(), local, |l| DefKind::Fn {
+            params: l.lower_fn_params(def.params()),
+            code: FnCode::Expr(l.lower_required_expr(def.body())),
         })
     }
 
     fn lower_extern_cmd(&mut self, decl: ast::ExternCmd<'t>, local: LocalDefId) -> DefId {
-        self.lower_def(decl.syntax(), local, |l| {
-            let signature = l.lower_cmd_signature(decl.signature());
-            (
-                signature,
-                Code::Extern(l.lower_abi(decl.syntax(), decl.abi())),
-            )
+        self.lower_def(decl.syntax(), local, |l| DefKind::Cmd {
+            signature: l.lower_cmd_signature(decl.signature()),
+            code: CmdCode::Extern(l.lower_abi(decl.syntax(), decl.abi())),
         })
     }
 
     fn lower_extern_fn(&mut self, decl: ast::ExternFn<'t>, local: LocalDefId) -> DefId {
-        self.lower_def(decl.syntax(), local, |l| {
-            let params = l.lower_fn_params(decl.params());
-            (params, Code::Extern(l.lower_abi(decl.syntax(), decl.abi())))
+        self.lower_def(decl.syntax(), local, |l| DefKind::Fn {
+            params: l.lower_fn_params(decl.params()),
+            code: FnCode::Extern(l.lower_abi(decl.syntax(), decl.abi())),
         })
     }
 
     fn lower_extern_let(&mut self, decl: ast::ExternLet<'t>, local: LocalDefId) -> DefId {
-        self.lower_def(decl.syntax(), local, |l| {
-            let abi = l.lower_abi(decl.syntax(), decl.abi());
-            (DefKind::Global, Code::Extern(abi))
+        self.lower_def(decl.syntax(), local, |l| DefKind::Global {
+            abi: l.lower_abi(decl.syntax(), decl.abi()),
         })
     }
 
-    /// The kind of the `cmd` being lowered, from its signature.
-    fn lower_cmd_signature(&mut self, signature: ast::Signature<'t>) -> DefKind {
+    /// The signature of the `cmd` being lowered.
+    fn lower_cmd_signature(&mut self, signature: ast::Signature<'t>) -> Signature {
         let cmd = self.def.expect("a `cmd` is lowered as a definition");
-        DefKind::Cmd(self.lower_signature(signature, cmd))
+        self.lower_signature(signature, cmd)
     }
 
-    /// The kind of the `fn` being lowered, from its parameters.
-    fn lower_fn_params(&mut self, params: Required<'t, ast::ParamList<'t>>) -> DefKind {
-        let params = params
+    /// The parameters of the `fn` being lowered, if it has a list of them.
+    fn lower_fn_params(
+        &mut self,
+        params: Required<'t, ast::ParamList<'t>>,
+    ) -> Result<Box<[Param]>, ErrorEmitted> {
+        params
             .into_result()
             .map(|params| self.lower_params(params))
-            .map_err(MissingPiece::emitted);
-        DefKind::Fn(params)
+            .map_err(MissingPiece::emitted)
     }
 
     /// Lowers the definition `local`, from `node`, whose kind and code `f` lowers, in a body
-    /// of its own, which holds its defaults, and a scope of its own for its parameters.
+    /// of its own, which holds its defaults, and a scope of its own for its parameters. An
+    /// `extern` declaration's body holds no statements.
     fn lower_def(
         &mut self,
         node: SyntaxNode<'t>,
         local: LocalDefId,
-        f: impl FnOnce(&mut Self) -> (DefKind, Code),
+        f: impl FnOnce(&mut Self) -> DefKind,
     ) -> DefId {
         assert_eq!(
             self.source_map.defs[local],
@@ -271,11 +271,15 @@ impl<'t> Lowerer<'_> {
         );
         let def = self.def_id(local);
         let (kind, body) = self.with_def(def, |l| {
-            l.with_body_and(|l| {
-                let (kind, code) = l.with_scope(f);
-                (kind, BodyKind::Def { def, code })
-            })
+            l.with_body_and(|l| (l.with_scope(f), BodyKind::Def { def }))
         });
+        if kind.abi().is_some() {
+            let body = &self.bodies[body];
+            assert!(
+                body.cmd_stmts.is_empty() && body.fn_stmts.is_empty(),
+                "an `extern`'s body has no statements"
+            );
+        }
         let slot = &mut self.defs[local];
         assert!(slot.lowered.is_none(), "a definition is lowered once");
         slot.lowered = Some((kind, body));

@@ -126,8 +126,8 @@ fn callee(
 ) -> Option<Callee> {
     let name = name.expect("a callee is resolved by its name");
     let params = match kind {
-        DefKind::Fn(params) => params.as_ref().ok()?,
-        DefKind::Cmd(_) | DefKind::Global => panic!("a callee is a `fn`"),
+        DefKind::Fn { params, .. } => params.as_ref().ok()?,
+        DefKind::Cmd { .. } | DefKind::Global { .. } => panic!("a callee is a `fn`"),
     };
     let params = params
         .iter()

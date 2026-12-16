@@ -5,7 +5,7 @@
 //! the parameters before it.
 
 use index_vec::{IndexSlice, IndexVec};
-use trsh_hir::{Abi, CallArg, Code, DefId, DefKind, ExprId, Param, ParamIdx};
+use trsh_hir::{Abi, CallArg, DefId, DefKind, ExprId, FnCode, Param, ParamIdx};
 
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::frame::Frame;
@@ -54,10 +54,9 @@ impl<'hir> Interp<'hir> {
         let frame = Frame::call(callee, link, depth);
         let callee_cx = self.def_cx(callee, &frame);
         let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
-        match self.code(callee) {
-            Code::Expr(body) => self.eval_expr(callee_cx, *body, io).await,
-            Code::Block(_) => panic!("a `fn`'s code is an expression"),
-            Code::Extern(abi) => match valid(abi.as_ref()) {
+        match self.fn_code(callee) {
+            FnCode::Expr(body) => self.eval_expr(callee_cx, *body, io).await,
+            FnCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self.call_builtin(cx, call, callee, &bound, io).await,
             },
         }
@@ -66,8 +65,16 @@ impl<'hir> Interp<'hir> {
     /// The parameters of `def`, a `fn`.
     fn params(&self, def: DefId) -> &'hir IndexSlice<ParamIdx, [Param]> {
         match &self.def(def).kind {
-            DefKind::Fn(params) => IndexSlice::new(valid(params.as_ref())),
-            DefKind::Cmd(_) | DefKind::Global => panic!("a callee is a `fn`"),
+            DefKind::Fn { params, .. } => IndexSlice::new(valid(params.as_ref())),
+            DefKind::Cmd { .. } | DefKind::Global { .. } => panic!("a callee is a `fn`"),
+        }
+    }
+
+    /// What gives the value of `def`, a `fn`.
+    fn fn_code(&self, def: DefId) -> &'hir FnCode {
+        match &self.def(def).kind {
+            DefKind::Fn { code, .. } => code,
+            DefKind::Cmd { .. } | DefKind::Global { .. } => panic!("a callee is a `fn`"),
         }
     }
 

@@ -1,8 +1,8 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
-    DefKind, ExprId, File, FileId, PlaceId, SourceMap,
+    Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, CommandId, Def, DefId, DefKind,
+    ExprId, File, FileId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
@@ -69,7 +69,7 @@ impl BodyCx<'_, '_> {
 impl<'hir> Interp<'hir> {
     async fn run_main(&self, io: &mut Io<'_>) -> Result<(), RuntimeError> {
         let main = self.script.main();
-        let DefKind::Cmd(signature) = &self.def(main).kind else {
+        let DefKind::Cmd { signature, code } = &self.def(main).kind else {
             panic!("`main` is a `cmd`");
         };
         if !signature.params.is_empty() {
@@ -77,10 +77,9 @@ impl<'hir> Interp<'hir> {
         }
         let frame = Frame::main(main);
         let cx = self.def_cx(main, &frame);
-        let block = match self.code(main) {
-            Code::Block(block) => valid(block.as_ref()),
-            Code::Expr(_) => panic!("a `cmd`'s code is a block"),
-            Code::Extern(_) => panic!("`cmd main` is defined in the script"),
+        let block = match code {
+            CmdCode::Block(block) => valid(block.as_ref()),
+            CmdCode::Extern(_) => panic!("`cmd main` is defined in the script"),
         };
         match self.exec_block(cx, block, io).await? {
             Flow::Next | Flow::Return(_) => Ok(()),
@@ -115,11 +114,6 @@ impl<'hir> Interp<'hir> {
         &self.hir(def.file).defs[def.local]
     }
 
-    /// What `def` runs: its block, or what implements it.
-    pub(crate) fn code(&self, def: DefId) -> &'hir Code {
-        code(self.hir(def.file), self.def(def))
-    }
-
     pub(crate) fn binding(&self, file: FileId, binding: BindingId) -> &'hir Binding {
         &self.hir(file).bindings[binding]
     }
@@ -128,14 +122,6 @@ impl<'hir> Interp<'hir> {
     /// own frame, or for a variable declared around it, the frame its static link leads to.
     pub(crate) fn frame_of<'a>(&self, cx: BodyCx<'a, 'hir>, binding: BindingId) -> &'a Frame<'a> {
         cx.frame.enclosing(self.binding(cx.file, binding).def)
-    }
-}
-
-/// What `def`, a definition of `file`, runs.
-pub(crate) fn code<'hir>(file: &'hir File, def: &Def) -> &'hir Code {
-    match &file.bodies[def.body].kind {
-        BodyKind::Def { code, .. } => code,
-        BodyKind::Default { .. } => panic!("a definition's body is not a `default` block"),
     }
 }
 

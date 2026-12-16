@@ -19,8 +19,8 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdStmt, Code, Command, CommandLine,
-    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, FnBlock, FnStmt, Head,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdCode, CmdStmt, Command, CommandLine,
+    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, FnBlock, FnCode, FnStmt, Head,
     HeadTarget, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
     SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
@@ -158,7 +158,14 @@ pub fn walk_body<'hir, V: Visitor<'hir>>(
 ) -> ControlFlow<V::Break> {
     let cx = Cx::new(file, id);
     match &cx.body.kind {
-        BodyKind::Def { def: _, code } => code.visit_with(cx, v),
+        BodyKind::Def { def } => {
+            assert_eq!(def.file, file.id, "a body is its own file's definition's");
+            match &file.defs[def.local].kind {
+                DefKind::Cmd { signature: _, code } => code.visit_with(cx, v),
+                DefKind::Fn { params: _, code } => code.visit_with(cx, v),
+                DefKind::Global { abi } => abi.visit_with(cx, v),
+            }
+        }
         BodyKind::Default { def: _, block } => block.visit_with(cx, v),
     }
 }
@@ -299,19 +306,28 @@ leaf! {
 impl<'hir> Visit<'hir> for DefKind {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            DefKind::Cmd(signature) => signature.visit_with(cx, v),
-            DefKind::Fn(params) => params.visit_with(cx, v),
-            DefKind::Global => ControlFlow::Continue(()),
+            // Its code is in its body, visited with it.
+            DefKind::Cmd { signature, code: _ } => signature.visit_with(cx, v),
+            DefKind::Fn { params, code: _ } => params.visit_with(cx, v),
+            DefKind::Global { abi: _ } => ControlFlow::Continue(()),
         }
     }
 }
 
-impl<'hir> Visit<'hir> for Code {
+impl<'hir> Visit<'hir> for CmdCode {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            Code::Block(block) => block.visit_with(cx, v),
-            Code::Expr(expr) => expr.visit_with(cx, v),
-            Code::Extern(abi) => abi.visit_with(cx, v),
+            CmdCode::Block(block) => block.visit_with(cx, v),
+            CmdCode::Extern(abi) => abi.visit_with(cx, v),
+        }
+    }
+}
+
+impl<'hir> Visit<'hir> for FnCode {
+    fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
+        match self {
+            FnCode::Expr(expr) => expr.visit_with(cx, v),
+            FnCode::Extern(abi) => abi.visit_with(cx, v),
         }
     }
 }

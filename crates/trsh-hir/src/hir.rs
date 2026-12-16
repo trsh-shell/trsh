@@ -55,8 +55,7 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    /// Its body, which holds its defaults, and its code: a `cmd`'s block, a `fn`'s expression,
-    /// or for an `extern` declaration, [`Code::Extern`].
+    /// Its body, which holds its defaults and the code its kind names.
     pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
@@ -66,34 +65,69 @@ pub struct Def {
     pub duplicate: Option<ErrorEmitted>,
 }
 
+/// What a definition is, and its code, in its body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DefKind {
-    /// A `cmd`: its signature, whose defaults are in its body.
-    Cmd(Signature),
-    /// A `fn`: its parameters, whose defaults are in its body.
-    Fn(Result<Box<[Param]>, ErrorEmitted>),
+    /// A `cmd`: its signature, whose defaults are in its body, and what it runs.
+    Cmd { signature: Signature, code: CmdCode },
+    /// A `fn`: its parameters, whose defaults are in its body, and what gives its value.
+    Fn {
+        params: Result<Box<[Param]>, ErrorEmitted>,
+        code: FnCode,
+    },
     /// A variable declared `extern … let`, as the prelude's `env`, which `set` can change
-    /// outside a `fn`.
-    Global,
+    /// outside a `fn`: what its ABI says holds it.
+    Global { abi: Result<Abi, ErrorEmitted> },
 }
 
 impl DefKind {
     pub fn namespace(&self) -> Namespace {
         match self {
-            DefKind::Cmd(_) => Namespace::Command,
-            DefKind::Fn(_) | DefKind::Global => Namespace::Value,
+            DefKind::Cmd { .. } => Namespace::Command,
+            DefKind::Fn { .. } | DefKind::Global { .. } => Namespace::Value,
+        }
+    }
+
+    /// The ABI of an `extern` declaration, whose body holds only its defaults; `None` for a
+    /// definition with code of its own.
+    pub fn abi(&self) -> Option<Result<Abi, ErrorEmitted>> {
+        match self {
+            DefKind::Cmd {
+                code: CmdCode::Extern(abi),
+                ..
+            }
+            | DefKind::Fn {
+                code: FnCode::Extern(abi),
+                ..
+            }
+            | DefKind::Global { abi } => Some(*abi),
+            DefKind::Cmd {
+                code: CmdCode::Block(_),
+                ..
+            }
+            | DefKind::Fn {
+                code: FnCode::Expr(_),
+                ..
+            } => None,
         }
     }
 }
 
-/// What a body runs.
+/// What a `cmd` runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Code {
-    /// A `cmd`'s block.
+pub enum CmdCode {
+    /// Its block.
     Block(Result<Block, ErrorEmitted>),
-    /// A `fn`'s body: the expression whose value it gives.
+    /// What its ABI says, as an `extern` declaration.
+    Extern(Result<Abi, ErrorEmitted>),
+}
+
+/// What gives a `fn`'s value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FnCode {
+    /// Its body, the expression whose value it gives.
     Expr(ExprId),
-    /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
+    /// What its ABI says, as an `extern` declaration.
     Extern(Result<Abi, ErrorEmitted>),
 }
 
@@ -142,8 +176,8 @@ pub enum BindingKind {
 /// What a body is, and what it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BodyKind {
-    /// A definition's body, which holds its defaults too.
-    Def { def: DefId, code: Code },
+    /// A definition's body, which holds its defaults too, and the code its kind names.
+    Def { def: DefId },
     /// A `default` block, in a definition.
     Default {
         def: DefId,

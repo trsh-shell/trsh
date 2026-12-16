@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::expect;
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, Code, DefKind};
+use trsh_hir::{Abi, BodyKind, DefKind};
 use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{load, lower};
@@ -113,19 +113,15 @@ fn the_prelude() {
     let file = &lowered.files[lowered.prelude].file;
     let mut out = String::new();
     for def in &file.defs {
-        let code = match &file.bodies[def.body].kind {
-            BodyKind::Def { code, .. } => code,
-            BodyKind::Default { .. } => panic!("a definition's body is a definition's"),
-        };
-        assert_eq!(*code, Code::Extern(Ok(Abi::Builtin)));
+        assert_eq!(def.kind.abi(), Some(Ok(Abi::Builtin)));
         let name = def.name.expect("a prelude definition is named");
         let kind = match &def.kind {
-            DefKind::Cmd(signature) => format!("cmd, {} params", signature.params.len()),
-            DefKind::Fn(params) => {
+            DefKind::Cmd { signature, .. } => format!("cmd, {} params", signature.params.len()),
+            DefKind::Fn { params, .. } => {
                 let params = params.as_ref().expect("a prelude fn has its params");
                 format!("fn, {} params", params.len())
             }
-            DefKind::Global => "global".to_owned(),
+            DefKind::Global { .. } => "global".to_owned(),
         };
         writeln!(out, "{name}: {kind}").unwrap();
     }

@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, Code, Command, CommandId, CommandLine, CommandRes, ExprId, HeadTarget, Word,
-    WordPart,
+    Abi, Arg, ArgId, CmdCode, Command, CommandId, CommandLine, CommandRes, DefKind, ExprId,
+    HeadTarget, Word, WordPart,
 };
 
 use crate::error::RuntimeError;
@@ -50,8 +50,11 @@ impl<'hir> Interp<'hir> {
             HeadTarget::Dynamic => todo!("a command whose head is known only when it runs"),
         };
         let words = self.eval_args(cx, args, io).await?;
-        match self.code(def) {
-            Code::Extern(abi) => match valid(abi.as_ref()) {
+        let DefKind::Cmd { code, .. } = &self.def(def).kind else {
+            panic!("a command runs a `cmd`");
+        };
+        match code {
+            CmdCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self
                     .script
                     .builtins()
@@ -60,8 +63,7 @@ impl<'hir> Interp<'hir> {
                     .await
                     .map_err(|kind| RuntimeError::new(kind, cx.command_span(id))),
             },
-            Code::Block(_) => todo!("a call of a `cmd`"),
-            Code::Expr(_) => panic!("a `cmd`'s code is a block"),
+            CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
     }
 

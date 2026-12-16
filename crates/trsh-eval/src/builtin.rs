@@ -3,14 +3,12 @@ use std::rc::Rc;
 
 use index_vec::IndexSlice;
 use tokio::io::AsyncWriteExt as _;
-use trsh_hir::{
-    Abi, Code, Def, DefId, DefKind, DefWhat, File, LocalDefId, Lowered, LoweredFile, ParamIdx,
-};
+use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile, ParamIdx};
 
 use crate::error::{RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::op::OpError;
-use crate::run::{Io, code, valid};
+use crate::run::{Io, valid};
 use crate::validate::UnknownBuiltin;
 use crate::value::{Num, Value};
 
@@ -61,7 +59,7 @@ impl Builtins {
         for lowered_file in &lowered.files {
             let file = &lowered_file.file;
             for (local, def) in file.defs.iter_enumerated() {
-                if !is_builtin(file, def) {
+                if !is_builtin(def) {
                     continue;
                 }
                 match Builtin::named(&def.kind, valid(def.name.as_ref()).as_str()) {
@@ -100,21 +98,20 @@ impl Builtins {
     }
 }
 
-/// Whether `def`, a definition of `file`, is declared `extern "builtin"`.
-fn is_builtin(file: &File, def: &Def) -> bool {
-    match code(file, def) {
-        Code::Extern(abi) => match valid(abi.as_ref()) {
+/// Whether `def` is declared `extern "builtin"`.
+fn is_builtin(def: &Def) -> bool {
+    def.kind
+        .abi()
+        .is_some_and(|abi| match *valid(abi.as_ref()) {
             Abi::Builtin => true,
-        },
-        Code::Block(_) | Code::Expr(_) => false,
-    }
+        })
 }
 
 fn unknown_builtin(lowered_file: &LoweredFile, def: &Def, local: LocalDefId) -> UnknownBuiltin {
     let what = match def.kind {
-        DefKind::Cmd(_) => DefWhat::Cmd,
-        DefKind::Fn(_) => DefWhat::Fn,
-        DefKind::Global => DefWhat::Global,
+        DefKind::Cmd { .. } => DefWhat::Cmd,
+        DefKind::Fn { .. } => DefWhat::Fn,
+        DefKind::Global { .. } => DefWhat::Global,
     };
     UnknownBuiltin {
         what,
@@ -129,9 +126,9 @@ fn unknown_builtin(lowered_file: &LoweredFile, def: &Def, local: LocalDefId) -> 
 impl Builtin {
     fn named(kind: &DefKind, name: &str) -> Option<Builtin> {
         match kind {
-            DefKind::Cmd(_) => BuiltinCmd::named(name).map(Builtin::Cmd),
-            DefKind::Fn(_) => BuiltinFn::named(name).map(Builtin::Fn),
-            DefKind::Global => BuiltinGlobal::named(name).map(Builtin::Global),
+            DefKind::Cmd { .. } => BuiltinCmd::named(name).map(Builtin::Cmd),
+            DefKind::Fn { .. } => BuiltinFn::named(name).map(Builtin::Fn),
+            DefKind::Global { .. } => BuiltinGlobal::named(name).map(Builtin::Global),
         }
     }
 }
