@@ -527,7 +527,8 @@ impl<'hir> Visit<'hir> for Word {
 impl<'hir> Visit<'hir> for WordPart {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            WordPart::Bare(_) | WordPart::Quoted(_) => ControlFlow::Continue(()),
+            WordPart::Bare(_) => ControlFlow::Continue(()),
+            WordPart::String(parts) => parts.visit_with(cx, v),
             WordPart::Expr(expr) => expr.visit_with(cx, v),
             WordPart::Err(error) => error.visit_with(cx, v),
         }

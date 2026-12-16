@@ -358,9 +358,9 @@ pub struct Word {
 pub enum WordPart {
     /// Unquoted text.
     Bare(Box<str>),
-    /// The text of a string, escapes decoded; empty for `''` and `""`.
-    Quoted(Box<str>),
-    /// `$name`, `$(…)` or `${…}`, alone or in a string.
+    /// A string, `"…"` or `'…'`: its parts, as an [`Expr::String`]'s. `''` and `""` have none.
+    String(Box<[StringPart]>),
+    /// `$name`, `$(…)` or `${…}`, unquoted.
     Expr(ExprId),
     Err(ErrorEmitted),
 }
@@ -403,7 +403,7 @@ pub enum Expr {
     /// A bare name, or a `$name` in an expression, a word or a string: a variable or a global,
     /// never a `fn`, which is only ever called.
     Name(ValueRes),
-    /// A string, `"…"` or `'…'`, or a map's bare key.
+    /// A string, `"…"` or `'…'`.
     String(Box<[StringPart]>),
     /// `$(…)`
     Subst(Result<CommandLine, ErrorEmitted>),
@@ -477,10 +477,10 @@ pub enum CompClause {
     If(ExprId),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MapEntry {
-    /// A string: a bare key is lowered to one.
-    pub key: ExprId,
+    /// The key's parts, as a string's: a bare key is one run of text.
+    pub key: Result<Box<[StringPart]>, ErrorEmitted>,
     pub value: ExprId,
 }
 

@@ -49,7 +49,7 @@ fn a_fn_used_as_a_value() {
                 let xs#1 = [<error>, {"k": <error>}]
                 let y#2 = (<error>.x + <error>[0])
                 let same#3 = (<error> == <error>)
-                echo@prelude ${<error>} ${<error>} ${<error>} (<error>)
+                echo@prelude ${<error>} "${<error>}" "${<error>}" (<error>)
                 let z#4 = len@prelude(<error>)
             lower error 49..50: `f` is a `fn` and must be called: a function is not a value
             lower error 65..66: `f` is a `fn` and must be called: a function is not a value

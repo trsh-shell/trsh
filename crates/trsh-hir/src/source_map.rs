@@ -20,8 +20,7 @@ pub struct SourceMap {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BodySourceMap {
     pub stmts: IndexVec<StmtId, SyntaxPtr>,
-    /// An expression's node, or for a `$name` in a word or string, its `Var` token, and for a
-    /// map's bare key, its `Ident`.
+    /// An expression's node, or for a `$name` in a word or string, its `Var` token.
     pub exprs: IndexVec<ExprId, SyntaxPtr>,
     pub commands: IndexVec<CommandId, SyntaxPtr>,
     pub args: IndexVec<ArgId, SyntaxPtr>,

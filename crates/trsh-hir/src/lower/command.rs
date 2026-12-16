@@ -4,10 +4,11 @@ use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
 use ustr::ustr;
 
 use super::Lowerer;
+use super::expr::sq_string_parts;
 use crate::error::LowerErrorKind;
 use crate::hir::{
     Arg, Command, CommandLine, CommandRes, EnvAssign, Fd, Head, HeadTarget, Pipeline, Redirect,
-    RedirectOp, Spread, StringPart, Word, WordPart,
+    RedirectOp, Spread, Word, WordPart,
 };
 use crate::ids::{ArgId, CommandId};
 
@@ -181,10 +182,12 @@ impl<'t> Lowerer<'_> {
             match part {
                 ast::WordPart::Text(text) => lowered.push(WordPart::Bare(text.text().into())),
                 ast::WordPart::Var(var) => lowered.push(WordPart::Expr(self.lower_var(var))),
-                ast::WordPart::DqString(string) => self.lower_quoted(string, &mut lowered),
+                ast::WordPart::DqString(string) => {
+                    let parts = self.lower_string_parts(string.parts());
+                    lowered.push(WordPart::String(parts.into()));
+                }
                 ast::WordPart::SqString(string) => {
-                    let text = string.text().map_or("", |text| text.text());
-                    lowered.push(WordPart::Quoted(text.into()));
+                    lowered.push(WordPart::String(sq_string_parts(string)));
                 }
                 ast::WordPart::Subst(subst) => {
                     lowered.push(WordPart::Expr(self.lower_subst(subst)));
@@ -198,19 +201,6 @@ impl<'t> Lowerer<'_> {
         Word {
             parts: lowered.into(),
         }
-    }
-
-    /// A `"…"` string in a word, as the word's parts: `""` is an empty quoted part.
-    fn lower_quoted(&mut self, string: ast::DqString<'t>, word: &mut Vec<WordPart>) {
-        let parts = self.lower_string_parts(string.parts());
-        if parts.is_empty() {
-            word.push(WordPart::Quoted("".into()));
-        }
-        word.extend(parts.into_iter().map(|part| match part {
-            StringPart::Text(text) => WordPart::Quoted(text),
-            StringPart::Expr(expr) => WordPart::Expr(expr),
-            StringPart::Err(emitted) => WordPart::Err(emitted),
-        }));
     }
 }
 

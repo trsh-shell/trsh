@@ -617,12 +617,13 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         ControlFlow::Continue(())
     }
 
-    /// Its parts: quoted text in double quotes, with Rust's escapes, and code as `${…}`.
+    /// Its parts: bare text as it is, strings as [`string`](Self::string) prints them, and code
+    /// as `${…}`.
     fn word(&mut self, cx: Cx<'hir>, word: &'hir Word) -> Flow {
         for part in &word.parts {
             match part {
                 WordPart::Bare(text) => out!(self, "{text}"),
-                WordPart::Quoted(text) => out!(self, "{text:?}"),
+                WordPart::String(parts) => self.string(cx, parts)?,
                 WordPart::Expr(expr) => self.interpolated(cx, *expr)?,
                 WordPart::Err(error) => self.visit_error(cx, *error)?,
             }
@@ -726,7 +727,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn map(&mut self, cx: Cx<'hir>, entries: &'hir [MapEntry]) -> Flow {
         out!(self, "{{");
         self.separated(entries, ", ", |v, entry| {
-            v.visit_expr(cx, entry.key)?;
+            match &entry.key {
+                Ok(parts) => v.string(cx, parts)?,
+                Err(error) => v.visit_error(cx, *error)?,
+            }
             out!(v, ": ");
             v.visit_expr(cx, entry.value)
         })?;

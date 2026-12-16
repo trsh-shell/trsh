@@ -109,20 +109,20 @@ impl<'t> Lowerer<'_> {
         self.alloc_expr(Expr::Map(entries), map.syntax())
     }
 
-    /// A map's key, a string: a bare key is the string of its name.
-    fn lower_map_key(&mut self, key: Required<'t, ast::MapKey<'t>>) -> ExprId {
+    /// A map's key, a string's parts: a bare key is the text of its name.
+    fn lower_map_key(
+        &mut self,
+        key: Required<'t, ast::MapKey<'t>>,
+    ) -> Result<Box<[StringPart]>, ErrorEmitted> {
         let key = match key {
             Required::Present(key) => key,
-            Required::Missing(missing) => return self.missing_expr(missing),
+            Required::Missing(missing) => return Err(missing.emitted()),
         };
-        match key.kind() {
-            ast::MapKeyKind::Bare(name) => {
-                let text = StringPart::Text(name.text().into());
-                self.alloc_expr(Expr::String(Box::new([text])), name)
-            }
-            ast::MapKeyKind::DqString(string) => self.lower_dq_string(string),
-            ast::MapKeyKind::SqString(string) => self.lower_sq_string(string),
-        }
+        Ok(match key.kind() {
+            ast::MapKeyKind::Bare(name) => Box::new([StringPart::Text(name.text().into())]),
+            ast::MapKeyKind::DqString(string) => self.lower_string_parts(string.parts()).into(),
+            ast::MapKeyKind::SqString(string) => sq_string_parts(string),
+        })
     }
 
     fn lower_if_expr(&mut self, expr: ast::IfExpr<'t>) -> ExprId {
@@ -251,11 +251,7 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_sq_string(&mut self, string: ast::SqString<'t>) -> ExprId {
-        let parts: Box<[StringPart]> = match string.text() {
-            Some(text) => Box::new([StringPart::Text(text.text().into())]),
-            None => Box::new([]),
-        };
-        self.alloc_expr(Expr::String(parts), string.syntax())
+        self.alloc_expr(Expr::String(sq_string_parts(string)), string.syntax())
     }
 
     fn lower_literal(&mut self, literal: ast::Literal<'t>) -> Expr {
@@ -300,6 +296,14 @@ impl<'t> Lowerer<'_> {
             }
         }
         lowered.finish()
+    }
+}
+
+/// A `'…'` string's parts: its text, if it has any.
+pub(super) fn sq_string_parts(string: ast::SqString<'_>) -> Box<[StringPart]> {
+    match string.text() {
+        Some(text) => Box::new([StringPart::Text(text.text().into())]),
+        None => Box::new([]),
     }
 }
 

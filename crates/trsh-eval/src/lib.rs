@@ -1,15 +1,33 @@
 //! The interpreter: a tree walk over the HIR.
 //!
 //! Only a script with no errors runs: [`validate`] gives a [`Valid`] script only if no phase
-//! reported one, and running a script takes a `Valid`.
+//! reported one and the interpreter has every builtin it declares, and [`run`] takes a `Valid`
+//! one.
 //!
 //! The runtime's [`Value`]s are what the language's values are: str, num, bool, null, list,
 //! map and bytes. Functions are not values.
+//!
+//! The interpreter is async, on a single-threaded runtime, so nothing it holds needs to be
+//! `Send`. Each call of a definition gets a frame for the variables declared in it.
 
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod builtin;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod command;
+mod error;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod expr;
 mod format;
+mod frame;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod run;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod stmt;
 mod validate;
 mod value;
 
+pub use error::{RuntimeError, RuntimeErrorKind, Span};
 pub use format::TextError;
-pub use validate::{Valid, validate};
-pub use value::{List, Map, Num, Value};
+pub use run::{Io, run};
+pub use validate::{Invalid, UnknownBuiltin, Valid, validate};
+pub use value::{List, Map, Num, Value, ValueKind};
