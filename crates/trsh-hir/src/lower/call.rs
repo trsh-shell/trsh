@@ -179,8 +179,8 @@ struct ArgCheck<'c> {
     /// The positional arguments past the last parameter so far, from the first to the last.
     extra: Option<Range<u32>>,
     named_seen: NamedSeen,
-    /// Whether an argument's parameter isn't known: an error among the arguments, already
-    /// reported, may be meant for any parameter not passed.
+    /// Whether an argument's parameter isn't known: an error among the arguments, or a name no
+    /// parameter has, may be meant for any parameter not passed.
     unknown: Unknown,
     mistakes: Vec<Mistake>,
 }
@@ -239,6 +239,7 @@ impl<'c> ArgCheck<'c> {
             .map(ParamIdx::from_usize);
         let Some(param) = param else {
             let callee = self.callee.name;
+            self.unknown = Unknown::Some;
             self.mistake(LowerErrorKind::UnknownParam { callee, name }, range, None);
             return;
         };

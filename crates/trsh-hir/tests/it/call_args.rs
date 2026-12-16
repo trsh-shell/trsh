@@ -179,6 +179,25 @@ fn each_mistake_of_one_call() {
     );
 }
 
+/// A name no parameter has may be meant for any parameter, so it is the call's only mistake.
+#[test]
+fn a_name_that_is_no_parameter_is_the_only_mistake() {
+    check(
+        indoc! {"
+            fn f(a)
+                return a
+            let x = f(aa = 1)
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(a#0)
+                    return a#0
+                let x#1 = f@d1(aa = 1)
+            main.trsh: lower error 52..54: `f` has no parameter named `aa`: a named argument must name a parameter of the `fn` called
+        "]],
+    );
+}
+
 /// An error among the arguments may stand for any of them, so whether each parameter is
 /// passed isn't checked.
 #[test]
@@ -225,8 +244,6 @@ fn a_misplaced_argument_is_lowered() {
             main.trsh: error 66..70: positional arguments must come before named arguments
             main.trsh: error 93..101: positional arguments must come before named arguments
             main.trsh: lower error 66..70: `nope` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 93..101: this call must pass `a`: it is a parameter of `f` with no default
-            main.trsh:   related 18..19
             main.trsh: lower error 95..96: `f` has no parameter named `c`: a named argument must name a parameter of the `fn` called
         "]],
     );
@@ -254,7 +271,6 @@ fn calls_of_prelude_fns() {
                 let f#5 = stdin_lines@prelude(1)
             main.trsh: lower error 71..76: this call must pass `value`: it is a parameter of `len` with no default
             main.trsh: lower error 98..101: `len` has 1 parameter: a call of it must pass at most 1 argument
-            main.trsh: lower error 115..127: this call must pass `value`: it is a parameter of `len` with no default
             main.trsh: lower error 119..120: `len` has no parameter named `x`: a named argument must name a parameter of the `fn` called
             main.trsh: lower error 152..153: `stdin_lines` has no parameters: a call of it must pass no arguments
         "]],
@@ -277,8 +293,6 @@ fn calls_before_the_fn_is_lowered() {
             fn later@d1(n#0)
                 return later@d1(m = n#0)
             main.trsh: lower error 28..29: `later` has 1 parameter: a call of it must pass at most 1 argument
-            main.trsh: lower error 55..67: this call must pass `n`: it is a parameter of `later` with no default
-            main.trsh:   related 41..42
             main.trsh: lower error 61..62: `later` has no parameter named `m`: a named argument must name a parameter of the `fn` called
         "]],
     );
@@ -300,7 +314,6 @@ fn calls_of_a_sourced_fn() {
             cmd main@d0
                 echo@prelude (double@f1.d0(2)) (double@f1.d0()) (double@f1.d0(y = 1))
             main.trsh: lower error 49..57: this call must pass `x`: it is a parameter of `double` with no default
-            main.trsh: lower error 60..73: this call must pass `x`: it is a parameter of `double` with no default
             main.trsh: lower error 67..68: `double` has no parameter named `y`: a named argument must name a parameter of the `fn` called
         "]],
     );
