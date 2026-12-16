@@ -533,3 +533,69 @@ fn a_command_in_a_fn_s_loop() {
         "]],
     );
 }
+
+/// An `if` whose last block is missing, at the end of the file, is that one error: the `else`
+/// may be what is missing.
+#[test]
+fn an_if_whose_last_block_is_missing_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then <error> else <error>) }
+            main.trsh: error 34..34: expected an indented block, found the end of the block
+        "]],
+    );
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    1
+                elif x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then { 1 } else (if x#0 then <error> else <error>)) }
+            main.trsh: error 63..63: expected an indented block, found the end of the block
+        "]],
+    );
+}
+
+/// A last line whose indentation matches no block is the lexer's error alone, as in a `cmd`;
+/// in an `if`'s last block, the `else` may be what it took.
+#[test]
+fn a_misaligned_last_line_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                    let y = 1
+                  y
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let y#1 = 1; <error> }
+                y@path
+            main.trsh: lex error 43..53: this line's indentation must match an enclosing block
+        "]],
+    );
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    1
+                  2
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { if x#0 { 1 }; 2 }
+            main.trsh: lex error 48..58: this line's indentation must match an enclosing block
+        "]],
+    );
+}

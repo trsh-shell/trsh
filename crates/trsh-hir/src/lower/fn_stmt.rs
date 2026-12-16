@@ -71,6 +71,10 @@ impl<'t> Lowerer<'_> {
                     .expect("a line in error stands for its error");
                 self.alloc_expr(Expr::Err(error), node)
             }
+            ast::LastLine::Cut(token) => {
+                let error = last.emitted().expect("a cut stands for its error");
+                self.alloc_expr(Expr::Err(error), token)
+            }
         };
         Expr::Block {
             stmts: stmts.into(),
@@ -183,7 +187,10 @@ impl<'t> Lowerer<'_> {
         let else_branch = match expr.else_block() {
             Some(branch) => self.lower_value_block(branch.block()),
             None => {
-                let error = self.report(LowerErrorKind::IfWithoutElse, expr.syntax().range(), None);
+                let error = match lost_else(expr) {
+                    Some(error) => error,
+                    None => self.report(LowerErrorKind::IfWithoutElse, expr.syntax().range(), None),
+                };
                 self.alloc_expr(Expr::Err(error), expr.syntax())
             }
         };
@@ -220,5 +227,21 @@ impl<'t> Lowerer<'_> {
             Required::Present(block) => self.lower_block_expr(block),
             Required::Missing(missing) => self.missing_expr(missing),
         }
+    }
+}
+
+/// The error that may have taken the `else` of `expr`, an indented `if` with none: its last
+/// branch's block missing, or cut by the lexer after its last line.
+fn lost_else(expr: ast::IfBlockExpr<'_>) -> Option<ErrorEmitted> {
+    let last_block = expr
+        .elif_blocks()
+        .last()
+        .map_or_else(|| expr.block(), ast::ElifBlock::block);
+    match last_block {
+        Required::Missing(missing) => Some(missing.emitted()),
+        Required::Present(block) => match block.last_line() {
+            last @ ast::LastLine::Cut(_) => last.emitted(),
+            ast::LastLine::Stmt(_) | ast::LastLine::Error(_) => None,
+        },
     }
 }

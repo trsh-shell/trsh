@@ -201,6 +201,9 @@ pub enum LastLine<'a> {
     Stmt(FnStmt<'a>),
     /// A line in error: an `Error` node.
     Error(SyntaxNode<'a>),
+    /// Where the lexer cut the block's lines, after its last statement: a `CutBlock` token,
+    /// which may have taken the line that gives its value.
+    Cut(SyntaxToken<'a>),
 }
 
 impl LastLine<'_> {
@@ -213,23 +216,33 @@ impl LastLine<'_> {
                     .expect("an Error node stands for a diagnostic")
                     .emitted(),
             ),
+            LastLine::Cut(token) => Some(
+                token
+                    .cause()
+                    .expect("a CutBlock token stands for a diagnostic")
+                    .emitted(),
+            ),
         }
     }
 }
 
 impl<'a> BlockExpr<'a> {
-    /// Its last line, a statement or a line in error. The lexer opens a block only at a line,
-    /// so a block has one.
+    /// Its last line, a statement or a line in error, or the cut after it. The lexer opens a
+    /// block only at a line, so a block has one.
     pub fn last_line(self) -> LastLine<'a> {
         self.syntax()
             .significant_children()
             .rev()
-            .find_map(|child| {
-                let node = child.into_node()?;
-                if node.kind() == NodeKind::Error {
-                    return Some(LastLine::Error(node));
+            .find_map(|child| match child {
+                SyntaxElement::Token(token) => {
+                    (token.kind() == TokenKind::CutBlock).then_some(LastLine::Cut(token))
                 }
-                <FnStmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
+                SyntaxElement::Node(node) if node.kind() == NodeKind::Error => {
+                    Some(LastLine::Error(node))
+                }
+                SyntaxElement::Node(node) => {
+                    <FnStmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
+                }
             })
             .expect("a block has a line")
     }

@@ -70,8 +70,8 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
     ];
     match expr {
         // A missing expression, a name that is undefined, an int literal outside `i64`, a block's
-        // value its last line doesn't give, that line if it is in error, or an `if`'s missing
-        // `else`.
+        // value its last line doesn't give, that line if it is in error, the cut that took it,
+        // or an `if`'s missing `else`.
         Expr::Err(_) => {
             let literal = is_int_outside_i64(tree, ptr).then_some(node(NodeKind::Literal));
             [
@@ -79,6 +79,7 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
                 node(NodeKind::BlockExpr),
                 node(NodeKind::Error),
                 node(NodeKind::IfBlockExpr),
+                token(TokenKind::CutBlock),
             ]
             .into_iter()
             .chain(uses)
