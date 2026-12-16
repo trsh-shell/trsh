@@ -10,11 +10,10 @@ use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, 
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, SlotKind};
+use super::{DefSlot, Lowerer, Role, SlotKind};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, Code, DefKind, FileId, Namespace, Param, SigName, SigParam,
-    Signature,
+    Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
 
@@ -298,10 +297,10 @@ impl<'t> Lowerer<'_> {
             AbiText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
             AbiText::Invalid(error) => return Err(error),
         };
-        let kind = match (abi_named(&text), self.role.file()) {
-            (Some(Abi::Builtin), FileId::Prelude) => return Ok(Abi::Builtin),
-            (Some(Abi::Builtin), FileId::Script) => LowerErrorKind::BuiltinOutsidePrelude,
-            (None, FileId::Prelude | FileId::Script) => LowerErrorKind::UnknownAbi(ustr(&text)),
+        let kind = match (abi_named(&text), self.role) {
+            (Some(Abi::Builtin), Role::Prelude) => return Ok(Abi::Builtin),
+            (Some(Abi::Builtin), Role::Script { .. }) => LowerErrorKind::BuiltinOutsidePrelude,
+            (None, Role::Prelude | Role::Script { .. }) => LowerErrorKind::UnknownAbi(ustr(&text)),
         };
         Err(self.report(kind, range, None))
     }

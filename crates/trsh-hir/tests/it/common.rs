@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 
 use expect_test::Expect;
-use trsh_hir::{Lowered, Prelude};
+use trsh_hir::Lowered;
 use trsh_syntax::SyntaxTree;
 use trsh_test_support::in_main;
 
@@ -13,18 +13,22 @@ pub fn parse(src: &str) -> SyntaxTree {
 }
 
 pub fn lower(tree: &SyntaxTree) -> Lowered {
-    trsh_hir::lower(&Prelude::new(), tree)
+    trsh_hir::lower(tree)
 }
 
 /// The HIR of `src`, then every diagnostic: the lexer's and the parser's, then lowering's.
 pub fn print(src: &str) -> String {
     let tree = parse(src);
     let lowered = lower(&tree);
-    let mut out = lowered.debug_text(&Prelude::new());
+    let mut out = lowered.debug_text(lowered.root);
     for line in tree.debug_diagnostics() {
         writeln!(out, "{line}").unwrap();
     }
-    for (_, error) in lowered.errors.in_order_by_key(|error| error.range.start) {
+    for (_, error) in lowered
+        .root()
+        .errors
+        .in_order_by_key(|error| error.range.start)
+    {
         let (start, end) = (error.range.start, error.range.end);
         writeln!(out, "lower error {start}..{end}: {error}").unwrap();
         if let Some(related) = &error.related {

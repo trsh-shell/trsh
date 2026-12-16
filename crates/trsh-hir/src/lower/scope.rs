@@ -6,12 +6,10 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
-use super::{Lowerer, Role, SlotKind};
-use crate::Prelude;
+use super::{Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn};
-use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
+use crate::hir::{Access, Capture, CommandRes, DefKind, File, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
-use crate::prelude::PreludeName;
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
 pub(super) struct Unresolved {
@@ -50,17 +48,18 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    /// The outermost scope: the prelude's definitions.
-    pub(super) fn prelude(prelude: &Prelude) -> Scope {
+    /// A scope around a file's own: the top-level definitions of `file`, which has no errors.
+    pub(super) fn file(file: &File) -> Scope {
         let mut scope = Scope::default();
-        for PreludeName {
-            namespace,
-            name,
-            def,
-        } in prelude.names()
-        {
-            let shadows = scope.define(namespace, name, def);
-            assert!(!shadows, "the prelude defines `{name}` once");
+        for (local, def) in file.defs.iter_enumerated() {
+            if def.parent.is_some() {
+                continue;
+            }
+            let name = def
+                .name
+                .expect("a file with no errors names every definition");
+            let shadows = scope.define(def.kind.namespace(), name, file.def_id(local));
+            assert!(!shadows, "a file with no errors defines `{name}` once");
         }
         scope
     }
@@ -256,24 +255,20 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `def` is a global, which `set` can change: declared `extern … let`
-    /// in the file being lowered, or in the prelude around it.
+    /// Whether `def` is a global, which `set` can change: declared `extern … let`.
     fn is_global(&self, def: DefId) -> bool {
         self.def_what(def) == DefWhat::Global
     }
 
-    /// What `def` is: a definition of the file being lowered, or of the prelude around it.
+    /// What `def` is: a definition of the file being lowered, or of one lowered before it.
     fn def_what(&self, def: DefId) -> DefWhat {
-        match (self.role, def.file) {
-            (Role::Script(_), FileId::Script) | (Role::Prelude, FileId::Prelude) => {
-                self.defs[def.local].kind.what()
-            }
-            (Role::Script(prelude), FileId::Prelude) => match prelude.def(def.local).kind {
-                DefKind::Cmd(_) => DefWhat::Cmd,
-                DefKind::Fn(_) => DefWhat::Fn,
-                DefKind::Global => DefWhat::Global,
-            },
-            (Role::Prelude, FileId::Script) => unreachable!("the prelude is in no script's scope"),
+        if def.file == self.id {
+            return self.defs[def.local].kind.what();
+        }
+        match self.files[def.file].file.defs[def.local].kind {
+            DefKind::Cmd(_) => DefWhat::Cmd,
+            DefKind::Fn(_) => DefWhat::Fn,
+            DefKind::Global => DefWhat::Global,
         }
     }
 

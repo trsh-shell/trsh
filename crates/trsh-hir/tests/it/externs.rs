@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, Code, Prelude, lower_prelude};
+use trsh_hir::{Abi, BodyKind, Code, lower_prelude};
 
-use crate::common::{check, check_file, parse};
+use crate::common::{check, check_file, lower, parse};
 
 #[test]
 fn a_script_must_not_declare_builtins() {
@@ -482,11 +482,8 @@ fn an_unknown_abi_is_shown_as_a_string() {
 
 #[test]
 fn the_prelude_lowers_without_diagnostics() {
-    let prelude = Prelude::new();
-    let tree = parse(prelude.source());
-    let lowered = lower_prelude(&tree);
-    assert_eq!(tree.debug_diagnostics(), Vec::<String>::new());
-    assert_eq!(lowered.errors.with_ids().count(), 0);
-    assert_eq!(lowered.file, *prelude.file());
-    assert_eq!(prelude.source_map().defs.len(), prelude.file().defs.len());
+    let lowered = lower(&parse("cmd main\n"));
+    let prelude = &lowered.files[lowered.prelude];
+    assert_eq!(prelude.errors.with_ids().count(), 0);
+    assert_eq!(prelude.source_map.defs.len(), prelude.file.defs.len());
 }

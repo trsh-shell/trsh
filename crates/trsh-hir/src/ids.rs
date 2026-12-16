@@ -1,7 +1,5 @@
 //! The HIR's ids: typed indices into its arenas.
 
-use crate::hir::FileId;
-
 macro_rules! ids {
     ($($(#[$attr:meta])* $name:ident,)*) => {$(
         index_vec::define_index_type! {
@@ -13,6 +11,8 @@ macro_rules! ids {
 }
 
 ids! {
+    /// A file's place in [`Lowered::files`](crate::Lowered::files).
+    FileId,
     /// A definition's place in its [`File::defs`](crate::File::defs).
     LocalDefId,
     /// A binding's place in its [`File::bindings`](crate::File::bindings).

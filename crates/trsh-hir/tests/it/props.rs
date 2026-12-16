@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use proptest::prelude::*;
-use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Prelude, Stmt};
+use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Stmt};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
     CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, proptest_config,
@@ -150,7 +150,7 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
 
 /// Every id of the script has a source, an element of a kind it can be lowered from.
 fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
-    let (script, map) = (&lowered.script, &lowered.source_map);
+    let (script, map) = (&lowered.root().file, &lowered.root().source_map);
     assert_eq!(script.defs.len(), map.defs.len());
     for &ptr in &map.defs {
         let expected = [node(NodeKind::CmdDef), node(NodeKind::FnDef)];
@@ -176,7 +176,7 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
 /// callee is lowered as part of its call, which holds the `fn` it names.
 fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let mut lowered_uses: HashMap<SyntaxPtr, usize> = HashMap::new();
-    for map in &lowered.source_map.bodies {
+    for map in &lowered.root().source_map.bodies {
         for &ptr in map.exprs.iter().chain(&map.places) {
             *lowered_uses.entry(ptr).or_default() += 1;
         }
@@ -217,7 +217,7 @@ fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
 
 /// Every lowering error is on char boundaries in the source, and so is its related span.
 fn check_errors(src: &str, lowered: &Lowered) {
-    for error in lowered.errors.iter() {
+    for error in lowered.root().errors.iter() {
         for range in [Some(&error.range), error.related.as_ref()]
             .into_iter()
             .flatten()
@@ -238,7 +238,7 @@ fn check_all(src: &str) {
     check_source_map(src, &tree, &lowered);
     check_every_use_is_lowered(src, &tree, &lowered);
     check_errors(src, &lowered);
-    lowered.debug_text(&Prelude::new());
+    lowered.debug_text(lowered.root);
 }
 
 proptest! {

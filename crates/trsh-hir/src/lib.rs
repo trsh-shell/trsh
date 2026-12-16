@@ -10,17 +10,17 @@
 //!
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
 //! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
-//! [`Prelude`]'s definitions are in scope around the script's, in a file of their own, so a
-//! [`DefId`] names its file. The prelude is trsh source too, which [`lower_prelude`] lowers
-//! the same way, but in no scope and with no `cmd main`; its `extern "builtin"` declarations
-//! are the builtins, which the interpreter implements.
+//! prelude's definitions are in scope around the script's, in a file of their own, so a
+//! [`DefId`] names its [`FileId`]. The prelude is trsh source too, lowered the same way, but
+//! in no scope and with no `cmd main`; its `extern "builtin"` declarations are the builtins,
+//! which the interpreter implements.
 //!
-//! Every id of the script has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in the [`SourceMap`],
-//! back to the node or token it came from.
+//! Every id of a file has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in its file's
+//! [`SourceMap`], back to the node or token it came from.
 //!
 //! A missing piece or an invalid token lowers to an error value made from the syntax tree's
 //! [`ErrorEmitted`](trsh_diag::ErrorEmitted), with no diagnostic of its own; lowering
-//! reports only the mistakes it finds, in [`Lowered::errors`].
+//! reports only the mistakes it finds, in each [`LoweredFile::errors`].
 //!
 //! Lowering also simplifies, keeping a source for every id:
 //!
@@ -41,24 +41,23 @@ mod prelude;
 mod source_map;
 mod visit;
 
+use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, LowerErrorIdx, PlaceId,
+    StmtId,
 };
 pub use lower::{lower, lower_prelude};
-pub use prelude::Prelude;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
     walk_place, walk_stmt,
 };
 
-/// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
-/// from, and what lowering reported. Unlike [`Lowered`], it has no `tainted_by_errors`:
-/// [`Prelude::new`] asserts that the prelude has no diagnostics.
+/// A file lowered: its HIR, where each part came from, and what lowering reported in it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoweredFile {
     pub file: File,
@@ -66,15 +65,24 @@ pub struct LoweredFile {
     pub errors: Emitted<LowerErrorIdx, LowerError>,
 }
 
-/// A script lowered: its HIR, where each part came from, and what lowering reported.
+/// A script lowered: each of its files, the prelude among them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
-    pub script: File,
-    /// The script's `cmd main`, which runs it; an error if it has none.
+    pub files: IndexVec<FileId, LoweredFile>,
+    /// The file whose definitions are in scope around every other file's.
+    pub prelude: FileId,
+    /// The script run.
+    pub root: FileId,
+    /// The root's `cmd main`, which runs it; an error if it has none.
     pub main: Result<DefId, ErrorEmitted>,
-    pub source_map: SourceMap,
-    pub errors: Emitted<LowerErrorIdx, LowerError>,
-    /// An error if the lexer, the parser or lowering reported one. The script's HIR holds an
-    /// error value only if this is `Some`.
+    /// An error if the lexer, the parser or lowering reported one. The HIR holds an error
+    /// value only if this is `Some`.
     pub tainted_by_errors: Option<ErrorEmitted>,
+}
+
+impl Lowered {
+    /// The script run.
+    pub fn root(&self) -> &LoweredFile {
+        &self.files[self.root]
+    }
 }
