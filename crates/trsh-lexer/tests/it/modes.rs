@@ -1756,3 +1756,47 @@ lines",
         assert_eq!(value, text, "{src}");
     }
 }
+
+#[test]
+fn source_lines() {
+    check(
+        r"source ./lib.trsh
+source 'my lib.trsh' a=b >out
+source $dir/lib.trsh
+source-all x
+",
+        &expect![[r#"
+            SourceKw "source"
+            Whitespace " "
+            WordText "./lib.trsh"
+            WordEnd
+            Newline "\n"
+            SourceKw "source"
+            Whitespace " "
+            SingleQuote "'"
+            StrText "my lib.trsh"
+            SingleQuote "'"
+            WordEnd
+            Whitespace " "
+            WordText "a=b"
+            WordEnd
+            Whitespace " "
+            RedirectOut ">"
+            WordText "out"
+            WordEnd
+            Newline "\n"
+            SourceKw "source"
+            Whitespace " "
+            Var "$dir"
+            WordText "/lib.trsh"
+            WordEnd
+            Newline "\n"
+            WordText "source-all"
+            WordEnd
+            Whitespace " "
+            WordText "x"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}

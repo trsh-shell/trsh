@@ -48,23 +48,25 @@ impl<'t> Lowerer<'_> {
     /// name an earlier one already has. Returns them, to be lowered in order.
     pub(super) fn alloc_defs(
         &mut self,
-        defs: impl Iterator<Item = ast::Item<'t>>,
+        defs: impl Iterator<Item = ast::Definition<'t>>,
     ) -> Range<LocalDefId> {
         let start = self.defs.next_idx();
         let mut first = FirstDefs::new();
         for def in defs {
             let local = match def {
-                ast::Item::Cmd(def) => {
+                ast::Definition::Cmd(def) => {
                     self.alloc_def(def.syntax(), SlotKind::cmd(), cmd_name(def.name()))
                 }
-                ast::Item::Fn(def) => self.alloc_def(def.syntax(), SlotKind::Fn, name(def.name())),
-                ast::Item::ExternCmd(decl) => {
+                ast::Definition::Fn(def) => {
+                    self.alloc_def(def.syntax(), SlotKind::Fn, name(def.name()))
+                }
+                ast::Definition::ExternCmd(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::cmd(), cmd_name(decl.name()))
                 }
-                ast::Item::ExternFn(decl) => {
+                ast::Definition::ExternFn(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::Fn, name(decl.name()))
                 }
-                ast::Item::ExternLet(decl) => {
+                ast::Definition::ExternLet(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::Global, name(decl.name()))
                 }
             };
@@ -181,20 +183,20 @@ impl<'t> Lowerer<'_> {
 
     /// Lowers the next definition of the `cmd`'s block, `item`, which is reached: it is in
     /// scope from here on, in its own body too.
-    pub(super) fn lower_local_def(&mut self, item: ast::Item<'t>) -> DefId {
+    pub(super) fn lower_local_def(&mut self, item: ast::Definition<'t>) -> DefId {
         let local = self.top_scope().next_unreached();
         self.define(local);
         self.lower_def_item(item, local)
     }
 
     /// Lowers `item`, allocated as `local`.
-    pub(super) fn lower_def_item(&mut self, item: ast::Item<'t>, local: LocalDefId) -> DefId {
+    pub(super) fn lower_def_item(&mut self, item: ast::Definition<'t>, local: LocalDefId) -> DefId {
         match item {
-            ast::Item::Cmd(def) => self.lower_cmd_def(def, local),
-            ast::Item::Fn(def) => self.lower_fn_def(def, local),
-            ast::Item::ExternCmd(decl) => self.lower_extern_cmd(decl, local),
-            ast::Item::ExternFn(decl) => self.lower_extern_fn(decl, local),
-            ast::Item::ExternLet(decl) => self.lower_extern_let(decl, local),
+            ast::Definition::Cmd(def) => self.lower_cmd_def(def, local),
+            ast::Definition::Fn(def) => self.lower_fn_def(def, local),
+            ast::Definition::ExternCmd(decl) => self.lower_extern_cmd(decl, local),
+            ast::Definition::ExternFn(decl) => self.lower_extern_fn(decl, local),
+            ast::Definition::ExternLet(decl) => self.lower_extern_let(decl, local),
         }
     }
 

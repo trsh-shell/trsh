@@ -154,6 +154,8 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
 enum Line {
     /// A `cmd`, `fn` or `extern`.
     Definition,
+    /// A `source`.
+    Source,
     /// Any other statement.
     Statement,
     /// A statement led by an invalid token, which stands for this lexer error.
@@ -189,6 +191,7 @@ fn line_kind(p: &Parser) -> Line {
 fn keyword_line(keyword: StmtKeyword) -> Line {
     match keyword {
         StmtKeyword::Cmd | StmtKeyword::Fn | StmtKeyword::Extern => Line::Definition,
+        StmtKeyword::Source => Line::Source,
         StmtKeyword::Let
         | StmtKeyword::Set
         | StmtKeyword::If
@@ -211,8 +214,12 @@ fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
         (Body::File, Line::Statement) => Some(Misplaced::New(ParseErrorKind::StatementAtTopLevel)),
         (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
         (Body::Other, Line::Definition) => Some(Misplaced::New(ParseErrorKind::DefinitionInBlock)),
-        (Body::File, Line::Definition | Line::Reported)
-        | (Body::Cmd | Body::InError, _)
+        (Body::Cmd | Body::Other, Line::Source) => {
+            Some(Misplaced::New(ParseErrorKind::SourceNotAtTopLevel))
+        }
+        (Body::File, Line::Definition | Line::Source | Line::Reported)
+        | (Body::Cmd, Line::Definition | Line::Statement | Line::Invalid(_) | Line::Reported)
+        | (Body::InError, _)
         | (Body::Other, Line::Statement | Line::Invalid(_) | Line::Reported) => None,
     }
 }
@@ -222,7 +229,9 @@ fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
 fn ends_run(body: Body, line: Line) -> bool {
     match line {
         Line::Reported => false,
-        Line::Definition | Line::Statement | Line::Invalid(_) => misplaced(body, line).is_none(),
+        Line::Definition | Line::Source | Line::Statement | Line::Invalid(_) => {
+            misplaced(body, line).is_none()
+        }
     }
 }
 
@@ -257,6 +266,7 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
         StmtKeyword::Return => return_stmt(p),
         StmtKeyword::Default => def::default_block(p),
         StmtKeyword::Extern => def::extern_decl(p),
+        StmtKeyword::Source => source_stmt(p),
         StmtKeyword::Match => reserved_stmt(p, Reserved::Match),
         StmtKeyword::Try => reserved_stmt(p, Reserved::Try),
         StmtKeyword::With => reserved_stmt(p, Reserved::With),
@@ -323,6 +333,14 @@ fn set_stmt(p: &mut Parser) -> Stmt {
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
     simple_stmt_end(p, m, NodeKind::SetStmt)
+}
+
+/// `source path`
+fn source_stmt(p: &mut Parser) -> Stmt {
+    let m = p.start();
+    p.bump();
+    command::source_path(p);
+    simple_stmt_end(p, m, NodeKind::SourceStmt)
 }
 
 /// A line starting with `name(`.

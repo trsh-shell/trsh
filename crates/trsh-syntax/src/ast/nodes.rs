@@ -12,13 +12,19 @@ use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 ast! {
     // Files, blocks and statements.
 
-    /// A script: its definitions.
+    /// A script: its definitions and `source` lines.
     struct SourceFile {
         items: Many<Item>,
     }
 
-    /// A definition at the top level.
+    /// A line at the top level: a `source`, or a definition.
     enum Item {
+        Source(SourceStmt),
+        Definition(Definition),
+    }
+
+    /// A definition: a `cmd`, a `fn` or an `extern` declaration.
+    enum Definition {
         Cmd(CmdDef),
         Fn(FnDef),
         ExternCmd(ExternCmd),
@@ -47,6 +53,13 @@ ast! {
         ExternCmd(ExternCmd),
         ExternFn(ExternFn),
         ExternLet(ExternLet),
+    }
+
+    /// `source path`: brings the top-level definitions of the file at `path`, relative to this
+    /// file's directory, into scope.
+    struct SourceStmt {
+        /// A word written out: plain text and strings, with no expansion.
+        path: Required<Word>,
     }
 
     /// `let name = value`: declares a variable.

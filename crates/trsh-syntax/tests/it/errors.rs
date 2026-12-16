@@ -4188,7 +4188,7 @@ fn indented_first_line() {
                           WordEnd ""
                   Newline "\n"
             error 0..2: unexpected indent: only a block header like `if` or `for` opens a block
-            error 9..13: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 9..13: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
 }

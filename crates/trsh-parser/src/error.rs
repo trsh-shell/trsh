@@ -69,6 +69,10 @@ pub enum ParseErrorKind {
     ExternWithBlock,
     /// `extern … let name = value`.
     ExternWithValue,
+    /// `source` anywhere but a file's top level.
+    SourceNotAtTopLevel,
+    /// A `source` path that isn't written out, as `$dir/lib.trsh`.
+    SourcePathNotLiteral,
 }
 
 /// What the parser was looking for.
@@ -90,6 +94,8 @@ pub enum Expected {
     ExternItem,
     /// An `extern`'s ABI string, or what it declares.
     AbiOrExternItem,
+    /// The file `source` reads.
+    Path,
     Eq,
     In,
     Then,
@@ -144,7 +150,8 @@ impl Reserved {
             | StmtKeyword::Fn
             | StmtKeyword::Return
             | StmtKeyword::Default
-            | StmtKeyword::Extern => None,
+            | StmtKeyword::Extern
+            | StmtKeyword::Source => None,
         }
     }
 
@@ -218,7 +225,7 @@ impl fmt::Display for ParseErrorKind {
                 write!(f, "`{}` is not supported yet", keyword.text())
             }
             ParseErrorKind::StatementAtTopLevel => f.write_str(
-                "only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`",
+                "only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             ),
             ParseErrorKind::DefinitionInBlock => f.write_str(
                 "a definition must be at the top level or directly in a `cmd`, not in another block",
@@ -228,6 +235,12 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::ExternWithValue => f.write_str(
                 "an `extern let` must not have a value: what it declares is defined elsewhere",
+            ),
+            ParseErrorKind::SourceNotAtTopLevel => f.write_str(
+                "`source` must be at the top level of a file: what it brings in is in scope in the whole file",
+            ),
+            ParseErrorKind::SourcePathNotLiteral => f.write_str(
+                "a `source` path must be written out, not computed: every file is read before the script runs",
             ),
         }
     }
@@ -257,6 +270,7 @@ impl fmt::Display for Expected {
             Expected::ParamList => "a parameter list `(…)`",
             Expected::ExternItem => "`cmd`, `fn` or `let`",
             Expected::AbiOrExternItem => "an ABI string, or `cmd`, `fn` or `let`",
+            Expected::Path => "a path, as `./lib.trsh`",
             Expected::Eq => "`=`",
             Expected::In => "`in`",
             Expected::Then => "`then`",

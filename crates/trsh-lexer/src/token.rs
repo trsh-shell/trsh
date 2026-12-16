@@ -194,6 +194,7 @@ pub enum TokenKind {
     FinallyKw,
     DefaultKw,
     ExternKw,
+    SourceKw,
     AndKw,
     OrKw,
     NotKw,
@@ -336,6 +337,7 @@ impl TokenKind {
             | TokenKind::FinallyKw
             | TokenKind::DefaultKw
             | TokenKind::ExternKw
+            | TokenKind::SourceKw
             | TokenKind::AndKw
             | TokenKind::OrKw
             | TokenKind::NotKw
@@ -424,6 +426,7 @@ impl TokenKind {
             TokenKind::FinallyKw => "`finally`",
             TokenKind::DefaultKw => "`default`",
             TokenKind::ExternKw => "`extern`",
+            TokenKind::SourceKw => "`source`",
             TokenKind::AndKw => "`and`",
             TokenKind::OrKw => "`or`",
             TokenKind::NotKw => "`not`",

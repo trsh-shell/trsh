@@ -404,7 +404,7 @@ fn a_script_of_statements_has_no_main() {
     check_file(
         "echo hi\n",
         &expect![[r"
-            error 0..4: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
             lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
         "]],
     );

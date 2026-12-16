@@ -2,7 +2,8 @@
 //! named after it.
 //!
 //! ```text
-//! source_file  = CutBlock? (cmd | fn | extern)*    (a first line indented with a tab)
+//! source_file  = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
+//! source       = 'source' word Newline             (a word written out, with no expansion)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
 //! stmt         = let | set | if | for | while | return | cmd | fn | default | extern
 //!              | expr_stmt | command_stmt
@@ -82,7 +83,7 @@
 //! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
 //! place, after any tokens skipped where it should be, standing for the error that says it is
 //! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
-//! value of `set`; the condition and block of `if`, `elif` and `while`, the block of
+//! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
 //! block of `fn`; the name and block of `cmd`; the name of what an `extern` declares, and its
 //! `fn`'s parameter list; a command's head and a redirect's target; every expression the
@@ -133,8 +134,8 @@
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
-//! definitions, a `cmd`'s block holds definitions and statements, and any other block
-//! statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! definitions and `source` lines, a `cmd`'s block holds definitions and statements, and any
+//! other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a

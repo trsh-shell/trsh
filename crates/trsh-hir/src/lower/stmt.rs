@@ -13,6 +13,7 @@ use crate::ids::{BindingId, PlaceId, StmtId};
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into.
     pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
+        let items = items.filter_map(item_definition);
         self.with_scope(|l| {
             let defs = l.alloc_defs(items.clone());
             l.hoist(defs.clone());
@@ -29,7 +30,7 @@ impl<'t> Lowerer<'_> {
     /// reached.
     pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
         self.with_scope(|l| {
-            let defs = l.alloc_defs(stmts.clone().filter_map(stmt_item));
+            let defs = l.alloc_defs(stmts.clone().filter_map(stmt_definition));
             l.top_scope().set_unreached(defs);
             let stmts = stmts.map(|stmt| l.lower_stmt(stmt)).collect();
             assert!(l.top_scope().all_reached(), "every definition is lowered");
@@ -63,16 +64,16 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Item::Cmd(def))),
-                ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Item::Fn(def))),
+                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Definition::Cmd(def))),
+                ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Definition::Fn(def))),
                 ast::Stmt::ExternCmd(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Item::ExternCmd(decl)))
+                    Stmt::Def(l.lower_local_def(ast::Definition::ExternCmd(decl)))
                 }
                 ast::Stmt::ExternFn(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Item::ExternFn(decl)))
+                    Stmt::Def(l.lower_local_def(ast::Definition::ExternFn(decl)))
                 }
                 ast::Stmt::ExternLet(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Item::ExternLet(decl)))
+                    Stmt::Def(l.lower_local_def(ast::Definition::ExternLet(decl)))
                 }
                 ast::Stmt::Default(block) => l.lower_default(block),
             };
@@ -229,13 +230,21 @@ pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorE
 }
 
 /// The definition a statement is, if it is one.
-fn stmt_item(stmt: ast::Stmt<'_>) -> Option<ast::Item<'_>> {
+/// The definition `item` is, if it is one.
+fn item_definition(item: ast::Item<'_>) -> Option<ast::Definition<'_>> {
+    match item {
+        ast::Item::Definition(definition) => Some(definition),
+        ast::Item::Source(_) => None,
+    }
+}
+
+fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
     match stmt {
-        ast::Stmt::Cmd(def) => Some(ast::Item::Cmd(def)),
-        ast::Stmt::Fn(def) => Some(ast::Item::Fn(def)),
-        ast::Stmt::ExternCmd(decl) => Some(ast::Item::ExternCmd(decl)),
-        ast::Stmt::ExternFn(decl) => Some(ast::Item::ExternFn(decl)),
-        ast::Stmt::ExternLet(decl) => Some(ast::Item::ExternLet(decl)),
+        ast::Stmt::Cmd(def) => Some(ast::Definition::Cmd(def)),
+        ast::Stmt::Fn(def) => Some(ast::Definition::Fn(def)),
+        ast::Stmt::ExternCmd(decl) => Some(ast::Definition::ExternCmd(decl)),
+        ast::Stmt::ExternFn(decl) => Some(ast::Definition::ExternFn(decl)),
+        ast::Stmt::ExternLet(decl) => Some(ast::Definition::ExternLet(decl)),
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
         | ast::Stmt::Expr(_)

@@ -1759,10 +1759,11 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         let x =
         echo a(b
     "}));
-    let Some(ast::Item::Cmd(main)) = ast::SourceFile::cast(tree.root())
-        .expect("the root is a SourceFile")
-        .items()
-        .next()
+    let Some(ast::Item::Definition(ast::Definition::Cmd(main))) =
+        ast::SourceFile::cast(tree.root())
+            .expect("the root is a SourceFile")
+            .items()
+            .next()
     else {
         panic!("the first item is `cmd main`");
     };
