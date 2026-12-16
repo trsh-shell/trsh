@@ -855,7 +855,17 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
                 out!(self, "{name} = ");
                 self.visit_expr(cx, value)
             }
-            CallArg::Err(error) => self.visit_error(cx, error),
+            CallArg::Err { error, value } => {
+                self.visit_error(cx, error)?;
+                match value {
+                    Some(value) => {
+                        out!(self, "(");
+                        self.visit_expr(cx, value)?;
+                        self.write(format_args!(")"))
+                    }
+                    None => ControlFlow::Continue(()),
+                }
+            }
         }
     }
 }

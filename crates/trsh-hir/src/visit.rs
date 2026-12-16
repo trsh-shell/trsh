@@ -669,7 +669,10 @@ impl<'hir> Visit<'hir> for CallArg {
             CallArg::Positional(value) | CallArg::Named { name: _, value } => {
                 value.visit_with(cx, v)
             }
-            CallArg::Err(error) => error.visit_with(cx, v),
+            CallArg::Err { error, value } => {
+                error.visit_with(cx, v)?;
+                value.visit_with(cx, v)
+            }
         }
     }
 }

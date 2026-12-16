@@ -20,7 +20,11 @@
 //!
 //! Any file may declare `extern "builtin"`; an `extern` with any other ABI is reported, and
 //! still defines its name, its ABI an error. An `extern`'s body holds only its defaults.
+//!
+//! Once a file's definitions are lowered, each of its calls is checked against the parameters
+//! of the `fn` it calls (see the `call` module).
 
+mod call;
 mod command;
 mod def;
 mod expr;
@@ -75,6 +79,7 @@ pub fn lower(loaded: &Loaded) -> Lowered {
             Role::Root => main = Some(lowerer.main(&top)),
             Role::Sourced => lowerer.reject_main(&mut top.scope),
         }
+        lowerer.check_calls();
         let file_lowered = lowerer.finish();
         exports.push(top.scope.exports());
         if let Role::Prelude = role {
@@ -559,6 +564,7 @@ impl OpenBody {
             commands: self.commands,
             args: self.args,
             places: self.places,
+            call_params: HashMap::new(),
         };
         (body, self.map)
     }

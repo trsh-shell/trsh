@@ -151,6 +151,69 @@ impl<'a> MissingPiece<'a> {
     }
 }
 
+/// One of an argument list's items, in order: an argument, there or `Missing`, or an error
+/// among the arguments.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArgItem<'a> {
+    Arg(Required<'a, CallArg<'a>>),
+    Error(ArgError<'a>),
+}
+
+/// An error among a call's arguments, which may stand for any of them: an `Error` node, of a
+/// misplaced argument or of tokens skipped, or the `Cut` where the lexer cut the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ArgError<'a> {
+    element: SyntaxElement<'a>,
+}
+
+impl<'a> ArgError<'a> {
+    /// The `Error` node or `Cut` token.
+    pub fn syntax(self) -> SyntaxElement<'a> {
+        self.element
+    }
+
+    /// Proof that its error was emitted, for a later phase to build its error value from.
+    pub fn emitted(self) -> ErrorEmitted {
+        let cause = match self.element {
+            SyntaxElement::Node(node) => node.cause(),
+            SyntaxElement::Token(token) => token.cause(),
+        };
+        cause
+            .expect("an argument's error stands for a diagnostic")
+            .emitted()
+    }
+
+    /// The expression an `Error` node holds, as a positional argument after a named one.
+    pub fn expr(self) -> Option<Expr<'a>> {
+        let SyntaxElement::Node(node) = self.element else {
+            return None;
+        };
+        node.children().find_map(|child| match child {
+            SyntaxElement::Node(child) => <Expr<'a> as AstNode<'a>>::cast(child),
+            SyntaxElement::Token(_) => None,
+        })
+    }
+}
+
+impl<'a> ArgList<'a> {
+    /// Its arguments and the errors among them, in order.
+    pub fn items(self) -> impl Iterator<Item = ArgItem<'a>> {
+        self.syntax()
+            .significant_children()
+            .filter_map(|child| match child {
+                SyntaxElement::Node(node) if node.kind() == NodeKind::Error => {
+                    Some(ArgItem::Error(ArgError { element: child }))
+                }
+                SyntaxElement::Node(_) => Some(ArgItem::Arg(
+                    Required::cast(child).expect("an argument list's node is an argument"),
+                )),
+                SyntaxElement::Token(token) => token
+                    .cause()
+                    .map(|_| ArgItem::Error(ArgError { element: child })),
+            })
+    }
+}
+
 impl VarRef<'_> {
     /// Proof that its error was emitted, for a later phase to build its error value from.
     pub fn emitted(self) -> ErrorEmitted {

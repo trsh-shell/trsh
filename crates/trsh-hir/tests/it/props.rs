@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use proptest::prelude::*;
-use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, Expr, Lowered, Place, Stmt};
+use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, CallArg, Expr, ExprId, Lowered, Place, Stmt};
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
@@ -142,6 +142,7 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
         );
     }
     check_ops(src, tree, body, map);
+    check_named_args(src, tree, body, map);
     for &ptr in &map.commands {
         check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
     }
@@ -174,6 +175,37 @@ fn check_ops(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
         };
         assert!(is_its_op, "an operator points to {ptr:?} in {src:?}");
         check_ptr(src, tree, ptr, &[ptr.kind()], "an operator");
+    }
+}
+
+/// Each named argument's value, and only those, has the `ParamRef` of its name.
+fn check_named_args(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
+    let values: Vec<ExprId> = body
+        .exprs
+        .iter()
+        .filter_map(|expr| {
+            if let Expr::Call { args, .. } = expr {
+                Some(args)
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .filter_map(|arg| match *arg {
+            CallArg::Named { value, .. } => Some(value),
+            CallArg::Positional(_) | CallArg::Err { .. } => None,
+        })
+        .collect();
+    assert_eq!(map.named_args.len(), values.len(), "in {src:?}");
+    for value in values {
+        let ptr = map.named_args[&value];
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &[node(NodeKind::ParamRef)],
+            "a named argument",
+        );
     }
 }
 
@@ -261,6 +293,26 @@ fn check_errors(src: &str, lowered: &Lowered) {
     }
 }
 
+/// Each call with parameters recorded passes one for each of its arguments; in a file with
+/// no errors, every call has them.
+fn check_call_params(src: &str, lowered: &Lowered) {
+    let clean = lowered.tainted_by_errors.is_none();
+    for body in &lowered.root().file.bodies {
+        for (expr, lowered_expr) in body.exprs.iter_enumerated() {
+            let params = body.call_params.get(&expr);
+            if let Expr::Call { args, .. } = lowered_expr {
+                if let Some(params) = params {
+                    assert_eq!(params.len(), args.len(), "in {src:?}");
+                } else {
+                    assert!(!clean, "a call in {src:?} has no parameters recorded");
+                }
+            } else {
+                assert!(params.is_none(), "only a call has parameters, in {src:?}");
+            }
+        }
+    }
+}
+
 fn check_all(src: &str) {
     let loaded = load(src);
     let tree = &loaded.files[loaded.root].tree;
@@ -268,6 +320,7 @@ fn check_all(src: &str) {
     check_source_map(src, tree, &lowered);
     check_every_use_is_lowered(src, tree, &lowered);
     check_errors(src, &lowered);
+    check_call_params(src, &lowered);
     lowered.debug_text(lowered.root);
 }
 

@@ -238,18 +238,18 @@ fn field_index_call() {
     check(
         indoc! {r#"
             let a = {b: ["c"]}
-            let x = len(a.b[0], n = 1)[0].d
+            let x = len(value = a.b[0])[0].d
             let y = a.
             let z = a[]
         "#},
         &expect![[r#"
             cmd main@d0
                 let a#0 = {"b": ["c"]}
-                let x#1 = len@prelude(a#0.b[0], n = 1)[0].d
+                let x#1 = len@prelude(value = a#0.b[0])[0].d
                 let y#2 = a#0.<error>
                 let z#3 = a#0[<error>]
-            main.trsh: error 82..82: expected a field name, found the end of the line
-            main.trsh: error 97..97: expected an expression, found `]`
+            main.trsh: error 83..83: expected a field name, found the end of the line
+            main.trsh: error 98..98: expected an expression, found `]`
         "#]],
     );
 }
@@ -297,6 +297,7 @@ fn call_args() {
                 f@d1(1, <error>, n = <error>, m = 2)
             main.trsh: error 53..53: expected an expression, found `,`
             main.trsh: error 59..59: expected an expression, found `,`
+            main.trsh: lower error 62..63: `f` has no parameter named `m`: a named argument must name a parameter of the `fn` called
         "]],
     );
 }
