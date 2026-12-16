@@ -69,8 +69,7 @@ pub(crate) fn equal(op: EqOp, lhs: &Value, rhs: &Value) -> Value {
 
 /// An ordering operator. A comparison with NaN never holds.
 pub(crate) fn compare(op: OrderOp, lhs: &Value, rhs: &Value) -> Result<Value, OpError<BinaryPart>> {
-    check_kinds(Operator::Order(op), lhs, rhs, is_orderable)?;
-    let ordering = order(op, Level::Operands, lhs, rhs).map_err(|kind| OpError {
+    let ordering = order(op, lhs, rhs).map_err(|kind| OpError {
         kind,
         blame: BinaryPart::Operator,
     })?;
@@ -169,26 +168,18 @@ fn num_arith(
     })
 }
 
-/// Where two values being ordered are: the operands themselves, or items inside them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Level {
-    Operands,
-    Items,
-}
-
 /// How `a` orders against `b`: numbers by value, strings by code point, and lists item by
 /// item, by the first items that are not equal, else by length.
-fn order(
-    op: OrderOp,
-    level: Level,
-    a: &Value,
-    b: &Value,
-) -> Result<Option<Ordering>, RuntimeErrorKind> {
+fn order(op: OrderOp, a: &Value, b: &Value) -> Result<Option<Ordering>, RuntimeErrorKind> {
     match (a, b) {
         (Value::Num(a), Value::Num(b)) => Ok(a.partial_cmp(b)),
         (Value::Str(a), Value::Str(b)) => Ok(Some(a.cmp(b))),
         (Value::List(a), Value::List(b)) => order_lists(op, a, b),
-        (a, b) => Err(unordered(op, level, a.kind(), b.kind())),
+        (a, b) => Err(RuntimeErrorKind::Unordered {
+            op,
+            lhs: a.kind(),
+            rhs: b.kind(),
+        }),
     }
 }
 
@@ -198,30 +189,8 @@ fn order_lists(
     b: &[Value],
 ) -> Result<Option<Ordering>, RuntimeErrorKind> {
     match a.iter().zip(b).find(|(a, b)| a != b) {
-        Some((a, b)) => order(op, Level::Items, a, b),
+        Some((a, b)) => order(op, a, b),
         None => Ok(Some(a.len().cmp(&b.len()))),
-    }
-}
-
-/// Why `op` can't order values of kinds `a` and `b` at `level`.
-fn unordered(op: OrderOp, level: Level, a: ValueKind, b: ValueKind) -> RuntimeErrorKind {
-    let unorderable = [a, b].into_iter().find(|kind| !is_orderable(*kind));
-    match (level, unorderable) {
-        (Level::Operands, Some(found)) => RuntimeErrorKind::OperandKind {
-            op: Operator::Order(op),
-            found,
-        },
-        (Level::Operands, None) => RuntimeErrorKind::OrderKinds { op, lhs: a, rhs: b },
-        (Level::Items, Some(found)) => RuntimeErrorKind::UnorderedItem { op, found },
-        (Level::Items, None) => RuntimeErrorKind::OrderItemKinds { op, lhs: a, rhs: b },
-    }
-}
-
-/// Whether ordering operators take values of `kind`.
-fn is_orderable(kind: ValueKind) -> bool {
-    match kind {
-        ValueKind::Num | ValueKind::Str | ValueKind::List => true,
-        ValueKind::Bool | ValueKind::Null | ValueKind::Map | ValueKind::Bytes => false,
     }
 }
 

@@ -32,22 +32,13 @@ pub enum RuntimeErrorKind {
     OperandKind { op: Operator, found: ValueKind },
     /// `+` on values of kinds it takes, but not together, as in `1 + 'a'`.
     JoinKinds { lhs: ValueKind, rhs: ValueKind },
-    /// An ordering operator on values of kinds it takes, but not together, as in `1 < 'a'`.
-    OrderKinds {
+    /// An ordering operator on two values, or on the first items of two lists that differ, that
+    /// are not two numbers, two strings or two lists, as in `1 < 'a'` or `[1] < ['a']`.
+    Unordered {
         op: OrderOp,
         lhs: ValueKind,
         rhs: ValueKind,
     },
-    /// Items of two lists, the first that differ, of kinds an ordering operator takes, but not
-    /// together, as in `[1] < ['a']`.
-    OrderItemKinds {
-        op: OrderOp,
-        lhs: ValueKind,
-        rhs: ValueKind,
-    },
-    /// Items of two lists, the first that differ, of a kind an ordering operator never takes,
-    /// as in `[{}] < [[]]`.
-    UnorderedItem { op: OrderOp, found: ValueKind },
     /// An operation on ints whose result does not fit in 64 bits.
     IntOverflow(Operator),
     /// `/`, `//` or `%` by zero.
@@ -81,7 +72,6 @@ pub enum RuntimeErrorKind {
 pub enum Operator {
     Prefix(PrefixOpKind),
     Arith(ArithOp),
-    Order(OrderOp),
     In,
     Logic(LogicOp),
 }
@@ -112,19 +102,9 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
             RuntimeErrorKind::OperandKind { op, found } => write_operand_kind(f, *op, *found),
             RuntimeErrorKind::JoinKinds { lhs, rhs } => write_join_kinds(f, *lhs, *rhs),
-            RuntimeErrorKind::OrderKinds { op, lhs, rhs } => write!(
+            RuntimeErrorKind::Unordered { op, lhs, rhs } => write!(
                 f,
-                "`{}` must compare two values of one kind, not {lhs} and {rhs}",
-                op.text()
-            ),
-            RuntimeErrorKind::OrderItemKinds { op, lhs, rhs } => write!(
-                f,
-                "`{}` must compare two values of one kind, not items that are {lhs} and {rhs}",
-                op.text()
-            ),
-            RuntimeErrorKind::UnorderedItem { op, found } => write!(
-                f,
-                "`{}` must take numbers, strings or lists, not lists holding {found}",
+                "`{}` must compare two numbers, two strings or two lists, not {lhs} and {rhs}",
                 op.text()
             ),
             RuntimeErrorKind::IntOverflow(op) => {
@@ -200,7 +180,7 @@ fn takes(op: Operator) -> &'static str {
     match op {
         Operator::Prefix(PrefixOpKind::Neg) => "a number",
         Operator::Prefix(PrefixOpKind::Not) => "a bool",
-        Operator::Arith(ArithOp::Add) | Operator::Order(_) => "numbers, strings or lists",
+        Operator::Arith(ArithOp::Add) => "numbers, strings or lists",
         Operator::Arith(
             ArithOp::Sub | ArithOp::Mul | ArithOp::Div | ArithOp::FloorDiv | ArithOp::Rem,
         ) => "numbers",
@@ -226,7 +206,6 @@ impl fmt::Display for Operator {
             Operator::Prefix(PrefixOpKind::Neg) => "-",
             Operator::Prefix(PrefixOpKind::Not) => "not",
             Operator::Arith(op) => op.text(),
-            Operator::Order(op) => op.text(),
             Operator::In => "in",
             Operator::Logic(op) => op.text(),
         })
@@ -240,9 +219,7 @@ impl std::error::Error for RuntimeError {
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
-            | RuntimeErrorKind::OrderKinds { .. }
-            | RuntimeErrorKind::OrderItemKinds { .. }
-            | RuntimeErrorKind::UnorderedItem { .. }
+            | RuntimeErrorKind::Unordered { .. }
             | RuntimeErrorKind::IntOverflow(_)
             | RuntimeErrorKind::DivisionByZero(_)
             | RuntimeErrorKind::NeedleNotString { .. }

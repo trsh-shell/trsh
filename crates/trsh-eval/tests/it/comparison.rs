@@ -132,13 +132,13 @@ fn ordering_must_compare_numbers_strings_or_lists() {
         ],
         &expect![[r#"
             > echo "${{} < {}}"
-            main.trsh: runtime error 21..23 `{}`: `<` must take numbers, strings or lists, not a map
+            main.trsh: runtime error 24..25 `<`: `<` must compare two numbers, two strings or two lists, not a map and a map
             > echo "${null > 1}"
-            main.trsh: runtime error 21..25 `null`: `>` must take numbers, strings or lists, not null
+            main.trsh: runtime error 26..27 `>`: `>` must compare two numbers, two strings or two lists, not null and a number
             > echo "${1 >= true}"
-            main.trsh: runtime error 26..30 `true`: `>=` must take numbers, strings or lists, not a bool
+            main.trsh: runtime error 23..25 `>=`: `>=` must compare two numbers, two strings or two lists, not a number and a bool
             > echo "${[{a: 1}] < [{a: 2}]}"
-            main.trsh: runtime error 30..31 `<`: `<` must take numbers, strings or lists, not lists holding a map
+            main.trsh: runtime error 30..31 `<`: `<` must compare two numbers, two strings or two lists, not a map and a map
         "#]],
     );
 }
@@ -154,13 +154,13 @@ fn ordering_must_compare_two_values_of_one_kind() {
         ],
         &expect![[r#"
             > echo "${1 < 'a'}"
-            main.trsh: runtime error 23..24 `<`: `<` must compare two values of one kind, not a number and a string
+            main.trsh: runtime error 23..24 `<`: `<` must compare two numbers, two strings or two lists, not a number and a string
             > echo "${[1] <= 1}"
-            main.trsh: runtime error 25..27 `<=`: `<=` must compare two values of one kind, not a list and a number
+            main.trsh: runtime error 25..27 `<=`: `<=` must compare two numbers, two strings or two lists, not a list and a number
             > echo "${[1] < ['a']}"
-            main.trsh: runtime error 25..26 `<`: `<` must compare two values of one kind, not items that are a number and a string
+            main.trsh: runtime error 25..26 `<`: `<` must compare two numbers, two strings or two lists, not a number and a string
             > echo "${[[1]] > [1]}"
-            main.trsh: runtime error 27..28 `>`: `>` must compare two values of one kind, not items that are a list and a number
+            main.trsh: runtime error 27..28 `>`: `>` must compare two numbers, two strings or two lists, not a list and a number
         "#]],
     );
 }
