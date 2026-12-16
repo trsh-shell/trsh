@@ -86,17 +86,21 @@ fn a_slice_is_a_copy() {
         &[indoc! {r#"
             let xs = [1, 2, 3]
             let ys = xs[0:2]
+            let zs = xs[:]
             set xs[0] = 9
             set ys[1] = 8
-            echo "${xs} ${ys}"
+            set zs[2] = 7
+            echo "${xs} ${ys} ${zs}"
         "#}],
         &expect![[r#"
             > let xs = [1, 2, 3]
             > let ys = xs[0:2]
+            > let zs = xs[:]
             > set xs[0] = 9
             > set ys[1] = 8
-            > echo "${xs} ${ys}"
-            [9, 2, 3] [1, 8]
+            > set zs[2] = 7
+            > echo "${xs} ${ys} ${zs}"
+            [9, 2, 3] [1, 8] [1, 2, 7]
         "#]],
     );
 }
