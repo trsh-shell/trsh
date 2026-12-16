@@ -58,7 +58,7 @@ impl<'hir> Interp<'hir> {
             Code::Expr(body) => self.eval_expr(callee_cx, *body, io).await,
             Code::Block(_) => panic!("a `fn`'s code is an expression"),
             Code::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => self.call_builtin(cx, call, callee, &bound),
+                Abi::Builtin => self.call_builtin(cx, call, callee, &bound, io).await,
             },
         }
     }
@@ -133,16 +133,18 @@ impl<'hir> Interp<'hir> {
 
     /// The value of the builtin `fn` `callee`, called by `call` in `cx` with `bound`. An error
     /// points at the argument to blame, or the call if it passes no argument for it.
-    fn call_builtin(
+    async fn call_builtin(
         &self,
         cx: BodyCx<'_, 'hir>,
         call: ExprId,
         callee: DefId,
         bound: &Bound,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let builtin = self.script.builtins().func(callee);
         builtin
-            .call(&bound.values)
+            .call(&bound.values, io)
+            .await
             .map_err(|OpError { kind, blame }| {
                 let expr = bound.exprs[blame].unwrap_or(call);
                 RuntimeError::new(kind, cx.expr_span(expr))

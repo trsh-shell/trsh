@@ -2,6 +2,7 @@
 # implements each one declared `extern "builtin"`.
 
 extern "builtin" fn len(value)
+extern "builtin" fn print(value)
 extern "builtin" fn lines(text)
 extern "builtin" fn trim(text)
 extern "builtin" fn num(text)

@@ -134,6 +134,7 @@ fn the_prelude() {
     }
     expect![[r"
         len: fn, 1 params
+        print: fn, 1 params
         lines: fn, 1 params
         trim: fn, 1 params
         num: fn, 1 params

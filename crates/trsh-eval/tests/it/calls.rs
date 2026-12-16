@@ -1,5 +1,5 @@
 //! Calls of `fn`s: arguments and defaults, the value of a `fn`'s body, variables of the `cmd`
-//! around a `fn`, recursion and how deep it may go, and the builtin `len`.
+//! around a `fn`, recursion and how deep it may go, and the builtins `len` and `print`.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -388,6 +388,31 @@ fn len_of_a_value_with_no_length() {
             main.trsh: runtime error 25..29 `null`: `len` must take a string, a list or a map, not null
             > echo "${len(value = 2 + 3)}"
             main.trsh: runtime error 33..38 `2 + 3`: `len` must take a string, a list or a map, not a number
+        "#]],
+    );
+}
+
+/// `print` writes a value as `echo ${value}` would, and a newline, and gives `null`.
+#[test]
+fn print_writes_a_value_as_echo_would() {
+    check(
+        indoc! {r#"
+            let a = print('text')
+            let b = print(1.5)
+            let c = print([1, 'two', [true, null]])
+            let d = print({a: 1, 'b c': 'd'})
+            let e = print(value = null)
+            echo "${[1.5, [1, 'two', [true, null]], {a: 1, 'b c': 'd'}, null]}"
+            echo "${[a, b, c, d, e]}"
+        "#},
+        &expect![[r#"
+            text
+            1.5
+            [1, "two", [true, null]]
+            {a: 1, "b c": "d"}
+            null
+            [1.5, [1, "two", [true, null]], {a: 1, "b c": "d"}, null]
+            [null, null, null, null, null]
         "#]],
     );
 }

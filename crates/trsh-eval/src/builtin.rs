@@ -8,6 +8,7 @@ use trsh_hir::{
 };
 
 use crate::error::{RuntimeErrorKind, Span};
+use crate::format::TextError;
 use crate::op::OpError;
 use crate::run::{Io, code, valid};
 use crate::validate::UnknownBuiltin;
@@ -37,6 +38,7 @@ pub(crate) enum BuiltinCmd {
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum BuiltinFn {
     Len,
+    Print,
     Lines,
     Trim,
     Num,
@@ -163,6 +165,7 @@ impl BuiltinFn {
     fn named(name: &str) -> Option<BuiltinFn> {
         Some(match name {
             "len" => BuiltinFn::Len,
+            "print" => BuiltinFn::Print,
             "lines" => BuiltinFn::Lines,
             "trim" => BuiltinFn::Trim,
             "num" => BuiltinFn::Num,
@@ -175,19 +178,27 @@ impl BuiltinFn {
 
     /// Its value, called with `args`, one for each of its parameters; or an error, and the
     /// parameter to blame.
-    pub(crate) fn call(
+    pub(crate) async fn call(
         self,
         args: &IndexSlice<ParamIdx, [Value]>,
+        io: &mut Io<'_>,
     ) -> Result<Value, OpError<ParamIdx>> {
+        let blame_first = |kind| OpError {
+            kind,
+            blame: ParamIdx::from_usize(0),
+        };
         match self {
             BuiltinFn::Len => {
                 let [value] = args.as_raw_slice() else {
                     panic!("`len` has one parameter");
                 };
-                len(value).map_err(|kind| OpError {
-                    kind,
-                    blame: ParamIdx::from_usize(0),
-                })
+                len(value).map_err(blame_first)
+            }
+            BuiltinFn::Print => {
+                let [value] = args.as_raw_slice() else {
+                    panic!("`print` has one parameter");
+                };
+                print(value, io).await.map_err(blame_first)
             }
             BuiltinFn::Lines => todo!("the builtin `lines`"),
             BuiltinFn::Trim => todo!("the builtin `trim`"),
@@ -224,7 +235,21 @@ fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
 
 /// `echo ...words`: its words joined by spaces, and a newline.
 async fn echo(words: &[Rc<str>], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    let mut line = words.join(" ");
+    write_line(words.join(" "), io).await
+}
+
+/// `print(value)`: the value as text, as `echo ${value}` writes it, and a newline. Gives
+/// `null`.
+async fn print(value: &Value, io: &mut Io<'_>) -> Result<Value, RuntimeErrorKind> {
+    let text = value
+        .to_text()
+        .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
+    write_line(text, io).await?;
+    Ok(Value::Null)
+}
+
+/// Writes `line` and a newline to stdout.
+async fn write_line(mut line: String, io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
     line.push('\n');
     io.stdout
         .write_all(line.as_bytes())
