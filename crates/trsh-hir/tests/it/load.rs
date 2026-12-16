@@ -118,6 +118,23 @@ fn a_file_reached_along_several_paths_is_loaded_once() {
     );
 }
 
+#[test]
+fn an_absolute_path_is_read_as_written() {
+    check(
+        &[
+            (ROOT, "source /lib/shared.trsh"),
+            ("/lib/shared.trsh", ""),
+            ("/script/lib/shared.trsh", ""),
+        ],
+        &expect![[r"
+            f0 <prelude>: []
+            f1 /lib/shared.trsh: []
+            f2 /script/main.trsh: [f1]
+            tainted: false
+        "]],
+    );
+}
+
 /// A `..` must leave a directory that exists, as on the disk.
 #[test]
 fn a_path_through_a_missing_directory_is_not_found() {
@@ -265,6 +282,33 @@ fn files_on_disk() {
         f2 <dir>/main.trsh: [f1, f1, <error>]
           load error 44..55: can't read `./nope.trsh`: No such file or directory (os error 2)
         tainted: true
+    "]]
+    .assert_eq(&out);
+}
+
+/// A relative path resolves next to the sourcing file's real location, symbolic links
+/// followed, not next to the link it was reached through.
+#[test]
+fn a_relative_path_resolves_next_to_the_real_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let real = dir.path().join("real");
+    let links = dir.path().join("links");
+    fs::create_dir(&real).unwrap();
+    fs::create_dir(&links).unwrap();
+    fs::write(real.join("main.trsh"), "source ./lib.trsh").unwrap();
+    fs::write(real.join("lib.trsh"), "").unwrap();
+    fs::write(links.join("lib.trsh"), "").unwrap();
+    std::os::unix::fs::symlink(real.join("main.trsh"), links.join("main.trsh")).unwrap();
+    let loaded = trsh_hir::load(&Disk, &links.join("main.trsh")).unwrap();
+    let out = print(&loaded).replace(
+        &dir.path().canonicalize().unwrap().display().to_string(),
+        "<dir>",
+    );
+    expect![[r"
+        f0 <prelude>: []
+        f1 <dir>/real/lib.trsh: []
+        f2 <dir>/real/main.trsh: [f1]
+        tainted: false
     "]]
     .assert_eq(&out);
 }
