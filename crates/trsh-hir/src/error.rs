@@ -61,14 +61,30 @@ pub enum LowerErrorKind {
     MissingMain,
     /// A `fn main` in a script with no `cmd main`.
     FnMain,
-    /// `extern "builtin"` outside the prelude.
-    BuiltinOutsidePrelude,
     /// An `extern` whose ABI is a string trsh doesn't know.
     UnknownAbi(Ustr),
     /// An `extern` whose ABI string isn't plain text, as `"$abi"`.
     AbiNotText,
     /// An `extern` without an ABI, which would declare a program on `PATH`.
     ExternWithoutAbi,
+    /// A name a `source` line brings in, `what` it is, that the file or an earlier `source`
+    /// line already has in its namespace.
+    SourcedClash {
+        name: Ustr,
+        what: DefWhat,
+        with: ClashWith,
+    },
+    /// A `cmd main` in a sourced file, which never runs.
+    MainInSourcedFile,
+}
+
+/// What a sourced name clashes with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ClashWith {
+    /// A top-level definition of the file.
+    Own,
+    /// A name an earlier `source` line brought in.
+    Source,
 }
 
 /// What a name called is, if it is not a `fn`.
@@ -91,7 +107,7 @@ pub enum DefWhat {
 /// Where definitions are: the only two places that hold them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DefPlace {
-    /// The script's top level.
+    /// A file's top level.
     File,
     /// A `cmd`'s block.
     Cmd,
@@ -124,10 +140,11 @@ impl fmt::Display for LowerErrorKind {
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
-            Self::BuiltinOutsidePrelude => builtin_outside_prelude(),
             Self::UnknownAbi(abi) => unknown_abi(abi),
             Self::AbiNotText => abi_not_text(),
             Self::ExternWithoutAbi => extern_without_abi(),
+            Self::SourcedClash { name, what, with } => sourced_clash(name, what, with),
+            Self::MainInSourcedFile => main_in_sourced_file(),
         };
         f.write_str(&message)
     }
@@ -172,7 +189,7 @@ fn defined_below(name: Ustr, what: DefWhat) -> String {
 
 fn defined_twice(name: Ustr, first: DefWhat, place: DefPlace) -> String {
     let (here, rule) = match place {
-        DefPlace::File => ("the script already defines", "at the top level"),
+        DefPlace::File => ("this file already defines", "at the top level"),
         DefPlace::Cmd => ("this `cmd` already defines", "in a `cmd`"),
     };
     format!(
@@ -222,13 +239,9 @@ fn fn_main() -> String {
     "`main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments".to_owned()
 }
 
-fn builtin_outside_prelude() -> String {
-    "only the prelude may declare `extern \"builtin\"`: define a `cmd` or `fn` instead".to_owned()
-}
-
 fn unknown_abi(abi: Ustr) -> String {
     format!(
-        "`{}` is not an ABI trsh supports: the only one is `\"builtin\"`, for the prelude",
+        "`{}` is not an ABI trsh supports: the only one is `\"builtin\"`",
         quote(&abi)
     )
 }
@@ -239,6 +252,21 @@ fn abi_not_text() -> String {
 
 fn extern_without_abi() -> String {
     "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
+}
+
+fn sourced_clash(name: Ustr, what: DefWhat, with: ClashWith) -> String {
+    let other = match with {
+        ClashWith::Own => "this file",
+        ClashWith::Source => "a file sourced above",
+    };
+    format!(
+        "the file sourced here defines {} named `{name}`, and so does {other}: names at a file's top level, sourced ones included, must be unique",
+        def_what(what)
+    )
+}
+
+fn main_in_sourced_file() -> String {
+    "only the script run may define `cmd main`: a sourced file's would never run".to_owned()
 }
 
 fn def_what(what: DefWhat) -> &'static str {

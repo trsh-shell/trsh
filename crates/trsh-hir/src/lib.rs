@@ -47,7 +47,7 @@ mod visit;
 use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
-pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
+pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
@@ -56,7 +56,7 @@ pub use ids::{
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
 };
-pub use lower::{lower, lower_prelude};
+pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
@@ -74,6 +74,9 @@ pub struct LoweredFile {
 /// A script lowered: each of its files, the prelude among them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
+    /// Every file, as [`Loaded::files`] orders them: each after the files it sources, in the
+    /// order of its `source` lines, the prelude first and the root last. Globals initialize in
+    /// this order, each file's once.
     pub files: IndexVec<FileId, LoweredFile>,
     /// The file whose definitions are in scope around every other file's.
     pub prelude: FileId,

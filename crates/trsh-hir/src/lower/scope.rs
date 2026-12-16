@@ -36,6 +36,40 @@ fn undefined(name: Ustr) -> Unresolved {
     Unresolved::new(LowerErrorKind::Undefined(name))
 }
 
+/// A top-level definition of a file lowered before the one being lowered.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct TopLevelName {
+    pub(super) namespace: Namespace,
+    pub(super) name: Ustr,
+    pub(super) def: DefId,
+    pub(super) what: DefWhat,
+}
+
+/// The top-level definitions of `file` that are in scope where it is sourced: each named
+/// one, but duplicates.
+pub(super) fn top_level_names(file: &File) -> impl Iterator<Item = TopLevelName> + '_ {
+    file.defs.iter_enumerated().filter_map(|(local, def)| {
+        if def.parent.is_some() || def.duplicate.is_some() {
+            return None;
+        }
+        Some(TopLevelName {
+            namespace: def.kind.namespace(),
+            name: def.name.ok()?,
+            def: file.def_id(local),
+            what: what(&def.kind),
+        })
+    })
+}
+
+/// What a definition of `kind` is.
+fn what(kind: &DefKind) -> DefWhat {
+    match kind {
+        DefKind::Cmd(_) => DefWhat::Cmd,
+        DefKind::Fn(_) => DefWhat::Fn,
+        DefKind::Global => DefWhat::Global,
+    }
+}
+
 /// The names a block, a definition's parameters, a loop or a comprehension declares.
 #[derive(Debug, Default)]
 pub(super) struct Scope {
@@ -48,18 +82,18 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    /// A scope around a file's own: the top-level definitions of `file`, which has no errors.
+    /// A scope around a file's own: the top-level definitions of `file`.
     pub(super) fn file(file: &File) -> Scope {
         let mut scope = Scope::default();
-        for (local, def) in file.defs.iter_enumerated() {
-            if def.parent.is_some() {
-                continue;
-            }
-            let name = def
-                .name
-                .expect("a file with no errors names every definition");
-            let shadows = scope.define(def.kind.namespace(), name, file.def_id(local));
-            assert!(!shadows, "a file with no errors defines `{name}` once");
+        for TopLevelName {
+            namespace,
+            name,
+            def,
+            ..
+        } in top_level_names(file)
+        {
+            let shadows = scope.define(namespace, name, def);
+            assert!(!shadows, "a file defines `{name}` once at its top level");
         }
         scope
     }
@@ -265,11 +299,11 @@ impl Lowerer<'_> {
         if def.file == self.id {
             return self.defs[def.local].kind.what();
         }
-        match self.files[def.file].file.defs[def.local].kind {
-            DefKind::Cmd(_) => DefWhat::Cmd,
-            DefKind::Fn(_) => DefWhat::Fn,
-            DefKind::Global => DefWhat::Global,
-        }
+        assert!(
+            def.file < self.id,
+            "a file only sees files lowered before it"
+        );
+        what(&self.files[def.file].file.defs[def.local].kind)
     }
 
     /// Whether setting a variable declared in `declared_in`, or outside every definition if

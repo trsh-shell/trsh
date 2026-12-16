@@ -1,5 +1,7 @@
 //! Lowering blocks, statements and places.
 
+use std::ops::Range;
+
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
@@ -8,22 +10,43 @@ use ustr::{Ustr, ustr};
 use super::Lowerer;
 use super::def::def_ids;
 use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, PlaceId, StmtId};
+use crate::ids::{BindingId, FileId, LocalDefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
-    /// The file's definitions, in a scope of their own that they are hoisted into.
-    pub(super) fn lower_items(&mut self, items: Many<'t, ast::Item<'t>>) {
-        let items = items.filter_map(item_definition);
-        self.with_scope(|l| {
-            let defs = l.alloc_defs(items.clone());
-            l.hoist(defs.clone());
-            let mut defs = def_ids(defs);
-            for item in items {
-                let local = defs.next().expect("each item is allocated");
-                l.nested(|l| l.lower_def_item(item, local));
-            }
-            assert_eq!(defs.next(), None, "every definition is lowered");
+    /// The file's definitions, in a scope of their own that they are hoisted into, inside the
+    /// scope of what its `source` lines, which read `sources`, bring in.
+    pub(super) fn lower_items(
+        &mut self,
+        items: Many<'t, ast::Item<'t>>,
+        sources: &[Result<FileId, ErrorEmitted>],
+    ) {
+        let lines: Vec<_> = items.clone().filter_map(item_source).collect();
+        assert_eq!(
+            lines.len(),
+            sources.len(),
+            "each source line reads a file or not"
+        );
+        let definitions = items.filter_map(item_definition);
+        let defs = self.alloc_defs(definitions.clone());
+        let brought_in = self.sourced_scope(lines.into_iter().zip(sources), defs.clone());
+        self.with_scope_of(brought_in, |l| {
+            l.with_scope(|l| l.lower_top_level(definitions, defs));
         });
+    }
+
+    /// The file's `definitions`, allocated as `defs`, hoisted into the innermost scope.
+    fn lower_top_level(
+        &mut self,
+        definitions: impl Iterator<Item = ast::Definition<'t>>,
+        defs: Range<LocalDefId>,
+    ) {
+        self.hoist(defs.clone());
+        let mut defs = def_ids(defs);
+        for item in definitions {
+            let local = defs.next().expect("each item is allocated");
+            self.nested(|l| l.lower_def_item(item, local));
+        }
+        assert_eq!(defs.next(), None, "every definition is lowered");
     }
 
     /// A block's statements, in a scope of their own that its definitions enter as each is
@@ -229,7 +252,6 @@ pub(super) fn ident(piece: Required<'_, SyntaxToken<'_>>) -> Result<Ustr, ErrorE
         .map_err(MissingPiece::emitted)
 }
 
-/// The definition a statement is, if it is one.
 /// The definition `item` is, if it is one.
 fn item_definition(item: ast::Item<'_>) -> Option<ast::Definition<'_>> {
     match item {
@@ -238,6 +260,15 @@ fn item_definition(item: ast::Item<'_>) -> Option<ast::Definition<'_>> {
     }
 }
 
+/// The `source` line `item` is, if it is one.
+fn item_source(item: ast::Item<'_>) -> Option<ast::SourceStmt<'_>> {
+    match item {
+        ast::Item::Source(line) => Some(line),
+        ast::Item::Definition(_) => None,
+    }
+}
+
+/// The definition a statement is, if it is one.
 fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
     match stmt {
         ast::Stmt::Cmd(def) => Some(ast::Definition::Cmd(def)),

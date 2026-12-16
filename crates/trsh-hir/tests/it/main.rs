@@ -18,5 +18,6 @@ mod load;
 mod props;
 mod resolve;
 mod scoping;
+mod sources;
 mod stmts;
 mod visit;

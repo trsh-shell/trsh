@@ -10,7 +10,7 @@ use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, Role, SlotKind};
+use super::{DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{
     Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
@@ -300,16 +300,10 @@ impl<'t> Lowerer<'_> {
             StringText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
             StringText::Invalid(error) => return Err(error),
         };
-        let kind = match (abi_named(&text), self.role) {
-            (Some(Abi::Builtin), Role::Prelude) => return Ok(Abi::Builtin),
-            (Some(Abi::Builtin), Role::Root | Role::Sourced) => {
-                LowerErrorKind::BuiltinOutsidePrelude
-            }
-            (None, Role::Prelude | Role::Root | Role::Sourced) => {
-                LowerErrorKind::UnknownAbi(ustr(&text))
-            }
-        };
-        Err(self.report(kind, range, None))
+        match abi_named(&text) {
+            Some(abi) => Ok(abi),
+            None => Err(self.report(LowerErrorKind::UnknownAbi(ustr(&text)), range, None)),
+        }
     }
 
     /// The signature of `cmd`, its names bound in the innermost scope.
