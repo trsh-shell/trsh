@@ -413,6 +413,17 @@ impl<'hir> Visit<'hir> for Place {
                 base.visit_with(cx, v)?;
                 index.visit_with(cx, v)
             }
+            Place::Slice {
+                base,
+                start,
+                end,
+                error,
+            } => {
+                base.visit_with(cx, v)?;
+                start.visit_with(cx, v)?;
+                end.visit_with(cx, v)?;
+                error.visit_with(cx, v)
+            }
         }
     }
 }

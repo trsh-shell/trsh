@@ -208,6 +208,15 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Place::Root(PlaceRoot::Err(error)) => self.visit_error(cx, error),
             Place::Field { base, field } => self.place_field(cx, base, field),
             Place::Index { base, index } => self.place_index(cx, base, index),
+            Place::Slice {
+                base,
+                start,
+                end,
+                error: _,
+            } => {
+                self.visit_place(cx, base)?;
+                self.slice_ends(cx, start, end)
+            }
         }
     }
 
@@ -808,6 +817,11 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         end: Option<ExprId>,
     ) -> Flow {
         self.visit_expr(cx, base)?;
+        self.slice_ends(cx, start, end)
+    }
+
+    /// `[start:end]`, an end left out as it was.
+    fn slice_ends(&mut self, cx: Cx<'hir>, start: Option<ExprId>, end: Option<ExprId>) -> Flow {
         out!(self, "[");
         if let Some(start) = start {
             self.visit_expr(cx, start)?;

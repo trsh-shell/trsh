@@ -206,6 +206,7 @@ impl<'hir> Interp<'hir> {
                     outward.push(current);
                     current = base;
                 }
+                Place::Slice { error, .. } => no_error(error),
             }
         };
         outward.reverse();
@@ -233,7 +234,9 @@ impl<'hir> Interp<'hir> {
                 base: cx.place_span(base),
                 key_span: cx.expr_span(index),
             }),
-            Place::Root(_) => panic!("a projection of a place is a field or an index"),
+            Place::Root(_) | Place::Slice { .. } => {
+                panic!("a projection of a place is a field or an index")
+            }
         }
     }
 }

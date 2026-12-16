@@ -114,6 +114,7 @@ fn place_kinds(place: &Place) -> &'static [NodeKind] {
         Place::Root(_) => &[NodeKind::NameRef, NodeKind::VarRef],
         Place::Field { .. } => &[NodeKind::FieldPlace],
         Place::Index { .. } => &[NodeKind::IndexPlace],
+        Place::Slice { .. } => &[NodeKind::SlicePlace],
     }
 }
 

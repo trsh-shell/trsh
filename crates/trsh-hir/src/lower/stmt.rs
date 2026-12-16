@@ -215,45 +215,53 @@ impl<'t> Lowerer<'_> {
         place: Required<'t, ast::Place<'t>>,
     ) -> Result<PlaceId, ErrorEmitted> {
         let place = place.into_result().map_err(MissingPiece::emitted)?;
-        self.lower_place_target(place.target())
+        Ok(self.lower_place_target(place.target()))
     }
 
-    /// A place, or the error that a slice in it can't be set. Nothing of a place with a slice in
-    /// it is lowered, so names in it aren't resolved.
-    fn lower_place_target(
-        &mut self,
-        target: ast::PlaceTarget<'t>,
-    ) -> Result<PlaceId, ErrorEmitted> {
+    fn lower_place_target(&mut self, target: ast::PlaceTarget<'t>) -> PlaceId {
         self.nested(|l| match target {
             ast::PlaceTarget::Name(name) => {
                 let text = ustr(name.name().text());
-                Ok(l.lower_place_root(text, name.syntax(), None))
+                l.lower_place_root(text, name.syntax(), None)
             }
             ast::PlaceTarget::Var(var) => {
                 let reported = Some(var.emitted());
-                Ok(l.lower_place_root(var_name(var.name()), var.syntax(), reported))
+                l.lower_place_root(var_name(var.name()), var.syntax(), reported)
             }
             ast::PlaceTarget::Field(field) => {
-                let base = l.lower_place_target(field.base())?;
+                let base = l.lower_place_target(field.base());
                 let place = Place::Field {
                     base,
                     field: ident(field.field()),
                 };
-                Ok(l.alloc_place(place, field.syntax()))
+                l.alloc_place(place, field.syntax())
             }
             ast::PlaceTarget::Index(index) => {
-                let base = l.lower_place_target(index.base())?;
+                let base = l.lower_place_target(index.base());
                 let place = Place::Index {
                     base,
                     index: l.lower_required_expr(index.index()),
                 };
-                Ok(l.alloc_place(place, index.syntax()))
+                l.alloc_place(place, index.syntax())
             }
-            ast::PlaceTarget::Slice(slice) => {
-                let range = slice.syntax().range();
-                Err(l.report(LowerErrorKind::SetSlice, range, None))
-            }
+            ast::PlaceTarget::Slice(slice) => l.lower_slice_place(slice),
         })
+    }
+
+    /// A slice in a place, which `set` can't change. Its parts are lowered in order, so names in
+    /// them resolve and report, then the slice itself is reported.
+    fn lower_slice_place(&mut self, slice: ast::SlicePlace<'t>) -> PlaceId {
+        let base = self.lower_place_target(slice.base());
+        let start = slice.start().map(|start| self.lower_expr(start));
+        let end = slice.end().map(|end| self.lower_required_expr(end.value()));
+        let error = self.report(LowerErrorKind::SetSlice, slice.syntax().range(), None);
+        let place = Place::Slice {
+            base,
+            start,
+            end,
+            error,
+        };
+        self.alloc_place(place, slice.syntax())
     }
 
     /// The variable a place changes. `reported` is the error already in place there, if there

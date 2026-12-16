@@ -279,6 +279,14 @@ pub enum Place {
         base: PlaceId,
         index: ExprId,
     },
+    /// `base[start:end]`, which `set` can't change: `error` says so. Its parts are lowered all
+    /// the same, so that the names in them resolve.
+    Slice {
+        base: PlaceId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+        error: ErrorEmitted,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
