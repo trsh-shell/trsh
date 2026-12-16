@@ -199,11 +199,11 @@ fn functions() {
         &expect![[r"
             cmd main@d0
                 fn adults@d1(users#0, min_age#1 = 18)
-                    return [u#2 for u#2 in users#0 if (u#2.age >= min_age#1)]
+                    { [u#2 for u#2 in users#0 if (u#2.age >= min_age#1)] }
                 fn host_for@d2(stage#3)
-                    return trim@prelude($(lookup-host@path ${stage#3}))
+                    trim@prelude($(lookup-host@path ${stage#3}))
                 let names#4 = adults@d1(<error>, min_age = 21)
-            main.trsh: lower error 189..194: `users` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 169..174: `users` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -215,10 +215,10 @@ fn script() {
         &expect![[r#"
             cmd main@d0 stage#0 ...hosts#1 --dry:dry#2 -v/--verbose:verbose#3
                 for h#4 in hosts#1
-                    deploy_to@d1(h#4, stage#0)
+                    deploy-to@d1 ${h#4} ${stage#0}
                 cmd rollback@d2 version#5  [captures stage#0]
                     echo@prelude "rolling back ${stage#0} to ${version#5}"
-            fn deploy_to@d1(host#6, stage#7)
+            cmd deploy-to@d1 host#6 stage#7
                 rsync@path -a ./dist ${host#6}:/srv/${stage#7}
         "#]],
     );

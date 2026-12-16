@@ -55,8 +55,8 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    /// Its body, which holds its defaults, and its code: its block, or for an `extern`
-    /// declaration, [`Code::Extern`].
+    /// Its body, which holds its defaults, and its code: a `cmd`'s block, a `fn`'s expression,
+    /// or for an `extern` declaration, [`Code::Extern`].
     pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
@@ -89,8 +89,10 @@ impl DefKind {
 /// What a body runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Code {
-    /// Its block: a definition's, or a `default` block's.
+    /// A `cmd`'s block.
     Block(Result<Block, ErrorEmitted>),
+    /// A `fn`'s body: the expression whose value it gives.
+    Expr(ExprId),
     /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
     Extern(Result<Abi, ErrorEmitted>),
 }
@@ -182,7 +184,6 @@ pub enum Stmt {
         place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
     },
-    Expr(ExprId),
     Command(CommandLine),
     /// `if`, then `elif`s: one branch each, in order.
     If {
@@ -449,10 +450,18 @@ pub enum Expr {
         clauses: Box<[CompClause]>,
     },
     Map(Box<[MapEntry]>),
+    /// A one-line `if` expression, or an indented one, whose branches are blocks: an `elif`
+    /// is an `If` in the `else` branch.
     If {
         condition: ExprId,
         then_branch: ExprId,
         else_branch: ExprId,
+    },
+    /// An indented block in a `fn`: its `let`s, each in scope in the ones after it and in the
+    /// tail, then the tail, whose value the block gives.
+    Block {
+        lets: Box<[LetExpr]>,
+        tail: ExprId,
     },
     Prefix {
         op: PrefixOpKind,
@@ -643,6 +652,13 @@ pub enum CompClause {
 pub struct MapEntry {
     /// The key's parts, as a string's: a bare key is one run of text.
     pub key: Result<Box<[StringPart]>, ErrorEmitted>,
+    pub value: ExprId,
+}
+
+/// `let name = value` in a block expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct LetExpr {
+    pub binding: Result<BindingId, ErrorEmitted>,
     pub value: ExprId,
 }
 

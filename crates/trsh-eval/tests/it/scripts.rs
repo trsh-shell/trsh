@@ -41,7 +41,7 @@ fn only_main_runs_of_the_top_level_definitions() {
                 echo main
 
             fn after()
-                return 1
+                1
         "},
         &expect![[r"
             main

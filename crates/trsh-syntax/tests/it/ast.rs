@@ -762,8 +762,8 @@ fn functions() {
                       Param
                         name: Name "min_age"
                         default: Literal Int "18"
-                    block: Block
-                      ReturnStmt value: ListComp
+                    body: BlockExpr
+                      value: ExprLine expr: ListComp
                         element: NameRef "u"
                         clauses:
                           CompFor
@@ -780,18 +780,17 @@ fn functions() {
                     params: ParamList
                       Param
                         name: Name "stage"
-                    block: Block
-                      ReturnStmt value: CallExpr
-                        callee: NameRef "trim"
-                        args: ArgList
-                          CommandSubst chain: FallbackChain
-                            Pipeline
-                              Command
-                                head: CommandHead arg: Word
-                                  Text "lookup-host"
-                                args:
-                                  Word
-                                    Var "$stage"
+                    body: CallExpr
+                      callee: NameRef "trim"
+                      args: ArgList
+                        CommandSubst chain: FallbackChain
+                          Pipeline
+                            Command
+                              head: CommandHead arg: Word
+                                Text "lookup-host"
+                              args:
+                                Word
+                                  Var "$stage"
                   LetStmt
                     name: Name "names"
                     value: CallExpr
@@ -826,11 +825,16 @@ fn script() {
                     name: Name "h"
                     iterable: NameRef "hosts"
                     block: Block
-                      ExprStmt expr: CallExpr
-                        callee: NameRef "deploy_to"
-                        args: ArgList
-                          NameRef "h"
-                          NameRef "stage"
+                      CommandStmt chain: FallbackChain
+                        Pipeline
+                          Command
+                            head: CommandHead arg: Word
+                              Text "deploy-to"
+                            args:
+                              Word
+                                Var "$h"
+                              Word
+                                Var "$stage"
                   CmdDef
                     name: CmdName "rollback"
                     signature: Signature
@@ -848,13 +852,11 @@ fn script() {
                                   Var "$stage"
                                   Text " to "
                                   Var "$version"
-              FnDef
-                name: Name "deploy_to"
-                params: ParamList
-                  Param
-                    name: Name "host"
-                  Param
-                    name: Name "stage"
+              CmdDef
+                name: CmdName "deploy-to"
+                signature: Signature
+                  PositionalParam "host"
+                  PositionalParam "stage"
                 block: Block
                   CommandStmt chain: FallbackChain
                     Pipeline
@@ -1020,7 +1022,7 @@ set a[] = 2
 fn return_begun_but_broken() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return )
         "},
         &expect![[r#"
@@ -1029,11 +1031,11 @@ fn return_begun_but_broken() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  FnDef
-                    name: Name "f"
-                    params: ParamList
+                  CmdDef
+                    name: CmdName "f"
+                    signature: Signature
                     block: Block
-                      ReturnStmt value: Missing <- lex error 35..36: this `)` doesn't close any open bracket
+                      ReturnStmt value: Missing <- lex error 34..35: this `)` doesn't close any open bracket
         "#]],
     );
 }
@@ -1042,7 +1044,7 @@ fn return_begun_but_broken() {
 fn return_bare() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return
         "},
         &expect![[r#"
@@ -1051,9 +1053,9 @@ fn return_bare() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  FnDef
-                    name: Name "f"
-                    params: ParamList
+                  CmdDef
+                    name: CmdName "f"
+                    signature: Signature
                     block: Block
                       ReturnStmt
         "#]],
@@ -1065,7 +1067,7 @@ fn param_default_missing() {
     check(
         indoc! {"
             fn f(a, b = )
-                return a
+                a
         "},
         &expect![[r#"
             SourceFile
@@ -1081,8 +1083,8 @@ fn param_default_missing() {
                       Param
                         name: Name "b"
                         default: Missing <- error 24..24: expected an expression, found `)`
-                    block: Block
-                      ReturnStmt value: NameRef "a"
+                    body: BlockExpr
+                      value: ExprLine expr: NameRef "a"
         "#]],
     );
 }
@@ -1231,21 +1233,23 @@ fn list_missing_elements() {
 #[test]
 fn call_missing_args() {
     check(
-        "f(1, , n = )\n",
+        "let x = f(1, , n = )\n",
         &expect![[r#"
             SourceFile
               CmdDef
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  ExprStmt expr: CallExpr
-                    callee: NameRef "f"
-                    args: ArgList
-                      Literal Int "1"
-                      Missing <- error 17..17: expected an expression, found `,`
-                      NamedArg
-                        name: ParamRef "n"
-                        value: Missing <- error 23..23: expected an expression, found `)`
+                  LetStmt
+                    name: Name "x"
+                    value: CallExpr
+                      callee: NameRef "f"
+                      args: ArgList
+                        Literal Int "1"
+                        Missing <- error 25..25: expected an expression, found `,`
+                        NamedArg
+                          name: ParamRef "n"
+                          value: Missing <- error 31..31: expected an expression, found `)`
         "#]],
     );
 }

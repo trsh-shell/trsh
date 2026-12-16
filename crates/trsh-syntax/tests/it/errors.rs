@@ -4356,7 +4356,7 @@ fn rest_param_missing_name() {
 #[test]
 fn positional_after_named() {
     check(
-        "f(a = 1, b, c = 2)\n",
+        "let x = f(a = 1, b, c = 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4370,7 +4370,14 @@ fn positional_after_named() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4402,7 +4409,7 @@ fn positional_after_named() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 22..23: positional arguments must come before named arguments
+            error 30..31: positional arguments must come before named arguments
         "#]],
     );
 }
@@ -4410,7 +4417,7 @@ fn positional_after_named() {
 #[test]
 fn call_with_two_args_without_a_comma() {
     check(
-        "f(1 2)\n",
+        "let x = f(1 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4424,7 +4431,14 @@ fn call_with_two_args_without_a_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4438,7 +4452,7 @@ fn call_with_two_args_without_a_comma() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 17..18: expected `,`, found a number
+            error 25..26: expected `,`, found a number
         "#]],
     );
 }
@@ -4446,7 +4460,7 @@ fn call_with_two_args_without_a_comma() {
 #[test]
 fn call_with_a_named_arg_and_no_comma() {
     check(
-        "f(b = 1 2)\n",
+        "let x = f(b = 1 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4460,7 +4474,14 @@ fn call_with_a_named_arg_and_no_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4480,7 +4501,7 @@ fn call_with_a_named_arg_and_no_comma() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 21..22: expected `,`, found a number
+            error 29..30: expected `,`, found a number
         "#]],
     );
 }
@@ -4488,7 +4509,7 @@ fn call_with_a_named_arg_and_no_comma() {
 #[test]
 fn call_never_closed() {
     check(
-        "f(\n",
+        "let x = f(\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4502,7 +4523,14 @@ fn call_never_closed() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4511,7 +4539,7 @@ fn call_never_closed() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Dedent ""
-            lex error 14..15: this `(` must be closed with `)`
+            lex error 22..23: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -4928,7 +4956,7 @@ fn fn_missing_params() {
     check(
         indoc! {"
             fn f
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -4950,12 +4978,10 @@ fn fn_missing_params() {
                       Ident "f"
                     Missing -> parse error 0
                     Newline "\n"
-                    Block
+                    BlockExpr
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         Literal
                           Int "1"
                         Newline "\n"
@@ -4971,7 +4997,7 @@ fn fn_unclosed_params() {
     check(
         indoc! {"
             fn f(a, b
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -5004,15 +5030,13 @@ fn fn_unclosed_params() {
                       TriviaNewline "\n"
                       Whitespace "        "
                       Error -> parse error 0
-                        Ident "return"
-                        Whitespace " "
                         Int "1"
                       Cut "" -> lex error 0
                     Newline "\n"
                     Missing -> lex error 0
                   Dedent ""
             lex error 17..18: this `(` must be closed with `)`
-            error 31..39: expected `,`, found a name
+            error 31..32: expected `,`, found a number
         "#]],
     );
 }
@@ -5022,7 +5046,7 @@ fn fn_bad_param() {
     check(
         indoc! {"
             fn f(1)
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -5050,12 +5074,10 @@ fn fn_bad_param() {
                         Missing -> parse error 0
                       RParen ")"
                     Newline "\n"
-                    Block
+                    BlockExpr
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         Literal
                           Int "1"
                         Newline "\n"
@@ -5403,7 +5425,7 @@ fn unclosed_interpolation() {
 fn text_after_a_cut_string_is_not_string_text() {
     check(
         indoc! {r#"
-            f("a
+            let x = f("a
               $x)
         "#},
         &expect![[r#"
@@ -5419,7 +5441,14 @@ fn text_after_a_cut_string_is_not_string_text() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -5436,8 +5465,8 @@ fn text_after_a_cut_string_is_not_string_text() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            lex error 15..16: this string must be closed with a matching quote on the same line
-            error 24..26: expected `,`, found a `$` variable
+            lex error 23..24: this string must be closed with a matching quote on the same line
+            error 32..34: expected `,`, found a `$` variable
         "#]],
     );
 }
@@ -7022,18 +7051,18 @@ fn errors_come_in_source_order() {
         [
             "error 13..17: `elif` must follow an `if` or `elif` block",
             "error 20..21: expected the end of the line, found a name",
-            "error 22..22: expected an indented block, found a name",
-            "error 35..36: positional arguments must come before named arguments",
-            "error 37..38: expected `,`, found a name",
-            "error 52..60: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
-            "error 57..58: expected `}`, found a name",
-            "error 65..72: a command must start with its name: put redirects after it, as in `echo hi > out`",
-            "error 70..71: expected `)`, found a name",
+            "error 22..22: expected an indented block, found `let`",
+            "error 43..44: positional arguments must come before named arguments",
+            "error 45..46: expected `,`, found a name",
+            "error 60..68: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
+            "error 65..66: expected `}`, found a name",
+            "error 73..80: a command must start with its name: put redirects after it, as in `echo hi > out`",
+            "error 78..79: expected `)`, found a name",
         ]
     "#]].assert_debug_eq(&diagnostics(
         indoc! {r#"
             elif a b
-            f(x = 1, y z)
+            let v = f(x = 1, y z)
             echo (a)"${b c}"
             > (a b) echo
         "#},
@@ -7457,10 +7486,10 @@ fn redirect_before_head() {
 fn bad_list_elements() {
     check(
         indoc! {"
-            f(a b)
+            let x = f(a b)
             let m = {a: 1 b: 2}
             let l = [1 2, 3]
-            f(a b(c, d), e)
+            let y = f(a b(c, d), e)
         "},
         &expect![[r#"
             SourceFile
@@ -7475,7 +7504,14 @@ fn bad_list_elements() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -7537,7 +7573,14 @@ fn bad_list_elements() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  ExprStmt
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -7561,10 +7604,10 @@ fn bad_list_elements() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 17..18: expected `,`, found a name
-            error 38..42: expected `,`, found a name
-            error 59..60: expected `,`, found a number
-            error 73..80: expected `,`, found a name
+            error 25..26: expected `,`, found a name
+            error 46..50: expected `,`, found a name
+            error 67..68: expected `,`, found a number
+            error 89..96: expected `,`, found a name
         "#]],
     );
 }
@@ -7707,7 +7750,7 @@ fn bad_param_keeps_its_close_paren() {
     check(
         indoc! {"
             fn f(1, b)
-                return b
+                b
         "},
         &expect![[r#"
             SourceFile
@@ -7740,12 +7783,10 @@ fn bad_param_keeps_its_close_paren() {
                           Ident "b"
                       RParen ")"
                     Newline "\n"
-                    Block
+                    BlockExpr
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         NameRef
                           Ident "b"
                         Newline "\n"
@@ -8037,24 +8078,24 @@ fn reserved_keywords_are_statement_keywords() {
 fn positional_after_named_only_where_an_operand_starts() {
     expect![[r#"
         [
-            "error 21..21: expected an expression, found `,`",
-            "error 24..25: positional arguments must come before named arguments",
+            "error 29..29: expected an expression, found `,`",
+            "error 32..33: positional arguments must come before named arguments",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, , b)\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, , b)\n"));
     expect![[r#"
         [
-            "lex error 22..23: this `]` doesn't close any open bracket",
+            "lex error 30..31: this `]` doesn't close any open bracket",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, ])\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, ])\n"));
     expect![[r#"
         [
-            "error 22..24: positional arguments must come before named arguments",
-            "error 26..31: positional arguments must come before named arguments",
+            "error 30..32: positional arguments must come before named arguments",
+            "error 34..39: positional arguments must come before named arguments",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, -b, not c)\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, -b, not c)\n"));
 }
 
 #[test]

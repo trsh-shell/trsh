@@ -20,9 +20,9 @@ use ustr::Ustr;
 
 use crate::hir::{
     Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
-    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
-    Stmt, StringPart, ValueRes, Word, WordPart,
+    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr, Literal,
+    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
 
@@ -295,6 +295,7 @@ impl<'hir> Visit<'hir> for Code {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
             Code::Block(block) => block.visit_with(cx, v),
+            Code::Expr(expr) => expr.visit_with(cx, v),
             Code::Extern(abi) => abi.visit_with(cx, v),
         }
     }
@@ -364,7 +365,6 @@ impl<'hir> Visit<'hir> for Stmt {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Expr(expr) => expr.visit_with(cx, v),
             Stmt::Command(line) => line.visit_with(cx, v),
             Stmt::If {
                 branches,
@@ -600,6 +600,10 @@ impl<'hir> Visit<'hir> for Expr {
                 then_branch.visit_with(cx, v)?;
                 else_branch.visit_with(cx, v)
             }
+            Expr::Block { lets, tail } => {
+                lets.visit_with(cx, v)?;
+                tail.visit_with(cx, v)
+            }
             Expr::Prefix { op: _, operand } => operand.visit_with(cx, v),
             Expr::Binary { lhs, op: _, rhs } => {
                 lhs.visit_with(cx, v)?;
@@ -630,6 +634,14 @@ impl<'hir> Visit<'hir> for Expr {
                 args.visit_with(cx, v)
             }
         }
+    }
+}
+
+impl<'hir> Visit<'hir> for LetExpr {
+    fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
+        let LetExpr { binding, value } = self;
+        binding.visit_with(cx, v)?;
+        value.visit_with(cx, v)
     }
 }
 

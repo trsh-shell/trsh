@@ -37,7 +37,6 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
     match stmt {
         Stmt::Let { .. } => &[NodeKind::LetStmt],
         Stmt::Set { .. } => &[NodeKind::SetStmt],
-        Stmt::Expr(_) => &[NodeKind::ExprStmt],
         Stmt::Command(_) => &[NodeKind::CommandStmt],
         Stmt::If { .. } => &[NodeKind::IfStmt],
         Stmt::For { .. } => &[NodeKind::ForStmt],
@@ -77,7 +76,12 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::List(_) => vec![node(NodeKind::ListExpr)],
         Expr::ListComp { .. } => vec![node(NodeKind::ListComp)],
         Expr::Map(_) => vec![node(NodeKind::MapExpr)],
-        Expr::If { .. } => vec![node(NodeKind::IfExpr)],
+        Expr::If { .. } => vec![
+            node(NodeKind::IfExpr),
+            node(NodeKind::IfBlockExpr),
+            node(NodeKind::ElifBlock),
+        ],
+        Expr::Block { .. } => vec![node(NodeKind::BlockExpr)],
         Expr::Prefix { .. } => vec![node(NodeKind::PrefixExpr)],
         Expr::Binary { .. } => vec![node(NodeKind::BinaryExpr)],
         Expr::Fallback { .. } => vec![node(NodeKind::FallbackExpr)],

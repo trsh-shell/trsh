@@ -29,7 +29,8 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
 ]));
 
 /// What an operand starts with, prefix operators included.
-const EXPR_START: TokenSet = ATOM_START.union(TokenSet::new(&[TokenKind::NotKw, TokenKind::Minus]));
+pub(super) const EXPR_START: TokenSet =
+    ATOM_START.union(TokenSet::new(&[TokenKind::NotKw, TokenKind::Minus]));
 
 /// What an element of a comma-separated list goes on from.
 const COMMA: TokenSet = TokenSet::new(&[TokenKind::Comma]);
@@ -795,7 +796,18 @@ const MAP_KEY_START: TokenSet = TokenSet::new(&[
 fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     let m = p.start();
     p.bump();
+    if_condition(p, stop);
+    if_branches(p, stop);
+    m.complete(p, NodeKind::IfExpr)
+}
+
+/// An `if`'s condition, which ends at `then` or a token in `stop`.
+pub(super) fn if_condition(p: &mut Parser, stop: TokenSet) {
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
+}
+
+/// The `ThenBranch` and `ElseBranch` of a one-line `if` expression, after its condition.
+pub(super) fn if_branches(p: &mut Parser, stop: TokenSet) {
     let then = p.start();
     p.expect(TokenKind::ThenKw, Expected::Then);
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
@@ -808,5 +820,4 @@ fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     } else {
         p.missing_piece(Expected::Else);
     }
-    m.complete(p, NodeKind::IfExpr)
 }

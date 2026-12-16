@@ -66,9 +66,9 @@ fn a_duplicate_definition_keeps_its_error() {
         cmd main
             echo hi
         fn f()
-            return 1
+            1
         fn f()
-            return 2
+            2
     "}));
     let duplicates: Vec<bool> = lowered
         .root()

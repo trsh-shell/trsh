@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use index_vec::{Idx, IndexVec};
 use trsh_diag::Diagnostics;
-use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind};
+use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind, World};
 
 use crate::token_set::TokenSet;
 use crate::{
@@ -48,7 +48,8 @@ index_vec::define_index_type! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Placement {
     Allowed,
-    Misplaced,
+    /// In the `Error` node of a run of lines, which stands for this error.
+    Misplaced(ErrorCause),
 }
 
 /// A construct the parser is inside of, that the lexer counts toward its nesting budget.
@@ -90,6 +91,9 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Whether the lines being parsed are ones their block doesn't allow.
     placement: Placement,
+    /// The world of the block being parsed, which decides what a line no statement keyword
+    /// leads is: the lexer's, as the lexer and the parser follow the same rule.
+    world: World,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
     open: IndexVec<OpenIdx, Reach>,
     /// The recursion level the parser is at.
@@ -229,6 +233,7 @@ impl Parser {
             last_error_node: None,
             nesting: Vec::new(),
             placement: Placement::Allowed,
+            world: World::Command,
             open: IndexVec::new(),
             level: Level {
                 depth: 1,
@@ -382,14 +387,33 @@ impl Parser {
         })
     }
 
-    /// Parses lines their block doesn't allow, which an `Error` node reported already.
-    pub(crate) fn misplaced<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
-        self.placed(Placement::Misplaced, parse)
+    /// Parses lines their block doesn't allow, in an `Error` node that stands for `cause`.
+    pub(crate) fn misplaced<T>(
+        &mut self,
+        cause: ErrorCause,
+        parse: impl FnOnce(&mut Parser) -> T,
+    ) -> T {
+        self.placed(Placement::Misplaced(cause), parse)
     }
 
     /// Whether the lines being parsed are ones their block doesn't allow.
     pub(crate) fn placement(&self) -> Placement {
         self.placement
+    }
+
+    /// The world of the block being parsed.
+    pub(crate) fn world(&self) -> World {
+        self.world
+    }
+
+    /// Parses the block under a header that opens `world`, as a `cmd` or a `fn` does: the
+    /// lexer lexed it in that world.
+    pub(crate) fn in_world<T>(&mut self, world: World, parse: impl FnOnce(&mut Parser) -> T) -> T {
+        let outer = std::mem::replace(&mut self.world, world);
+        let parsed = parse(self);
+        assert_eq!(self.world, world, "worlds are left innermost first");
+        self.world = outer;
+        parsed
     }
 
     fn placed<T>(&mut self, placement: Placement, parse: impl FnOnce(&mut Parser) -> T) -> T {

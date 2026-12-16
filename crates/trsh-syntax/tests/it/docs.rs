@@ -1654,12 +1654,10 @@ fn functions() {
                           Int "18"
                       RParen ")"
                     Newline "\n"
-                    Block
+                    BlockExpr
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         ListComp
                           LBracket "["
                           NameRef
@@ -1706,35 +1704,30 @@ fn functions() {
                         Name
                           Ident "stage"
                       RParen ")"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "trim"
+                      ArgList
+                        LParen "("
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Command
+                                CommandHead
+                                  Word
+                                    WordText "lookup-host"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  Var "$stage"
+                                  WordEnd ""
+                          RParen ")"
+                        RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
-                        CallExpr
-                          NameRef
-                            Ident "trim"
-                          ArgList
-                            LParen "("
-                            CommandSubst
-                              DollarParen "$("
-                              FallbackChain
-                                Pipeline
-                                  Command
-                                    CommandHead
-                                      Word
-                                        WordText "lookup-host"
-                                        WordEnd ""
-                                    Whitespace " "
-                                    Word
-                                      Var "$stage"
-                                      WordEnd ""
-                              RParen ")"
-                            RParen ")"
-                        Newline "\n"
-                      Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
                   LetStmt
@@ -1825,19 +1818,22 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ExprStmt
-                        CallExpr
-                          NameRef
-                            Ident "deploy_to"
-                          ArgList
-                            LParen "("
-                            NameRef
-                              Ident "h"
-                            Comma ","
-                            Whitespace " "
-                            NameRef
-                              Ident "stage"
-                            RParen ")"
+                      CommandStmt
+                        FallbackChain
+                          Pipeline
+                            Command
+                              CommandHead
+                                Word
+                                  WordText "deploy-to"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$h"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$stage"
+                                WordEnd ""
                         Newline "\n"
                       Dedent ""
                   TriviaNewline "\n"
@@ -1881,22 +1877,21 @@ fn script() {
                       Dedent ""
                   Dedent ""
               TriviaNewline "\n"
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "deploy_to"
-                ParamList
-                  LParen "("
-                  Param
-                    Name
-                      Ident "host"
-                  Comma ","
+                CmdName
+                  SigName "deploy-to"
+                  WordEnd ""
+                Whitespace " "
+                Signature
+                  PositionalParam
+                    SigName "host"
+                    WordEnd ""
                   Whitespace " "
-                  Param
-                    Name
-                      Ident "stage"
-                  RParen ")"
+                  PositionalParam
+                    SigName "stage"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""

@@ -6,7 +6,7 @@
 //! source       = 'source' word Newline             (a word written out, with no expansion)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
 //! stmt         = let | set | if | for | while | return | break | continue | cmd | fn
-//!              | default | extern | expr_stmt | command_stmt
+//!              | default | extern | command_stmt
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
@@ -15,7 +15,6 @@
 //! return       = 'return' expr? Newline
 //! break        = 'break' Newline
 //! continue     = 'continue' Newline
-//! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline
 //! command_line = pipeline ('||' pipeline)*          (always in a `FallbackChain`)
 //! if           = 'if' expr Newline block elif* else?
@@ -25,7 +24,13 @@
 //! while        = 'while' expr Newline block
 //! cmd          = 'cmd' cmd_name signature Newline block
 //! cmd_name     = SigName WordEnd
-//! fn           = 'fn' name param_list Newline block
+//! fn           = 'fn' name param_list ('=' expr Newline | Newline block_expr)
+//! block_expr   = Indent let_expr* expr_line Dedent | CutBlock   (in expression world)
+//! let_expr     = 'let' name '=' expr Newline
+//! expr_line    = (expr | if_block_expr) Newline
+//! if_block_expr = 'if' expr Newline block_expr elif_block* else_block
+//! elif_block   = 'elif' expr Newline block_expr
+//! else_block   = 'else' Newline block_expr
 //! default      = 'default' Newline block
 //! extern       = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
 //! abi          = DqString | SqString
@@ -92,7 +97,8 @@
 //! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
 //! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
-//! block of `fn`; the name and block of `cmd`; the name of what an `extern` declares, and its
+//! body of `fn`, a block expression or an expression after `=`; the value line of a block
+//! expression, and the `else` block of an indented `if` expression; the name and block of `cmd`; the name of what an `extern` declares, and its
 //! `fn`'s parameter list; a command's head and a redirect's target; every expression the
 //! grammar asks for, as an operand, an index, a condition, a value or a list element; a field
 //! name, a parameter's and a comprehension's name, a map entry's key and value, an `if`
@@ -115,8 +121,8 @@
 //! an error on its line, unless the lexer cut a bracket or string at the line's end, which may
 //! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
 //! never reported here: after a header it is in the header's node, and after any other line in
-//! the enclosing block's. An `extern` declaration, which has no block, takes a block under it
-//! into its own node, in an `Error` node: part of the error its line ended in, or else reported
+//! the enclosing block's. An `extern` declaration or a one-line `fn`, which has no block, takes a
+//! block under it into its own node, in an `Error` node: part of the error its line ended in, or else reported
 //! as a body it must not have.
 //!
 //! **Depth.** The grammar recurses through [`Parser::recurse`] at each command line and
@@ -140,9 +146,20 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
+//! **Worlds.** The lexer lexes a block in command world or expression world (see the token
+//! contract), and the parser tracks the same world with [`Parser::in_world`]: a `cmd`'s block
+//! and the block of a loop or `default` are in command world, a `fn`'s in expression world,
+//! and any other block in the world around it. In command world, a line a name followed by `(`
+//! starts is a call on a line of its own, parsed and reported: a call must be part of an
+//! expression. In expression world, a line no statement keyword leads is an expression, and
+//! `if` starts one; a line led by a name with something left after the expression is a
+//! command, reported. A block in expression world is a block expression, `let` lines then the
+//! line whose value it gives, whose `Missing` node stands for the error the block ends in, or
+//! for one reported over its last line; the lines after that one are one `Error` node.
+//!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
-//! definitions and `source` lines, a `cmd`'s block holds definitions and statements, and any
-//! other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! definitions and `source` lines, a `cmd`'s block holds definitions and statements, a block
+//! expression `let` lines and expressions, and any other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
@@ -160,7 +177,7 @@ mod def;
 mod expr;
 mod stmt;
 
-use trsh_lexer::{LexErrorId, TokenKind};
+use trsh_lexer::{LexErrorId, TokenKind, World};
 
 use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
@@ -195,9 +212,12 @@ enum Body {
     Cmd,
     /// The block of any other header: statements only.
     Other,
-    /// A block that is part of an error, under an orphan clause or a line that ended in one:
-    /// anything, as nothing more is reported there.
-    InError,
+    /// A block expression, in a `fn`: `let` lines, then the line that gives its value.
+    Expr,
+    /// A block that is part of this error, under an orphan clause or a line that ended in one:
+    /// anything, as nothing more is reported there. In expression world it is a block
+    /// expression, whose lines that aren't its own are part of the error too.
+    InError(ErrorCause),
 }
 
 /// A parsed statement: its node, and how it ended.
@@ -260,14 +280,33 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let lost = stmt::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        let (lost, kind) = match (body, p.world()) {
+            (Body::Expr, World::Expression) => {
+                (stmt::block_expr_lines(p, None), NodeKind::BlockExpr)
+            }
+            (Body::InError(cause), World::Expression) => {
+                (stmt::block_expr_lines(p, Some(cause)), NodeKind::BlockExpr)
+            }
+            (Body::File | Body::Cmd | Body::Other | Body::InError(_), World::Command) => {
+                (stmt::statements(p, body, at_block_end), NodeKind::Block)
+            }
+            (Body::Expr, World::Command)
+            | (Body::File | Body::Cmd | Body::Other, World::Expression) => {
+                panic!("a {body:?} block is in {:?} world", p.world())
+            }
+        };
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"
         );
-        m.complete(p, NodeKind::Block);
+        m.complete(p, kind);
         lost
     })
+}
+
+/// Whether the parser is at the end of a block's lines.
+fn at_block_end(p: &Parser) -> bool {
+    p.at(TokenKind::Dedent) || p.at_eof()
 }
 
 /// How a line ended.

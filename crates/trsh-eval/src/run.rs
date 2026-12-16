@@ -1,7 +1,7 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Block, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
+    Binding, BindingId, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
     DefKind, ExprId, File, FileId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
@@ -10,7 +10,6 @@ use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::stmt::Flow;
 use crate::validate::Valid;
-use crate::value::Value;
 
 /// Where a script's output goes.
 pub struct Io<'io> {
@@ -78,26 +77,13 @@ impl<'hir> Interp<'hir> {
         }
         let frame = Frame::main(main);
         let cx = self.def_cx(main, &frame);
-        match self.code(main) {
-            Code::Block(block) => {
-                let _value = self.run_block(cx, valid(block.as_ref()), io).await?;
-                Ok(())
-            }
+        let block = match self.code(main) {
+            Code::Block(block) => valid(block.as_ref()),
+            Code::Expr(_) => panic!("a `cmd`'s code is a block"),
             Code::Extern(_) => panic!("`cmd main` is defined in the script"),
-        }
-    }
-
-    /// Runs `block`, a definition's, in the frame of a call of it, to its end or a `return`:
-    /// gives the value returned, or `null` if none is.
-    pub(crate) async fn run_block(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        block: &'hir Block,
-        io: &mut Io<'_>,
-    ) -> Result<Value, RuntimeError> {
+        };
         match self.exec_block(cx, block, io).await? {
-            Flow::Next => Ok(Value::Null),
-            Flow::Return(value) => Ok(value),
+            Flow::Next | Flow::Return(_) => Ok(()),
             Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
         }
     }

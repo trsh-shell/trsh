@@ -2,7 +2,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use trsh_hir::{BinaryOp, Expr, ExprId, Literal, LogicOp, MapEntry, StringPart, ValueRes};
+use trsh_hir::{BinaryOp, Expr, ExprId, LetExpr, Literal, LogicOp, MapEntry, StringPart, ValueRes};
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
@@ -57,6 +57,7 @@ impl<'hir> Interp<'hir> {
                 self.eval_if(cx, *condition, *then_branch, *else_branch, io)
                     .await
             }
+            Expr::Block { lets, tail } => self.eval_block(cx, lets, *tail, io).await,
             Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand, io).await,
             Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs, io).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
@@ -87,6 +88,21 @@ impl<'hir> Interp<'hir> {
             else_branch
         };
         self.eval_expr(cx, branch, io).await
+    }
+
+    /// Declares each of `lets` in turn, then gives the value of `tail`.
+    async fn eval_block(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        lets: &'hir [LetExpr],
+        tail: ExprId,
+        io: &mut Io<'_>,
+    ) -> Result<Value, RuntimeError> {
+        for LetExpr { binding, value } in lets {
+            let value = self.eval_expr(cx, *value, io).await?;
+            self.declare(cx, *valid(binding.as_ref()), value);
+        }
+        self.eval_expr(cx, tail, io).await
     }
 
     /// The value of `expr`, a condition, which must be a bool.

@@ -81,7 +81,6 @@ impl<'t> Lowerer<'_> {
             let lowered = match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
-                ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
                 ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
                 ast::Stmt::For(stmt) => l.lower_for(stmt),
@@ -334,7 +333,6 @@ fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
         ast::Stmt::ExternLet(decl) => Some(ast::Definition::ExternLet(decl)),
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
-        | ast::Stmt::Expr(_)
         | ast::Stmt::Command(_)
         | ast::Stmt::If(_)
         | ast::Stmt::For(_)

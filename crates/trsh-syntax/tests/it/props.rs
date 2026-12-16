@@ -400,13 +400,13 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
     use TokenKind as T;
     match kind {
         NodeKind::SourceFile => &[T::CutBlock],
-        NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
-        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::Block | NodeKind::BlockExpr => &[T::Indent, T::Dedent, T::CutBlock],
+        NodeKind::LetStmt | NodeKind::LetExpr => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
-        NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
-        NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
-        NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
-        NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],
+        NodeKind::CommandStmt | NodeKind::ExprLine => &[T::Newline],
+        NodeKind::IfStmt | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::ElifClause | NodeKind::ElifBlock => &[T::ElifKw, T::Newline, T::CutBlock],
+        NodeKind::ElseClause | NodeKind::ElseBlock => &[T::ElseKw, T::Newline, T::CutBlock],
         NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
         NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
         NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
@@ -414,7 +414,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
         NodeKind::SourceStmt => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
-        NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
+        NodeKind::FnDef => &[T::FnKw, T::Eq, T::Newline, T::CutBlock],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
         NodeKind::ExternCmd => &[T::ExternKw, T::CmdKw, T::Newline],
         NodeKind::ExternFn => &[T::ExternKw, T::FnKw, T::Newline],
@@ -640,7 +640,34 @@ continue
     echo
 ",
     r"fn f(= 1, a, b = , c = 2)
-    return
+    a
+",
+    r"return 1
+",
+    r"fn f(x) = x
+fn g(x) =
+fn h(x)
+    let y = x
+    let
+    let z =
+    y
+fn k(x)
+    let y = x
+",
+    r"fn f(x)
+    if x
+        1
+    elif x
+        2
+    else
+        3
+fn g(x)
+    if
+    elif
+    else
+fn h(x)
+    if x
+        1
 ",
     r"A=1 >f cmd
 ",

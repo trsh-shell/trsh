@@ -134,7 +134,7 @@ fn unset_is_a_command() {
 }
 
 #[test]
-fn expr_stmt_call() {
+fn a_call_line_in_a_cmd_is_an_error() {
     check(
         "print(x, sep = \", \")\n",
         &expect![[r#"
@@ -150,7 +150,7 @@ fn expr_stmt_call() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  Error -> parse error 0
                     CallExpr
                       NameRef
                         Ident "print"
@@ -173,28 +173,33 @@ fn expr_stmt_call() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
+            error 13..33: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`
         "#]],
     );
 }
 
 #[test]
-fn expr_stmt_chained() {
-    check(
-        "f(x).y[0]\n",
+fn expr_line_chained() {
+    check_file(
+        "fn g(x)\n    f(x).y[0]\n",
         &expect![[r#"
             SourceFile
-              CmdDef
-                CmdKw "cmd"
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                CmdName
-                  SigName "main"
-                  WordEnd ""
-                Signature
+                Name
+                  Ident "g"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
                 Newline "\n"
-                Block
+                BlockExpr
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  ExprLine
                     IndexExpr
                       FieldExpr
                         CallExpr
@@ -455,9 +460,9 @@ fn while_stmt() {
 fn return_with_and_without_value() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return
-            fn g()
+            cmd g
                 return 1
         "},
         &expect![[r#"
@@ -473,14 +478,13 @@ fn return_with_and_without_value() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  FnDef
-                    FnKw "fn"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    Name
-                      Ident "f"
-                    ParamList
-                      LParen "("
-                      RParen ")"
+                    CmdName
+                      SigName "f"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
                     Block
                       Indent ""
@@ -490,14 +494,13 @@ fn return_with_and_without_value() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  FnDef
-                    FnKw "fn"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    Name
-                      Ident "g"
-                    ParamList
-                      LParen "("
-                      RParen ")"
+                    CmdName
+                      SigName "g"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
                     Block
                       Indent ""

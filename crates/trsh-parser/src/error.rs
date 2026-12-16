@@ -35,6 +35,24 @@ pub enum ParseErrorKind {
     BooleanFallback,
     /// `set` of something other than a name, field or index.
     InvalidAssignTarget,
+    /// A line in command world led by a call, as `f(x)`: a call must be part of an expression.
+    CallStatement,
+    /// A line in a `fn` that reads as a command: a name, then more that isn't an operator.
+    CommandInFn,
+    /// `return` in a `fn`, which gives the value of its block's last line.
+    ReturnInFn,
+    /// `set` in a `fn`, which binds new values with `let` instead.
+    SetInFn,
+    /// `for` or `while` in a `fn`, which loops with comprehensions and recursion instead.
+    LoopInFn { keyword: StmtKeyword },
+    /// `break`, `continue` or `default` in a `fn`.
+    StatementInFn { keyword: StmtKeyword },
+    /// A block in a `fn` with no line that gives its value: only `let` lines.
+    BlockWithoutValue,
+    /// A line after the one that gives a block's value, in a `fn`.
+    ValueNotLast,
+    /// An indented `if` expression without an `else` block.
+    IfWithoutElse,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
     SliceStep,
     /// `elif`/`else` with no statement to attach to.
@@ -195,6 +213,37 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::InvalidAssignTarget => {
                 f.write_str("the target must be a name, a field or an index")
             }
+            ParseErrorKind::CallStatement => f.write_str(
+                "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
+            ),
+            ParseErrorKind::CommandInFn => f.write_str(
+                "a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions",
+            ),
+            ParseErrorKind::ReturnInFn => f.write_str(
+                "a `fn` must not `return`: it gives the value of its block's last line",
+            ),
+            ParseErrorKind::SetInFn => f.write_str(
+                "a `fn` must not `set` a variable: bind the new value to a name with `let`",
+            ),
+            ParseErrorKind::LoopInFn { keyword } => write!(
+                f,
+                "a `fn` must not loop with {}: use a comprehension, as in `[f(x) for x in xs]`, or recursion",
+                keyword.kind().describe()
+            ),
+            ParseErrorKind::StatementInFn { keyword } => write!(
+                f,
+                "{} must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives",
+                keyword.kind().describe()
+            ),
+            ParseErrorKind::BlockWithoutValue => f.write_str(
+                "a block in a `fn` must end with an expression: the value the block gives",
+            ),
+            ParseErrorKind::ValueNotLast => f.write_str(
+                "the expression whose value a block gives must be its last line: nothing may follow it",
+            ),
+            ParseErrorKind::IfWithoutElse => f.write_str(
+                "an `if` expression must have an `else` block: it gives a value whichever way the condition goes",
+            ),
             ParseErrorKind::SliceStep => f.write_str(
                 "a slice must not have a step: it takes a start and an end, as in `xs[1:3]`",
             ),

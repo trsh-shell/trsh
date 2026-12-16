@@ -213,7 +213,7 @@ impl<'t> Lowerer<'_> {
     fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> DefId {
         self.lower_def(def.syntax(), local, |l| {
             let params = l.lower_fn_params(def.params());
-            (params, Code::Block(l.lower_block(def.block())))
+            (params, Code::Expr(l.lower_required_expr(def.body())))
         })
     }
 

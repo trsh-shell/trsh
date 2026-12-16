@@ -104,7 +104,7 @@ fn is_builtin(file: &File, def: &Def) -> bool {
         Code::Extern(abi) => match valid(abi.as_ref()) {
             Abi::Builtin => true,
         },
-        Code::Block(_) => false,
+        Code::Block(_) | Code::Expr(_) => false,
     }
 }
 

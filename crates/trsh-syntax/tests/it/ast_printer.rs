@@ -105,7 +105,6 @@ impl<'t> Printer<'t> {
             NodeKind::Block => self.block(view(node)),
             NodeKind::LetStmt
             | NodeKind::SetStmt
-            | NodeKind::ExprStmt
             | NodeKind::CommandStmt
             | NodeKind::IfStmt
             | NodeKind::ForStmt
@@ -119,6 +118,10 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.stmt(view(node)),
+            NodeKind::LetExpr => self.let_expr(view(node)),
+            NodeKind::ExprLine => self.expr_line(view(node)),
+            NodeKind::ElifBlock => self.elif_block(view(node)),
+            NodeKind::ElseBlock => self.else_block(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
             NodeKind::Place => self.place(view(node)),
@@ -162,7 +165,9 @@ impl<'t> Printer<'t> {
             | NodeKind::IndexExpr
             | NodeKind::SliceExpr
             | NodeKind::CallExpr
-            | NodeKind::IfExpr => self.expr(view(node)),
+            | NodeKind::IfExpr
+            | NodeKind::BlockExpr
+            | NodeKind::IfBlockExpr => self.expr(view(node)),
             NodeKind::CompFor | NodeKind::CompIf => self.comp_clause(view(node)),
             NodeKind::MapEntry => self.map_entry(view(node)),
             NodeKind::MapKey => self.map_key(view(node)),
@@ -357,9 +362,6 @@ impl<'t> Printer<'t> {
                 p.required("place", stmt.place(), Self::place);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
-                p.part("expr", stmt.expr(), Self::expr);
-            }),
             ast::Stmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
                 p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
@@ -471,7 +473,7 @@ impl<'t> Printer<'t> {
         self.node(def, "FnDef", |p| {
             p.required("name", def.name(), Self::name);
             p.required("params", def.params(), Self::param_list);
-            p.required("block", def.block(), Self::block);
+            p.required("body", def.body(), Self::expr);
         });
     }
 
@@ -692,6 +694,8 @@ impl<'t> Printer<'t> {
             ast::Expr::ListComp(comp) => self.list_comp(comp),
             ast::Expr::Map(map) => self.map_expr(map),
             ast::Expr::If(expr) => self.if_expr(expr),
+            ast::Expr::Block(block) => self.block_expr(block),
+            ast::Expr::IfBlock(expr) => self.if_block_expr(expr),
             ast::Expr::Prefix(expr) => self.node(expr, "PrefixExpr", |p| {
                 p.part("op", expr.op(), Self::token_of);
                 p.required("operand", expr.operand(), Self::expr);
@@ -771,6 +775,48 @@ impl<'t> Printer<'t> {
             p.required("condition", expr.condition(), Self::expr);
             p.part("then_branch", expr.then_branch(), Self::then_branch);
             p.required("else_branch", expr.else_branch(), Self::else_branch);
+        });
+    }
+
+    fn block_expr(&mut self, block: ast::BlockExpr<'t>) {
+        self.node(block, "BlockExpr", |p| {
+            p.many("lets", block.lets(), Self::let_expr);
+            p.required("value", block.value(), Self::expr_line);
+        });
+    }
+
+    fn let_expr(&mut self, line: ast::LetExpr<'t>) {
+        self.node(line, "LetExpr", |p| {
+            p.required("name", line.name(), Self::name);
+            p.required("value", line.value(), Self::expr);
+        });
+    }
+
+    fn expr_line(&mut self, line: ast::ExprLine<'t>) {
+        self.inline(line, "ExprLine", |p| {
+            p.part("expr", line.expr(), Self::expr);
+        });
+    }
+
+    fn if_block_expr(&mut self, expr: ast::IfBlockExpr<'t>) {
+        self.node(expr, "IfBlockExpr", |p| {
+            p.required("condition", expr.condition(), Self::expr);
+            p.required("block", expr.block(), Self::block_expr);
+            p.many("elif_blocks", expr.elif_blocks(), Self::elif_block);
+            p.required("else_block", expr.else_block(), Self::else_block);
+        });
+    }
+
+    fn elif_block(&mut self, block: ast::ElifBlock<'t>) {
+        self.node(block, "ElifBlock", |p| {
+            p.required("condition", block.condition(), Self::expr);
+            p.required("block", block.block(), Self::block_expr);
+        });
+    }
+
+    fn else_block(&mut self, block: ast::ElseBlock<'t>) {
+        self.inline(block, "ElseBlock", |p| {
+            p.required("block", block.block(), Self::block_expr);
         });
     }
 

@@ -136,19 +136,19 @@ fn for_iterable_sees_the_outer_name() {
 fn while_and_return() {
     check(
         indoc! {"
-            fn f(n)
-                while n > 0
-                    set n = n - 1
-                return
-                return n
+            let n = 3
+            while n > 0
+                set n = n - 1
+            return
+            return n
         "},
         &expect![[r"
             cmd main@d0
-                fn f@d1(n#0)
-                    while (n#0 > 0)
-                        set n#0 = (n#0 - 1)
-                    return
-                    return n#0
+                let n#0 = 3
+                while (n#0 > 0)
+                    set n#0 = (n#0 - 1)
+                return
+                return n#0
         "]],
     );
 }
@@ -176,7 +176,7 @@ fn default_at_the_top_level() {
 }
 
 #[test]
-fn expr_stmt() {
+fn a_call_line_is_reported_and_not_lowered() {
     check(
         indoc! {"
             let xs = [1]
@@ -185,7 +185,7 @@ fn expr_stmt() {
         &expect![[r"
             cmd main@d0
                 let xs#0 = [1]
-                len@prelude(xs#0)
+            main.trsh: error 30..37: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`
         "]],
     );
 }
@@ -472,6 +472,7 @@ fn break_and_continue_in_a_definition_in_a_loop_are_never_lowered() {
             cmd main@d0
                 for x#0 in [1]
             main.trsh: error 34..36: a definition must be at the top level or directly in a `cmd`, not in another block
+            main.trsh: error 53..58: `break` must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives
         "]],
     );
 }

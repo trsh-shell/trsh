@@ -1,8 +1,8 @@
-use trsh_lexer::TokenKind;
+use trsh_lexer::{TokenKind, World};
 
 use super::command::{self, WORD_PART};
 use super::{
-    Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name,
+    Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name, stmt,
 };
 use crate::parser::{CompletedMarker, Marker, Parser, Placement, Progress};
 use crate::token_set::TokenSet;
@@ -12,7 +12,7 @@ use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     cmd_header(p);
-    let outcome = block_after_header(p, Body::Cmd);
+    let outcome = p.in_world(World::Command, |p| block_after_header(p, Body::Cmd));
     Stmt::new(p, m, NodeKind::CmdDef, outcome)
 }
 
@@ -30,12 +30,22 @@ fn cmd_header(p: &mut Parser) {
     signature(p);
 }
 
-/// `fn name(params)` block
+/// `fn name(params)` and its body, in expression world.
 pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     fn_header(p);
-    let outcome = block_after_header(p, Body::Other);
+    let outcome = p.in_world(World::Expression, fn_body);
     Stmt::new(p, m, NodeKind::FnDef, outcome)
+}
+
+/// A `fn`'s body: `= expr` on its line, or a block expression under it.
+fn fn_body(p: &mut Parser) -> Outcome {
+    if !p.eat(TokenKind::Eq) {
+        return block_after_header(p, Body::Expr);
+    }
+    expr::expr(p);
+    let line = line_end(p);
+    block_under_line(p, line, ParseErrorKind::UnexpectedIndent)
 }
 
 /// `fn name(params)`
@@ -111,27 +121,33 @@ fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> Stmt {
     }
 }
 
-/// Ends an `extern` declaration's line. A block under it is inside the declaration, in an
-/// `Error` node: part of the line's error if it ended in one, and otherwise the block it must
-/// not have, reported at the block's indentation. Either way the declaration keeps its name.
-/// On a line its block doesn't allow, a block under a clean line is left to the run of such
-/// lines, whose error it is part of.
+/// Ends an `extern` declaration's line, and takes a block under it (see [`block_under_line`]).
+/// Either way the declaration keeps its name.
 fn extern_end(p: &mut Parser) -> Outcome {
     let line = line_end(p);
+    block_under_line(p, line, ParseErrorKind::ExternWithBlock)
+}
+
+/// After a line that opens no block, as an `extern` declaration's or a one-line `fn`'s, takes
+/// a block under it into the line's node, in an `Error` node: part of the error the line ended
+/// in, or else reported as `unexpected` at the block's indentation. The lexer lexed the block
+/// in the world the line opens, so the line's construct parses it. On a line its block doesn't
+/// allow, a block under a clean line is part of the error of the run of such lines, and reports
+/// nothing.
+fn block_under_line(p: &mut Parser, line: LineEnd, unexpected: ParseErrorKind) -> Outcome {
     if !p.at(TokenKind::Indent) {
         return line.outcome();
     }
     let cause = match (line, p.placement()) {
-        (LineEnd::Clean, Placement::Misplaced) => return Outcome::Clean,
+        (LineEnd::Clean, Placement::Misplaced(cause)) | (LineEnd::Error(cause), _) => cause,
         (LineEnd::Clean, Placement::Allowed) => {
             let range = p.indentation_before(1);
-            ErrorCause::Parse(p.error(range, ParseErrorKind::ExternWithBlock))
+            ErrorCause::Parse(p.error(range, unexpected))
         }
-        (LineEnd::Error(cause), _) => cause,
         (LineEnd::Cut(cut), _) => ErrorCause::Lex(cut),
     };
     let m = p.start();
-    block(p, Body::InError);
+    block(p, Body::InError(cause));
     m.complete_error(p, cause);
     Outcome::Clean
 }
@@ -140,7 +156,7 @@ fn extern_end(p: &mut Parser) -> Outcome {
 pub(super) fn default_block(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    let outcome = block_after_header(p, Body::Other);
+    let outcome = stmt::statement_block(p);
     Stmt::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 

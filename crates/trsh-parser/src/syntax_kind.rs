@@ -31,11 +31,26 @@ pub enum NodeKind {
     /// `Indent` statements `Dedent`.
     Block,
 
+    // Expression world, a `fn`'s block. A `LetExpr` and an `ExprLine` of one line end with
+    // its `Newline`; an `IfBlockExpr` ends with its last block's `Dedent`.
+    /// `Indent`, `LetExpr`s, then the `ExprLine` whose value it gives, then `Dedent`.
+    BlockExpr,
+    /// `let name = expr` in a block expression: its name is in scope in the lines after it.
+    LetExpr,
+    /// A line that gives a value: an expression and its `Newline`, or an `IfBlockExpr`.
+    ExprLine,
+    /// `if`, the condition, its `Newline` and a `BlockExpr`, then `ElifBlock`s and an
+    /// `ElseBlock`.
+    IfBlockExpr,
+    /// `elif`, the condition, its `Newline` and a `BlockExpr`.
+    ElifBlock,
+    /// `else`, its `Newline` and a `BlockExpr`.
+    ElseBlock,
+
     // Statements. A simple statement ends with its `Newline`. A compound statement's header
     // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
     LetStmt,
     SetStmt,
-    ExprStmt,
     CommandStmt,
     IfStmt,
     ElifClause,

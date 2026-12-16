@@ -1,5 +1,5 @@
 //! Calls of `fn`s. A call evaluates its arguments left to right in the caller's frame, then
-//! runs the `fn` in a frame of its own, linked to the frame of the call of the `cmd` around
+//! evaluates the `fn`'s body in a frame of its own, linked to the frame of the call of the `cmd` around
 //! the `fn`, if there is one. That frame declares each parameter in order: as the argument
 //! that passes it, or else as its default, evaluated in the new frame, so a default can use
 //! the parameters before it.
@@ -55,7 +55,8 @@ impl<'hir> Interp<'hir> {
         let callee_cx = self.def_cx(callee, &frame);
         let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
         match self.code(callee) {
-            Code::Block(block) => self.run_block(callee_cx, valid(block.as_ref()), io).await,
+            Code::Expr(body) => self.eval_expr(callee_cx, *body, io).await,
+            Code::Block(_) => panic!("a `fn`'s code is an expression"),
             Code::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self.call_builtin(cx, call, callee, &bound),
             },

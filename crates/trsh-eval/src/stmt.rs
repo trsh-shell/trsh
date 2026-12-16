@@ -22,8 +22,7 @@ pub(crate) enum Flow {
     /// Out of the statements around, up to the innermost loop, which the jump leaves or
     /// restarts.
     Jump(Jump),
-    /// Out of the statements and loops around, up to the call that runs them, which gives the
-    /// value.
+    /// Out of the statements and loops around, to the end of the `cmd`'s block.
     Return(Value),
 }
 
@@ -74,10 +73,6 @@ impl<'hir> Interp<'hir> {
                 Ok(Flow::Next)
             }
             Stmt::Def(_) => Ok(Flow::Next),
-            Stmt::Expr(expr) => {
-                let _discarded = self.eval_expr(cx, *expr, io).await?;
-                Ok(Flow::Next)
-            }
             Stmt::If {
                 branches,
                 else_block,

@@ -217,7 +217,8 @@ fn a_walk_visits_in_source_order() {
         cmd main --dry-run
             let xs = [1, $nope]
             fn f(a = 1)
-                return a
+                let b = a
+                b
             for x in xs
                 echo "$x" (f(x)) >out
             set xs[0] = 2
@@ -230,9 +231,12 @@ fn a_walk_visits_in_source_order() {
           binding 2
           Expr(0)
         body 0
-          Stmt(0)
+          Expr(3)
+            binding 3
             Expr(1)
               binding 2
+            Expr(2)
+              binding 3
         body 1
           Stmt(0)
             binding 1
@@ -242,7 +246,7 @@ fn a_walk_visits_in_source_order() {
                 error
           Stmt(1)
           Stmt(3)
-            binding 3
+            binding 4
             Expr(3)
               binding 1
             Stmt(2)
@@ -250,11 +254,11 @@ fn a_walk_visits_in_source_order() {
                 Arg(0)
                 Arg(1)
                   Expr(4)
-                    binding 3
+                    binding 4
                 Arg(2)
                   Expr(6)
                     Expr(5)
-                      binding 3
+                      binding 4
                 Arg(3)
           Stmt(4)
             Place(1)

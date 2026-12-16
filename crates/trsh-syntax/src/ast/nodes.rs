@@ -41,7 +41,6 @@ ast! {
     enum Stmt {
         Let(LetStmt),
         Set(SetStmt),
-        Expr(ExprStmt),
         Command(CommandStmt),
         If(IfStmt),
         For(ForStmt),
@@ -75,11 +74,6 @@ ast! {
     struct SetStmt {
         place: Required<Place>,
         value: Required<Expr>,
-    }
-
-    /// A line starting with `name(`: an expression, a function call, run for its effects.
-    struct ExprStmt {
-        expr: Expr,
     }
 
     /// A line that is a command line.
@@ -192,11 +186,12 @@ ast! {
         name: token(SigName),
     }
 
-    /// `fn name(params)` and its block: defines a function.
+    /// `fn name(params)` and its body: defines a function, which gives the body's value.
     struct FnDef {
         name: Required<Name>,
         params: Required<ParamList>,
-        block: Required<Block>,
+        /// A `BlockExpr` under the line, or the expression after `=` on it.
+        body: Required<Expr>,
     }
 
     /// `default` and its block: what a `cmd` runs when no subcommand is given.
@@ -441,6 +436,47 @@ ast! {
         text: Option<token(StrText)>,
     }
 
+    // Expression world: a `fn`'s block.
+
+    /// An indented block in a `fn`, a scope: `let` lines, then the line whose value the block
+    /// gives.
+    struct BlockExpr {
+        lets: Many<LetExpr>,
+        value: Required<ExprLine>,
+    }
+
+    /// `let name = value` in a block expression: its name is in scope in the lines after it.
+    struct LetExpr {
+        /// The variable it declares.
+        name: Required<Name>,
+        value: Required<Expr>,
+    }
+
+    /// A line that gives a value: an expression, or an indented `if` expression.
+    struct ExprLine {
+        expr: Expr,
+    }
+
+    /// `if condition` and its block, then `elif` blocks and an `else` block: the value of the
+    /// block whose condition holds first, or of the `else` block.
+    struct IfBlockExpr {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+        elif_blocks: Many<ElifBlock>,
+        else_block: Required<ElseBlock>,
+    }
+
+    /// `elif condition` and its block, in an indented `if` expression.
+    struct ElifBlock {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+    }
+
+    /// `else` and its block, in an indented `if` expression.
+    struct ElseBlock {
+        block: Required<BlockExpr>,
+    }
+
     // Expressions.
 
     /// An expression.
@@ -459,6 +495,10 @@ ast! {
         ListComp(ListComp),
         Map(MapExpr),
         If(IfExpr),
+        /// An indented block in a `fn`.
+        Block(BlockExpr),
+        /// An indented `if` expression, in a `fn`.
+        IfBlock(IfBlockExpr),
         Prefix(PrefixExpr),
         Binary(BinaryExpr),
         Fallback(FallbackExpr),

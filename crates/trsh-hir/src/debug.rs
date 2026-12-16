@@ -22,9 +22,9 @@ use ustr::Ustr;
 use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
-    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
-    Stmt, StringPart, ValueRes, Word, WordPart,
+    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr, Literal,
+    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
 use crate::visit::{Cx, Visit, Visitor};
@@ -109,6 +109,10 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             }
             | BodyKind::Default { block, .. } => self.block(cx, block),
             BodyKind::Def {
+                code: Code::Expr(expr),
+                ..
+            } => self.fn_body(cx, *expr),
+            BodyKind::Def {
                 code: Code::Extern(_),
                 ..
             } => ControlFlow::Continue(()),
@@ -119,7 +123,6 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         match &cx.body().stmts[id] {
             Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
             Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
-            Stmt::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
             Stmt::Command(line) => self.line(|v| v.command_line(cx, line)),
             Stmt::If {
                 branches,
@@ -154,6 +157,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
                 then_branch,
                 else_branch,
             } => self.if_expr(cx, *condition, *then_branch, *else_branch),
+            Expr::Block { lets, tail } => self.block_expr(cx, lets, *tail),
             Expr::Prefix { op, operand } => self.prefix(cx, *op, *operand),
             Expr::Binary { lhs, op, rhs } => self.binary(cx, *lhs, *op, *rhs),
             Expr::Fallback { value, fallback } => self.fallback(cx, *value, *fallback),
@@ -443,6 +447,14 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             Ok(binding) => self.visit_binding(cx, binding),
             Err(error) => self.visit_error(cx, error),
         }
+    }
+
+    /// A `fn`'s body, the expression it gives, on a line one level deeper.
+    fn fn_body(&mut self, cx: Cx<'hir>, expr: ExprId) -> Flow {
+        self.indent += 1;
+        let flow = self.line(|v| v.visit_expr(cx, expr));
+        self.indent -= 1;
+        flow
     }
 
     // Statements.
@@ -763,6 +775,17 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         out!(self, " else ");
         self.visit_expr(cx, else_branch)?;
         self.write(format_args!(")"))
+    }
+
+    /// `{ let a = …; let b = …; tail }`, on one line.
+    fn block_expr(&mut self, cx: Cx<'hir>, lets: &'hir [LetExpr], tail: ExprId) -> Flow {
+        out!(self, "{{ ");
+        for line in lets {
+            self.let_stmt(cx, line.binding, line.value)?;
+            out!(self, "; ");
+        }
+        self.visit_expr(cx, tail)?;
+        self.write(format_args!(" }}"))
     }
 
     fn prefix(&mut self, cx: Cx<'hir>, op: PrefixOpKind, operand: ExprId) -> Flow {

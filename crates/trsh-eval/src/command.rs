@@ -61,6 +61,7 @@ impl<'hir> Interp<'hir> {
                     .map_err(|kind| RuntimeError::new(kind, cx.command_span(id))),
             },
             Code::Block(_) => todo!("a call of a `cmd`"),
+            Code::Expr(_) => panic!("a `cmd`'s code is a block"),
         }
     }
 
