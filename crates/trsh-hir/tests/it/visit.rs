@@ -241,11 +241,11 @@ fn a_walk_visits_in_source_order() {
               Expr(1)
                 error
           Stmt(1)
-          Stmt(3)
+          Stmt(2)
             binding 3
             Expr(3)
               binding 1
-            Stmt(2)
+            Stmt(3)
               Command(0)
                 Arg(0)
                 Arg(1)

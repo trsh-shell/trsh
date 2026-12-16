@@ -205,7 +205,9 @@ impl SlotKind {
 /// A body being lowered: its arenas, and where each entry came from.
 #[derive(Default)]
 struct OpenBody {
-    stmts: IndexVec<StmtId, Stmt>,
+    /// Each statement, from when its id is taken, before its parts are lowered, until it is
+    /// lowered.
+    stmts: IndexVec<StmtId, Option<Stmt>>,
     exprs: IndexVec<ExprId, Expr>,
     commands: IndexVec<CommandId, Command>,
     args: IndexVec<ArgId, Arg>,
@@ -349,9 +351,20 @@ impl<'t, 'p> Lowerer<'p> {
         self.open.last_mut().expect("lowering is inside a body")
     }
 
-    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
+    /// Takes the next statement id, then runs `f` to lower the statement with it, so a
+    /// statement's id comes before those of the statements in its blocks.
+    fn with_stmt<'a>(
+        &mut self,
+        from: impl Into<SyntaxElement<'a>>,
+        f: impl FnOnce(&mut Self, StmtId) -> Stmt,
+    ) -> StmtId {
         let body = self.body();
-        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
+        let id = alloc(&mut body.stmts, &mut body.map.stmts, None, from);
+        let stmt = f(self, id);
+        let slot = &mut self.body().stmts[id];
+        assert!(slot.is_none(), "a statement is lowered once");
+        *slot = Some(stmt);
+        id
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -520,7 +533,11 @@ impl OpenBody {
         }
         let body = Body {
             kind,
-            stmts: self.stmts,
+            stmts: self
+                .stmts
+                .into_iter()
+                .map(|stmt| stmt.expect("every statement is lowered"))
+                .collect(),
             exprs: self.exprs,
             commands: self.commands,
             args: self.args,

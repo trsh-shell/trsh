@@ -77,7 +77,7 @@ impl<'t> Lowerer<'_> {
 
     fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
         self.nested(|l| {
-            let lowered = match stmt {
+            l.with_stmt(stmt.syntax(), |l, _| match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
                 ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
@@ -103,8 +103,7 @@ impl<'t> Lowerer<'_> {
                     Stmt::Def(l.lower_local_def(ast::Definition::ExternLet(decl)))
                 }
                 ast::Stmt::Default(block) => l.lower_default(block),
-            };
-            l.alloc_stmt(lowered, stmt.syntax())
+            })
         })
     }
 
