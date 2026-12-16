@@ -4,6 +4,7 @@
 mod arithmetic;
 mod common;
 mod comparison;
+mod conditionals;
 mod equality;
 mod format;
 mod indexing;

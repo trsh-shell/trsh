@@ -7,7 +7,7 @@ use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
 use crate::access::{self, AccessPart};
-use crate::error::{Operator, RuntimeError};
+use crate::error::{Operator, RuntimeError, RuntimeErrorKind};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, no_error, valid};
@@ -40,7 +40,14 @@ impl<'hir> Interp<'hir> {
             Expr::Err(error) => no_error(*error),
             Expr::Subst(_) => todo!("`$(…)`"),
             Expr::ListComp { .. } => todo!("a list comprehension"),
-            Expr::If { .. } => todo!("an `if` expression"),
+            Expr::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                self.eval_if(cx, *condition, *then_branch, *else_branch)
+                    .await
+            }
             Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand).await,
             Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
@@ -50,6 +57,41 @@ impl<'hir> Interp<'hir> {
             }
             Expr::Index { base, index } => self.eval_index(cx, *base, *index).await,
             Expr::Call { .. } => todo!("a `fn` call"),
+        }
+    }
+
+    async fn eval_if(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        condition: ExprId,
+        then_branch: ExprId,
+        else_branch: ExprId,
+    ) -> Result<Value, RuntimeError> {
+        let branch = if self.eval_condition(cx, condition).await? {
+            then_branch
+        } else {
+            else_branch
+        };
+        self.eval_expr(cx, branch).await
+    }
+
+    /// The value of `expr`, a condition, which must be a bool.
+    pub(crate) async fn eval_condition(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+    ) -> Result<bool, RuntimeError> {
+        match self.eval_expr(cx, expr).await? {
+            Value::Bool(b) => Ok(b),
+            value @ (Value::Str(_)
+            | Value::Num(_)
+            | Value::Null
+            | Value::List(_)
+            | Value::Map(_)
+            | Value::Bytes(_)) => Err(RuntimeError::new(
+                RuntimeErrorKind::ConditionNotBool(value.kind()),
+                cx.expr_span(expr),
+            )),
         }
     }
 

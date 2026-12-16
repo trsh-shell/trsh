@@ -52,6 +52,8 @@ pub enum RuntimeErrorKind {
     IntOverflow(Operator),
     /// `/`, `//` or `%` by zero.
     DivisionByZero(ArithOp),
+    /// An `if`, `elif` or `while` condition that is not a bool.
+    ConditionNotBool(ValueKind),
     /// A field read from a value that is not a map.
     NoFields(ValueKind),
     /// An index into a value that is neither a list nor a map.
@@ -128,6 +130,7 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::IntOverflow(op) => {
                 write!(f, "`{op}` overflows: an int must fit in 64 bits")
             }
+            RuntimeErrorKind::ConditionNotBool(found) => write_condition_not_bool(f, *found),
             RuntimeErrorKind::NoFields(found) => {
                 write!(f, "a field must be read from a map, not {found}")
             }
@@ -167,6 +170,16 @@ fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Re
             f.write_str(": quote it to format it as text")
         }
         ValueKind::Str | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(f, "a condition must be a bool, not {found}")?;
+    match found {
+        ValueKind::Str | ValueKind::List | ValueKind::Map => {
+            f.write_str(": test its length, as `len(xs) > 0`")
+        }
+        ValueKind::Num | ValueKind::Bool | ValueKind::Null | ValueKind::Bytes => Ok(()),
     }
 }
 
@@ -233,6 +246,7 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::IntOverflow(_)
             | RuntimeErrorKind::DivisionByZero(_)
             | RuntimeErrorKind::NeedleNotString { .. }
+            | RuntimeErrorKind::ConditionNotBool(_)
             | RuntimeErrorKind::NoFields(_)
             | RuntimeErrorKind::NotIndexable(_)
             | RuntimeErrorKind::ListIndexNotInt(_)
