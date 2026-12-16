@@ -16,15 +16,15 @@ use std::fmt;
 use std::ops::ControlFlow;
 
 use trsh_diag::ErrorEmitted;
-use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
+use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry, Param, Pipeline,
-    Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StringPart,
-    ValueRes, Word, WordPart,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes,
+    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
+    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
+    Stmt, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
 use crate::visit::{Cx, Visit, Visitor};
@@ -762,10 +762,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.write(format_args!(")"))
     }
 
-    fn binary(&mut self, cx: Cx<'hir>, lhs: ExprId, op: BinaryOpKind, rhs: ExprId) -> Flow {
+    fn binary(&mut self, cx: Cx<'hir>, lhs: ExprId, op: BinaryOp, rhs: ExprId) -> Flow {
         out!(self, "(");
         self.visit_expr(cx, lhs)?;
-        out!(self, " {} ", binary_op_text(op));
+        out!(self, " {} ", op.text());
         self.visit_expr(cx, rhs)?;
         self.write(format_args!(")"))
     }
@@ -820,25 +820,5 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             }
             CallArg::Err(error) => self.visit_error(cx, error),
         }
-    }
-}
-
-fn binary_op_text(op: BinaryOpKind) -> &'static str {
-    match op {
-        BinaryOpKind::Or => "or",
-        BinaryOpKind::And => "and",
-        BinaryOpKind::Eq => "==",
-        BinaryOpKind::NotEq => "!=",
-        BinaryOpKind::Lt => "<",
-        BinaryOpKind::LtEq => "<=",
-        BinaryOpKind::Gt => ">",
-        BinaryOpKind::GtEq => ">=",
-        BinaryOpKind::In => "in",
-        BinaryOpKind::Add => "+",
-        BinaryOpKind::Sub => "-",
-        BinaryOpKind::Mul => "*",
-        BinaryOpKind::Div => "/",
-        BinaryOpKind::FloorDiv => "//",
-        BinaryOpKind::Rem => "%",
     }
 }

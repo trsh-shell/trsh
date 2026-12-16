@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use proptest::prelude::*;
-use trsh_hir::{Arg, Body, BodySourceMap, Expr, Lowered, Place, Stmt};
+use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, Expr, Lowered, Place, Stmt};
+use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
     CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, proptest_config,
@@ -137,6 +138,7 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
             "an expression",
         );
     }
+    check_ops(src, tree, body, map);
     for &ptr in &map.commands {
         check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
     }
@@ -145,6 +147,30 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     }
     for (place, &ptr) in body.places.iter().zip(&map.places) {
         check_ptr(src, tree, ptr, &nodes(place_kinds(place)), "a place");
+    }
+}
+
+/// Each prefix and binary expression, and only those, has the token of its operator.
+fn check_ops(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
+    let with_op = body
+        .exprs
+        .iter()
+        .filter(|expr| matches!(expr, Expr::Prefix { .. } | Expr::Binary { .. }))
+        .count();
+    assert_eq!(map.ops.len(), with_op, "in {src:?}");
+    for (&expr, &ptr) in &map.ops {
+        let SyntaxKind::Token(kind) = ptr.kind() else {
+            panic!("an operator points to {ptr:?}, not a token, in {src:?}");
+        };
+        let is_its_op = if let Expr::Prefix { op, .. } = body.exprs[expr] {
+            PrefixOpKind::classify(kind) == Some(op)
+        } else if let Expr::Binary { op, .. } = body.exprs[expr] {
+            BinaryOpKind::classify(kind).map(BinaryOp::from) == Some(op)
+        } else {
+            false
+        };
+        assert!(is_its_op, "an operator points to {ptr:?} in {src:?}");
+        check_ptr(src, tree, ptr, &[ptr.kind()], "an operator");
     }
 }
 

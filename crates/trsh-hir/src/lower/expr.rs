@@ -141,20 +141,22 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_prefix(&mut self, expr: ast::PrefixExpr<'t>) -> ExprId {
+        let op = expr.op();
         let lowered = Expr::Prefix {
-            op: expr.op().kind(),
+            op: op.kind(),
             operand: self.lower_required_expr(expr.operand()),
         };
-        self.alloc_expr(lowered, expr.syntax())
+        self.alloc_op_expr(lowered, expr.syntax(), op.syntax())
     }
 
     fn lower_binary(&mut self, expr: ast::BinaryExpr<'t>) -> ExprId {
+        let op = expr.op();
         let lowered = Expr::Binary {
             lhs: self.lower_expr(expr.lhs()),
-            op: expr.op().kind(),
+            op: op.kind().into(),
             rhs: self.lower_required_expr(expr.rhs()),
         };
-        self.alloc_expr(lowered, expr.syntax())
+        self.alloc_op_expr(lowered, expr.syntax(), op.syntax())
     }
 
     fn lower_fallback(&mut self, expr: ast::FallbackExpr<'t>) -> ExprId {
