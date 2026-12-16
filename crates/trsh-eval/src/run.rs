@@ -8,6 +8,7 @@ use trsh_syntax::SyntaxPtr;
 
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
+use crate::stmt::Flow;
 use crate::validate::Valid;
 
 /// Where a script's output goes.
@@ -83,7 +84,10 @@ impl<'hir> Interp<'hir> {
     ) -> Result<(), RuntimeError> {
         let cx = self.body_cx(def.file, self.def(def).body, frame);
         match self.code(def) {
-            Code::Block(block) => self.exec_block(cx, valid(block.as_ref()), io).await,
+            Code::Block(block) => match self.exec_block(cx, valid(block.as_ref()), io).await? {
+                Flow::Next => Ok(()),
+                Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+            },
             Code::Extern(_) => panic!("an `extern` declaration has no block to run"),
         }
     }

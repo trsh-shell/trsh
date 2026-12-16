@@ -9,6 +9,7 @@ mod equality;
 mod format;
 mod indexing;
 mod logic;
+mod loops;
 mod scripts;
 mod validate;
 mod values;
