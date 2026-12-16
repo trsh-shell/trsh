@@ -349,9 +349,9 @@ fn a_fn_must_not_set_an_outer_variable() {
                 let cfg#1 = {"a": 1}
                 fn f@d1()  [captures count#0]
                     { set <error> = 1; set <error>.a = 2; count#0 }
-            main.trsh: lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 17..22
-            main.trsh: lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 35..38
         "#]],
     );
@@ -393,7 +393,7 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                     let n#0 = 0
                     fn f@d2()  [captures n#0]
                         { set <error> = 1; n#0 }
-            main.trsh: lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 31..32
         "]],
     );
@@ -496,7 +496,7 @@ fn a_fn_must_not_set_env() {
                     { set <error>.B = 2; env@prelude.D }
                 cmd c@d2
                     set env@prelude.E = 3
-            main.trsh: lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
         "]],
     );
 }

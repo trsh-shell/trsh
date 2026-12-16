@@ -268,7 +268,7 @@ fn set_slice() -> String {
 
 fn set_outside_fn(name: Ustr) -> String {
     format!(
-        "a `fn` must not `set` `{name}`, a variable declared outside it: return the new value, or use a `cmd`"
+        "a `fn` must not `set` `{name}`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`"
     )
 }
 
