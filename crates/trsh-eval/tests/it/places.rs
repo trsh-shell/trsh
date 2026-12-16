@@ -210,7 +210,7 @@ fn set_through_a_key_must_find_it() {
 }
 
 #[test]
-fn set_of_a_field_must_be_in_a_map() {
+fn only_a_map_has_fields_to_set() {
     check_each(
         &[
             indoc! {"
@@ -229,13 +229,13 @@ fn set_of_a_field_must_be_in_a_map() {
         &expect![[r"
             > let xs = [1]
             > set xs.a = 1
-            main.trsh: runtime error 34..36 `xs`: a field must be set in a map, not a list
+            main.trsh: runtime error 34..36 `xs`: only a map has fields, not a list
             > let m = {a: 'text'}
             > set m.a.b = 1
-            main.trsh: runtime error 41..44 `m.a`: a field must be set in a map, not a string
+            main.trsh: runtime error 41..44 `m.a`: only a map has fields, not a string
             > let m = {a: 1}
             > set m.a.b.c = 1
-            main.trsh: runtime error 36..39 `m.a`: a field must be read from a map, not a number
+            main.trsh: runtime error 36..39 `m.a`: only a map has fields, not a number
         "]],
     );
 }

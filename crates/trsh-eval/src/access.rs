@@ -24,13 +24,6 @@ pub(crate) struct StepPart {
     pub(crate) part: AccessPart,
 }
 
-/// What a field is accessed for, as an error names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Access {
-    Read,
-    Set,
-}
-
 /// A step of a place, from its base to a part of it.
 #[derive(Debug, Clone)]
 pub(crate) enum Key {
@@ -42,12 +35,12 @@ pub(crate) enum Key {
 
 /// `base.name`: a map's value at the key `name`.
 pub(crate) fn field(base: &Value, name: Ustr) -> Result<Value, OpError<AccessPart>> {
-    let entries = fields(base, Access::Read)?;
+    let entries = fields(base)?;
     map_value(entries, name.as_str())
 }
 
 /// The entries of `base`, which must be a map to have fields.
-fn fields(base: &Value, access: Access) -> Result<&Map, OpError<AccessPart>> {
+fn fields(base: &Value) -> Result<&Map, OpError<AccessPart>> {
     match base {
         Value::Map(entries) => Ok(entries),
         Value::Str(_)
@@ -55,18 +48,12 @@ fn fields(base: &Value, access: Access) -> Result<&Map, OpError<AccessPart>> {
         | Value::Bool(_)
         | Value::Null
         | Value::List(_)
-        | Value::Bytes(_) => Err(no_fields(base, access)),
+        | Value::Bytes(_) => Err(no_fields(base)),
     }
 }
 
-fn no_fields(base: &Value, access: Access) -> OpError<AccessPart> {
-    error(
-        RuntimeErrorKind::NoFields {
-            found: base.kind(),
-            access,
-        },
-        AccessPart::Base,
-    )
+fn no_fields(base: &Value) -> OpError<AccessPart> {
+    error(RuntimeErrorKind::NoFields(base.kind()), AccessPart::Base)
 }
 
 /// `base[index]`: a list's item, counting from the end if `index` is negative, or a map's
@@ -120,7 +107,7 @@ fn field_slot(base: &mut Value, name: Ustr) -> Result<&mut Value, OpError<Access
         | Value::Bool(_)
         | Value::Null
         | Value::List(_)
-        | Value::Bytes(_) => Err(no_fields(base, Access::Read)),
+        | Value::Bytes(_) => Err(no_fields(base)),
     }
 }
 
@@ -170,7 +157,7 @@ fn set_field(base: &mut Value, name: Ustr, value: Value) -> Result<(), OpError<A
         | Value::Bool(_)
         | Value::Null
         | Value::List(_)
-        | Value::Bytes(_) => Err(no_fields(base, Access::Set)),
+        | Value::Bytes(_) => Err(no_fields(base)),
     }
 }
 

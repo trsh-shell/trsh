@@ -30,7 +30,6 @@ mod stmt;
 mod validate;
 mod value;
 
-pub use access::Access;
 pub use error::{Operator, RuntimeError, RuntimeErrorKind, Span};
 pub use format::TextError;
 pub use run::{Io, run};

@@ -149,14 +149,14 @@ fn only_a_list_or_a_map_can_be_indexed() {
 }
 
 #[test]
-fn a_field_must_be_read_from_a_map() {
+fn only_a_map_has_fields() {
     check_each(
         &[r#"echo "${['a'].a}""#, r#"echo "${'abc'.len}""#],
         &expect![[r#"
             > echo "${['a'].a}"
-            main.trsh: runtime error 21..26 `['a']`: a field must be read from a map, not a list
+            main.trsh: runtime error 21..26 `['a']`: only a map has fields, not a list
             > echo "${'abc'.len}"
-            main.trsh: runtime error 21..26 `'abc'`: a field must be read from a map, not a string
+            main.trsh: runtime error 21..26 `'abc'`: only a map has fields, not a string
         "#]],
     );
 }
