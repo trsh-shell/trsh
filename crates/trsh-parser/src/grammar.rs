@@ -10,7 +10,8 @@
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
-//! place        = name_ref ('.' Ident | '[' expr ']')*  (in `FieldPlace` and `IndexPlace`)
+//! place        = name_ref ('.' Ident | '[' subscript ']')*  (in `FieldPlace`, `IndexPlace`
+//!                                                  and `SlicePlace`)
 //! return       = 'return' expr? Newline
 //! break        = 'break' Newline
 //! continue     = 'continue' Newline
@@ -39,6 +40,7 @@
 //! then_branch  = 'then' expr
 //! else_branch  = 'else' expr
 //! map_entry    = map_key ':' expr
+//! subscript    = expr | expr? ':' expr?                (an `IndexExpr` or a `SliceExpr`)
 //! ```
 //!
 //! **Children.** A node's pieces come in a fixed order, and each required one is there or has a
@@ -46,11 +48,12 @@
 //! tokens, may come between them. So each piece is found by its position among the node's
 //! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
-//! `FieldExpr`, `CallExpr`, and a place's `FieldPlace` and `IndexPlace`) always has that
-//! operand first. Many pieces have a kind of their own as well, a node wrapping them if need
-//! be: an `if` expression's branches are a `ThenBranch` and an `ElseBranch`, a map key is a
-//! `MapKey`, a bound name a `Name`, a `set` target a `Place`, a `cmd` name a `CmdName`, a
-//! named argument's name a `ParamRef`.
+//! `SliceExpr`, `FieldExpr`, `CallExpr`, and a place's `FieldPlace`, `IndexPlace` and
+//! `SlicePlace`) always has that operand first. Many pieces have a kind of their own as well,
+//! a node wrapping them if need be: an `if` expression's branches are a `ThenBranch` and an
+//! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a `Place`, a
+//! `cmd` name a `CmdName`, a named argument's name a `ParamRef`. A slice's ends are the one
+//! exception: either may be left out, and they are told apart by the `:` between them.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
 //! an absent optional piece, with four exceptions told apart by kind: a `Command`'s head comes

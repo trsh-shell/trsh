@@ -215,34 +215,43 @@ impl<'t> Lowerer<'_> {
         place: Required<'t, ast::Place<'t>>,
     ) -> Result<PlaceId, ErrorEmitted> {
         let place = place.into_result().map_err(MissingPiece::emitted)?;
-        Ok(self.lower_place_target(place.target()))
+        self.lower_place_target(place.target())
     }
 
-    fn lower_place_target(&mut self, target: ast::PlaceTarget<'t>) -> PlaceId {
+    /// A place, or the error that a slice in it can't be set. Nothing of a place with a slice in
+    /// it is lowered, so names in it aren't resolved.
+    fn lower_place_target(
+        &mut self,
+        target: ast::PlaceTarget<'t>,
+    ) -> Result<PlaceId, ErrorEmitted> {
         self.nested(|l| match target {
             ast::PlaceTarget::Name(name) => {
                 let text = ustr(name.name().text());
-                l.lower_place_root(text, name.syntax(), None)
+                Ok(l.lower_place_root(text, name.syntax(), None))
             }
             ast::PlaceTarget::Var(var) => {
                 let reported = Some(var.emitted());
-                l.lower_place_root(var_name(var.name()), var.syntax(), reported)
+                Ok(l.lower_place_root(var_name(var.name()), var.syntax(), reported))
             }
             ast::PlaceTarget::Field(field) => {
-                let base = l.lower_place_target(field.base());
+                let base = l.lower_place_target(field.base())?;
                 let place = Place::Field {
                     base,
                     field: ident(field.field()),
                 };
-                l.alloc_place(place, field.syntax())
+                Ok(l.alloc_place(place, field.syntax()))
             }
             ast::PlaceTarget::Index(index) => {
-                let base = l.lower_place_target(index.base());
+                let base = l.lower_place_target(index.base())?;
                 let place = Place::Index {
                     base,
                     index: l.lower_required_expr(index.index()),
                 };
-                l.alloc_place(place, index.syntax())
+                Ok(l.alloc_place(place, index.syntax()))
+            }
+            ast::PlaceTarget::Slice(slice) => {
+                let range = slice.syntax().range();
+                Err(l.report(LowerErrorKind::SetSlice, range, None))
             }
         })
     }

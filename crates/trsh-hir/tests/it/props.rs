@@ -83,6 +83,7 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::Fallback { .. } => vec![node(NodeKind::FallbackExpr)],
         Expr::Field { .. } => vec![node(NodeKind::FieldExpr)],
         Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
+        Expr::Slice { .. } => vec![node(NodeKind::SliceExpr)],
         Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
     }
 }

@@ -461,6 +461,12 @@ pub enum Expr {
         base: ExprId,
         index: ExprId,
     },
+    /// `base[start:end]`; an end left out is `None`.
+    Slice {
+        base: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+    },
     /// `f(args)`: a call of the `fn` named `f`. A function is not a value, so a callee is
     /// always a `fn`'s name.
     Call {

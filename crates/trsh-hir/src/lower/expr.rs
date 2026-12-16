@@ -38,6 +38,7 @@ impl<'t> Lowerer<'_> {
             ast::Expr::Fallback(expr) => l.lower_fallback(expr),
             ast::Expr::Field(expr) => l.lower_field(expr),
             ast::Expr::Index(expr) => l.lower_index(expr),
+            ast::Expr::Slice(expr) => l.lower_slice(expr),
             ast::Expr::Call(expr) => l.lower_call(expr),
         })
     }
@@ -183,6 +184,15 @@ impl<'t> Lowerer<'_> {
         self.alloc_expr(lowered, expr.syntax())
     }
 
+    fn lower_slice(&mut self, expr: ast::SliceExpr<'t>) -> ExprId {
+        let lowered = Expr::Slice {
+            base: self.lower_expr(expr.base()),
+            start: expr.start().map(|start| self.lower_required_expr(start)),
+            end: expr.end().map(|end| self.lower_required_expr(end)),
+        };
+        self.alloc_expr(lowered, expr.syntax())
+    }
+
     fn lower_call(&mut self, expr: ast::CallExpr<'t>) -> ExprId {
         let callee = self.lower_callee(expr.callee());
         let args = expr
@@ -213,6 +223,7 @@ impl<'t> Lowerer<'_> {
             | ast::Expr::Fallback(_)
             | ast::Expr::Field(_)
             | ast::Expr::Index(_)
+            | ast::Expr::Slice(_)
             | ast::Expr::Call(_) => {
                 let range = callee.syntax().range();
                 return Err(self.report(LowerErrorKind::CalleeNotAName, range, None));

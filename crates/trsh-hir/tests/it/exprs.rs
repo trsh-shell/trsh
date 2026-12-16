@@ -255,6 +255,34 @@ fn field_index_call() {
 }
 
 #[test]
+fn slices() {
+    check(
+        indoc! {"
+            let xs = [1, 2, 3]
+            let a = xs[1:2]
+            let b = xs[:-1]
+            let c = xs[1:]
+            let d = xs[:][0:1][0]
+            let e = xs[i:j]
+            let f = xs[,:]
+        "},
+        &expect![[r"
+            cmd main@d0
+                let xs#0 = [1, 2, 3]
+                let a#1 = xs#0[1:2]
+                let b#2 = xs#0[:(-1)]
+                let c#3 = xs#0[1:]
+                let d#4 = xs#0[:][0:1][0]
+                let e#5 = xs#0[<error>:<error>]
+                let f#6 = xs#0[<error>:]
+            main.trsh: error 152..153: expected an expression, found `,`
+            main.trsh: lower error 132..133: `i` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 134..135: `j` is not defined here: a name must be declared before it is used
+        "]],
+    );
+}
+
+#[test]
 fn call_args() {
     check(
         indoc! {"

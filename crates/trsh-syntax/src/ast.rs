@@ -151,6 +151,63 @@ impl<'a> MissingPiece<'a> {
     }
 }
 
+impl<'a> SliceExpr<'a> {
+    /// The start, if one is written before the `:`.
+    pub fn start(self) -> Option<Required<'a, Expr<'a>>> {
+        slice_end(self.ends(), SliceSide::Start)
+    }
+
+    /// The end, if one is written after the `:`.
+    pub fn end(self) -> Option<Required<'a, Expr<'a>>> {
+        slice_end(self.ends(), SliceSide::End)
+    }
+}
+
+impl<'a> SlicePlace<'a> {
+    /// The start, if one is written before the `:`.
+    pub fn start(self) -> Option<Required<'a, Expr<'a>>> {
+        slice_end(self.ends(), SliceSide::Start)
+    }
+
+    /// The end, if one is written after the `:`.
+    pub fn end(self) -> Option<Required<'a, Expr<'a>>> {
+        slice_end(self.ends(), SliceSide::End)
+    }
+}
+
+/// Which side of a slice's `:` an end is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SliceSide {
+    Start,
+    End,
+}
+
+/// The one of a slice's `ends` on `side` of its `:`, if it is written.
+fn slice_end<'a>(
+    ends: Many<'a, Required<'a, Expr<'a>>>,
+    side: SliceSide,
+) -> Option<Required<'a, Expr<'a>>> {
+    let mut on_side = ends.filter(|&end| slice_side(end) == side);
+    let found = on_side.next();
+    debug_assert!(on_side.next().is_none(), "a slice has one end on each side");
+    found
+}
+
+/// The side of its slice's `:` that `end` is on: the start comes before it.
+fn slice_side(end: Required<'_, Expr<'_>>) -> SliceSide {
+    let node = match end {
+        Required::Present(expr) => expr.syntax(),
+        Required::Missing(missing) => missing.node(),
+    };
+    let colon_after = std::iter::successors(node.next_sibling(), |sibling| sibling.next_sibling())
+        .any(|sibling| sibling.kind() == SyntaxKind::Token(TokenKind::Colon));
+    if colon_after {
+        SliceSide::Start
+    } else {
+        SliceSide::End
+    }
+}
+
 impl VarRef<'_> {
     /// Proof that its error was emitted, for a later phase to build its error value from.
     pub fn emitted(self) -> ErrorEmitted {

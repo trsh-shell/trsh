@@ -133,7 +133,9 @@ ast! {
     struct ContinueStmt {}
 
     /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
-    /// holds a valid target: an invalid one is an `Error` node, and the place is `Missing`.
+    /// holds a target of that shape: an invalid one is an `Error` node, and the place is
+    /// `Missing`. A `[start:end]` step has the shape too, but can't be set, which lowering
+    /// reports.
     struct Place {
         target: PlaceTarget,
     }
@@ -145,6 +147,8 @@ ast! {
         Var(VarRef),
         Field(FieldPlace),
         Index(IndexPlace),
+        /// `base[start:end]`, which can't be set.
+        Slice(SlicePlace),
     }
 
     /// `base.field` in a place.
@@ -157,6 +161,14 @@ ast! {
     struct IndexPlace {
         base: PlaceTarget,
         index: Required<Expr>,
+    }
+
+    /// `base[start:end]` in a place, which can't be set.
+    struct SlicePlace {
+        base: PlaceTarget,
+        /// The start and the end, each if written: [`start`](SlicePlace::start) and
+        /// [`end`](SlicePlace::end) tell them apart.
+        ends: Many<Required<Expr>>,
     }
 
     /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a
@@ -453,6 +465,7 @@ ast! {
         Fallback(FallbackExpr),
         Field(FieldExpr),
         Index(IndexExpr),
+        Slice(SliceExpr),
         Call(CallExpr),
     }
 
@@ -577,6 +590,14 @@ ast! {
     struct IndexExpr {
         base: Expr,
         index: Required<Expr>,
+    }
+
+    /// `base[start:end]`, either end left out or not.
+    struct SliceExpr {
+        base: Expr,
+        /// The start and the end, each if written: [`start`](SliceExpr::start) and
+        /// [`end`](SliceExpr::end) tell them apart.
+        ends: Many<Required<Expr>>,
     }
 
     /// `callee(args)`: a function call.

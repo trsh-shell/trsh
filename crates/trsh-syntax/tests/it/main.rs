@@ -16,5 +16,6 @@ mod errors;
 mod exprs;
 mod externs;
 mod props;
+mod slices;
 mod sources;
 mod stmts;

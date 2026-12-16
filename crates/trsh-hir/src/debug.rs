@@ -159,6 +159,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Expr::Fallback { value, fallback } => self.fallback(cx, *value, *fallback),
             Expr::Field { base, field } => self.field(cx, *base, *field),
             Expr::Index { base, index } => self.index(cx, *base, *index),
+            Expr::Slice { base, start, end } => self.slice(cx, *base, *start, *end),
             Expr::Call { callee, args } => self.call(cx, *callee, args),
         }
     }
@@ -796,6 +797,26 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn index(&mut self, cx: Cx<'hir>, base: ExprId, index: ExprId) -> Flow {
         self.visit_expr(cx, base)?;
         self.bracketed(cx, index)
+    }
+
+    /// `base[start:end]`, an end left out as it was.
+    fn slice(
+        &mut self,
+        cx: Cx<'hir>,
+        base: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+    ) -> Flow {
+        self.visit_expr(cx, base)?;
+        out!(self, "[");
+        if let Some(start) = start {
+            self.visit_expr(cx, start)?;
+        }
+        out!(self, ":");
+        if let Some(end) = end {
+            self.visit_expr(cx, end)?;
+        }
+        self.write(format_args!("]"))
     }
 
     fn call(

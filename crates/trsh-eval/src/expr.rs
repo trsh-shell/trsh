@@ -56,6 +56,7 @@ impl<'hir> Interp<'hir> {
                     .await
             }
             Expr::Index { base, index } => self.eval_index(cx, *base, *index).await,
+            Expr::Slice { .. } => todo!("a slice"),
             Expr::Call { .. } => todo!("a `fn` call"),
         }
     }
