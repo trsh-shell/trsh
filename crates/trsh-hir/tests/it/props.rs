@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
     Arg, BinaryOp, Body, BodySourceMap, CallArg, CmdStmt, Expr, ExprId, FnStmt, Lowered, Place,
@@ -46,6 +47,15 @@ fn fn_stmt_kinds(stmt: &FnStmt) -> &'static [NodeKind] {
     }
 }
 
+/// What a definition is lowered from.
+const DEF_KINDS: &[NodeKind] = &[
+    NodeKind::CmdDef,
+    NodeKind::FnDef,
+    NodeKind::ExternCmd,
+    NodeKind::ExternFn,
+    NodeKind::ExternLet,
+];
+
 fn stmt_kinds(stmt: &CmdStmt) -> &'static [NodeKind] {
     match stmt {
         CmdStmt::Let { .. } => &[NodeKind::LetStmt],
@@ -56,7 +66,7 @@ fn stmt_kinds(stmt: &CmdStmt) -> &'static [NodeKind] {
         CmdStmt::While { .. } => &[NodeKind::WhileStmt],
         CmdStmt::Return(_) => &[NodeKind::ReturnStmt],
         CmdStmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
-        CmdStmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
+        CmdStmt::Def(_) => DEF_KINDS,
         CmdStmt::Default(_) => &[NodeKind::DefaultBlock],
     }
 }
@@ -249,8 +259,7 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let (script, map) = (&lowered.root().file, &lowered.root().source_map);
     assert_eq!(script.defs.len(), map.defs.len());
     for &ptr in &map.defs {
-        let expected = [node(NodeKind::CmdDef), node(NodeKind::FnDef)];
-        check_ptr(src, tree, ptr, &expected, "a definition");
+        check_ptr(src, tree, ptr, &nodes(DEF_KINDS), "a definition");
     }
     assert_eq!(script.bindings.len(), map.bindings.len());
     for &ptr in &map.bindings {
@@ -403,6 +412,19 @@ fn chains_of_1_000() {
     for (head, unit) in CHAINS {
         check_all(&in_main(&format!("{head}{}", unit.repeat(1_000))));
     }
+}
+
+/// `extern` declarations at the top level and in a `cmd`'s block.
+#[test]
+fn extern_declarations() {
+    check_all(indoc! {r#"
+        extern "builtin" fn e()
+        cmd main
+            extern "builtin" fn f()
+            extern "builtin" cmd g
+            extern "builtin" let h
+            echo
+    "#});
 }
 
 /// Subcommands nested a few levels deep, and far past the lexer's nesting limit.
