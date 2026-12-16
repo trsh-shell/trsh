@@ -1,5 +1,6 @@
 //! Worlds: a `fn`'s block is in expression world, where a line no statement keyword leads is an
-//! expression; a `cmd`'s block and the file are in command world, where it is a command.
+//! expression; a `cmd`'s block, a loop's or `default`'s, and the file are in command world,
+//! where it is a command.
 
 use crate::common::{self, check};
 use expect_test::expect;
@@ -80,6 +81,75 @@ fn cmd_block_lines_are_commands() {
               Ident "x"
               RParen ")"
               Newline "\n"
+            Dedent
+        "#]],
+    );
+}
+
+#[test]
+fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
+    check(
+        r"fn f(xs)
+    for x in xs
+        echo a
+    while x
+        echo b
+    default
+        echo c
+",
+        &expect![[r#"
+            FnKw "fn"
+            Whitespace " "
+            Ident "f"
+            LParen "("
+            Ident "xs"
+            RParen ")"
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              ForKw "for"
+              Whitespace " "
+              Ident "x"
+              Whitespace " "
+              InKw "in"
+              Whitespace " "
+              Ident "xs"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                WordText "a"
+                WordEnd
+                Newline "\n"
+              Dedent
+              Whitespace "    "
+              WhileKw "while"
+              Whitespace " "
+              Ident "x"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                WordText "b"
+                WordEnd
+                Newline "\n"
+              Dedent
+              Whitespace "    "
+              DefaultKw "default"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                WordText "c"
+                WordEnd
+                Newline "\n"
+              Dedent
             Dedent
         "#]],
     );
