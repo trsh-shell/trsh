@@ -59,6 +59,30 @@ pub enum RuntimeErrorKind {
     MapKeyNotString(ValueKind),
     /// A list's index past either end.
     IndexOutOfRange { index: i64, len: usize },
+    /// A slice of a value that is neither a list nor a string.
+    NotSliceable(ValueKind),
+    /// A slice's start or end that is not a number.
+    SliceBoundNotInt { bound: SliceBound, found: ValueKind },
+    /// A slice's start or end that is a float.
+    SliceBoundFloat(SliceBound),
+    /// A slice's start or end, `position`, past either end of the `sequence` of `len` items it
+    /// slices. It may be the length itself.
+    SliceBoundOutOfRange {
+        bound: SliceBound,
+        position: i64,
+        len: usize,
+        sequence: Sequence,
+    },
+    /// A string's slice whose start or end, `position`, or `resolved` once counted from the end,
+    /// is a byte offset inside the character `around`.
+    SliceInsideChar {
+        bound: SliceBound,
+        position: i64,
+        resolved: usize,
+        around: CharAround,
+    },
+    /// A slice whose start, once counted from the end if negative, is after its end.
+    SliceBackwards { start: usize, end: usize },
     /// A map's key that it does not have.
     MissingKey(Rc<str>),
     /// `in` a string or a map, looking for something that is not a string.
@@ -66,6 +90,39 @@ pub enum RuntimeErrorKind {
         haystack: ValueKind,
         found: ValueKind,
     },
+}
+
+/// A slice's start or end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SliceBound {
+    Start,
+    End,
+}
+
+impl SliceBound {
+    /// "start" or "end", as a message names it.
+    fn name(self) -> &'static str {
+        match self {
+            SliceBound::Start => "start",
+            SliceBound::End => "end",
+        }
+    }
+}
+
+/// A character that a byte offset falls inside, and the byte it starts at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CharAround {
+    pub character: char,
+    pub start: usize,
+}
+
+/// What a slice or an index is taken of, as a message names its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sequence {
+    /// A list, of items.
+    List,
+    /// A string, of bytes.
+    Str,
 }
 
 /// An operator that takes values of only some kinds, as an error names it. `==` and `!=` take
@@ -132,6 +189,31 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::IndexOutOfRange { index, len } => {
                 write_index_out_of_range(f, *index, *len)
             }
+            RuntimeErrorKind::NotSliceable(found) => {
+                write!(f, "only a list or a string can be sliced, not {found}")
+            }
+            RuntimeErrorKind::SliceBoundNotInt { bound, found } => {
+                write_slice_bound_not_int(f, *bound, &found.to_string())
+            }
+            RuntimeErrorKind::SliceBoundFloat(bound) => {
+                write_slice_bound_not_int(f, *bound, "a float")
+            }
+            RuntimeErrorKind::SliceBoundOutOfRange {
+                bound,
+                position,
+                len,
+                sequence,
+            } => write_slice_bound_out_of_range(f, *bound, *position, *len, *sequence),
+            RuntimeErrorKind::SliceInsideChar {
+                bound,
+                position,
+                resolved,
+                around,
+            } => write_slice_inside_char(f, *bound, *position, *resolved, *around),
+            RuntimeErrorKind::SliceBackwards { start, end } => write!(
+                f,
+                "a slice must not start after its end: this one starts at {start} and ends at {end}"
+            ),
             RuntimeErrorKind::MissingKey(key) => write!(f, "the map has no key {}", quote(key)),
             RuntimeErrorKind::NeedleNotString { haystack, found } => {
                 write!(f, "`in` {haystack} must look for a string, not {found}")
@@ -167,11 +249,66 @@ fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt
 }
 
 fn write_index_out_of_range(f: &mut fmt::Formatter<'_>, index: i64, len: usize) -> fmt::Result {
-    let items = if len == 1 { "item" } else { "items" };
+    write!(f, "index {index} is out of range: ")?;
+    write_length(f, Sequence::List, len)
+}
+
+fn write_slice_bound_not_int(
+    f: &mut fmt::Formatter<'_>,
+    bound: SliceBound,
+    found: &str,
+) -> fmt::Result {
+    write!(f, "a slice's {} must be an int, not {found}", bound.name())
+}
+
+fn write_slice_bound_out_of_range(
+    f: &mut fmt::Formatter<'_>,
+    bound: SliceBound,
+    position: i64,
+    len: usize,
+    sequence: Sequence,
+) -> fmt::Result {
+    let name = bound.name();
+    write!(f, "slice {name} {position} is out of range: ")?;
+    write_length(f, sequence, len)?;
+    let article = match bound {
+        SliceBound::Start => "a",
+        SliceBound::End => "an",
+    };
+    if len == 0 {
+        write!(f, ", so {article} {name} must be 0")
+    } else {
+        write!(f, ", so {article} {name} must be from -{len} to {len}")
+    }
+}
+
+fn write_slice_inside_char(
+    f: &mut fmt::Formatter<'_>,
+    bound: SliceBound,
+    position: i64,
+    resolved: usize,
+    CharAround { character, start }: CharAround,
+) -> fmt::Result {
+    write!(f, "slice {} {position}", bound.name())?;
+    if position < 0 {
+        write!(f, ", byte {resolved},")?;
+    }
+    let last = start + character.len_utf8() - 1;
     write!(
         f,
-        "index {index} is out of range: the list has {len} {items}"
+        " is inside the character `{}`, bytes {start} to {last}: a string's slice must start and end between characters",
+        character.escape_debug()
     )
+}
+
+/// "the list has 3 items"
+fn write_length(f: &mut fmt::Formatter<'_>, sequence: Sequence, len: usize) -> fmt::Result {
+    let (what, one, many) = match sequence {
+        Sequence::List => ("list", "item", "items"),
+        Sequence::Str => ("string", "byte", "bytes"),
+    };
+    let unit = if len == 1 { one } else { many };
+    write!(f, "the {what} has {len} {unit}")
 }
 
 fn write_operand_kind(f: &mut fmt::Formatter<'_>, op: Operator, found: ValueKind) -> fmt::Result {
@@ -234,6 +371,12 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::ListIndexFloat
             | RuntimeErrorKind::MapKeyNotString(_)
             | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_) => None,
         }
     }

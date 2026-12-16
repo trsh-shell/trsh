@@ -35,6 +35,8 @@ pub enum ParseErrorKind {
     BooleanFallback,
     /// `set` of something other than a name, field or index.
     InvalidAssignTarget,
+    /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
+    SliceStep,
     /// `elif`/`else` with no statement to attach to.
     OrphanClause { clause: Clause },
     /// An indented line that no block header opens.
@@ -193,6 +195,9 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::InvalidAssignTarget => {
                 f.write_str("the target must be a name, a field or an index")
             }
+            ParseErrorKind::SliceStep => f.write_str(
+                "a slice must not have a step: it takes a start and an end, as in `xs[1:3]`",
+            ),
             ParseErrorKind::OrphanClause { clause } => write_orphan(f, *clause),
             ParseErrorKind::UnexpectedIndent => {
                 f.write_str("unexpected indent: only a block header like `if` or `for` opens a block")

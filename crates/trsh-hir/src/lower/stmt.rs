@@ -244,7 +244,24 @@ impl<'t> Lowerer<'_> {
                 };
                 l.alloc_place(place, index.syntax())
             }
+            ast::PlaceTarget::Slice(slice) => l.lower_slice_place(slice),
         })
+    }
+
+    /// A slice in a place, which `set` can't change. Its parts are lowered in order, so names in
+    /// them resolve and report, then the slice itself is reported.
+    fn lower_slice_place(&mut self, slice: ast::SlicePlace<'t>) -> PlaceId {
+        let base = self.lower_place_target(slice.base());
+        let start = slice.start().map(|start| self.lower_expr(start));
+        let end = slice.end().map(|end| self.lower_required_expr(end.value()));
+        let error = self.report(LowerErrorKind::SetSlice, slice.syntax().range(), None);
+        let place = Place::Slice {
+            base,
+            start,
+            end,
+            error,
+        };
+        self.alloc_place(place, slice.syntax())
     }
 
     /// The variable a place changes. `reported` is the error already in place there, if there

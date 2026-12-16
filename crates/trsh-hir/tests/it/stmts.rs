@@ -280,6 +280,64 @@ fn error_nodes_in_places() {
 }
 
 #[test]
+fn set_must_not_change_a_slice() {
+    check(
+        indoc! {"
+            let xs = [1, 2, 3]
+            let m = {a: [{b: 1}]}
+            set xs[1:3] = [0]
+            set xs[:1][0] = 0
+            set m.a[0:].b = 2
+            set ys[1:] = undefined
+            set xs[0] = 4
+        "},
+        &expect![[r#"
+            cmd main@d0
+                let xs#0 = [1, 2, 3]
+                let m#1 = {"a": [{"b": 1}]}
+                set xs#0[1:3] = [0]
+                set xs#0[:1][0] = 0
+                set m#1.a[0:].b = 2
+                set <error>[1:] = <error>
+                set xs#0[0] = 4
+            main.trsh: lower error 66..73: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 88..94: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 110..117: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 132..134: `ys` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 132..138: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 141..150: `undefined` is not defined here: a name must be declared before it is used
+        "#]],
+    );
+}
+
+#[test]
+fn a_rejected_slice_place_still_resolves_its_names() {
+    check(
+        indoc! {"
+            let xs = [1, 2, 3]
+            set nope[undefined:] = 0
+            set xs[1:][undefined] = 0
+            set xs[i:j + 1] = 0
+        "},
+        &expect![[r"
+            cmd main@d0
+                let xs#0 = [1, 2, 3]
+                set <error>[<error>:] = 0
+                set xs#0[1:][<error>] = 0
+                set xs#0[<error>:(<error> + 1)] = 0
+            main.trsh: lower error 40..44: `nope` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 40..56: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 45..54: `undefined` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 69..75: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 76..85: `undefined` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 99..110: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 102..103: `i` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 104..105: `j` is not defined here: a name must be declared before it is used
+        "]],
+    );
+}
+
+#[test]
 fn var_in_place_and_binding() {
     check(
         indoc! {"

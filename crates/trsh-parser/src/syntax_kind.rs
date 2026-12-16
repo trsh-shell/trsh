@@ -47,14 +47,17 @@ pub enum NodeKind {
     ContinueStmt,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
     SourceStmt,
-    /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace` or `IndexPlace`.
+    /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace`, `IndexPlace` or `SlicePlace`.
     Place,
-    /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace` or
-    /// `IndexPlace`.
+    /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
+    /// `IndexPlace` or `SlicePlace`.
     FieldPlace,
-    /// `base[index]` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace` or
-    /// `IndexPlace`.
+    /// `base[index]` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
+    /// `IndexPlace` or `SlicePlace`.
     IndexPlace,
+    /// `base[start:end]` in a place, which lowering reports: its base as an `IndexPlace`'s,
+    /// then `[`, the start if written, `:`, a `SliceEnd` if the end is written, and `]`.
+    SlicePlace,
 
     /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
@@ -140,6 +143,11 @@ pub enum NodeKind {
     FallbackExpr,
     FieldExpr,
     IndexExpr,
+    /// `base[start:end]`: the base, `[`, the start if written, `:`, a `SliceEnd` if the end is
+    /// written, and `]`. A step after a second `:` is skipped in an `Error` node.
+    SliceExpr,
+    /// A slice's end, after its `:`: an expression.
+    SliceEnd,
     CallExpr,
     ArgList,
     /// `name = value` in a call: a `ParamRef`, `=`, then the value.

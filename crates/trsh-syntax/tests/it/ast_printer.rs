@@ -122,7 +122,9 @@ impl<'t> Printer<'t> {
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
             NodeKind::Place => self.place(view(node)),
-            NodeKind::FieldPlace | NodeKind::IndexPlace => self.place_target(view(node)),
+            NodeKind::FieldPlace | NodeKind::IndexPlace | NodeKind::SlicePlace => {
+                self.place_target(view(node));
+            }
             NodeKind::Name => self.name(view(node)),
             NodeKind::CmdName => self.cmd_name(view(node)),
             NodeKind::Signature => self.signature(view(node)),
@@ -158,6 +160,7 @@ impl<'t> Printer<'t> {
             | NodeKind::FallbackExpr
             | NodeKind::FieldExpr
             | NodeKind::IndexExpr
+            | NodeKind::SliceExpr
             | NodeKind::CallExpr
             | NodeKind::IfExpr => self.expr(view(node)),
             NodeKind::CompFor | NodeKind::CompIf => self.comp_clause(view(node)),
@@ -168,6 +171,7 @@ impl<'t> Printer<'t> {
             NodeKind::ParamRef => self.param_ref(view(node)),
             NodeKind::ThenBranch => self.then_branch(view(node)),
             NodeKind::ElseBranch => self.else_branch(view(node)),
+            NodeKind::SliceEnd => self.slice_end(view(node)),
         }
         Some(())
     }
@@ -419,6 +423,7 @@ impl<'t> Printer<'t> {
             ast::PlaceTarget::Var(var) => self.var_ref(var),
             ast::PlaceTarget::Field(field) => self.field_place(field),
             ast::PlaceTarget::Index(index) => self.index_place(index),
+            ast::PlaceTarget::Slice(slice) => self.slice_place(slice),
         }
     }
 
@@ -433,6 +438,14 @@ impl<'t> Printer<'t> {
         self.node(place, "IndexPlace", |p| {
             p.part("base", place.base(), Self::place_target);
             p.required("index", place.index(), Self::expr);
+        });
+    }
+
+    fn slice_place(&mut self, place: ast::SlicePlace<'t>) {
+        self.node(place, "SlicePlace", |p| {
+            p.part("base", place.base(), Self::place_target);
+            p.optional("start", place.start(), Self::expr);
+            p.optional("end", place.end(), Self::slice_end);
         });
     }
 
@@ -694,6 +707,7 @@ impl<'t> Printer<'t> {
             }),
             ast::Expr::Field(expr) => self.field_expr(expr),
             ast::Expr::Index(expr) => self.index_expr(expr),
+            ast::Expr::Slice(expr) => self.slice_expr(expr),
             ast::Expr::Call(expr) => self.call_expr(expr),
         }
     }
@@ -783,6 +797,20 @@ impl<'t> Printer<'t> {
         self.node(expr, "IndexExpr", |p| {
             p.part("base", expr.base(), Self::expr);
             p.required("index", expr.index(), Self::expr);
+        });
+    }
+
+    fn slice_expr(&mut self, expr: ast::SliceExpr<'t>) {
+        self.node(expr, "SliceExpr", |p| {
+            p.part("base", expr.base(), Self::expr);
+            p.optional("start", expr.start(), Self::expr);
+            p.optional("end", expr.end(), Self::slice_end);
+        });
+    }
+
+    fn slice_end(&mut self, end: ast::SliceEnd<'t>) {
+        self.inline(end, "SliceEnd", |p| {
+            p.required("value", end.value(), Self::expr);
         });
     }
 

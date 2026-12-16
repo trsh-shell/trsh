@@ -279,6 +279,14 @@ pub enum Place {
         base: PlaceId,
         index: ExprId,
     },
+    /// `base[start:end]`, which `set` can't change: `error` says so. Its parts are lowered all
+    /// the same, so that the names in them resolve.
+    Slice {
+        base: PlaceId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+        error: ErrorEmitted,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -460,6 +468,12 @@ pub enum Expr {
     Index {
         base: ExprId,
         index: ExprId,
+    },
+    /// `base[start:end]`; an end left out is `None`.
+    Slice {
+        base: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
     },
     /// `f(args)`: a call of the `fn` named `f`. A function is not a value, so a callee is
     /// always a `fn`'s name.

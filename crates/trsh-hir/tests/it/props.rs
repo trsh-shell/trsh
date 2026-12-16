@@ -83,6 +83,7 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::Fallback { .. } => vec![node(NodeKind::FallbackExpr)],
         Expr::Field { .. } => vec![node(NodeKind::FieldExpr)],
         Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
+        Expr::Slice { .. } => vec![node(NodeKind::SliceExpr)],
         Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
     }
 }
@@ -113,6 +114,7 @@ fn place_kinds(place: &Place) -> &'static [NodeKind] {
         Place::Root(_) => &[NodeKind::NameRef, NodeKind::VarRef],
         Place::Field { .. } => &[NodeKind::FieldPlace],
         Place::Index { .. } => &[NodeKind::IndexPlace],
+        Place::Slice { .. } => &[NodeKind::SlicePlace],
     }
 }
 

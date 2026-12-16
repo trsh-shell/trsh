@@ -159,6 +159,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Expr::Fallback { value, fallback } => self.fallback(cx, *value, *fallback),
             Expr::Field { base, field } => self.field(cx, *base, *field),
             Expr::Index { base, index } => self.index(cx, *base, *index),
+            Expr::Slice { base, start, end } => self.slice(cx, *base, *start, *end),
             Expr::Call { callee, args } => self.call(cx, *callee, args),
         }
     }
@@ -207,6 +208,15 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Place::Root(PlaceRoot::Err(error)) => self.visit_error(cx, error),
             Place::Field { base, field } => self.place_field(cx, base, field),
             Place::Index { base, index } => self.place_index(cx, base, index),
+            Place::Slice {
+                base,
+                start,
+                end,
+                error: _,
+            } => {
+                self.visit_place(cx, base)?;
+                self.slice_ends(cx, start, end)
+            }
         }
     }
 
@@ -796,6 +806,31 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn index(&mut self, cx: Cx<'hir>, base: ExprId, index: ExprId) -> Flow {
         self.visit_expr(cx, base)?;
         self.bracketed(cx, index)
+    }
+
+    /// `base[start:end]`, an end left out as it was.
+    fn slice(
+        &mut self,
+        cx: Cx<'hir>,
+        base: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+    ) -> Flow {
+        self.visit_expr(cx, base)?;
+        self.slice_ends(cx, start, end)
+    }
+
+    /// `[start:end]`, an end left out as it was.
+    fn slice_ends(&mut self, cx: Cx<'hir>, start: Option<ExprId>, end: Option<ExprId>) -> Flow {
+        out!(self, "[");
+        if let Some(start) = start {
+            self.visit_expr(cx, start)?;
+        }
+        out!(self, ":");
+        if let Some(end) = end {
+            self.visit_expr(cx, end)?;
+        }
+        self.write(format_args!("]"))
     }
 
     fn call(

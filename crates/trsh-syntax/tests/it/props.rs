@@ -439,6 +439,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ListComp | NodeKind::IndexExpr | NodeKind::IndexPlace => {
             &[T::LBracket, T::RBracket, T::Cut]
         }
+        NodeKind::SliceExpr | NodeKind::SlicePlace => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
         NodeKind::CompFor => &[T::ForKw, T::InKw],
         NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
         NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
@@ -460,6 +461,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         | NodeKind::MapKey
         | NodeKind::PrefixExpr
         | NodeKind::BinaryExpr
+        | NodeKind::SliceEnd
         | NodeKind::CallExpr => &[],
         NodeKind::Error | NodeKind::Missing => {
             unreachable!("an Error node isn't walked, and a Missing one is empty")
@@ -713,6 +715,12 @@ continue
     r"set a.b. = 1
 ",
     r"set a[] = 1
+",
+    r"let x = a[b:c][:][:,]
+",
+    r"set a[b:][:,] = 1
+",
+    r"let x = a[,:]
 ",
     r"let $x = 1
 ",
