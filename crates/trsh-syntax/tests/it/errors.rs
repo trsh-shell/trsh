@@ -4979,7 +4979,7 @@ fn fn_missing_params() {
                     Missing -> parse error 0
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         Literal
@@ -5075,7 +5075,7 @@ fn fn_bad_param() {
                       RParen ")"
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         Literal
@@ -7784,7 +7784,7 @@ fn bad_param_keeps_its_close_paren() {
                       RParen ")"
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         NameRef

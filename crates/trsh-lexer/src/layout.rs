@@ -32,15 +32,12 @@ impl Block {
 /// The open blocks. The root block, at column 0, is never closed.
 pub(crate) struct BlockStack {
     blocks: Vec<Block>,
-    /// The world of a block opened under the line lexed last.
-    below: World,
 }
 
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
             blocks: vec![Block::new(0, World::Command, None)],
-            below: World::Command,
         }
     }
 }
@@ -59,11 +56,6 @@ impl BlockStack {
     /// The world of the innermost block, which the next line is in.
     pub(crate) fn world(&self) -> World {
         self.top().world
-    }
-
-    /// Records the world of a block opened under the line just lexed.
-    pub(crate) fn set_below(&mut self, world: World) {
-        self.below = world;
     }
 
     /// Open blocks, not counting the root.
@@ -142,7 +134,7 @@ impl Lexer<'_> {
             self.progress = Progress::Done;
             return;
         };
-        self.place_line(line);
+        self.place_line(line, self.opens);
         self.lex_trivia_lines();
         assert_eq!(
             self.cursor.next_content_line(0).map(|next| next.offset),
@@ -150,7 +142,7 @@ impl Lexer<'_> {
             "trivia lines end at the content line"
         );
         self.bump_blank(line.indent);
-        self.lex_line(line.indent);
+        self.opens = self.lex_line(line.indent);
     }
 
     /// Lexes blank, comment-only and empty continued lines as trivia, up to the next content
@@ -187,7 +179,9 @@ impl Lexer<'_> {
         }
     }
 
-    fn place_line(&mut self, line: ContentLine) {
+    /// Places `line`, closing blocks or opening one in `opens`, the world the line before it
+    /// opens.
+    fn place_line(&mut self, line: ContentLine, opens: World) {
         if self.cursor.slice(line.offset, line.indent).contains('\t') {
             return self.place_tab_line(line);
         }
@@ -200,7 +194,7 @@ impl Lexer<'_> {
                     self.close_block();
                     closed_a_block = true;
                 }
-                Placement::Inner => return self.open_block(line),
+                Placement::Inner => return self.open_block(line, opens),
                 Placement::Misaligned(place) => {
                     return self.misaligned(line, place, closed_a_block);
                 }
@@ -272,14 +266,14 @@ impl Lexer<'_> {
         }
     }
 
-    /// Past the nesting budget a block gets a `CutBlock` in place of its `Indent`, and the
-    /// first such block of a run gets an error. A block gets the world the line above it opens,
-    /// unless it is past the budget: the parser takes its lines as the enclosing block's, so it
-    /// stays in that block's world.
-    fn open_block(&mut self, line: ContentLine) {
+    /// Opens a block in `opens`, the world the line above it opens, with an `Indent` or an
+    /// `ExprIndent` by that world. Past the nesting budget a block gets a `CutBlock` in place
+    /// of it, and the first such block of a run gets an error; it stays in the enclosing
+    /// block's world, as the parser takes its lines as that block's.
+    fn open_block(&mut self, line: ContentLine, opens: World) {
         let too_deep = match self.blocks.depth().cmp(&MAX_NESTING) {
             Ordering::Less => {
-                self.emit_zero_width(TokenKind::Indent);
+                self.emit_zero_width(opens.indent());
                 None
             }
             Ordering::Equal => {
@@ -299,7 +293,7 @@ impl Lexer<'_> {
             }
         };
         let world = match too_deep {
-            None => self.blocks.below,
+            None => opens,
             Some(_) => self.blocks.world(),
         };
         self.blocks

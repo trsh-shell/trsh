@@ -22,7 +22,7 @@ fn fn_block_lines_are_expressions() {
             Ident "stage"
             RParen ")"
             Newline "\n"
-            Indent
+            ExprIndent
               Whitespace "    "
               LetKw "let"
               Whitespace " "
@@ -105,7 +105,7 @@ fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
             Ident "xs"
             RParen ")"
             Newline "\n"
-            Indent
+            ExprIndent
               Whitespace "    "
               ForKw "for"
               Whitespace " "
@@ -197,13 +197,13 @@ fn nested_blocks_keep_their_world() {
               Ident "n"
               RParen ")"
               Newline "\n"
-              Indent
+              ExprIndent
                 Whitespace "        "
                 IfKw "if"
                 Whitespace " "
                 Ident "n"
                 Newline "\n"
-                Indent
+                ExprIndent
                   Whitespace "            "
                   Ident "n"
                   Newline "\n"
@@ -211,7 +211,7 @@ fn nested_blocks_keep_their_world() {
                 Whitespace "        "
                 ElseKw "else"
                 Newline "\n"
-                Indent
+                ExprIndent
                   Whitespace "            "
                   Ident "m"
                   Newline "\n"
@@ -245,7 +245,7 @@ fn a_cmd_line_in_a_fn_opens_command_world() {
             Ident "n"
             RParen ")"
             Newline "\n"
-            Indent
+            ExprIndent
               Whitespace "    "
               CmdKw "cmd"
               Whitespace " "
@@ -287,7 +287,7 @@ fn a_block_under_a_one_line_fn_is_in_expression_world() {
             Whitespace " "
             Ident "n"
             Newline "\n"
-            Indent
+            ExprIndent
               Whitespace "    "
               Ident "echo"
               Whitespace " "

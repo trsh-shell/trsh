@@ -2,7 +2,7 @@
 //! line as commands and statements; and expression world, a `fn`'s block, lexed line by line as
 //! expressions and statements.
 
-use crate::StmtKeyword;
+use crate::{StmtKeyword, TokenKind};
 
 /// The world a block is in, which decides how a line in it that no statement keyword leads is
 /// lexed.
@@ -17,8 +17,16 @@ pub enum World {
 
 impl World {
     /// The world of a block opened under a line in this world that `lead` leads, if one does.
-    pub fn below(self, lead: Option<StmtKeyword>) -> World {
+    pub(crate) fn below(self, lead: Option<StmtKeyword>) -> World {
         lead.and_then(StmtKeyword::opens).unwrap_or(self)
+    }
+
+    /// The token that opens a block in this world.
+    pub(crate) fn indent(self) -> TokenKind {
+        match self {
+            World::Command => TokenKind::Indent,
+            World::Expression => TokenKind::ExprIndent,
+        }
     }
 }
 
@@ -26,7 +34,7 @@ impl StmtKeyword {
     /// The world of the block under a line this keyword leads, if it isn't the world the line
     /// is in: a `cmd`'s block, and the block of a loop or `default`, which holds statements, is
     /// in command world, a `fn`'s in expression world. An `if`'s blocks are in its world.
-    pub fn opens(self) -> Option<World> {
+    fn opens(self) -> Option<World> {
         match self {
             Self::Cmd | Self::For | Self::While | Self::Default => Some(World::Command),
             Self::Fn => Some(World::Expression),

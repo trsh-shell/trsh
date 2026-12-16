@@ -284,7 +284,7 @@ fn a_source_must_not_be_in_a_fn() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   Error -> parse error 0
                     SourceStmt

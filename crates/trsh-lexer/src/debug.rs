@@ -21,7 +21,7 @@ impl Lexed {
                 _ => writeln!(out, "{indent}{:?} {:?}", token.kind, &src[start..end]),
             }
             .expect("writing to a String can't fail");
-            if token.kind == TokenKind::Indent {
+            if token.kind.opens_block().is_some() {
                 depth += 1;
             }
             start = end;

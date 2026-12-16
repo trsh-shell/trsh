@@ -972,7 +972,7 @@ fn functions() {
             Int "18"
             RParen ")"
             Newline "\n"
-            Indent
+            ExprIndent
               Whitespace "    "
               LBracket "["
               Ident "u"

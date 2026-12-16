@@ -17,22 +17,22 @@ enum Lead {
 }
 
 impl Lexer<'_> {
-    /// Lexes one logical line, indented by `indent`, ending with its `Newline`.
-    /// The line is in its block's world, and records the world of a block opened under it.
-    pub(crate) fn lex_line(&mut self, indent: u32) {
+    /// Lexes one logical line, indented by `indent`, ending with its `Newline`. The line is
+    /// in its block's world. Gives the world of a block opened under it.
+    pub(crate) fn lex_line(&mut self, indent: u32) -> World {
         let world = self.blocks.world();
         let lead = self.classify(world);
         let keyword = match lead {
             Lead::Keyword(keyword) => Some(keyword),
             Lead::Call | Lead::Command | Lead::Expression => None,
         };
-        self.blocks.set_below(world.below(keyword));
         let mode = match lead {
             Lead::Keyword(keyword) => self.lex_leading_keyword(keyword),
             Lead::Call | Lead::Expression => LineMode::Expr,
             Lead::Command => LineMode::Cmd(CmdState::START),
         };
         self.run_line(mode, indent);
+        world.below(keyword)
     }
 
     /// Emits a keyword that leads the line, or what follows an `extern`, and gives the mode

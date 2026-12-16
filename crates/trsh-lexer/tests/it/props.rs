@@ -42,7 +42,7 @@ fn check_lossless(src: &str, lexed: &Lexed) {
     assert_eq!(text, src, "lexing must be lossless");
 }
 
-/// Only `Indent`, `Dedent`, `CutBlock`, `WordEnd` and `Cut` are zero-width, and `Newline` at the end of
+/// Only `Indent`, `ExprIndent`, `Dedent`, `CutBlock`, `WordEnd` and `Cut` are zero-width, and `Newline` at the end of
 /// input.
 fn check_zero_width(src: &str, lexed: &Lexed) {
     for (token, range) in lexed.tokens.iter().zip(ranges(&lexed.tokens)) {
@@ -52,6 +52,7 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
         let allowed = matches!(
             token.kind,
             TokenKind::Indent
+                | TokenKind::ExprIndent
                 | TokenKind::Dedent
                 | TokenKind::CutBlock
                 | TokenKind::WordEnd
@@ -63,8 +64,8 @@ fn check_zero_width(src: &str, lexed: &Lexed) {
 
 /// The layout contract the parser relies on. Every logical line has content: its `Newline`
 /// follows a token that isn't trivia or layout. `Indent`s and `Dedent`s nest within the nesting
-/// budget, and every `Indent` is closed. An `Indent` or a `CutBlock` comes first or right
-/// after a `Newline`, and an `Indent` is followed by content, so every block has a line. A
+/// budget, and every `Indent` is closed; here an `ExprIndent` is an `Indent` too. An `Indent` or
+/// a `CutBlock` comes first or right after a `Newline`, and an `Indent` is followed by content, so every block has a line. A
 /// `Dedent` comes right after a `Newline`, another `Dedent` or a `CutBlock`, so blocks close
 /// between lines.
 fn check_layout(lexed: &Lexed) {
@@ -88,16 +89,16 @@ fn check_layout(lexed: &Lexed) {
                 "Newline {index} must end a line with content, not follow {before:?}"
             );
         }
-        if matches!(kind, TokenKind::Indent | TokenKind::CutBlock) {
+        if kind.opens_block().is_some() || kind == TokenKind::CutBlock {
             assert!(
                 directly_before.is_none_or(|kind| kind == TokenKind::Newline),
                 "{kind:?} {index} must follow a Newline or come first"
             );
         }
-        if kind == TokenKind::Indent {
+        if kind.opens_block().is_some() {
             assert!(
                 after.is_some_and(|kind| !is_block_layout(kind)),
-                "Indent {index} must be followed by content, not {after:?}"
+                "{kind:?} {index} must be followed by content, not {after:?}"
             );
             depth += 1;
         }
@@ -124,7 +125,11 @@ fn check_layout(lexed: &Lexed) {
 fn is_block_layout(kind: TokenKind) -> bool {
     matches!(
         kind,
-        TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent | TokenKind::CutBlock
+        TokenKind::Newline
+            | TokenKind::Indent
+            | TokenKind::ExprIndent
+            | TokenKind::Dedent
+            | TokenKind::CutBlock
     )
 }
 
@@ -217,7 +222,7 @@ fn continues_word(kind: TokenKind) -> bool {
 fn is_layout(kind: TokenKind) -> bool {
     matches!(
         kind,
-        TokenKind::Newline | TokenKind::Indent | TokenKind::Dedent
+        TokenKind::Newline | TokenKind::Indent | TokenKind::ExprIndent | TokenKind::Dedent
     )
 }
 

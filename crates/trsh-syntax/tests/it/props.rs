@@ -400,7 +400,9 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
     use TokenKind as T;
     match kind {
         NodeKind::SourceFile => &[T::CutBlock],
-        NodeKind::Block | NodeKind::BlockExpr => &[T::Indent, T::Dedent, T::CutBlock],
+        NodeKind::Block | NodeKind::BlockExpr => {
+            &[T::Indent, T::ExprIndent, T::Dedent, T::CutBlock]
+        }
         NodeKind::LetStmt | NodeKind::LetExpr => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
         NodeKind::CommandStmt | NodeKind::ExprLine => &[T::Newline],

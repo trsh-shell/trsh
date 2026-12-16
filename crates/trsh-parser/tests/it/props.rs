@@ -305,7 +305,7 @@ fn touches(parsed: &Parsed, end: u32, start: u32) -> bool {
 /// Where nodes end, so that nothing has to look past a node for its end:
 /// - a statement, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
 ///   block's `Dedent`, or a `CutBlock` in its node;
-/// - a `Block` runs from its `Indent` to its `Dedent`;
+/// - a `Block` runs from its `Indent` to its `Dedent`, and a `BlockExpr` from its `ExprIndent`;
 /// - the node of a whole blank-separated word ends with its `WordEnd`.
 fn check_node_ends(src: &str, parsed: &Parsed) {
     for node in &parsed.nodes {
@@ -320,10 +320,17 @@ fn check_node_ends(src: &str, parsed: &Parsed) {
                 node.range
             );
         }
-        if kind == NodeKind::Block {
+        let opener = if kind == NodeKind::Block {
+            Some(TokenKind::Indent)
+        } else if kind == NodeKind::BlockExpr {
+            Some(TokenKind::ExprIndent)
+        } else {
+            None
+        };
+        if let Some(opener) = opener {
             assert!(
-                first == Some(TokenKind::Indent) && last == Some(TokenKind::Dedent),
-                "the Block at {:?} runs from {first:?} to {last:?}, in {src:?}",
+                first == Some(opener) && last == Some(TokenKind::Dedent),
+                "the {kind:?} at {:?} runs from {first:?} to {last:?}, in {src:?}",
                 node.range
             );
         }

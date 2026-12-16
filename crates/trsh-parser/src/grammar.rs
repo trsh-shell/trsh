@@ -5,6 +5,7 @@
 //! source_file  = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
 //! source       = 'source' word Newline             (a word written out, with no expansion)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
+//!                                                  (in command world)
 //! stmt         = let | set | if | for | while | return | break | continue | cmd | fn
 //!              | default | extern | command_stmt
 //! let          = 'let' name '=' expr Newline
@@ -25,7 +26,7 @@
 //! cmd          = 'cmd' cmd_name signature Newline block
 //! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list ('=' expr Newline | Newline block_expr)
-//! block_expr   = Indent let_expr* expr_line Dedent | CutBlock   (in expression world)
+//! block_expr   = ExprIndent let_expr* expr_line Dedent | CutBlock   (in expression world)
 //! let_expr     = 'let' name '=' expr Newline
 //! expr_line    = (expr | if_block_expr) Newline
 //! if_block_expr = 'if' expr Newline block_expr elif_block* else_block
@@ -146,10 +147,10 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
-//! **Worlds.** The lexer lexes a block in command world or expression world (see the token
-//! contract), and the parser tracks the same world with [`Parser::in_world`]: a `cmd`'s block
-//! and the block of a loop or `default` are in command world, a `fn`'s in expression world,
-//! and any other block in the world around it. In command world, a line a name followed by `(`
+//! **Worlds.** The lexer decides each block's world, and opens a block in command world with an
+//! `Indent`, one in expression world with an `ExprIndent` (see the token contract). The parser
+//! parses each block in the world its opening token says ([`Parser::in_block`]), so it makes no
+//! decision of its own about worlds. In command world, a line a name followed by `(`
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
 //! expression. In expression world, a line no statement keyword leads is an expression, and
 //! `if` starts one; a line led by a name with something left after the expression is a
@@ -243,7 +244,7 @@ impl Stmt {
 /// in its place, after the `CutBlock` if there is one.
 fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     let line = line_end(p);
-    if p.at(TokenKind::Indent) {
+    if p.at_block() {
         return match block(p, body) {
             Some(error) => Outcome::LostBlock(error),
             None => Outcome::Clean,
@@ -274,25 +275,21 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     }
 }
 
-/// `Indent` statements `Dedent`, the statements as `body` allows. Gives the error of a header
+/// A block, from its opening token to its `Dedent`, in the world that token says: in command
+/// world statements as `body` allows, in a `Block`; in expression world a block expression,
+/// whatever `body`, which in error is part of that error. Gives the error of a header
 /// reported without a block that the block ends in, if it does.
 fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let (lost, kind) = match (body, p.world()) {
-            (Body::Expr, World::Expression) => {
-                (stmt::block_expr_lines(p, None), NodeKind::BlockExpr)
-            }
-            (Body::InError(cause), World::Expression) => {
+        let (lost, kind) = match (p.world(), body) {
+            (World::Command, _) => (stmt::statements(p, body, at_block_end), NodeKind::Block),
+            (World::Expression, Body::InError(cause)) => {
                 (stmt::block_expr_lines(p, Some(cause)), NodeKind::BlockExpr)
             }
-            (Body::File | Body::Cmd | Body::Other | Body::InError(_), World::Command) => {
-                (stmt::statements(p, body, at_block_end), NodeKind::Block)
-            }
-            (Body::Expr, World::Command)
-            | (Body::File | Body::Cmd | Body::Other, World::Expression) => {
-                panic!("a {body:?} block is in {:?} world", p.world())
+            (World::Expression, Body::File | Body::Cmd | Body::Other | Body::Expr) => {
+                (stmt::block_expr_lines(p, None), NodeKind::BlockExpr)
             }
         };
         assert!(

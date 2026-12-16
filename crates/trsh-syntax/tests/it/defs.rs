@@ -315,7 +315,7 @@ fn fn_params_and_defaults() {
                       RParen ")"
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         NameRef
@@ -357,7 +357,7 @@ fn fn_no_params() {
                       RParen ")"
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         Literal
@@ -599,7 +599,7 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                             RParen ")"
                           Newline "\n"
                           BlockExpr
-                            Indent ""
+                            ExprIndent ""
                             Whitespace "            "
                             ExprLine
                               Literal

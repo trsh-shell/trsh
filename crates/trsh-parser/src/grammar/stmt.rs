@@ -117,7 +117,7 @@ pub(super) fn block_expr_lines(p: &mut Parser, within: Option<ErrorCause>) -> Op
             }
             (None, Value::Given, Line::Reported) | (None, Value::Wanted, _) => {
                 let StrayBlock { outcome, stmt } = stmt_and_stray_block(p, before);
-                if let (Line::Value, StmtPlace::Bare) = (line, stmt) {
+                if let (Line::Plain, StmtPlace::Bare) = (line, stmt) {
                     value = Value::Given;
                 }
                 outcome
@@ -156,9 +156,8 @@ fn after_value(p: &mut Parser, within: Option<ErrorCause>, first: Line) -> Outco
             Line::Definition
             | Line::Source
             | Line::Let
-            | Line::Value
+            | Line::Plain
             | Line::Statement(_)
-            | Line::Command
             | Line::Reported,
         ) => {
             let range = p.current_range();
@@ -191,7 +190,7 @@ fn lost_block(last: Outcome) -> Option<ParseErrorId> {
 /// A statement of a misplaced run, and an indented block under it, part of the run.
 fn stmt_and_moved_block(p: &mut Parser, cause: ErrorCause) -> Outcome {
     let Stmt { outcome, .. } = stmt(p);
-    if p.at(TokenKind::Indent) {
+    if p.at_block() {
         block(p, Body::InError(cause));
         return Outcome::Clean;
     }
@@ -213,7 +212,7 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> StrayBlock {
         outcome,
         stmt: StmtPlace::Bare,
     };
-    if !p.at(TokenKind::Indent) {
+    if !p.at_block() {
         p.eat(TokenKind::CutBlock);
         return bare;
     }
@@ -273,12 +272,11 @@ enum Line {
     Source,
     /// A `let`.
     Let,
-    /// In expression world, a line that gives a value: an expression, or an `if` expression.
-    Value,
+    /// The line its world is made of: in command world a command, in expression world a line
+    /// that gives a value, an expression or an `if` expression.
+    Plain,
     /// Any other statement this keyword leads.
     Statement(StmtKeyword),
-    /// In command world, a command.
-    Command,
     /// A statement led by an invalid token, which stands for this lexer error.
     Invalid(ErrorCause),
     /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
@@ -303,8 +301,7 @@ fn line_kind(p: &Parser) -> Line {
         Some(keyword) => keyword_line(keyword, p.world()),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
-            Unkeyworded::Command => Line::Command,
-            Unkeyworded::Value => Line::Value,
+            Unkeyworded::Command | Unkeyworded::Value => Line::Plain,
             Unkeyworded::Call | Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
         },
     }
@@ -317,7 +314,7 @@ fn keyword_line(keyword: StmtKeyword, world: World) -> Line {
         StmtKeyword::Let => Line::Let,
         StmtKeyword::If => match world {
             World::Command => Line::Statement(keyword),
-            World::Expression => Line::Value,
+            World::Expression => Line::Plain,
         },
         StmtKeyword::Set
         | StmtKeyword::For
@@ -338,7 +335,7 @@ fn keyword_line(keyword: StmtKeyword, world: World) -> Line {
 /// Why `body` doesn't allow a line, if it doesn't.
 fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
     match (body, line) {
-        (Body::File, Line::Let | Line::Value | Line::Statement(_) | Line::Command) => {
+        (Body::File, Line::Let | Line::Plain | Line::Statement(_)) => {
             Some(Misplaced::New(ParseErrorKind::StatementAtTopLevel))
         }
         (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
@@ -349,22 +346,18 @@ fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
             Some(Misplaced::New(ParseErrorKind::SourceNotAtTopLevel))
         }
         (Body::Expr, Line::Statement(keyword)) => Some(Misplaced::New(not_in_fn(keyword))),
-        (Body::Expr, Line::Command) => {
-            unreachable!("a block expression is in expression world, which has no commands")
-        }
         (Body::File, Line::Definition | Line::Source | Line::Reported)
         | (
             Body::Cmd | Body::Other,
             Line::Definition
             | Line::Let
-            | Line::Value
+            | Line::Plain
             | Line::Statement(_)
-            | Line::Command
             | Line::Invalid(_)
             | Line::Reported,
         )
         | (Body::InError(_), _)
-        | (Body::Expr, Line::Let | Line::Value | Line::Invalid(_) | Line::Reported) => None,
+        | (Body::Expr, Line::Let | Line::Plain | Line::Invalid(_) | Line::Reported) => None,
     }
 }
 
@@ -400,9 +393,8 @@ fn ends_run(body: Body, line: Line) -> bool {
         Line::Definition
         | Line::Source
         | Line::Let
-        | Line::Value
+        | Line::Plain
         | Line::Statement(_)
-        | Line::Command
         | Line::Invalid(_) => misplaced(body, line).is_none(),
     }
 }
@@ -496,7 +488,7 @@ fn unkeyworded(p: &Parser) -> Unkeyworded {
         Unkeyworded::Call
     } else if world == World::Expression && p.at_set(expr::EXPR_START) {
         Unkeyworded::Value
-    } else if p.at(TokenKind::Indent) {
+    } else if p.at_block() {
         Unkeyworded::Indent
     } else {
         Unkeyworded::Other
@@ -671,7 +663,7 @@ fn for_stmt(p: &mut Parser) -> Stmt {
     name(p, TokenSet::new(&[TokenKind::InKw]));
     p.expect(TokenKind::InKw, Expected::In);
     expr::expr(p);
-    let outcome = statement_block(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::ForStmt, outcome)
 }
 
@@ -679,13 +671,8 @@ fn while_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     expr::expr(p);
-    let outcome = statement_block(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::WhileStmt, outcome)
-}
-
-/// The block of a loop or `default`, which holds statements, in command world wherever it is.
-pub(super) fn statement_block(p: &mut Parser) -> Outcome {
-    p.in_world(World::Command, |p| block_after_header(p, Body::Other))
 }
 
 /// `return` with an optional value.
@@ -716,7 +703,7 @@ fn reserved_stmt(p: &mut Parser, keyword: Reserved) -> Stmt {
         progress.advanced(p);
         p.skip_rest_of_line();
         p.eat(TokenKind::Newline);
-        if p.at(TokenKind::Indent) {
+        if p.at_block() {
             p.bump_block();
         }
         if !p.at_set(RESERVED_CONTINUATION) {

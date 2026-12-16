@@ -31,7 +31,7 @@ fn a_block_of_lets_and_a_value() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   LetExpr
                     LetKw "let"
@@ -141,7 +141,7 @@ fn an_indented_if_elif_else() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   ExprLine
                     IfBlockExpr
@@ -157,7 +157,7 @@ fn an_indented_if_elif_else() {
                           Int "0"
                       Newline "\n"
                       BlockExpr
-                        Indent ""
+                        ExprIndent ""
                         Whitespace "        "
                         ExprLine
                           SqString
@@ -180,7 +180,7 @@ fn an_indented_if_elif_else() {
                             Int "0"
                         Newline "\n"
                         BlockExpr
-                          Indent ""
+                          ExprIndent ""
                           Whitespace "        "
                           LetExpr
                             LetKw "let"
@@ -206,7 +206,7 @@ fn an_indented_if_elif_else() {
                         ElseKw "else"
                         Newline "\n"
                         BlockExpr
-                          Indent ""
+                          ExprIndent ""
                           Whitespace "        "
                           ExprLine
                             SqString
@@ -243,7 +243,7 @@ fn a_one_line_if_in_a_block() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   LetExpr
                     LetKw "let"
@@ -321,7 +321,7 @@ fn a_block_under_a_one_line_fn() {
                 Newline "\n"
                 Error -> parse error 0
                   BlockExpr
-                    Indent ""
+                    ExprIndent ""
                     Whitespace "    "
                     ExprLine
                       BinaryExpr
@@ -405,7 +405,7 @@ fn a_command_in_a_fn() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   ExprLine
                     NameRef
@@ -453,7 +453,7 @@ fn return_in_a_fn() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   Error -> parse error 0
                     ReturnStmt
@@ -561,7 +561,7 @@ fn a_block_without_a_value() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   LetExpr
                     LetKw "let"
@@ -620,7 +620,7 @@ fn lines_after_the_value() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   ExprLine
                     NameRef
@@ -675,7 +675,7 @@ fn an_if_without_else() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   ExprLine
                     IfBlockExpr
@@ -685,7 +685,7 @@ fn an_if_without_else() {
                         Ident "x"
                       Newline "\n"
                       BlockExpr
-                        Indent ""
+                        ExprIndent ""
                         Whitespace "        "
                         ExprLine
                           Literal
@@ -700,7 +700,7 @@ fn an_if_without_else() {
                           Ident "x"
                         Newline "\n"
                         BlockExpr
-                          Indent ""
+                          ExprIndent ""
                           Whitespace "        "
                           ExprLine
                             Literal
@@ -757,7 +757,7 @@ fn an_orphan_clause_in_a_fn() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   LetExpr
                     LetKw "let"
@@ -776,7 +776,7 @@ fn an_orphan_clause_in_a_fn() {
                       ElseKw "else"
                       Newline "\n"
                       BlockExpr
-                        Indent ""
+                        ExprIndent ""
                         Whitespace "        "
                         LetExpr
                           LetKw "let"
@@ -800,7 +800,7 @@ fn an_orphan_clause_in_a_fn() {
                         Ident "x"
                       Newline "\n"
                       BlockExpr
-                        Indent ""
+                        ExprIndent ""
                         Whitespace "        "
                         ExprLine
                           Literal
@@ -860,7 +860,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   Error -> lex error 0
                     LetExpr
@@ -876,7 +876,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                       Missing -> lex error 0
                       Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       LetExpr
                         LetKw "let"
@@ -1020,7 +1020,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   Error -> lex error 0
                     ExprLine
@@ -1034,7 +1034,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                         Missing -> lex error 0
                       Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       LetExpr
                         LetKw "let"

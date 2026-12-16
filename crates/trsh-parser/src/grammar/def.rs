@@ -1,8 +1,8 @@
-use trsh_lexer::{TokenKind, World};
+use trsh_lexer::TokenKind;
 
 use super::command::{self, WORD_PART};
 use super::{
-    Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name, stmt,
+    Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name,
 };
 use crate::parser::{CompletedMarker, Marker, Parser, Placement, Progress};
 use crate::token_set::TokenSet;
@@ -12,7 +12,7 @@ use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 pub(super) fn cmd_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     cmd_header(p);
-    let outcome = p.in_world(World::Command, |p| block_after_header(p, Body::Cmd));
+    let outcome = block_after_header(p, Body::Cmd);
     Stmt::new(p, m, NodeKind::CmdDef, outcome)
 }
 
@@ -34,7 +34,7 @@ fn cmd_header(p: &mut Parser) {
 pub(super) fn fn_def(p: &mut Parser) -> Stmt {
     let m = p.start();
     fn_header(p);
-    let outcome = p.in_world(World::Expression, fn_body);
+    let outcome = fn_body(p);
     Stmt::new(p, m, NodeKind::FnDef, outcome)
 }
 
@@ -135,7 +135,7 @@ fn extern_end(p: &mut Parser) -> Outcome {
 /// allow, a block under a clean line is part of the error of the run of such lines, and reports
 /// nothing.
 fn block_under_line(p: &mut Parser, line: LineEnd, unexpected: ParseErrorKind) -> Outcome {
-    if !p.at(TokenKind::Indent) {
+    if !p.at_block() {
         return line.outcome();
     }
     let cause = match (line, p.placement()) {
@@ -156,7 +156,7 @@ fn block_under_line(p: &mut Parser, line: LineEnd, unexpected: ParseErrorKind) -
 pub(super) fn default_block(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    let outcome = stmt::statement_block(p);
+    let outcome = block_after_header(p, Body::Other);
     Stmt::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 

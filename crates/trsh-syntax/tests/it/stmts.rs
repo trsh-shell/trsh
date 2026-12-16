@@ -197,7 +197,7 @@ fn expr_line_chained() {
                   RParen ")"
                 Newline "\n"
                 BlockExpr
-                  Indent ""
+                  ExprIndent ""
                   Whitespace "    "
                   ExprLine
                     IndexExpr

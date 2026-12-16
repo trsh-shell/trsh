@@ -1655,7 +1655,7 @@ fn functions() {
                       RParen ")"
                     Newline "\n"
                     BlockExpr
-                      Indent ""
+                      ExprIndent ""
                       Whitespace "        "
                       ExprLine
                         ListComp
