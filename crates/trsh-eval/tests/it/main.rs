@@ -2,6 +2,7 @@
 //! once.
 
 mod arithmetic;
+mod calls;
 mod common;
 mod comparison;
 mod conditionals;

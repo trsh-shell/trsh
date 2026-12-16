@@ -567,6 +567,7 @@ name = "trsh-eval"
 version = "0.1.0"
 dependencies = [
  "expect-test",
+ "index_vec",
  "indexmap",
  "indoc",
  "tokio",

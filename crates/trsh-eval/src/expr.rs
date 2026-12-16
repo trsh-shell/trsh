@@ -63,7 +63,10 @@ impl<'hir> Interp<'hir> {
             }
             Expr::Index { base, index } => self.eval_index(cx, *base, *index, io).await,
             Expr::Slice { base, start, end } => self.eval_slice(cx, *base, *start, *end, io).await,
-            Expr::Call { .. } => todo!("a `fn` call"),
+            Expr::Call { callee, args } => {
+                self.eval_call(cx, expr, *valid(callee.as_ref()), args, io)
+                    .await
+            }
         }
     }
 

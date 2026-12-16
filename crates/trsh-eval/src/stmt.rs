@@ -15,13 +15,16 @@ use crate::value::Value;
 pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<Flow, RuntimeError>> + 'a>>;
 
 /// Where running goes after a statement or a block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Flow {
     /// On to the next statement.
     Next,
     /// Out of the statements around, up to the innermost loop, which the jump leaves or
     /// restarts.
     Jump(Jump),
+    /// Out of the statements and loops around, up to the call that runs them, which gives the
+    /// value.
+    Return(Value),
 }
 
 impl<'hir> Interp<'hir> {
@@ -43,7 +46,7 @@ impl<'hir> Interp<'hir> {
         for &stmt in &block.stmts {
             match self.exec_stmt(cx, stmt, io).await? {
                 Flow::Next => {}
-                jump @ Flow::Jump(_) => return Ok(jump),
+                flow @ (Flow::Jump(_) | Flow::Return(_)) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -71,7 +74,10 @@ impl<'hir> Interp<'hir> {
                 Ok(Flow::Next)
             }
             Stmt::Def(_) => Ok(Flow::Next),
-            Stmt::Expr(_) => todo!("an expression statement"),
+            Stmt::Expr(expr) => {
+                let _discarded = self.eval_expr(cx, *expr, io).await?;
+                Ok(Flow::Next)
+            }
             Stmt::If {
                 branches,
                 else_block,
@@ -89,7 +95,7 @@ impl<'hir> Interp<'hir> {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::Return(_) => todo!("`return`"),
+            Stmt::Return(value) => self.exec_return(cx, *value, io).await,
             Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
             Stmt::Default(_) => todo!("a `default` block"),
         }
@@ -151,6 +157,20 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
+    /// `return`, with the value of `value`, or `null` if there is none.
+    async fn exec_return(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        value: Option<ExprId>,
+        io: &mut Io<'_>,
+    ) -> Result<Flow, RuntimeError> {
+        let value = match value {
+            Some(value) => self.eval_expr(cx, value, io).await?,
+            None => Value::Null,
+        };
+        Ok(Flow::Return(value))
+    }
+
     async fn exec_let(
         &self,
         cx: BodyCx<'_, 'hir>,
@@ -164,7 +184,7 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Declares `binding`, a variable of the definition `cx` runs, as `value`.
-    fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
+    pub(crate) fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
         assert_eq!(
             self.binding(cx.file, binding).def,
             cx.frame.def(),
@@ -253,6 +273,7 @@ fn after_pass(flow: Flow) -> ControlFlow<Flow> {
     match flow {
         Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),
         Flow::Jump(Jump::Break) => ControlFlow::Break(Flow::Next),
+        flow @ Flow::Return(_) => ControlFlow::Break(flow),
     }
 }
 
