@@ -12,6 +12,35 @@ use super::source::Exports;
 use super::{Lowerer, TopLevel};
 use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, Block, BodyKind, Branch, CmdStmt, Jump, Place, PlaceRoot, ValueRes};
+
+/// A block of either world, as the AST has it: a branch of an `if` or a loop's body, lowered
+/// as its world's statements.
+pub(super) trait LowerBlock<'t> {
+    type Lowered;
+
+    fn lower_with(self, l: &mut Lowerer<'_>) -> Self::Lowered;
+}
+
+impl<'t> LowerBlock<'t> for ast::Block<'t> {
+    type Lowered = Block;
+
+    fn lower_with(self, l: &mut Lowerer<'_>) -> Block {
+        l.lower_statements(self.statements())
+    }
+}
+
+/// An `if` statement's parts, lowered, whatever its blocks' world.
+pub(super) struct IfParts<B> {
+    pub(super) branches: Box<[Branch<B>]>,
+    pub(super) else_block: Option<Result<B, ErrorEmitted>>,
+}
+
+/// A `for` loop's parts, lowered, whatever its block's world.
+pub(super) struct ForParts<B> {
+    pub(super) binding: Result<BindingId, ErrorEmitted>,
+    pub(super) iterable: ExprId,
+    pub(super) block: Result<B, ErrorEmitted>,
+}
 use crate::ids::{BindingId, CmdStmtId, ExprId, FileId, LocalDefId, PlaceId};
 
 impl<'t> Lowerer<'_> {
@@ -66,14 +95,13 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    pub(super) fn lower_block(
+    /// `block`, if it is there.
+    pub(super) fn lower_block<B: LowerBlock<'t>>(
         &mut self,
-        block: Required<'t, ast::Block<'t>>,
-    ) -> Result<Block, ErrorEmitted> {
-        match block {
-            Required::Present(block) => Ok(self.lower_statements(block.statements())),
-            Required::Missing(missing) => Err(missing.emitted()),
-        }
+        block: Required<'t, B>,
+    ) -> Result<B::Lowered, ErrorEmitted> {
+        let block = block.into_result().map_err(MissingPiece::emitted)?;
+        Ok(block.lower_with(self))
     }
 
     fn lower_stmt(&mut self, stmt: ast::CmdStmt<'t>) -> CmdStmtId {
@@ -140,45 +168,84 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_if(&mut self, stmt: ast::IfStmt<'t>) -> CmdStmt {
-        let first = self.lower_branch(stmt.condition(), stmt.block());
-        let mut branches = vec![first];
-        for clause in stmt.elif_clauses() {
-            branches.push(self.lower_branch(clause.condition(), clause.block()));
-        }
-        let else_block = stmt
-            .else_clause()
-            .map(|clause| self.lower_block(clause.block()));
+        let elifs = stmt
+            .elif_clauses()
+            .map(|clause| (clause.condition(), clause.block()));
+        let branches = std::iter::once((stmt.condition(), stmt.block())).chain(elifs);
+        let else_block = stmt.else_clause().map(ast::ElseClause::block);
+        let IfParts {
+            branches,
+            else_block,
+        } = self.lower_if_parts(branches, else_block);
         CmdStmt::If {
-            branches: branches.into(),
+            branches,
             else_block,
         }
     }
 
-    fn lower_branch(
+    /// An `if` statement's `branches`, each a condition and a block, then its `else_block`.
+    pub(super) fn lower_if_parts<B: LowerBlock<'t>>(
         &mut self,
-        condition: Required<'t, ast::Expr<'t>>,
-        block: Required<'t, ast::Block<'t>>,
-    ) -> Branch<Block> {
-        Branch {
-            condition: self.lower_required_expr(condition),
-            block: self.lower_block(block),
+        branches: impl Iterator<Item = (Required<'t, ast::Expr<'t>>, Required<'t, B>)>,
+        else_block: Option<Required<'t, B>>,
+    ) -> IfParts<B::Lowered> {
+        let branches = branches
+            .map(|(condition, block)| Branch {
+                condition: self.lower_required_expr(condition),
+                block: self.lower_block(block),
+            })
+            .collect();
+        let else_block = else_block.map(|block| self.lower_block(block));
+        IfParts {
+            branches,
+            else_block,
         }
     }
 
     fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> CmdStmt {
-        let iterable = self.lower_required_expr(stmt.iterable());
-        self.with_scope(|l| CmdStmt::For {
-            binding: l.bind(stmt.name(), BindingKind::For),
+        let ForParts {
+            binding,
             iterable,
-            block: l.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
+            block,
+        } = self.lower_for_parts(stmt.syntax(), stmt.name(), stmt.iterable(), stmt.block());
+        CmdStmt::For {
+            binding,
+            iterable,
+            block,
+        }
+    }
+
+    /// A `for` loop's parts: its iterable, then, in a scope of their own, its variable and its
+    /// block, in the loop `node`.
+    pub(super) fn lower_for_parts<B: LowerBlock<'t>>(
+        &mut self,
+        node: SyntaxNode<'t>,
+        name: Required<'t, ast::Name<'t>>,
+        iterable: Required<'t, ast::Expr<'t>>,
+        block: Required<'t, B>,
+    ) -> ForParts<B::Lowered> {
+        let iterable = self.lower_required_expr(iterable);
+        self.with_scope(|l| ForParts {
+            binding: l.bind(name, BindingKind::For),
+            iterable,
+            block: l.lower_loop_block(node, block),
         })
     }
 
     fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> CmdStmt {
         CmdStmt::While {
             condition: self.lower_required_expr(stmt.condition()),
-            block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
+            block: self.lower_loop_block(stmt.syntax(), stmt.block()),
         }
+    }
+
+    /// The block of the loop `node`, inside the loop.
+    pub(super) fn lower_loop_block<B: LowerBlock<'t>>(
+        &mut self,
+        node: SyntaxNode<'t>,
+        block: Required<'t, B>,
+    ) -> Result<B::Lowered, ErrorEmitted> {
+        self.in_loop(node.range(), |l| l.lower_block(block))
     }
 
     fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> CmdStmt {
