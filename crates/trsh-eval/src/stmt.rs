@@ -57,11 +57,13 @@ impl<'hir> Interp<'hir> {
     ) -> Result<Flow, RuntimeError> {
         match &cx.body.stmts[stmt] {
             Stmt::Let { binding, value } => {
-                self.exec_let(cx, *valid(binding.as_ref()), *value).await?;
+                self.exec_let(cx, *valid(binding.as_ref()), *value, io)
+                    .await?;
                 Ok(Flow::Next)
             }
             Stmt::Set { place, value } => {
-                self.exec_set(cx, *valid(place.as_ref()), *value).await?;
+                self.exec_set(cx, *valid(place.as_ref()), *value, io)
+                    .await?;
                 Ok(Flow::Next)
             }
             Stmt::Command(line) => {
@@ -102,7 +104,7 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         for Branch { condition, block } in branches {
-            if self.eval_condition(cx, *condition).await? {
+            if self.eval_condition(cx, *condition, io).await? {
                 return self.exec_block(cx, valid(block.as_ref()), io).await;
             }
         }
@@ -121,7 +123,7 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        let value = self.eval_expr(cx, iterable).await?;
+        let value = self.eval_expr(cx, iterable, io).await?;
         let items = iter::for_iter(&value)
             .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
         for item in items {
@@ -141,7 +143,7 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        while self.eval_condition(cx, condition).await? {
+        while self.eval_condition(cx, condition, io).await? {
             if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
                 return Ok(flow);
             }
@@ -154,8 +156,9 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         binding: BindingId,
         value: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let value = self.eval_expr(cx, value).await?;
+        let value = self.eval_expr(cx, value, io).await?;
         self.declare(cx, binding, value);
         Ok(())
     }
@@ -177,9 +180,10 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
         value: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let value = self.eval_expr(cx, value).await?;
-        let (root, path) = self.eval_place(cx, place).await?;
+        let value = self.eval_expr(cx, value, io).await?;
+        let (root, path) = self.eval_place(cx, place, io).await?;
         match root {
             PlaceRoot::Local(binding) => self
                 .frame_of(cx, binding)
@@ -196,6 +200,7 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
+        io: &mut Io<'_>,
     ) -> Result<(PlaceRoot, Vec<Projection>), RuntimeError> {
         let mut outward = Vec::new();
         let mut current = place;
@@ -212,7 +217,7 @@ impl<'hir> Interp<'hir> {
         outward.reverse();
         let mut path = Vec::with_capacity(outward.len());
         for place in outward {
-            path.push(self.eval_projection(cx, place).await?);
+            path.push(self.eval_projection(cx, place, io).await?);
         }
         Ok((root, path))
     }
@@ -222,6 +227,7 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
+        io: &mut Io<'_>,
     ) -> Result<Projection, RuntimeError> {
         match cx.body.places[place] {
             Place::Field { base, field } => Ok(Projection {
@@ -230,7 +236,7 @@ impl<'hir> Interp<'hir> {
                 key_span: cx.place_span(place),
             }),
             Place::Index { base, index } => Ok(Projection {
-                key: Key::Index(self.eval_expr(cx, index).await?),
+                key: Key::Index(self.eval_expr(cx, index, io).await?),
                 base: cx.place_span(base),
                 key_span: cx.expr_span(index),
             }),

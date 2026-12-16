@@ -10,21 +10,27 @@ use crate::access::{self, AccessPart, SlicePart};
 use crate::error::{Operator, RuntimeError, RuntimeErrorKind, SliceBound};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
-use crate::run::{BodyCx, Interp, no_error, valid};
+use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::{Num, Value};
 
 /// The future of an expression's value, boxed so that expressions can nest.
 pub(crate) type ExprFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, RuntimeError>> + 'a>>;
 
 impl<'hir> Interp<'hir> {
-    pub(crate) fn eval_expr<'a>(&'a self, cx: BodyCx<'a, 'hir>, expr: ExprId) -> ExprFuture<'a> {
-        Box::pin(self.eval_expr_unboxed(cx, expr))
+    pub(crate) fn eval_expr<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        expr: ExprId,
+        io: &'a mut Io<'_>,
+    ) -> ExprFuture<'a> {
+        Box::pin(self.eval_expr_unboxed(cx, expr, io))
     }
 
     async fn eval_expr_unboxed(
         &self,
         cx: BodyCx<'_, 'hir>,
         expr: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         match &cx.body.exprs[expr] {
             Expr::Literal(literal) => Ok(eval_literal(literal)),
@@ -32,11 +38,11 @@ impl<'hir> Interp<'hir> {
             Expr::Name(ValueRes::Def(_)) => todo!("a prelude global"),
             Expr::String(parts) => {
                 let mut text = String::new();
-                self.push_string(cx, parts, &mut text).await?;
+                self.push_string(cx, parts, &mut text, io).await?;
                 Ok(Value::Str(text.into()))
             }
-            Expr::List(items) => self.eval_list(cx, items).await,
-            Expr::Map(entries) => self.eval_map(cx, entries).await,
+            Expr::List(items) => self.eval_list(cx, items, io).await,
+            Expr::Map(entries) => self.eval_map(cx, entries, io).await,
             Expr::Err(error) => no_error(*error),
             Expr::Subst(_) => todo!("`$(…)`"),
             Expr::ListComp { .. } => todo!("a list comprehension"),
@@ -45,18 +51,18 @@ impl<'hir> Interp<'hir> {
                 then_branch,
                 else_branch,
             } => {
-                self.eval_if(cx, *condition, *then_branch, *else_branch)
+                self.eval_if(cx, *condition, *then_branch, *else_branch, io)
                     .await
             }
-            Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand).await,
-            Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs).await,
+            Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand, io).await,
+            Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs, io).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
             Expr::Field { base, field } => {
-                self.eval_field(cx, expr, *base, *valid(field.as_ref()))
+                self.eval_field(cx, expr, *base, *valid(field.as_ref()), io)
                     .await
             }
-            Expr::Index { base, index } => self.eval_index(cx, *base, *index).await,
-            Expr::Slice { base, start, end } => self.eval_slice(cx, *base, *start, *end).await,
+            Expr::Index { base, index } => self.eval_index(cx, *base, *index, io).await,
+            Expr::Slice { base, start, end } => self.eval_slice(cx, *base, *start, *end, io).await,
             Expr::Call { .. } => todo!("a `fn` call"),
         }
     }
@@ -67,13 +73,14 @@ impl<'hir> Interp<'hir> {
         condition: ExprId,
         then_branch: ExprId,
         else_branch: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let branch = if self.eval_condition(cx, condition).await? {
+        let branch = if self.eval_condition(cx, condition, io).await? {
             then_branch
         } else {
             else_branch
         };
-        self.eval_expr(cx, branch).await
+        self.eval_expr(cx, branch, io).await
     }
 
     /// The value of `expr`, a condition, which must be a bool.
@@ -81,8 +88,9 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         expr: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<bool, RuntimeError> {
-        match self.eval_expr(cx, expr).await? {
+        match self.eval_expr(cx, expr, io).await? {
             Value::Bool(b) => Ok(b),
             value @ (Value::Str(_)
             | Value::Num(_)
@@ -102,8 +110,9 @@ impl<'hir> Interp<'hir> {
         expr: ExprId,
         op: PrefixOpKind,
         operand: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let value = self.eval_expr(cx, operand).await?;
+        let value = self.eval_expr(cx, operand, io).await?;
         op::prefix(op, &value).map_err(|OpError { kind, blame }| {
             let span = match blame {
                 PrefixPart::Operator => cx.op_span(expr),
@@ -120,23 +129,24 @@ impl<'hir> Interp<'hir> {
         lhs: ExprId,
         op: BinaryOp,
         rhs: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let operands = Operands { expr, lhs, rhs };
         match op {
             BinaryOp::Arith(op) => {
-                self.eval_strict(cx, operands, |a, b| op::arith(op, a, b))
+                self.eval_strict(cx, operands, |a, b| op::arith(op, a, b), io)
                     .await
             }
             BinaryOp::Order(op) => {
-                self.eval_strict(cx, operands, |a, b| op::compare(op, a, b))
+                self.eval_strict(cx, operands, |a, b| op::compare(op, a, b), io)
                     .await
             }
             BinaryOp::Eq(op) => {
-                self.eval_strict(cx, operands, |a, b| Ok(op::equal(op, a, b)))
+                self.eval_strict(cx, operands, |a, b| Ok(op::equal(op, a, b)), io)
                     .await
             }
-            BinaryOp::In => self.eval_strict(cx, operands, op::contains).await,
-            BinaryOp::Logic(op) => self.eval_logic(cx, operands, op).await,
+            BinaryOp::In => self.eval_strict(cx, operands, op::contains, io).await,
+            BinaryOp::Logic(op) => self.eval_logic(cx, operands, op, io).await,
         }
     }
 
@@ -146,9 +156,10 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         operands: Operands,
         apply: impl FnOnce(&Value, &Value) -> Result<Value, OpError<BinaryPart>>,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let lhs = self.eval_expr(cx, operands.lhs).await?;
-        let rhs = self.eval_expr(cx, operands.rhs).await?;
+        let lhs = self.eval_expr(cx, operands.lhs, io).await?;
+        let rhs = self.eval_expr(cx, operands.rhs, io).await?;
         apply(&lhs, &rhs).map_err(|error| binary_error(cx, error, operands))
     }
 
@@ -158,14 +169,15 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         operands: Operands,
         op: LogicOp,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let error = |error| binary_error(cx, error, operands);
-        let left = self.eval_expr(cx, operands.lhs).await?;
+        let left = self.eval_expr(cx, operands.lhs, io).await?;
         let left = op::boolean(Operator::Logic(op), &left, BinaryPart::Lhs).map_err(error)?;
         if left == op::decisive(op) {
             return Ok(Value::Bool(left));
         }
-        let right = self.eval_expr(cx, operands.rhs).await?;
+        let right = self.eval_expr(cx, operands.rhs, io).await?;
         let right = op::boolean(Operator::Logic(op), &right, BinaryPart::Rhs).map_err(error)?;
         Ok(Value::Bool(right))
     }
@@ -176,8 +188,9 @@ impl<'hir> Interp<'hir> {
         expr: ExprId,
         base: ExprId,
         name: Ustr,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let value = self.eval_expr(cx, base).await?;
+        let value = self.eval_expr(cx, base, io).await?;
         access::field(&value, name).map_err(|error| access_error(cx, error, base, expr))
     }
 
@@ -186,9 +199,10 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         base: ExprId,
         index: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let base_value = self.eval_expr(cx, base).await?;
-        let index_value = self.eval_expr(cx, index).await?;
+        let base_value = self.eval_expr(cx, base, io).await?;
+        let index_value = self.eval_expr(cx, index, io).await?;
         access::index(&base_value, &index_value)
             .map_err(|error| access_error(cx, error, base, index))
     }
@@ -200,10 +214,11 @@ impl<'hir> Interp<'hir> {
         base: ExprId,
         start: Option<ExprId>,
         end: Option<ExprId>,
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        let base_value = self.eval_expr(cx, base).await?;
-        let start_value = self.eval_optional(cx, start).await?;
-        let end_value = self.eval_optional(cx, end).await?;
+        let base_value = self.eval_expr(cx, base, io).await?;
+        let start_value = self.eval_optional(cx, start, io).await?;
+        let end_value = self.eval_optional(cx, end, io).await?;
         access::slice(&base_value, start_value.as_ref(), end_value.as_ref())
             .map_err(|error| slice_error(cx, error, base, start, end))
     }
@@ -213,9 +228,10 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         expr: Option<ExprId>,
+        io: &mut Io<'_>,
     ) -> Result<Option<Value>, RuntimeError> {
         match expr {
-            Some(expr) => self.eval_expr(cx, expr).await.map(Some),
+            Some(expr) => self.eval_expr(cx, expr, io).await.map(Some),
             None => Ok(None),
         }
     }
@@ -226,11 +242,12 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         parts: &'hir [StringPart],
         text: &mut String,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
         for part in parts {
             match part {
                 StringPart::Text(part) => text.push_str(part),
-                StringPart::Expr(expr) => self.push_text(cx, *expr, text).await?,
+                StringPart::Expr(expr) => self.push_text(cx, *expr, text, io).await?,
                 StringPart::Err(error) => no_error(*error),
             }
         }
@@ -243,8 +260,9 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         expr: ExprId,
         text: &mut String,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let value = self.eval_expr(cx, expr).await?;
+        let value = self.eval_expr(cx, expr, io).await?;
         let formatted = value
             .to_text()
             .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
@@ -256,10 +274,11 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         items: &'hir [ExprId],
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let mut values = Vec::with_capacity(items.len());
         for &item in items {
-            values.push(self.eval_expr(cx, item).await?);
+            values.push(self.eval_expr(cx, item, io).await?);
         }
         Ok(Value::List(values.into()))
     }
@@ -268,13 +287,14 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         entries: &'hir [MapEntry],
+        io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let mut map = IndexMap::with_capacity(entries.len());
         for MapEntry { key, value } in entries {
             let mut text = String::new();
-            self.push_string(cx, valid(key.as_deref()), &mut text)
+            self.push_string(cx, valid(key.as_deref()), &mut text, io)
                 .await?;
-            let value = self.eval_expr(cx, *value).await?;
+            let value = self.eval_expr(cx, *value, io).await?;
             map.insert(Rc::from(text), value);
         }
         Ok(Value::Map(Rc::new(map)))

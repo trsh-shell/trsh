@@ -49,7 +49,7 @@ impl<'hir> Interp<'hir> {
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
             HeadTarget::Dynamic => todo!("a command whose head is known only when it runs"),
         };
-        let words = self.eval_args(cx, args).await?;
+        let words = self.eval_args(cx, args, io).await?;
         match self.code(def) {
             Code::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self
@@ -68,11 +68,12 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         args: &'hir [ArgId],
+        io: &mut Io<'_>,
     ) -> Result<Vec<Rc<str>>, RuntimeError> {
         let mut words = Vec::with_capacity(args.len());
         for &arg in args {
             match &cx.body.args[arg] {
-                Arg::Word(word) => words.push(self.eval_word(cx, word).await?),
+                Arg::Word(word) => words.push(self.eval_word(cx, word, io).await?),
                 Arg::Expr(_) => todo!("an `(expr)` argument"),
                 Arg::Spread(_) => todo!("a spread argument"),
             }
@@ -86,16 +87,17 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         word: &'hir Word,
+        io: &mut Io<'_>,
     ) -> Result<Rc<str>, RuntimeError> {
         if let [WordPart::Expr(expr)] = &*word.parts {
-            return self.eval_bare_arg(cx, *expr).await;
+            return self.eval_bare_arg(cx, *expr, io).await;
         }
         let mut text = String::new();
         for part in &word.parts {
             match part {
                 WordPart::Bare(bare) => text.push_str(bare),
-                WordPart::String(parts) => self.push_string(cx, parts, &mut text).await?,
-                WordPart::Expr(expr) => self.push_text(cx, *expr, &mut text).await?,
+                WordPart::String(parts) => self.push_string(cx, parts, &mut text, io).await?,
+                WordPart::Expr(expr) => self.push_text(cx, *expr, &mut text, io).await?,
                 WordPart::Err(error) => no_error(*error),
             }
         }
@@ -107,8 +109,9 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         expr: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<Rc<str>, RuntimeError> {
-        match self.eval_expr(cx, expr).await? {
+        match self.eval_expr(cx, expr, io).await? {
             Value::Str(text) => Ok(text),
             value @ (Value::Num(_)
             | Value::Bool(_)
