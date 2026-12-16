@@ -28,6 +28,7 @@ mod iter;
 mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
+mod stack;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod stmt;
 mod validate;

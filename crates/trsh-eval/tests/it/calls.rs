@@ -1,5 +1,5 @@
 //! Calls of `fn`s: arguments and defaults, `return`, variables of the `cmd` around a `fn`,
-//! and recursion.
+//! and recursion and how deep it may go.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -241,6 +241,41 @@ fn recursion() {
         "#},
         &expect![[r"
             3628800 610
+        "]],
+    );
+}
+
+/// `cmd main` is not a call, so a `fn` it calls is 1 deep, and the 1000th is the deepest.
+#[test]
+fn calls_nest_at_most_1000_deep() {
+    check_file(
+        indoc! {r#"
+            fn deep(n)
+                if n == 1
+                    return 1
+                return deep(n - 1) + 1
+            cmd main
+                echo "${deep(1000)}"
+                echo "${deep(1001)}"
+        "#},
+        &expect![[r"
+            1000
+            main.trsh: runtime error 53..64 `deep(n - 1)`: calls must not nest more than 1000 deep
+        "]],
+    );
+}
+
+#[test]
+fn endless_recursion() {
+    check_file(
+        indoc! {"
+            fn down(n)
+                return down(n + 1)
+            cmd main
+                down(0)
+        "},
+        &expect![[r"
+            main.trsh: runtime error 22..33 `down(n + 1)`: calls must not nest more than 1000 deep
         "]],
     );
 }

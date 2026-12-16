@@ -13,6 +13,7 @@ indoc = "2"
 index_vec = "0.1.4"
 indexmap = "2.15"
 proptest = "1.11"
+stacker = "0.1.25"
 syntree = "0.20.3"
 tempfile = "3.27"
 tokio = { version = "1.54", features = ["io-util", "rt"] }

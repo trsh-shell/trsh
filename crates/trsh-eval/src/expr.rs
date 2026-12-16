@@ -11,10 +11,13 @@ use crate::error::{Operator, RuntimeError, RuntimeErrorKind, SliceBound};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::stack::GrowStack;
 use crate::value::{Num, Value};
 
-/// The future of an expression's value, boxed so that expressions can nest.
-pub(crate) type ExprFuture<'a> = Pin<Box<dyn Future<Output = Result<Value, RuntimeError>> + 'a>>;
+/// The future of an expression's value, boxed so that expressions can nest, and polled with
+/// room on the stack so that calls can.
+pub(crate) type ExprFuture<'a> =
+    GrowStack<Pin<Box<dyn Future<Output = Result<Value, RuntimeError>> + 'a>>>;
 
 impl<'hir> Interp<'hir> {
     pub(crate) fn eval_expr<'a>(
@@ -23,7 +26,7 @@ impl<'hir> Interp<'hir> {
         expr: ExprId,
         io: &'a mut Io<'_>,
     ) -> ExprFuture<'a> {
-        Box::pin(self.eval_expr_unboxed(cx, expr, io))
+        GrowStack(Box::pin(self.eval_expr_unboxed(cx, expr, io)))
     }
 
     async fn eval_expr_unboxed(

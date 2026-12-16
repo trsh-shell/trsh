@@ -14,6 +14,7 @@ trsh-diag.workspace = true
 trsh-hir.workspace = true
 trsh-lexer.workspace = true
 trsh-syntax.workspace = true
+stacker.workspace = true
 tokio.workspace = true
 ustr.workspace = true
 
