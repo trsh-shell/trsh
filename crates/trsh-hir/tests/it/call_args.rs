@@ -41,8 +41,8 @@ fn a_positional_argument_after_a_named_one() {
             cmd main@d0
                 fn f@d1(a#0, b#1)
                     return a#0
-                let x#2 = f@d1(a = 1, 2)
-                let y#3 = f@d1(b = 1, 2, 3)
+                let x#2 = f@d1(a = 1, <error>)
+                let y#3 = f@d1(b = 1, <error>, <error>)
             main.trsh: error 62..63: positional arguments must come before named arguments
             main.trsh: error 86..87: positional arguments must come before named arguments
             main.trsh: error 89..90: positional arguments must come before named arguments
@@ -167,7 +167,7 @@ fn each_mistake_of_one_call() {
             cmd main@d0
                 fn f@d1(a#0, b#1)
                     return a#0
-                let x#2 = f@d1(1, a = 2, d = 4, 5)
+                let x#2 = f@d1(1, a = 2, d = 4, <error>)
             main.trsh: error 72..73: positional arguments must come before named arguments
             main.trsh: lower error 58..59: `a` is already passed in this call: each parameter must be passed once
             main.trsh:   related 55..56

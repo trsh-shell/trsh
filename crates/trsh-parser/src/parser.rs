@@ -524,6 +524,16 @@ impl Parser {
         error
     }
 
+    /// Reports an error over code the parser understood, as a misplaced argument, without
+    /// marking the spot: what follows is a separate mistake.
+    pub(crate) fn error_unmarked(
+        &mut self,
+        range: Range<u32>,
+        kind: ParseErrorKind,
+    ) -> ParseErrorId {
+        self.emit(range, kind)
+    }
+
     /// Adds an error to the diagnostics, leaving the mark to the caller.
     fn emit(&mut self, range: Range<u32>, kind: ParseErrorKind) -> ParseErrorId {
         debug_assert!(range.start <= range.end, "error ranges are ordered");

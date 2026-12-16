@@ -567,18 +567,21 @@ fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
         named_arg(p);
         return ArgOrder::Named;
     }
-    let error = match order {
-        ArgOrder::Named if p.at_set(EXPR_START) => {
-            let range = p.current_range();
-            Some(p.error(range, ParseErrorKind::PositionalAfterNamed))
-        }
-        ArgOrder::Positional | ArgOrder::Named => None,
-    };
-    expr_before(p, COMMA);
-    if let Some(error) = error {
-        p.extend_error(error);
+    match order {
+        ArgOrder::Named if p.at_set(EXPR_START) => positional_after_named(p),
+        ArgOrder::Positional | ArgOrder::Named => expr_before(p, COMMA),
     }
     order
+}
+
+/// A positional argument after a named one: reported and parsed in an `Error` node, with a
+/// `Missing` node after it standing for the argument, whose parameter isn't known.
+fn positional_after_named(p: &mut Parser) {
+    let skipped = p.skip_in_error(
+        |p| expr_before(p, COMMA),
+        |p, range| ErrorCause::Parse(p.error_unmarked(range, ParseErrorKind::PositionalAfterNamed)),
+    );
+    p.missing(skipped.cause);
 }
 
 /// `name = value`. The caller checks for the name and the `=`.

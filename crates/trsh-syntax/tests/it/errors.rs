@@ -4386,8 +4386,10 @@ fn positional_after_named() {
                             Int "1"
                         Comma ","
                         Whitespace " "
-                        NameRef
-                          Ident "b"
+                        Error -> parse error 0
+                          NameRef
+                            Ident "b"
+                        Missing -> parse error 0
                         Comma ","
                         Whitespace " "
                         NamedArg

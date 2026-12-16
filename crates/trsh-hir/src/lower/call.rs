@@ -163,7 +163,7 @@ struct ArgCheck<'c> {
     extra: Option<Range<u32>>,
     named_seen: NamedSeen,
     /// Whether an argument's parameter isn't known: one missing or misplaced, already
-    /// reported, may have been meant for any parameter not passed.
+    /// reported, may be meant for any parameter not passed.
     unknown: Unknown,
     mistakes: Vec<Mistake>,
 }
@@ -194,11 +194,10 @@ impl<'c> ArgCheck<'c> {
     }
 
     fn positional(&mut self, range: Range<u32>) {
-        if self.named_seen == NamedSeen::Yes {
-            // The parser reports it.
-            self.unknown = Unknown::Some;
-            return;
-        }
+        assert!(
+            self.named_seen == NamedSeen::No,
+            "the parser puts a positional argument after a named one in an `Error` node"
+        );
         match self.passed.get_mut(self.next) {
             Some(passed) => *passed = Some(range),
             None => {
