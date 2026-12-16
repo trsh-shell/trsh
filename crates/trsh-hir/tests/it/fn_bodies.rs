@@ -126,3 +126,101 @@ fn a_nested_fn_reads_its_cmd_s_variables() {
         "]],
     );
 }
+
+#[test]
+fn a_command_in_a_fn_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                echo hi
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { <error> }
+            main.trsh: error 29..36: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+        "]],
+    );
+}
+
+#[test]
+fn a_command_before_the_value_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                git status --short
+                x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { x#0 }
+            main.trsh: error 29..47: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+        "]],
+    );
+}
+
+#[test]
+fn a_command_after_the_value_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                x
+                echo hi
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { x#0 }
+            main.trsh: error 39..43: the expression whose value a block gives must be its last line: nothing may follow it
+        "]],
+    );
+}
+
+#[test]
+fn a_let_without_a_value_as_a_fn_s_only_line_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                let a =
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let a#1 = <error>; <error> }
+            main.trsh: error 36..36: expected an expression, found the end of the line
+        "]],
+    );
+}
+
+#[test]
+fn an_unclosed_bracket_on_a_fn_s_only_line_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                let a = (1
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let a#1 = 1; <error> }
+            main.trsh: lex error 37..38: this `(` must be closed with `)`
+        "]],
+    );
+}
+
+#[test]
+fn a_command_in_a_block_under_a_one_line_fn_is_part_of_its_error() {
+    check(
+        indoc! {"
+            fn f(x) = x
+                echo hi
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    x#0
+            main.trsh: error 25..33: unexpected indent: only a block header like `if` or `for` opens a block
+        "]],
+    );
+}

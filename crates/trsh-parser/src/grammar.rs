@@ -285,11 +285,12 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
         p.bump();
         let (lost, kind) = match (p.world(), body) {
             (World::Command, _) => (stmt::statements(p, body, at_block_end), NodeKind::Block),
-            (World::Expression, Body::InError(cause)) => {
-                (stmt::block_expr_lines(p, Some(cause)), NodeKind::BlockExpr)
-            }
+            (World::Expression, Body::InError(cause)) => (
+                p.misplaced(cause, stmt::block_expr_lines),
+                NodeKind::BlockExpr,
+            ),
             (World::Expression, Body::File | Body::Cmd | Body::Other | Body::Expr) => {
-                (stmt::block_expr_lines(p, None), NodeKind::BlockExpr)
+                (stmt::block_expr_lines(p), NodeKind::BlockExpr)
             }
         };
         assert!(

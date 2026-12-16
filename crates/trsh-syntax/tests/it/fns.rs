@@ -407,13 +407,13 @@ fn a_command_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  ExprLine
+                  Error -> parse error 0
                     NameRef
                       Ident "echo"
                     Whitespace " "
-                    Error -> parse error 0
-                      Var "$x"
+                    Var "$x"
                     Newline "\n"
+                  Missing -> parse error 0
                   Dedent ""
             error 12..19: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
         "#]],

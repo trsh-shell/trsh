@@ -4,7 +4,7 @@ use super::{
     Body, Outcome, Stmt, at_block_end, block, block_after_header, command, def, expr, line_end,
     name, simple_stmt_end,
 };
-use crate::parser::{Parser, Progress, SignificantIdx};
+use crate::parser::{Parser, Placement, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
@@ -93,12 +93,13 @@ fn misplaced_run(
 }
 
 /// The lines of a block expression: `let` lines, then the line that gives its value, an
-/// `ExprLine`, unless it is in an `Error` node with a stray block under it. Lines a `fn` doesn't allow are a misplaced run, as in [`statements`]. The lines
-/// after the value are one `Error` node (see [`after_value`]). With no value, a `Missing` node
-/// takes its place at the end, standing for the error the block ends in, if it ends in one, and
-/// else for one reported over its last line, which the node touches. Gives the error of a header reported without a block
-/// that the lines end in, as [`statements`] does.
-pub(super) fn block_expr_lines(p: &mut Parser, within: Option<ErrorCause>) -> Option<ParseErrorId> {
+/// `ExprLine`, unless it is in an `Error` node with a stray block under it. Lines a `fn`
+/// doesn't allow are a misplaced run, as in [`statements`]. The lines after the value are one
+/// `Error` node (see [`after_value`]). With no value, a `Missing` node takes its place at the
+/// end (see [`missing_value`]). If the lines are misplaced, as in a block that is part of an
+/// error, nothing in them that a `fn` doesn't allow is reported. Gives the error of a header
+/// reported without a block that the lines end in, as [`statements`] does.
+pub(super) fn block_expr_lines(p: &mut Parser) -> Option<ParseErrorId> {
     let mut before = Outcome::Clean;
     let mut value = Value::Wanted;
     let mut last_line = p.position();
@@ -107,9 +108,9 @@ pub(super) fn block_expr_lines(p: &mut Parser, within: Option<ErrorCause>) -> Op
         progress.advanced(p);
         last_line = p.position();
         let line = line_kind(p);
-        let misplaced = misplaced(Body::Expr, line).map(|misplaced| match within {
-            Some(cause) => Misplaced::Reported(cause),
-            None => misplaced,
+        let misplaced = misplaced(Body::Expr, line).map(|misplaced| match p.placement() {
+            Placement::Misplaced(cause) => Misplaced::Reported(cause),
+            Placement::Allowed => misplaced,
         });
         before = match (misplaced, value, line) {
             (Some(misplaced), _, _) => {
@@ -117,25 +118,39 @@ pub(super) fn block_expr_lines(p: &mut Parser, within: Option<ErrorCause>) -> Op
             }
             (None, Value::Given, Line::Reported) | (None, Value::Wanted, _) => {
                 let StrayBlock { outcome, stmt } = stmt_and_stray_block(p, before);
-                if let (Line::Plain, StmtPlace::Bare) = (line, stmt) {
+                if let StmtPlace::Bare(NodeKind::ExprLine) = stmt {
                     value = Value::Given;
                 }
                 outcome
             }
-            (None, Value::Given, _) => after_value(p, within, line),
+            (None, Value::Given, _) => after_value(p, line),
         };
     }
     if let Value::Wanted = value {
-        let cause = match within.or_else(|| p.error_node_here()) {
-            Some(cause) => cause,
-            None => {
-                let range = p.range_since(last_line);
-                ErrorCause::Parse(p.error(range, ParseErrorKind::BlockWithoutValue))
-            }
-        };
-        p.missing(cause);
+        missing_value(p, before, last_line);
     }
     lost_block(before)
+}
+
+/// The `Missing` node in place of a block expression's value, at its end, standing for the
+/// error the lines are misplaced in, or else the one the last line ends in, as its value may be
+/// what that line lost; or else for one reported over the last line, from `last_line`, which
+/// the node touches.
+fn missing_value(p: &mut Parser, last: Outcome, last_line: SignificantIdx) {
+    let cause = match (p.placement(), last) {
+        (Placement::Misplaced(cause), _) | (Placement::Allowed, Outcome::LineError(cause)) => {
+            Some(cause)
+        }
+        (Placement::Allowed, Outcome::MissingBlock(error) | Outcome::LostBlock(error)) => {
+            Some(ErrorCause::Parse(error))
+        }
+        (Placement::Allowed, Outcome::Clean) => p.error_node_here(),
+    };
+    let cause = cause.unwrap_or_else(|| {
+        let range = p.range_since(last_line);
+        ErrorCause::Parse(p.error(range, ParseErrorKind::BlockWithoutValue))
+    });
+    p.missing(cause);
 }
 
 /// Whether a block expression's lines so far have the one that gives its value.
@@ -146,13 +161,13 @@ enum Value {
 }
 
 /// The lines after the one that gives a block's value, to the block's end: one `Error` node,
-/// standing for the error reported at the first one's first token, or for the invalid token it
-/// starts with.
-fn after_value(p: &mut Parser, within: Option<ErrorCause>, first: Line) -> Outcome {
-    let cause = match (within, first) {
-        (Some(cause), _) | (None, Line::Invalid(cause)) => cause,
+/// standing for the error the lines are misplaced in, if they are, else for the error reported
+/// at the first one's first token, or for the invalid token it starts with.
+fn after_value(p: &mut Parser, first: Line) -> Outcome {
+    let cause = match (p.placement(), first) {
+        (Placement::Misplaced(cause), _) | (Placement::Allowed, Line::Invalid(cause)) => cause,
         (
-            None,
+            Placement::Allowed,
             Line::Definition
             | Line::Source
             | Line::Let
@@ -210,7 +225,7 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> StrayBlock {
     let Stmt { marker, outcome } = stmt(p);
     let bare = StrayBlock {
         outcome,
-        stmt: StmtPlace::Bare,
+        stmt: StmtPlace::Bare(marker.kind()),
     };
     if !p.at_block() {
         p.eat(TokenKind::CutBlock);
@@ -236,7 +251,7 @@ fn stmt_and_stray_block(p: &mut Parser, before: Outcome) -> StrayBlock {
     let (m, stmt) = if marker.room_to_wrap() {
         (marker.precede(p), StmtPlace::InError)
     } else {
-        (p.start(), StmtPlace::Bare)
+        (p.start(), StmtPlace::Bare(marker.kind()))
     };
     block(p, Body::InError(cause));
     m.complete_error(p, cause);
@@ -259,7 +274,8 @@ struct StrayBlock {
 /// it, which is no piece.
 #[derive(Debug, Clone, Copy)]
 enum StmtPlace {
-    Bare,
+    /// A piece of its block, a node of this kind.
+    Bare(NodeKind),
     InError,
 }
 
@@ -545,22 +561,33 @@ fn call_line(p: &mut Parser) -> Stmt {
 
 /// A line that gives a value, in expression world, in an `ExprLine`. A line led by a name that
 /// has more after the expression reads as a command, which a `fn` must run with `$(…)`: the
-/// rest of the line is skipped, reported over the whole line.
+/// whole line is in an `Error` node, reported unless the line is misplaced, so already in
+/// error.
 fn value_line(p: &mut Parser) -> Stmt {
     let m = p.start();
     let led_by_name = p.at(TokenKind::Ident);
-    let start = p.current_range().start;
+    let start = p.position();
     expr::expr(p);
-    if led_by_name
-        && !p.at_line_end()
-        && !p.current().is_some_and(TokenKind::stands_for_error)
-        && p.marked().is_none()
+    if !led_by_name
+        || p.at_line_end()
+        || p.current().is_some_and(TokenKind::stands_for_error)
+        || p.marked().is_some()
     {
-        p.skip_rest_of_line_in_error(|p, skipped| {
-            ErrorCause::Parse(p.error(start..skipped.end, ParseErrorKind::CommandInFn))
-        });
+        return simple_stmt_end(p, m, NodeKind::ExprLine);
     }
-    simple_stmt_end(p, m, NodeKind::ExprLine)
+    p.skip_rest_of_line();
+    let error = match p.placement() {
+        Placement::Allowed => {
+            let range = p.range_since(start);
+            ErrorCause::Parse(p.error(range, ParseErrorKind::CommandInFn))
+        }
+        Placement::Misplaced(cause) => cause,
+    };
+    line_end(p);
+    Stmt {
+        marker: m.complete_error(p, error),
+        outcome: Outcome::LineError(error),
+    }
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an
