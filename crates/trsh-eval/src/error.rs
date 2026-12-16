@@ -68,3 +68,12 @@ fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Re
         ValueKind::Str | ValueKind::Bytes => Ok(()),
     }
 }
+
+impl std::error::Error for RuntimeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match &self.kind {
+            RuntimeErrorKind::Write(error) => Some(error),
+            RuntimeErrorKind::ArgNotString(_) => None,
+        }
+    }
+}
