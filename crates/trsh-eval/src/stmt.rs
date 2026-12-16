@@ -3,7 +3,8 @@ use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    BindingId, Block, Branch, CmdStmt, CmdStmtId, ExprId, Jump, Place, PlaceId, PlaceRoot,
+    BindingId, Block, Branch, CmdStmt, CmdStmtId, ExprId, FnBlock, FnStmt, FnStmtId, Jump, Place,
+    PlaceId, PlaceRoot,
 };
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
@@ -26,6 +27,38 @@ pub(crate) enum Flow {
     Jump(Jump),
     /// Out of the statements and loops around, to the end of the `cmd`'s block.
     Return(Value),
+}
+
+/// A block of statements, of either world, that runs as a branch of an `if` or a loop's body.
+pub(crate) trait RunBlock<'hir> {
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a>;
+}
+
+impl<'hir> RunBlock<'hir> for Block {
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a> {
+        interp.exec_block(cx, self, io)
+    }
+}
+
+impl<'hir> RunBlock<'hir> for FnBlock {
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a> {
+        Box::pin(interp.exec_fn_stmts(cx, &self.stmts, io))
+    }
 }
 
 impl<'hir> Interp<'hir> {
@@ -98,32 +131,91 @@ impl<'hir> Interp<'hir> {
         }
     }
 
-    /// Runs the block of the first branch whose condition holds, else the `else` block.
-    async fn exec_if(
+    /// Runs `stmts`, statements of a `fn`, in order, up to a jump.
+    pub(crate) async fn exec_fn_stmts(
         &self,
         cx: BodyCx<'_, 'hir>,
-        branches: &'hir [Branch],
-        else_block: Option<&'hir Result<Block, ErrorEmitted>>,
+        stmts: &'hir [FnStmtId],
+        io: &mut Io<'_>,
+    ) -> Result<Flow, RuntimeError> {
+        for &stmt in stmts {
+            match self.exec_fn_stmt(cx, stmt, io).await? {
+                Flow::Next => {}
+                flow @ Flow::Jump(_) => return Ok(flow),
+                Flow::Return(_) => panic!("a `fn` has no `return`"),
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    async fn exec_fn_stmt(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        stmt: FnStmtId,
+        io: &mut Io<'_>,
+    ) -> Result<Flow, RuntimeError> {
+        match &cx.body.fn_stmts[stmt] {
+            FnStmt::Let { binding, value } => {
+                self.exec_let(cx, *valid(binding.as_ref()), *value, io)
+                    .await?;
+                Ok(Flow::Next)
+            }
+            FnStmt::Set { place, value } => {
+                self.exec_set(cx, *valid(place.as_ref()), *value, io)
+                    .await?;
+                Ok(Flow::Next)
+            }
+            FnStmt::If {
+                branches,
+                else_block,
+            } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
+            FnStmt::For {
+                binding,
+                iterable,
+                block,
+            } => {
+                let binding = *valid(binding.as_ref());
+                self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
+                    .await
+            }
+            FnStmt::While { condition, block } => {
+                self.exec_while(cx, *condition, valid(block.as_ref()), io)
+                    .await
+            }
+            FnStmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            FnStmt::Expr(expr) => {
+                self.eval_expr(cx, *expr, io).await?;
+                Ok(Flow::Next)
+            }
+        }
+    }
+
+    /// Runs the block of the first branch whose condition holds, else the `else` block.
+    async fn exec_if<B: RunBlock<'hir>>(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        branches: &'hir [Branch<B>],
+        else_block: Option<&'hir Result<B, ErrorEmitted>>,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         for Branch { condition, block } in branches {
             if self.eval_condition(cx, *condition, io).await? {
-                return self.exec_block(cx, valid(block.as_ref()), io).await;
+                return valid(block.as_ref()).run(self, cx, io).await;
             }
         }
         match else_block {
-            Some(block) => self.exec_block(cx, valid(block.as_ref()), io).await,
+            Some(block) => valid(block.as_ref()).run(self, cx, io).await,
             None => Ok(Flow::Next),
         }
     }
 
     /// Runs `block` once for each value `iterable` holds, with `binding` declared as it.
-    async fn exec_for(
+    async fn exec_for<B: RunBlock<'hir>>(
         &self,
         cx: BodyCx<'_, 'hir>,
         binding: BindingId,
         iterable: ExprId,
-        block: &'hir Block,
+        block: &'hir B,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         let value = self.eval_expr(cx, iterable, io).await?;
@@ -131,7 +223,7 @@ impl<'hir> Interp<'hir> {
             .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
         for item in items {
             self.declare(cx, binding, item);
-            if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
+            if let ControlFlow::Break(flow) = after_pass(block.run(self, cx, io).await?) {
                 return Ok(flow);
             }
         }
@@ -139,15 +231,15 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Runs `block` while `condition` holds.
-    async fn exec_while(
+    async fn exec_while<B: RunBlock<'hir>>(
         &self,
         cx: BodyCx<'_, 'hir>,
         condition: ExprId,
-        block: &'hir Block,
+        block: &'hir B,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         while self.eval_condition(cx, condition, io).await? {
-            if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
+            if let ControlFlow::Break(flow) = after_pass(block.run(self, cx, io).await?) {
                 return Ok(flow);
             }
         }

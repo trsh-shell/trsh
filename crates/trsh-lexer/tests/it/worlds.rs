@@ -87,15 +87,18 @@ fn cmd_block_lines_are_commands() {
 }
 
 #[test]
-fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
+fn a_loop_s_block_is_in_its_world_and_a_default_block_in_command_world() {
     check(
         r"fn f(xs)
     for x in xs
-        echo a
+        print(x)
     while x
-        echo b
+        print(x)
     default
         echo c
+cmd main
+    for x in xs
+        echo a
 ",
         &expect![[r#"
             FnKw "fn"
@@ -115,13 +118,12 @@ fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
               Whitespace " "
               Ident "xs"
               Newline "\n"
-              Indent
+              ExprIndent
                 Whitespace "        "
-                WordText "echo"
-                WordEnd
-                Whitespace " "
-                WordText "a"
-                WordEnd
+                Ident "print"
+                LParen "("
+                Ident "x"
+                RParen ")"
                 Newline "\n"
               Dedent
               Whitespace "    "
@@ -129,13 +131,12 @@ fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
               Whitespace " "
               Ident "x"
               Newline "\n"
-              Indent
+              ExprIndent
                 Whitespace "        "
-                WordText "echo"
-                WordEnd
-                Whitespace " "
-                WordText "b"
-                WordEnd
+                Ident "print"
+                LParen "("
+                Ident "x"
+                RParen ")"
                 Newline "\n"
               Dedent
               Whitespace "    "
@@ -147,6 +148,31 @@ fn loop_and_default_blocks_in_a_fn_are_in_command_world() {
                 WordEnd
                 Whitespace " "
                 WordText "c"
+                WordEnd
+                Newline "\n"
+              Dedent
+            Dedent
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "main"
+            WordEnd
+            Newline "\n"
+            Indent
+              Whitespace "    "
+              ForKw "for"
+              Whitespace " "
+              Ident "x"
+              Whitespace " "
+              InKw "in"
+              Whitespace " "
+              Ident "xs"
+              Newline "\n"
+              Indent
+                Whitespace "        "
+                WordText "echo"
+                WordEnd
+                Whitespace " "
+                WordText "a"
                 WordEnd
                 Newline "\n"
               Dedent

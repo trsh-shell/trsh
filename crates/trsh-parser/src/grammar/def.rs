@@ -41,7 +41,7 @@ pub(super) fn fn_def(p: &mut Parser) -> Stmt {
 /// A `fn`'s body: `= expr` on its line, or a block expression under it.
 fn fn_body(p: &mut Parser) -> Outcome {
     if !p.eat(TokenKind::Eq) {
-        return block_after_header(p, Body::Expr);
+        return block_after_header(p, Body::Fn);
     }
     expr::expr(p);
     let line = line_end(p);

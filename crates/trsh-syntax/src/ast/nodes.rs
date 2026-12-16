@@ -32,12 +32,13 @@ ast! {
         ExternLet(ExternLet),
     }
 
-    /// An indented block, a scope: its statements.
+    /// An indented block in command world, a scope: its statements.
     struct Block {
         statements: Many<CmdStmt>,
     }
 
-    /// A statement: a line, or a compound statement's header line and its blocks.
+    /// A statement in command world: a line, or a compound statement's header line and its
+    /// blocks.
     enum CmdStmt {
         Let(LetStmt),
         Set(SetStmt),
@@ -438,32 +439,51 @@ ast! {
 
     // Expression world: a `fn`'s block.
 
-    /// An indented block in a `fn`, a scope: `let` lines, then the line whose value the block
-    /// gives.
+    /// An indented block in a `fn`, a scope: its statements and expression lines. Its value is
+    /// its last line's, which must be an expression.
     struct BlockExpr {
-        lets: Many<LetExpr>,
-        value: Required<ExprLine>,
+        statements: Many<FnStmt>,
     }
 
-    /// `let name = value` in a block expression: its name is in scope in the lines after it.
-    struct LetExpr {
-        /// The variable it declares.
+    /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
+    enum FnStmt {
+        Let(LetStmt),
+        Set(SetStmt),
+        For(FnForStmt),
+        While(FnWhileStmt),
+        Break(BreakStmt),
+        Continue(ContinueStmt),
+        /// An expression, or an indented `if`: the block's value if it is the last line, else
+        /// a statement whose value is dropped.
+        Expr(ExprLine),
+    }
+
+    /// `for name in iterable` and its block, in a `fn`.
+    struct FnForStmt {
         name: Required<Name>,
-        value: Required<Expr>,
+        iterable: Required<Expr>,
+        block: Required<BlockExpr>,
     }
 
-    /// A line that gives a value: an expression, or an indented `if` expression.
+    /// `while condition` and its block, in a `fn`.
+    struct FnWhileStmt {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+    }
+
+    /// A line that is an expression: an expression, or an indented `if`.
     struct ExprLine {
         expr: Expr,
     }
 
-    /// `if condition` and its block, then `elif` blocks and an `else` block: the value of the
-    /// block whose condition holds first, or of the `else` block.
+    /// `if condition` and its block, then `elif` blocks and an `else` block if it has one: as
+    /// a statement, runs the block whose condition holds first; as the last line of a block,
+    /// gives its value, and must have an `else` block.
     struct IfBlockExpr {
         condition: Required<Expr>,
         block: Required<BlockExpr>,
         elif_blocks: Many<ElifBlock>,
-        else_block: Required<ElseBlock>,
+        else_block: Option<ElseBlock>,
     }
 
     /// `elif condition` and its block, in an indented `if` expression.

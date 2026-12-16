@@ -195,6 +195,46 @@ impl<'a> ArgError<'a> {
     }
 }
 
+/// The last line of a block in a `fn`, which gives the block's value if it is an expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LastLine<'a> {
+    Stmt(FnStmt<'a>),
+    /// A line in error: an `Error` node.
+    Error(SyntaxNode<'a>),
+}
+
+impl LastLine<'_> {
+    /// For a line in error, proof that its error was emitted.
+    pub fn emitted(self) -> Option<ErrorEmitted> {
+        match self {
+            LastLine::Stmt(_) => None,
+            LastLine::Error(node) => Some(
+                node.cause()
+                    .expect("an Error node stands for a diagnostic")
+                    .emitted(),
+            ),
+        }
+    }
+}
+
+impl<'a> BlockExpr<'a> {
+    /// Its last line, a statement or a line in error. The lexer opens a block only at a line,
+    /// so a block has one.
+    pub fn last_line(self) -> LastLine<'a> {
+        self.syntax()
+            .significant_children()
+            .rev()
+            .find_map(|child| {
+                let node = child.into_node()?;
+                if node.kind() == NodeKind::Error {
+                    return Some(LastLine::Error(node));
+                }
+                <FnStmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
+            })
+            .expect("a block has a line")
+    }
+}
+
 impl<'a> ArgList<'a> {
     /// Its arguments and the errors among them, in order.
     pub fn items(self) -> impl Iterator<Item = ArgItem<'a>> {

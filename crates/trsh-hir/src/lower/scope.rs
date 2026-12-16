@@ -6,8 +6,8 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
-use super::Lowerer;
 use super::source::Export;
+use super::{Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn};
 use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
@@ -256,7 +256,19 @@ impl Lowerer<'_> {
             Some(ValueRes::Def(def)) if !self.is_global(def) => {
                 Err(Unresolved::new(LowerErrorKind::NotAVariable(name)))
             }
+            // A global is never declared in a `fn`, which holds no definitions.
+            Some(ValueRes::Def(_)) if self.sets_from_fn(None) => {
+                Err(Unresolved::new(LowerErrorKind::SetOutsideFn(name)))
+            }
             Some(ValueRes::Def(def)) => Ok(ValueRes::Def(def)),
+            Some(ValueRes::Local(binding))
+                if self.sets_from_fn(Some(self.bindings[binding].def)) =>
+            {
+                Err(Unresolved {
+                    kind: LowerErrorKind::SetOutsideFn(name),
+                    related: Some(self.source_map.bindings[binding].range()),
+                })
+            }
             Some(ValueRes::Local(binding)) => {
                 self.note_capture(binding, Access::Set);
                 Ok(ValueRes::Local(binding))
@@ -316,6 +328,18 @@ impl Lowerer<'_> {
             "a file only sees files lowered before it"
         );
         what(&self.files[def.file].file.defs[def.local].kind)
+    }
+
+    /// Whether setting a variable declared in `declared_in`, or outside every definition if
+    /// `None`, would set it from inside a `fn` it is declared outside of. A `fn` holds no
+    /// definitions, so that `fn` can only be the definition being lowered.
+    fn sets_from_fn(&self, declared_in: Option<DefId>) -> bool {
+        let def = self.def_lowered();
+        match self.defs[def.local].kind {
+            SlotKind::Fn => declared_in != Some(def),
+            SlotKind::Cmd { .. } => false,
+            SlotKind::Global => unreachable!("a global has no code"),
+        }
     }
 
     /// Records that the definition being lowered reads or sets `binding`, if it is declared

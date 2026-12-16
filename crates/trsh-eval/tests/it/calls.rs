@@ -53,48 +53,40 @@ fn a_default_uses_earlier_parameters_and_is_evaluated_at_each_call() {
 fn a_default_that_calls() {
     check(
         indoc! {r#"
-            fn fail(x) = x / 0
-            fn f(a, b = fail(a)) = "$a $b"
+            fn double(x)
+                print("default for $x")
+                x * 2
+            fn f(a, b = double(a)) = "$a $b"
             echo "${f(2, 3)}"
             echo "${f(1)}"
         "#},
         &expect![[r"
             2 3
-            main.trsh: runtime error 30..31 `0`: `/` by zero: a divisor must not be zero
+            default for 1
+            1 2
         "]],
     );
 }
 
 /// Arguments are evaluated left to right, as written, in the caller; then the defaults of
-/// the parameters not passed, in parameter order. Each error shows which was evaluated first.
+/// the parameters not passed, in parameter order.
 #[test]
 fn the_order_of_evaluation() {
-    check_each(
-        &[
-            indoc! {"
-                fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-                echo ${f(c = 1 / 0, a = 1 / (0 - 0))}
-            "},
-            indoc! {"
-                fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-                echo ${f(a = 1 / (0 - 0))}
-            "},
-            indoc! {"
-                fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-                echo ${f(a = 1)}
-            "},
-        ],
-        &expect![[r"
-            > fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-            > echo ${f(c = 1 / 0, a = 1 / (0 - 0))}
-            main.trsh: runtime error 98..99 `0`: `/` by zero: a divisor must not be zero
-            > fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-            > echo ${f(a = 1 / (0 - 0))}
-            main.trsh: runtime error 99..104 `0 - 0`: `/` by zero: a divisor must not be zero
-            > fn f(a, b = 1 / (0 + 0), c = 0, d = 1 / (0 * 0)) = [a, b, c, d]
-            > echo ${f(a = 1)}
-            main.trsh: runtime error 30..35 `0 + 0`: `/` by zero: a divisor must not be zero
-        "]],
+    check(
+        indoc! {r#"
+            fn trace(x)
+                print(x)
+                x
+            fn f(a, b = trace('b'), c = 0, d = trace('d')) = [a, b, c, d]
+            echo "${f(c = trace('c'), a = trace('a'))}"
+        "#},
+        &expect![[r#"
+            c
+            a
+            b
+            d
+            ["a", "b", "c", "d"]
+        "#]],
     );
 }
 
@@ -414,5 +406,29 @@ fn print_writes_a_value_as_echo_would() {
             [1.5, [1, "two", [true, null]], {a: 1, "b c": "d"}, null]
             [null, null, null, null, null]
         "#]],
+    );
+}
+
+/// What a `fn` prints comes out when it is called, so before the line of the `echo` whose
+/// argument calls it, and in the order of the calls.
+#[test]
+fn print_in_a_fn_and_echo_in_a_cmd() {
+    check(
+        indoc! {r#"
+            fn inc(x)
+                print("inc $x")
+                x + 1
+            echo before
+            echo "${inc(1)} ${inc(inc(10))}"
+            echo after
+        "#},
+        &expect![[r"
+            before
+            inc 1
+            inc 10
+            inc 11
+            2 12
+            after
+        "]],
     );
 }

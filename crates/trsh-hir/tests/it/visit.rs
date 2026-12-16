@@ -7,9 +7,9 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId,
-    Visitor, walk_arg, walk_body, walk_cmd_stmt, walk_command, walk_def, walk_expr, walk_file,
-    walk_place,
+    ArgId, BindingId, BodyId, CmdStmtId, CommandId, Cx, DefId, ExprId, File, FnStmtId, Lowered,
+    PlaceId, Visitor, walk_arg, walk_body, walk_cmd_stmt, walk_command, walk_def, walk_expr,
+    walk_file, walk_fn_stmt, walk_place,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
@@ -20,6 +20,7 @@ use crate::common::{load, lower};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     CmdStmt(CmdStmtId),
+    FnStmt(FnStmtId),
     Expr(ExprId),
     Command(CommandId),
     Arg(ArgId),
@@ -86,6 +87,10 @@ impl<'hir> Visitor<'hir> for Recorder {
         self.node(cx, Node::CmdStmt(id), |v| walk_cmd_stmt(v, cx, id))
     }
 
+    fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> ControlFlow<!> {
+        self.node(cx, Node::FnStmt(id), |v| walk_fn_stmt(v, cx, id))
+    }
+
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<!> {
         self.node(cx, Node::Expr(id), |v| walk_expr(v, cx, id))
     }
@@ -144,6 +149,7 @@ fn every_node(file: &File) -> Vec<(BodyId, Node)> {
                 .indices()
                 .map(|stmt| (id, Node::CmdStmt(stmt))),
         );
+        nodes.extend(body.fn_stmts.indices().map(|stmt| (id, Node::FnStmt(stmt))));
         nodes.extend(body.exprs.indices().map(|expr| (id, Node::Expr(expr))));
         nodes.extend(
             body.commands
@@ -236,9 +242,10 @@ fn a_walk_visits_in_source_order() {
           Expr(0)
         body 0
           Expr(3)
-            binding 3
-            Expr(1)
-              binding 2
+            FnStmt(0)
+              binding 3
+              Expr(1)
+                binding 2
             Expr(2)
               binding 3
         body 1

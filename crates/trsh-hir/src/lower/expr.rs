@@ -2,21 +2,14 @@
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{NodeKind, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, unescape};
+use trsh_syntax::{NodeKind, SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
 use super::stmt::{ident, var_name};
 use crate::error::LowerErrorKind;
-use crate::hir::{BindingKind, CallArg, CompClause, Expr, LetExpr, Literal, MapEntry, StringPart};
+use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::{DefId, ExprId};
-
-/// A branch of an indented `if` expression, lowered: its node, its condition and its block.
-struct BlockBranch<'t> {
-    node: SyntaxNode<'t>,
-    condition: ExprId,
-    block: ExprId,
-}
 
 impl<'t> Lowerer<'_> {
     pub(super) fn lower_expr(&mut self, expr: ast::Expr<'t>) -> ExprId {
@@ -41,7 +34,7 @@ impl<'t> Lowerer<'_> {
             ast::Expr::Map(map) => l.lower_map(map),
             ast::Expr::If(expr) => l.lower_if_expr(expr),
             ast::Expr::Block(block) => l.lower_block_expr(block),
-            ast::Expr::IfBlock(expr) => l.lower_if_block(expr),
+            ast::Expr::IfBlock(expr) => l.lower_if_value(expr),
             ast::Expr::Prefix(expr) => l.lower_prefix(expr),
             ast::Expr::Binary(expr) => l.lower_binary(expr),
             ast::Expr::Fallback(expr) => l.lower_fallback(expr),
@@ -155,74 +148,6 @@ impl<'t> Lowerer<'_> {
             else_branch,
         };
         self.alloc_expr(lowered, expr.syntax())
-    }
-
-    /// A block expression, a scope of its own: each `let`'s name is in scope from the line after
-    /// it to the block's end.
-    fn lower_block_expr(&mut self, block: ast::BlockExpr<'t>) -> ExprId {
-        let lowered = self.with_scope(|l| {
-            let lets = block.lets().map(|line| l.lower_let_expr(line)).collect();
-            let tail = match block.value() {
-                Required::Present(line) => l.lower_expr(line.expr()),
-                Required::Missing(missing) => l.missing_expr(missing),
-            };
-            Expr::Block { lets, tail }
-        });
-        self.alloc_expr(lowered, block.syntax())
-    }
-
-    fn lower_let_expr(&mut self, line: ast::LetExpr<'t>) -> LetExpr {
-        let value = self.lower_required_expr(line.value());
-        let binding = self.bind(line.name(), BindingKind::Let);
-        LetExpr { binding, value }
-    }
-
-    /// An indented `if` expression: an `Expr::If` whose `else` branch is the next `elif`'s, the
-    /// last one's the `else` block. Its parts are lowered in order, then the `If`s are built
-    /// from the last `elif` out.
-    fn lower_if_block(&mut self, expr: ast::IfBlockExpr<'t>) -> ExprId {
-        let first = self.lower_block_branch(expr.syntax(), expr.condition(), expr.block());
-        let elifs: Vec<BlockBranch<'t>> = expr
-            .elif_blocks()
-            .map(|elif| self.lower_block_branch(elif.syntax(), elif.condition(), elif.block()))
-            .collect();
-        let else_branch = match expr.else_block() {
-            Required::Present(branch) => self.lower_required_block(branch.block()),
-            Required::Missing(missing) => self.missing_expr(missing),
-        };
-        std::iter::once(first)
-            .chain(elifs)
-            .rev()
-            .fold(else_branch, |else_branch, branch| {
-                let lowered = Expr::If {
-                    condition: branch.condition,
-                    then_branch: branch.block,
-                    else_branch,
-                };
-                self.alloc_expr(lowered, branch.node)
-            })
-    }
-
-    /// The condition and block of a branch of an indented `if` expression, `node`.
-    fn lower_block_branch(
-        &mut self,
-        node: SyntaxNode<'t>,
-        condition: Required<'t, ast::Expr<'t>>,
-        block: Required<'t, ast::BlockExpr<'t>>,
-    ) -> BlockBranch<'t> {
-        BlockBranch {
-            node,
-            condition: self.lower_required_expr(condition),
-            block: self.lower_required_block(block),
-        }
-    }
-
-    /// `block`, or an error for it if it is missing.
-    fn lower_required_block(&mut self, block: Required<'t, ast::BlockExpr<'t>>) -> ExprId {
-        match block {
-            Required::Present(block) => self.lower_block_expr(block),
-            Required::Missing(missing) => self.missing_expr(missing),
-        }
     }
 
     fn lower_prefix(&mut self, expr: ast::PrefixExpr<'t>) -> ExprId {

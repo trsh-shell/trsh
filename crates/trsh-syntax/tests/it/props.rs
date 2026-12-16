@@ -403,14 +403,14 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Block | NodeKind::BlockExpr => {
             &[T::Indent, T::ExprIndent, T::Dedent, T::CutBlock]
         }
-        NodeKind::LetStmt | NodeKind::LetExpr => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
         NodeKind::CommandStmt | NodeKind::ExprLine => &[T::Newline],
         NodeKind::IfStmt | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause | NodeKind::ElifBlock => &[T::ElifKw, T::Newline, T::CutBlock],
         NodeKind::ElseClause | NodeKind::ElseBlock => &[T::ElseKw, T::Newline, T::CutBlock],
-        NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
-        NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::ForStmt | NodeKind::FnForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileStmt | NodeKind::FnWhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
         NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
         NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
         NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
@@ -670,6 +670,17 @@ fn g(x)
 fn h(x)
     if x
         1
+",
+    r"fn f(xs)
+    for x in xs
+        print(x)
+    for in
+    while
+    while x
+        break
+    set y = 1
+    continue
+    xs
 ",
     r"A=1 >f cmd
 ",

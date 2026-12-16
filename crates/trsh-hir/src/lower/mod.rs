@@ -28,6 +28,7 @@ mod call;
 mod command;
 mod def;
 mod expr;
+mod fn_stmt;
 mod scope;
 mod source;
 mod stmt;
@@ -46,10 +47,10 @@ use ustr::Ustr;
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Code, Command, Def, DefKind, Expr,
-    File, Namespace, Place,
+    File, FnStmt, Namespace, Place,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, LocalDefId,
+    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, FnStmtId, LocalDefId,
     LowerErrorIdx, PlaceId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
@@ -211,6 +212,7 @@ impl SlotKind {
 #[derive(Default)]
 struct OpenBody {
     cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
+    fn_stmts: IndexVec<FnStmtId, FnStmt>,
     exprs: IndexVec<ExprId, Expr>,
     commands: IndexVec<CommandId, Command>,
     args: IndexVec<ArgId, Arg>,
@@ -381,6 +383,11 @@ impl<'t, 'p> Lowerer<'p> {
     ) -> CmdStmtId {
         let body = self.body();
         alloc(&mut body.cmd_stmts, &mut body.map.cmd_stmts, stmt, from)
+    }
+
+    fn alloc_fn_stmt<'a>(&mut self, stmt: FnStmt, from: impl Into<SyntaxElement<'a>>) -> FnStmtId {
+        let body = self.body();
+        alloc(&mut body.fn_stmts, &mut body.map.fn_stmts, stmt, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -557,13 +564,14 @@ impl OpenBody {
         } = kind
         {
             assert!(
-                self.cmd_stmts.is_empty(),
+                self.cmd_stmts.is_empty() && self.fn_stmts.is_empty(),
                 "an `extern`'s body has no statements"
             );
         }
         let body = Body {
             kind,
             cmd_stmts: self.cmd_stmts,
+            fn_stmts: self.fn_stmts,
             exprs: self.exprs,
             commands: self.commands,
             args: self.args,

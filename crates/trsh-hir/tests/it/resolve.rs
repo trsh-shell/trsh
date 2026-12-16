@@ -341,20 +341,24 @@ fn a_fn_must_not_set_an_outer_variable() {
             fn f()
                 set count = 1
                 set cfg.a = 2
+                count
         "},
         &expect![[r#"
             cmd main@d0
                 let count#0 = 0
                 let cfg#1 = {"a": 1}
-                fn f@d1()
-                    { <error> }
-            main.trsh: error 67..70: a `fn` must not `set` a variable: bind the new value to a name with `let`
+                fn f@d1()  [captures count#0]
+                    { set <error> = 1; set <error>.a = 2; count#0 }
+            main.trsh: lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh:   related 17..22
+            main.trsh: lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh:   related 35..38
         "#]],
     );
 }
 
 #[test]
-fn a_fn_must_not_set_even_its_own_variables_and_params() {
+fn a_fn_may_set_its_own_variables_and_params() {
     check(
         indoc! {"
             fn f(p)
@@ -368,8 +372,7 @@ fn a_fn_must_not_set_even_its_own_variables_and_params() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(p#0)
-                    { let x#1 = 1; x#1 }
-            main.trsh: error 47..50: a `fn` must not `set` a variable: bind the new value to a name with `let`
+                    { let x#1 = 1; set x#1 = 2; set p#0 = 3; for i#2 in [1] { set i#2 = 2 }; x#1 }
         "]],
     );
 }
@@ -382,14 +385,16 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                 let n = 0
                 fn f()
                     set n = 1
+                    n
         "},
         &expect![[r"
             cmd main@d0
                 cmd c@d1
                     let n#0 = 0
-                    fn f@d2()
-                        { <error> }
-            main.trsh: error 64..67: a `fn` must not `set` a variable: bind the new value to a name with `let`
+                    fn f@d2()  [captures n#0]
+                        { set <error> = 1; n#0 }
+            main.trsh: lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh:   related 31..32
         "]],
     );
 }
@@ -488,10 +493,10 @@ fn a_fn_must_not_set_env() {
             cmd main@d0
                 set env@prelude.A = 1
                 fn f@d1()
-                    { env@prelude.D }
+                    { set <error>.B = 2; env@prelude.D }
                 cmd c@d2
                     set env@prelude.E = 3
-            main.trsh: error 46..49: a `fn` must not `set` a variable: bind the new value to a name with `let`
+            main.trsh: lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
         "]],
     );
 }

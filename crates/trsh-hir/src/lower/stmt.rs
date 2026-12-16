@@ -12,7 +12,7 @@ use super::source::Exports;
 use super::{Lowerer, TopLevel};
 use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, Block, BodyKind, Branch, CmdStmt, Jump, Place, PlaceRoot, ValueRes};
-use crate::ids::{BindingId, CmdStmtId, FileId, LocalDefId, PlaceId};
+use crate::ids::{BindingId, CmdStmtId, ExprId, FileId, LocalDefId, PlaceId};
 
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into, inside the
@@ -110,15 +110,33 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_let(&mut self, stmt: ast::LetStmt<'t>) -> CmdStmt {
-        let value = self.lower_required_expr(stmt.value());
-        let binding = self.bind(stmt.name(), BindingKind::Let);
+        let (binding, value) = self.lower_let_parts(stmt);
         CmdStmt::Let { binding, value }
     }
 
+    /// A `let`'s variable and value. The value is lowered first: the name isn't in scope there.
+    pub(super) fn lower_let_parts(
+        &mut self,
+        stmt: ast::LetStmt<'t>,
+    ) -> (Result<BindingId, ErrorEmitted>, ExprId) {
+        let value = self.lower_required_expr(stmt.value());
+        let binding = self.bind(stmt.name(), BindingKind::Let);
+        (binding, value)
+    }
+
     fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> CmdStmt {
+        let (place, value) = self.lower_set_parts(stmt);
+        CmdStmt::Set { place, value }
+    }
+
+    /// A `set`'s place and value, the value lowered first.
+    pub(super) fn lower_set_parts(
+        &mut self,
+        stmt: ast::SetStmt<'t>,
+    ) -> (Result<PlaceId, ErrorEmitted>, ExprId) {
         let value = self.lower_required_expr(stmt.value());
         let place = self.lower_place(stmt.place());
-        CmdStmt::Set { place, value }
+        (place, value)
     }
 
     fn lower_if(&mut self, stmt: ast::IfStmt<'t>) -> CmdStmt {
@@ -140,7 +158,7 @@ impl<'t> Lowerer<'_> {
         &mut self,
         condition: Required<'t, ast::Expr<'t>>,
         block: Required<'t, ast::Block<'t>>,
-    ) -> Branch {
+    ) -> Branch<Block> {
         Branch {
             condition: self.lower_required_expr(condition),
             block: self.lower_block(block),
@@ -163,12 +181,20 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// `jump`, the statement `node`, which must be in a loop in its body.
     fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> CmdStmt {
+        CmdStmt::Jump(self.lower_jump_target(node, jump))
+    }
+
+    /// `jump`, the statement `node`, which must be in a loop in its body.
+    pub(super) fn lower_jump_target(
+        &mut self,
+        node: SyntaxNode<'t>,
+        jump: Jump,
+    ) -> Result<Jump, ErrorEmitted> {
         if self.body().loops.is_empty() {
-            CmdStmt::Jump(Err(self.outside_loop(node, jump)))
+            Err(self.outside_loop(node, jump))
         } else {
-            CmdStmt::Jump(Ok(jump))
+            Ok(jump)
         }
     }
 

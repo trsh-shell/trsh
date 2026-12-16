@@ -763,18 +763,19 @@ fn functions() {
                         name: Name "min_age"
                         default: Literal Int "18"
                     body: BlockExpr
-                      value: ExprLine expr: ListComp
-                        element: NameRef "u"
-                        clauses:
-                          CompFor
-                            name: Name "u"
-                            iterable: NameRef "users"
-                          CompIf condition: BinaryExpr
-                            lhs: FieldExpr
-                              base: NameRef "u"
-                              field: "age"
-                            op: GtEq ">="
-                            rhs: NameRef "min_age"
+                      statements:
+                        ExprLine expr: ListComp
+                          element: NameRef "u"
+                          clauses:
+                            CompFor
+                              name: Name "u"
+                              iterable: NameRef "users"
+                            CompIf condition: BinaryExpr
+                              lhs: FieldExpr
+                                base: NameRef "u"
+                                field: "age"
+                              op: GtEq ">="
+                              rhs: NameRef "min_age"
                   FnDef
                     name: Name "host_for"
                     params: ParamList
@@ -1084,7 +1085,8 @@ fn param_default_missing() {
                         name: Name "b"
                         default: Missing <- error 24..24: expected an expression, found `)`
                     body: BlockExpr
-                      value: ExprLine expr: NameRef "a"
+                      statements:
+                        ExprLine expr: NameRef "a"
         "#]],
     );
 }

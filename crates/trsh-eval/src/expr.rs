@@ -2,7 +2,9 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use trsh_hir::{BinaryOp, Expr, ExprId, LetExpr, Literal, LogicOp, MapEntry, StringPart, ValueRes};
+use trsh_hir::{
+    BinaryOp, Expr, ExprId, FnStmtId, Literal, LogicOp, MapEntry, StringPart, ValueRes,
+};
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
@@ -12,6 +14,7 @@ use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::stack::GrowStack;
+use crate::stmt::Flow;
 use crate::value::{Num, Value};
 
 /// The future of an expression's value, boxed so that expressions can nest, and polled with
@@ -57,7 +60,7 @@ impl<'hir> Interp<'hir> {
                 self.eval_if(cx, *condition, *then_branch, *else_branch, io)
                     .await
             }
-            Expr::Block { lets, tail } => self.eval_block(cx, lets, *tail, io).await,
+            Expr::Block { stmts, tail } => self.eval_block(cx, stmts, *tail, io).await,
             Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand, io).await,
             Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs, io).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
@@ -90,19 +93,21 @@ impl<'hir> Interp<'hir> {
         self.eval_expr(cx, branch, io).await
     }
 
-    /// Declares each of `lets` in turn, then gives the value of `tail`.
+    /// Runs `stmts`, then gives the value of `tail`. No jump leaves a block that gives a value:
+    /// one with no loop around it in its `fn` is reported before the script runs.
     async fn eval_block(
         &self,
         cx: BodyCx<'_, 'hir>,
-        lets: &'hir [LetExpr],
+        stmts: &'hir [FnStmtId],
         tail: ExprId,
         io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        for LetExpr { binding, value } in lets {
-            let value = self.eval_expr(cx, *value, io).await?;
-            self.declare(cx, *valid(binding.as_ref()), value);
+        match Box::pin(self.exec_fn_stmts(cx, stmts, io)).await? {
+            Flow::Next => self.eval_expr(cx, tail, io).await,
+            Flow::Jump(_) | Flow::Return(_) => {
+                panic!("a jump in a block that gives a value is inside a loop in it")
+            }
         }
-        self.eval_expr(cx, tail, io).await
     }
 
     /// The value of `expr`, a condition, which must be a bool.

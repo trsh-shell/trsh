@@ -7,6 +7,7 @@ mod common;
 mod comparison;
 mod conditionals;
 mod equality;
+mod fn_bodies;
 mod format;
 mod indexing;
 mod logic;

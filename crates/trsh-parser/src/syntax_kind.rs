@@ -31,16 +31,14 @@ pub enum NodeKind {
     /// `Indent` statements `Dedent`.
     Block,
 
-    // Expression world, a `fn`'s block. A `LetExpr` and an `ExprLine` of one line end with
-    // its `Newline`; an `IfBlockExpr` ends with its last block's `Dedent`.
-    /// `Indent`, `LetExpr`s, then the `ExprLine` whose value it gives, then `Dedent`.
+    // Expression world, a `fn`'s block. Its lines end as statements do.
+    /// `ExprIndent`, a `fn`'s statements and `ExprLine`s, then `Dedent`. Its value is its
+    /// last line's.
     BlockExpr,
-    /// `let name = expr` in a block expression: its name is in scope in the lines after it.
-    LetExpr,
-    /// A line that gives a value: an expression and its `Newline`, or an `IfBlockExpr`.
+    /// A line that is an expression: an expression and its `Newline`, or an `IfBlockExpr`.
     ExprLine,
     /// `if`, the condition, its `Newline` and a `BlockExpr`, then `ElifBlock`s and an
-    /// `ElseBlock`.
+    /// `ElseBlock` if it has one: a statement, or the value of its block if it is the last line.
     IfBlockExpr,
     /// `elif`, the condition, its `Newline` and a `BlockExpr`.
     ElifBlock,
@@ -57,6 +55,10 @@ pub enum NodeKind {
     ElseClause,
     ForStmt,
     WhileStmt,
+    /// `for name in expr` and a `BlockExpr`, in a `fn`.
+    FnForStmt,
+    /// `while expr` and a `BlockExpr`, in a `fn`.
+    FnWhileStmt,
     ReturnStmt,
     BreakStmt,
     ContinueStmt,

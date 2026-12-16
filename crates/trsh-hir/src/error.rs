@@ -28,6 +28,10 @@ pub struct LowerError {
 pub enum LowerErrorKind {
     /// A name in an expression, or a `$name`, that no variable or function in scope has.
     Undefined(Ustr),
+    /// A block in a `fn` whose last line is a statement, where its value must be.
+    BlockWithoutValue,
+    /// An indented `if` that gives its block's value, without an `else` block.
+    IfWithoutElse,
     /// A name leading a line of a `fn`'s block, with more after it, that no variable or
     /// function in scope has: often a command, which a `fn` must run with `$(…)`.
     UndefinedLeadingLine(Ustr),
@@ -54,6 +58,8 @@ pub enum LowerErrorKind {
     NotAVariable(Ustr),
     /// `set` of a slice, or of a place inside one, as `set xs[1:3] = ys`.
     SetSlice,
+    /// `set` in a `fn` of a variable declared outside it.
+    SetOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
@@ -145,6 +151,8 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::Undefined(name) => undefined(name),
+            Self::BlockWithoutValue => block_without_value(),
+            Self::IfWithoutElse => if_without_else(),
             Self::UndefinedLeadingLine(name) => undefined_leading_line(name),
             Self::FnNotCalled(name) => fn_not_called(name),
             Self::NotAFn(name, what) => not_a_fn(name, what),
@@ -155,6 +163,7 @@ impl fmt::Display for LowerErrorKind {
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
             Self::SetSlice => set_slice(),
+            Self::SetOutsideFn(name) => set_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
@@ -184,6 +193,14 @@ impl fmt::Display for LowerErrorKind {
 
 fn undefined(name: Ustr) -> String {
     format!("`{name}` is not defined here: a name must be declared before it is used")
+}
+
+fn block_without_value() -> String {
+    "a block in a `fn` must end with an expression: the value the block gives".to_owned()
+}
+
+fn if_without_else() -> String {
+    "an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes".to_owned()
 }
 
 fn undefined_leading_line(name: Ustr) -> String {
@@ -247,6 +264,12 @@ fn not_a_variable(name: Ustr) -> String {
 
 fn set_slice() -> String {
     "`set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`".to_owned()
+}
+
+fn set_outside_fn(name: Ustr) -> String {
+    format!(
+        "a `fn` must not `set` `{name}`, a variable declared outside it: return the new value, or use a `cmd`"
+    )
 }
 
 fn short_flag_twice(flag: Ustr) -> String {

@@ -1,6 +1,6 @@
-//! A `fn`'s body, one expression: a block of `let` lines and the line that gives its value,
-//! the one-line form `fn f(x) = expr`, and the indented `if` expression; and each line a
-//! `fn`'s block must not hold. A `cmd`'s block must not hold a call on a line of its own.
+//! A `fn`'s body, one expression: a block of statements and the line that gives its value,
+//! the one-line form `fn f(x) = expr`, and the indented `if`; and each line a `fn`'s block
+//! must not hold. Whether a block ends with an expression is lowering's to check. A `cmd`'s block must not hold a call on a line of its own.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -33,7 +33,7 @@ fn a_block_of_lets_and_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetExpr
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -51,7 +51,7 @@ fn a_block_of_lets_and_a_value() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetExpr
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -182,7 +182,7 @@ fn an_indented_if_elif_else() {
                         BlockExpr
                           ExprIndent ""
                           Whitespace "        "
-                          LetExpr
+                          LetStmt
                             LetKw "let"
                             Whitespace " "
                             Name
@@ -245,7 +245,7 @@ fn a_one_line_if_in_a_block() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetExpr
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -413,7 +413,6 @@ fn a_command_in_a_fn() {
                     Whitespace " "
                     Var "$x"
                     Newline "\n"
-                  Missing -> parse error 0
                   Dedent ""
             error 12..19: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
         "#]],
@@ -462,7 +461,6 @@ fn return_in_a_fn() {
                       NameRef
                         Ident "x"
                       Newline "\n"
-                  Missing -> parse error 0
                   Dedent ""
             error 12..18: a `fn` must not `return`: it gives the value of its block's last line
         "#]],
@@ -470,53 +468,121 @@ fn return_in_a_fn() {
 }
 
 #[test]
-fn set_in_a_fn() {
-    expect![[r#"
-        [
-            "error 26..29: a `fn` must not `set` a variable: bind the new value to a name with `let`",
-        ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+fn set_and_jumps_in_a_fn_parse() {
+    expect![[r"
+        []
+    "]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(x)
             let y = x
             set y = 2
+            break
+            continue
             y
     "}));
 }
 
 #[test]
-fn loops_in_a_fn() {
-    expect![[r#"
-        [
-            "error 13..16: a `fn` must not loop with `for`: use a comprehension, as in `[f(x) for x in xs]`, or recursion",
-            "error 60..65: a `fn` must not loop with `while`: use a comprehension, as in `[f(x) for x in xs]`, or recursion",
-        ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
-        fn f(xs)
-            for x in xs
-                echo $x
-            xs
-        fn g(n)
-            while n > 0
-                echo $n
-            n
-    "}));
+fn loops_and_an_if_statement_in_a_fn() {
+    check_file(
+        indoc! {"
+            fn f(xs)
+                for x in xs
+                    if x
+                        break
+                    print(x)
+                while xs
+                    continue
+                xs
+        "},
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "xs"
+                  RParen ")"
+                Newline "\n"
+                BlockExpr
+                  ExprIndent ""
+                  Whitespace "    "
+                  FnForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                    BlockExpr
+                      ExprIndent ""
+                      Whitespace "        "
+                      ExprLine
+                        IfBlockExpr
+                          IfKw "if"
+                          Whitespace " "
+                          NameRef
+                            Ident "x"
+                          Newline "\n"
+                          BlockExpr
+                            ExprIndent ""
+                            Whitespace "            "
+                            BreakStmt
+                              BreakKw "break"
+                              Newline "\n"
+                            Dedent ""
+                      Whitespace "        "
+                      ExprLine
+                        CallExpr
+                          NameRef
+                            Ident "print"
+                          ArgList
+                            LParen "("
+                            NameRef
+                              Ident "x"
+                            RParen ")"
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  FnWhileStmt
+                    WhileKw "while"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                    BlockExpr
+                      ExprIndent ""
+                      Whitespace "        "
+                      ContinueStmt
+                        ContinueKw "continue"
+                        Newline "\n"
+                      Dedent ""
+                  Whitespace "    "
+                  ExprLine
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
 }
 
 #[test]
-fn other_statements_in_a_fn() {
+fn default_in_a_fn() {
     expect![[r#"
         [
-            "error 12..17: `break` must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives",
-            "error 36..44: `continue` must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives",
-            "error 63..70: `default` must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives",
+            "error 12..19: a `fn` must not have a `default` block: only a `cmd` runs one, when no subcommand is given",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
-        fn f(x)
-            break
-            x
-        fn g(x)
-            continue
-            x
         fn h(x)
             default
                 echo
@@ -563,7 +629,7 @@ fn a_block_without_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetExpr
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -574,20 +640,17 @@ fn a_block_without_a_value() {
                     NameRef
                       Ident "x"
                     Newline "\n"
-                  Missing -> parse error 0
                   Dedent ""
-            error 12..22: a block in a `fn` must end with an expression: the value the block gives
         "#]],
     );
 }
 
 #[test]
 fn a_block_of_an_if_without_a_value() {
-    expect![[r#"
-        [
-            "error 25..35: a block in a `fn` must end with an expression: the value the block gives",
-        ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+    expect![[r"
+        []
+    "]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(x)
             if x
                 let y = 1
@@ -627,25 +690,23 @@ fn lines_after_the_value() {
                       Ident "x"
                     Newline "\n"
                   Whitespace "    "
-                  Error -> parse error 0
-                    LetExpr
-                      LetKw "let"
-                      Whitespace " "
-                      Name
-                        Ident "y"
-                      Whitespace " "
-                      Eq "="
-                      Whitespace " "
-                      Literal
-                        Int "1"
-                      Newline "\n"
-                    Whitespace "    "
-                    ExprLine
-                      NameRef
-                        Ident "y"
-                      Newline "\n"
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  ExprLine
+                    NameRef
+                      Ident "y"
+                    Newline "\n"
                   Dedent ""
-            error 18..21: the expression whose value a block gives must be its last line: nothing may follow it
         "#]],
     );
 }
@@ -707,9 +768,7 @@ fn an_if_without_else() {
                               Int "2"
                             Newline "\n"
                           Dedent ""
-                      Missing -> parse error 0
                   Dedent ""
-            error 12..48: an `if` expression must have an `else` block: it gives a value whichever way the condition goes
         "#]],
     );
 }
@@ -759,7 +818,7 @@ fn an_orphan_clause_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetExpr
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -778,7 +837,7 @@ fn an_orphan_clause_in_a_fn() {
                       BlockExpr
                         ExprIndent ""
                         Whitespace "        "
-                        LetExpr
+                        LetStmt
                           LetKw "let"
                           Whitespace " "
                           Name
@@ -789,7 +848,6 @@ fn an_orphan_clause_in_a_fn() {
                           Literal
                             Int "1"
                           Newline "\n"
-                        Missing -> parse error 0
                         Dedent ""
                   Whitespace "    "
                   Error -> parse error 1
@@ -820,11 +878,10 @@ fn an_orphan_clause_in_a_fn() {
 }
 
 #[test]
-fn a_misplaced_loop_s_block_in_a_fn_holds_statements() {
+fn a_command_in_a_loop_in_a_fn() {
     expect![[r#"
         [
-            "error 13..16: a `fn` must not loop with `for`: use a comprehension, as in `[f(x) for x in xs]`, or recursion",
-            "error 49..53: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
+            "error 33..40: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(xs)
@@ -863,7 +920,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                   ExprIndent ""
                   Whitespace "    "
                   Error -> lex error 0
-                    LetExpr
+                    LetStmt
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -878,7 +935,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetExpr
+                      LetStmt
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -890,14 +947,12 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                           Int "1"
                         Newline "\n"
                       Whitespace "        "
-                      Error -> lex error 0
-                        ReturnStmt
-                          ReturnKw "return"
-                          Whitespace " "
-                          NameRef
-                            Ident "z"
-                          Newline "\n"
-                      Missing -> lex error 0
+                      ReturnStmt
+                        ReturnKw "return"
+                        Whitespace " "
+                        NameRef
+                          Ident "z"
+                        Newline "\n"
                       Dedent ""
                   Whitespace "    "
                   ExprLine
@@ -1036,7 +1091,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetExpr
+                      LetStmt
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -1047,9 +1102,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                         Literal
                           Int "1"
                         Newline "\n"
-                      Missing -> lex error 0
                       Dedent ""
-                  Missing -> lex error 0
                   Dedent ""
             lex error 15..16: unexpected character `&`
         "#]],

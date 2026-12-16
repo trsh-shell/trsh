@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use proptest::prelude::*;
 use trsh_hir::{
-    Arg, BinaryOp, Body, BodySourceMap, CallArg, CmdStmt, Expr, ExprId, Lowered, Place,
+    Arg, BinaryOp, Body, BodySourceMap, CallArg, CmdStmt, Expr, ExprId, FnStmt, Lowered, Place,
 };
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
@@ -35,6 +35,17 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
     assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
 }
 
+fn fn_stmt_kinds(stmt: &FnStmt) -> &'static [NodeKind] {
+    match stmt {
+        FnStmt::Let { .. } => &[NodeKind::LetStmt],
+        FnStmt::Set { .. } => &[NodeKind::SetStmt],
+        FnStmt::If { .. } | FnStmt::Expr(_) => &[NodeKind::ExprLine],
+        FnStmt::For { .. } => &[NodeKind::FnForStmt],
+        FnStmt::While { .. } => &[NodeKind::FnWhileStmt],
+        FnStmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+    }
+}
+
 fn stmt_kinds(stmt: &CmdStmt) -> &'static [NodeKind] {
     match stmt {
         CmdStmt::Let { .. } => &[NodeKind::LetStmt],
@@ -58,14 +69,21 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         token(TokenKind::Var),
     ];
     match expr {
-        // A missing expression, a name that is undefined, or an int literal outside `i64`.
+        // A missing expression, a name that is undefined, an int literal outside `i64`, a block's
+        // value its last line doesn't give, that line if it is in error, or an `if`'s missing
+        // `else`.
         Expr::Err(_) => {
             let literal = is_int_outside_i64(tree, ptr).then_some(node(NodeKind::Literal));
-            [node(NodeKind::Missing)]
-                .into_iter()
-                .chain(uses)
-                .chain(literal)
-                .collect()
+            [
+                node(NodeKind::Missing),
+                node(NodeKind::BlockExpr),
+                node(NodeKind::Error),
+                node(NodeKind::IfBlockExpr),
+            ]
+            .into_iter()
+            .chain(uses)
+            .chain(literal)
+            .collect()
         }
         Expr::Name(_) => uses.to_vec(),
         Expr::Literal(_) => vec![node(NodeKind::Literal)],
@@ -131,12 +149,22 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 /// Each entry of `body` points to an element of a kind it can be lowered from.
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.cmd_stmts.len(), map.cmd_stmts.len());
+    assert_eq!(body.fn_stmts.len(), map.fn_stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.commands.len(), map.commands.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
     for (stmt, &ptr) in body.cmd_stmts.iter().zip(&map.cmd_stmts) {
         check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
+    }
+    for (stmt, &ptr) in body.fn_stmts.iter().zip(&map.fn_stmts) {
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &nodes(fn_stmt_kinds(stmt)),
+            "a `fn`'s statement",
+        );
     }
     for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {
         check_ptr(

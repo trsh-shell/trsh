@@ -127,6 +127,16 @@ impl<'a> SyntaxNode<'a> {
         std::iter::successors(Some(self), |node| node.parent())
     }
 
+    /// The diagnostic of the first recovery node, `Error` or `Missing`, or token that stands
+    /// for an error, in the node, if it holds one: whether the code it holds is in error.
+    pub fn first_error(self) -> Option<ErrorCause> {
+        self.descendants().find_map(|element| match element {
+            SyntaxElement::Node(node) if node.kind().is_recovery() => node.cause(),
+            SyntaxElement::Node(_) => None,
+            SyntaxElement::Token(token) => token.cause(),
+        })
+    }
+
     /// The node and everything inside it, each before its children, in source order, trivia
     /// included.
     pub fn descendants(self) -> impl Iterator<Item = SyntaxElement<'a>> + Clone + 'a {

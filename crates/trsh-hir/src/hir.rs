@@ -9,8 +9,8 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, LocalDefId, ParamIdx,
-    PlaceId,
+    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, FnStmtId, LocalDefId,
+    ParamIdx, PlaceId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -158,6 +158,7 @@ pub enum BodyKind {
 pub struct Body {
     pub kind: BodyKind,
     pub cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
+    pub fn_stmts: IndexVec<FnStmtId, FnStmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub commands: IndexVec<CommandId, Command>,
     pub args: IndexVec<ArgId, Arg>,
@@ -168,7 +169,7 @@ pub struct Body {
     pub call_params: HashMap<ExprId, Box<[ParamIdx]>>,
 }
 
-/// An indented block's statements, or the script's.
+/// An indented block's statements in command world.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
     pub stmts: Box<[CmdStmtId]>,
@@ -187,7 +188,7 @@ pub enum CmdStmt {
     Command(CommandLine),
     /// `if`, then `elif`s: one branch each, in order.
     If {
-        branches: Box<[Branch]>,
+        branches: Box<[Branch<Block>]>,
         else_block: Option<Result<Block, ErrorEmitted>>,
     },
     For {
@@ -227,9 +228,48 @@ impl Jump {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Branch {
+pub struct Branch<B> {
     pub condition: ExprId,
-    pub block: Result<Block, ErrorEmitted>,
+    pub block: Result<B, ErrorEmitted>,
+}
+
+/// The statements of a block in a `fn` that gives no value: a branch of an `if` statement,
+/// or a loop's block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FnBlock {
+    pub stmts: Box<[FnStmtId]>,
+}
+
+/// A statement in a `fn`. It changes only the `fn`'s own variables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FnStmt {
+    Let {
+        binding: Result<BindingId, ErrorEmitted>,
+        value: ExprId,
+    },
+    /// `set` of a variable the `fn` declares, or a field or index of one.
+    Set {
+        place: Result<PlaceId, ErrorEmitted>,
+        value: ExprId,
+    },
+    /// `if`, then `elif`s: one branch each, in order. Its value, if it has one, is dropped.
+    If {
+        branches: Box<[Branch<FnBlock>]>,
+        else_block: Option<Result<FnBlock, ErrorEmitted>>,
+    },
+    For {
+        binding: Result<BindingId, ErrorEmitted>,
+        iterable: ExprId,
+        block: Result<FnBlock, ErrorEmitted>,
+    },
+    While {
+        condition: ExprId,
+        block: Result<FnBlock, ErrorEmitted>,
+    },
+    /// `break` or `continue`, which jumps in the innermost `for` or `while` loop around it.
+    Jump(Result<Jump, ErrorEmitted>),
+    /// An expression whose value is dropped, as `print(x)`.
+    Expr(ExprId),
 }
 
 /// A `cmd`'s parameters.
@@ -457,10 +497,10 @@ pub enum Expr {
         then_branch: ExprId,
         else_branch: ExprId,
     },
-    /// An indented block in a `fn`: its `let`s, each in scope in the ones after it and in the
-    /// tail, then the tail, whose value the block gives.
+    /// An indented block in a `fn`: its statements, each `let` in scope in the lines after it,
+    /// then the tail, its last line, whose value the block gives.
     Block {
-        lets: Box<[LetExpr]>,
+        stmts: Box<[FnStmtId]>,
         tail: ExprId,
     },
     Prefix {
@@ -652,13 +692,6 @@ pub enum CompClause {
 pub struct MapEntry {
     /// The key's parts, as a string's: a bare key is one run of text.
     pub key: Result<Box<[StringPart]>, ErrorEmitted>,
-    pub value: ExprId,
-}
-
-/// `let name = value` in a block expression.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct LetExpr {
-    pub binding: Result<BindingId, ErrorEmitted>,
     pub value: ExprId,
 }
 

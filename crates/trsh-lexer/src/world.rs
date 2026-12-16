@@ -1,6 +1,6 @@
-//! Worlds: command world, a `cmd`'s block and the blocks of loops and `default`, lexed line by
-//! line as commands and statements; and expression world, a `fn`'s block, lexed line by line as
-//! expressions and statements.
+//! Worlds: command world, a `cmd`'s block and `default`'s, lexed line by line as commands and
+//! statements; and expression world, a `fn`'s block, lexed line by line as expressions and
+//! statements.
 
 use crate::{StmtKeyword, TokenKind};
 
@@ -8,8 +8,8 @@ use crate::{StmtKeyword, TokenKind};
 /// lexed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum World {
-    /// The file, a `cmd`'s block, the block of a loop or `default`, and the blocks nested in
-    /// them: a line is a command.
+    /// The file, a `cmd`'s block, the block of `default`, and the blocks nested in them: a
+    /// line is a command.
     Command,
     /// A `fn`'s block, and the blocks nested in it: a line is an expression.
     Expression,
@@ -32,13 +32,15 @@ impl World {
 
 impl StmtKeyword {
     /// The world of the block under a line this keyword leads, if it isn't the world the line
-    /// is in: a `cmd`'s block, and the block of a loop or `default`, which holds statements, is
-    /// in command world, a `fn`'s in expression world. An `if`'s blocks are in its world.
+    /// is in: a `cmd`'s block, and `default`'s, which hold commands, are in command world, a
+    /// `fn`'s in expression world. The blocks of an `if` or a loop are in its world.
     fn opens(self) -> Option<World> {
         match self {
-            Self::Cmd | Self::For | Self::While | Self::Default => Some(World::Command),
+            Self::Cmd | Self::Default => Some(World::Command),
             Self::Fn => Some(World::Expression),
-            Self::Let
+            Self::For
+            | Self::While
+            | Self::Let
             | Self::Set
             | Self::If
             | Self::Elif

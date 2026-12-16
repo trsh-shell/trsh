@@ -472,7 +472,6 @@ fn break_and_continue_in_a_definition_in_a_loop_are_never_lowered() {
             cmd main@d0
                 for x#0 in [1]
             main.trsh: error 34..36: a definition must be at the top level or directly in a `cmd`, not in another block
-            main.trsh: error 53..58: `break` must not be in a `fn`: a `fn`'s block holds `let` lines, then the expression whose value it gives
         "]],
     );
 }

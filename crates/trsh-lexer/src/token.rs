@@ -135,9 +135,9 @@
 //! a call must be part of an expression. In expression world, such a line is an expression. A
 //! line a statement keyword leads is lexed the same in both worlds.
 //!
-//! A block opened under a line led by `cmd`, `for`, `while` or `default` is in command world,
-//! as it holds statements, one under a line led by `fn` in expression world, and any other
-//! block, as an `if`'s, in the world of the block around it. A `fn` after
+//! A block opened under a line led by `cmd` or `default` is in command world, one under a line
+//! led by `fn` in expression world, and any other block, as an `if`'s or a loop's, in the world
+//! of the block around it. A `fn` after
 //! `extern` doesn't lead its line, so a block under it stays in its world. A block past the
 //! nesting budget stays in the world of the block around it too, since it has no `Indent` and
 //! the parser takes its lines as that block's.

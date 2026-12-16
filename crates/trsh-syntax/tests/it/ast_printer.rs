@@ -118,7 +118,7 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.stmt(view(node)),
-            NodeKind::LetExpr => self.let_expr(view(node)),
+            NodeKind::FnForStmt | NodeKind::FnWhileStmt => self.fn_stmt(view(node)),
             NodeKind::ExprLine => self.expr_line(view(node)),
             NodeKind::ElifBlock => self.elif_block(view(node)),
             NodeKind::ElseBlock => self.else_block(view(node)),
@@ -780,16 +780,27 @@ impl<'t> Printer<'t> {
 
     fn block_expr(&mut self, block: ast::BlockExpr<'t>) {
         self.node(block, "BlockExpr", |p| {
-            p.many("lets", block.lets(), Self::let_expr);
-            p.required("value", block.value(), Self::expr_line);
+            p.many("statements", block.statements(), Self::fn_stmt);
         });
     }
 
-    fn let_expr(&mut self, line: ast::LetExpr<'t>) {
-        self.node(line, "LetExpr", |p| {
-            p.required("name", line.name(), Self::name);
-            p.required("value", line.value(), Self::expr);
-        });
+    fn fn_stmt(&mut self, stmt: ast::FnStmt<'t>) {
+        match stmt {
+            ast::FnStmt::Let(stmt) => self.stmt(ast::CmdStmt::Let(stmt)),
+            ast::FnStmt::Set(stmt) => self.stmt(ast::CmdStmt::Set(stmt)),
+            ast::FnStmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {
+                p.required("name", stmt.name(), Self::name);
+                p.required("iterable", stmt.iterable(), Self::expr);
+                p.required("block", stmt.block(), Self::block_expr);
+            }),
+            ast::FnStmt::While(stmt) => self.node(stmt, "FnWhileStmt", |p| {
+                p.required("condition", stmt.condition(), Self::expr);
+                p.required("block", stmt.block(), Self::block_expr);
+            }),
+            ast::FnStmt::Break(stmt) => self.stmt(ast::CmdStmt::Break(stmt)),
+            ast::FnStmt::Continue(stmt) => self.stmt(ast::CmdStmt::Continue(stmt)),
+            ast::FnStmt::Expr(line) => self.expr_line(line),
+        }
     }
 
     fn expr_line(&mut self, line: ast::ExprLine<'t>) {
@@ -803,7 +814,7 @@ impl<'t> Printer<'t> {
             p.required("condition", expr.condition(), Self::expr);
             p.required("block", expr.block(), Self::block_expr);
             p.many("elif_blocks", expr.elif_blocks(), Self::elif_block);
-            p.required("else_block", expr.else_block(), Self::else_block);
+            p.optional("else_block", expr.else_block(), Self::else_block);
         });
     }
 

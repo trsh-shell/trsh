@@ -1,5 +1,6 @@
-//! A `fn`'s body, one expression: a block's `let`s, each in scope from the line after it to the
-//! end of its block, and its value; the one-line form; and the indented `if`, nested `if`s.
+//! A `fn`'s body, one expression: a block's statements, each `let` in scope from the line after
+//! it to the end of its block, and its last line's value; the one-line form; the indented `if`,
+//! nested `if`s, as a value or a statement; and each line a `fn`'s block must not hold.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -102,9 +103,9 @@ fn a_body_in_error_is_lowered_as_far_as_it_goes() {
                     { (if x#2 then { 1 } else <error>) }
                 fn h@d3(x#3)
                     <error>
-            main.trsh: error 29..39: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: error 59..78: an `if` expression must have an `else` block: it gives a value whichever way the condition goes
             main.trsh: error 91..91: expected an expression, found the end of the line
+            main.trsh: lower error 29..39: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 59..78: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
         "]],
     );
 }
@@ -171,8 +172,8 @@ fn a_command_after_the_value_is_one_error() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { x#0 }
-            main.trsh: error 39..43: the expression whose value a block gives must be its last line: nothing may follow it
+                    { x#0; <error> }
+            main.trsh: error 39..46: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
         "]],
     );
 }
@@ -251,6 +252,284 @@ fn a_command_in_a_block_under_a_one_line_fn_is_part_of_its_error() {
                 fn f@d1(x#0)
                     x#0
             main.trsh: error 25..33: unexpected indent: only a block header like `if` or `for` opens a block
+        "]],
+    );
+}
+
+#[test]
+fn statements_before_the_value() {
+    check(
+        indoc! {"
+            fn f(xs)
+                let n = 0
+                set n = n + 1
+                print(n)
+                for x in xs
+                    set n = n + x
+                while n > 10
+                    set n = n - 1
+                n
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(xs#0)
+                    { let n#1 = 0; set n#1 = (n#1 + 1); print@prelude(n#1); for x#2 in xs#0 { set n#1 = (n#1 + x#2) }; while (n#1 > 10) { set n#1 = (n#1 - 1) }; n#1 }
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_may_set_through_fields_and_indexes_of_its_own_variables() {
+    check(
+        indoc! {"
+            fn f(m)
+                let xs = [1, 2]
+                set xs[0] = 3
+                set m.a = xs
+                m
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(m#0)
+                    { let xs#1 = [1, 2]; set xs#1[0] = 3; set m#0.a = xs#1; m#0 }
+        "]],
+    );
+}
+
+#[test]
+fn an_if_statement_needs_no_else() {
+    check(
+        indoc! {"
+            fn f(x)
+                let y = 1
+                if x
+                    set y = 2
+                if x
+                    print(x)
+                elif y
+                    print(y)
+                else
+                    set y = 3
+                y
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let y#1 = 1; if x#0 { set y#1 = 2 }; if x#0 { print@prelude(x#0) } elif y#1 { print@prelude(y#1) } else { set y#1 = 3 }; y#1 }
+        "]],
+    );
+}
+
+#[test]
+fn the_last_if_gives_the_value_and_each_branch_its_last_line_s() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    print(x)
+                    if x
+                        1
+                    else
+                        2
+                else
+                    let y = 3
+                    y
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then { print@prelude(x#0); (if x#0 then { 1 } else { 2 }) } else { let y#1 = 3; y#1 }) }
+        "]],
+    );
+}
+
+#[test]
+fn break_and_continue_in_a_fn_s_loops() {
+    check(
+        indoc! {"
+            fn f(xs)
+                for x in xs
+                    if x
+                        break
+                    while x
+                        continue
+                xs
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(xs#0)
+                    { for x#1 in xs#0 { if x#1 { break }; while x#1 { continue } }; xs#0 }
+        "]],
+    );
+}
+
+#[test]
+fn break_and_continue_outside_a_loop_in_a_fn() {
+    check(
+        indoc! {"
+            fn f(x)
+                break
+                if x
+                    continue
+                x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { <error>; if x#0 { <error> }; x#0 }
+            main.trsh: lower error 29..34: `break` must be in a `for` or `while` loop
+            main.trsh: lower error 60..68: `continue` must be in a `for` or `while` loop
+        "]],
+    );
+}
+
+#[test]
+fn a_block_must_end_with_an_expression() {
+    check(
+        indoc! {"
+            fn f(x)
+                let y = x
+            fn g(x)
+                set x = 1
+            fn h(xs)
+                for x in xs
+                    print(x)
+            fn i(x)
+                while x
+                    print(x)
+            fn j(x)
+                if x
+                    1
+            fn k(x)
+                break
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let y#1 = x#0; <error> }
+                fn g@d2(x#2)
+                    { set x#2 = 1; <error> }
+                fn h@d3(xs#3)
+                    { for x#4 in xs#3 { print@prelude(x#4) }; <error> }
+                fn i@d4(x#5)
+                    { while x#5 { print@prelude(x#5) }; <error> }
+                fn j@d5(x#6)
+                    { (if x#6 then { 1 } else <error>) }
+                fn k@d6(x#7)
+                    { <error>; <error> }
+            main.trsh: lower error 29..39: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 59..69: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 90..123: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 143..172: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 192..211: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh: lower error 231..236: `break` must be in a `for` or `while` loop
+        "]],
+    );
+}
+
+#[test]
+fn a_branch_s_block_must_end_with_an_expression() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    let y = 1
+                else
+                    print(x)
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then { let y#1 = 1; <error> } else { print@prelude(x#0) }) }
+            main.trsh: lower error 46..56: a block in a `fn` must end with an expression: the value the block gives
+        "]],
+    );
+}
+
+#[test]
+fn a_loop_s_block_needs_no_value() {
+    check(
+        indoc! {"
+            fn f(xs)
+                for x in xs
+                    let y = x
+                xs
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(xs#0)
+                    { for x#1 in xs#0 { let y#2 = x#1 }; xs#0 }
+        "]],
+    );
+}
+
+#[test]
+fn the_last_if_must_have_an_else() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    1
+                elif x
+                    2
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then { 1 } else (if x#0 then { 2 } else <error>)) }
+            main.trsh: lower error 29..77: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_must_not_return() {
+    check(
+        indoc! {"
+            fn f(x)
+                return x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { <error> }
+            main.trsh: error 29..35: a `fn` must not `return`: it gives the value of its block's last line
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_must_not_have_a_default_block() {
+    check(
+        indoc! {"
+            fn f(x)
+                default
+                    echo
+                x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { x#0 }
+            main.trsh: error 29..36: a `fn` must not have a `default` block: only a `cmd` runs one, when no subcommand is given
+        "]],
+    );
+}
+
+#[test]
+fn a_command_in_a_fn_s_loop() {
+    check(
+        indoc! {"
+            fn f(xs)
+                for x in xs
+                    echo $x
+                xs
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(xs#0)
+                    { for x#1 in xs#0 { }; xs#0 }
+            main.trsh: error 54..61: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
         "]],
     );
 }

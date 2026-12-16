@@ -26,10 +26,12 @@
 //! cmd          = 'cmd' cmd_name signature Newline block
 //! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list ('=' expr Newline | Newline block_expr)
-//! block_expr   = ExprIndent let_expr* expr_line Dedent | CutBlock   (in expression world)
-//! let_expr     = 'let' name '=' expr Newline
-//! expr_line    = (expr | if_block_expr) Newline
-//! if_block_expr = 'if' expr Newline block_expr elif_block* else_block
+//! block_expr   = ExprIndent fn_stmt* Dedent | CutBlock   (in expression world)
+//! fn_stmt      = let | set | fn_for | fn_while | break | continue | expr_line
+//! fn_for       = 'for' name 'in' expr Newline block_expr
+//! fn_while     = 'while' expr Newline block_expr
+//! expr_line    = expr Newline | if_block_expr
+//! if_block_expr = 'if' expr Newline block_expr elif_block* else_block?
 //! elif_block   = 'elif' expr Newline block_expr
 //! else_block   = 'else' Newline block_expr
 //! default      = 'default' Newline block
@@ -98,8 +100,7 @@
 //! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
 //! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
-//! body of `fn`, a block expression or an expression after `=`; the value line of a block
-//! expression, and the `else` block of an indented `if` expression; the name and block of `cmd`; the name of what an `extern` declares, and its
+//! body of `fn`, a block expression or an expression after `=`; the name and block of `cmd`; the name of what an `extern` declares, and its
 //! `fn`'s parameter list; a command's head and a redirect's target; every expression the
 //! grammar asks for, as an operand, an index, a condition, a value or a list element; a field
 //! name, a parameter's and a comprehension's name, a map entry's key and value, an `if`
@@ -154,13 +155,15 @@
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
 //! expression. In expression world, a line no statement keyword leads is an expression, and
 //! `if` starts one; a line led by a name with something left after the expression is a
-//! command, reported. A block in expression world is a block expression, `let` lines then the
-//! line whose value it gives, whose `Missing` node stands for the error the block ends in, or
-//! for one reported over its last line; the lines after that one are one `Error` node.
+//! command, reported. A block in expression world is a block expression, the statements a
+//! `fn` allows and expression lines; its value is its last line's. That the last line is an
+//! expression, and that an `if` there has an `else`, depends on where the block is, so
+//! lowering checks it.
 //!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
 //! definitions and `source` lines, a `cmd`'s block holds definitions and statements, a block
-//! expression `let` lines and expressions, and any other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! expression the statements a `fn` allows (not `return` or `default`) and expressions, and
+//! any other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
@@ -213,11 +216,10 @@ enum Body {
     Cmd,
     /// The block of any other header: statements only.
     Other,
-    /// A block expression, in a `fn`: `let` lines, then the line that gives its value.
-    Expr,
+    /// A block in a `fn`, in expression world: statements a `fn` allows, and expressions.
+    Fn,
     /// A block that is part of this error, under an orphan clause or a line that ended in one:
-    /// anything, as nothing more is reported there. In expression world it is a block
-    /// expression, whose lines that aren't its own are part of the error too.
+    /// anything, as nothing more is reported there. Its lines are misplaced in that error.
     InError(ErrorCause),
 }
 
@@ -275,22 +277,21 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     }
 }
 
-/// A block, from its opening token to its `Dedent`, in the world that token says: in command
-/// world statements as `body` allows, in a `Block`; in expression world a block expression,
-/// whatever `body`, which in error is part of that error. Gives the error of a header
+/// A block, from its opening token to its `Dedent`, in the world that token says, a `Block` in
+/// command world and a `BlockExpr` in expression world: its lines as `body` allows. Gives the error of a header
 /// reported without a block that the block ends in, if it does.
 fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let (lost, kind) = match (p.world(), body) {
-            (World::Command, _) => (stmt::statements(p, body, at_block_end), NodeKind::Block),
-            (World::Expression, Body::InError(cause)) => (
-                p.misplaced(cause, stmt::block_expr_lines),
-                NodeKind::BlockExpr,
-            ),
-            (World::Expression, Body::File | Body::Cmd | Body::Other | Body::Expr) => {
-                (stmt::block_expr_lines(p), NodeKind::BlockExpr)
+        let kind = match p.world() {
+            World::Command => NodeKind::Block,
+            World::Expression => NodeKind::BlockExpr,
+        };
+        let lost = match body {
+            Body::InError(cause) => p.misplaced(cause, |p| stmt::statements(p, body, at_block_end)),
+            Body::File | Body::Cmd | Body::Other | Body::Fn => {
+                stmt::statements(p, body, at_block_end)
             }
         };
         assert!(
