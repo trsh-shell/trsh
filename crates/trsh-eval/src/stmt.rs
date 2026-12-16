@@ -2,7 +2,9 @@ use std::ops::ControlFlow;
 use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
-use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt, StmtId};
+use trsh_hir::{
+    BindingId, Block, Branch, CmdStmt, CmdStmtId, ExprId, Jump, Place, PlaceId, PlaceRoot,
+};
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::error::{RuntimeError, Span};
@@ -54,30 +56,30 @@ impl<'hir> Interp<'hir> {
     async fn exec_stmt(
         &self,
         cx: BodyCx<'_, 'hir>,
-        stmt: StmtId,
+        stmt: CmdStmtId,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        match &cx.body.stmts[stmt] {
-            Stmt::Let { binding, value } => {
+        match &cx.body.cmd_stmts[stmt] {
+            CmdStmt::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            Stmt::Set { place, value } => {
+            CmdStmt::Set { place, value } => {
                 self.exec_set(cx, *valid(place.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            Stmt::Command(line) => {
+            CmdStmt::Command(line) => {
                 self.run_command_line(cx, line, io).await?;
                 Ok(Flow::Next)
             }
-            Stmt::Def(_) => Ok(Flow::Next),
-            Stmt::If {
+            CmdStmt::Def(_) => Ok(Flow::Next),
+            CmdStmt::If {
                 branches,
                 else_block,
             } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
-            Stmt::For {
+            CmdStmt::For {
                 binding,
                 iterable,
                 block,
@@ -86,13 +88,13 @@ impl<'hir> Interp<'hir> {
                 self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::While { condition, block } => {
+            CmdStmt::While { condition, block } => {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::Return(value) => self.exec_return(cx, *value, io).await,
-            Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
-            Stmt::Default(_) => todo!("a `default` block"),
+            CmdStmt::Return(value) => self.exec_return(cx, *value, io).await,
+            CmdStmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            CmdStmt::Default(_) => todo!("a `default` block"),
         }
     }
 

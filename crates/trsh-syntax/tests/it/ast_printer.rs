@@ -352,42 +352,42 @@ impl<'t> Printer<'t> {
         self.node(block, "Block", |p| p.items(block.statements(), Self::stmt));
     }
 
-    fn stmt(&mut self, stmt: ast::Stmt<'t>) {
+    fn stmt(&mut self, stmt: ast::CmdStmt<'t>) {
         match stmt {
-            ast::Stmt::Let(stmt) => self.node(stmt, "LetStmt", |p| {
+            ast::CmdStmt::Let(stmt) => self.node(stmt, "LetStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Set(stmt) => self.node(stmt, "SetStmt", |p| {
+            ast::CmdStmt::Set(stmt) => self.node(stmt, "SetStmt", |p| {
                 p.required("place", stmt.place(), Self::place);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
+            ast::CmdStmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
                 p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
-            ast::Stmt::If(stmt) => self.if_stmt(stmt),
-            ast::Stmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
+            ast::CmdStmt::If(stmt) => self.if_stmt(stmt),
+            ast::CmdStmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Stmt::While(stmt) => self.node(stmt, "WhileStmt", |p| {
+            ast::CmdStmt::While(stmt) => self.node(stmt, "WhileStmt", |p| {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Stmt::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
+            ast::CmdStmt::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
                 p.optional_required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
-            ast::Stmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
-            ast::Stmt::Cmd(def) => self.cmd_def(def),
-            ast::Stmt::Fn(def) => self.fn_def(def),
-            ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
+            ast::CmdStmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
+            ast::CmdStmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
+            ast::CmdStmt::Cmd(def) => self.cmd_def(def),
+            ast::CmdStmt::Fn(def) => self.fn_def(def),
+            ast::CmdStmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),
-            ast::Stmt::ExternCmd(decl) => self.extern_cmd(decl),
-            ast::Stmt::ExternFn(decl) => self.extern_fn(decl),
-            ast::Stmt::ExternLet(decl) => self.extern_let(decl),
+            ast::CmdStmt::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::CmdStmt::ExternFn(decl) => self.extern_fn(decl),
+            ast::CmdStmt::ExternLet(decl) => self.extern_let(decl),
         }
     }
 

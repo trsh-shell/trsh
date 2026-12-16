@@ -3,7 +3,9 @@
 use std::collections::HashMap;
 
 use proptest::prelude::*;
-use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, CallArg, Expr, ExprId, Lowered, Place, Stmt};
+use trsh_hir::{
+    Arg, BinaryOp, Body, BodySourceMap, CallArg, CmdStmt, Expr, ExprId, Lowered, Place,
+};
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
@@ -33,18 +35,18 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
     assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
 }
 
-fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
+fn stmt_kinds(stmt: &CmdStmt) -> &'static [NodeKind] {
     match stmt {
-        Stmt::Let { .. } => &[NodeKind::LetStmt],
-        Stmt::Set { .. } => &[NodeKind::SetStmt],
-        Stmt::Command(_) => &[NodeKind::CommandStmt],
-        Stmt::If { .. } => &[NodeKind::IfStmt],
-        Stmt::For { .. } => &[NodeKind::ForStmt],
-        Stmt::While { .. } => &[NodeKind::WhileStmt],
-        Stmt::Return(_) => &[NodeKind::ReturnStmt],
-        Stmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
-        Stmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
-        Stmt::Default(_) => &[NodeKind::DefaultBlock],
+        CmdStmt::Let { .. } => &[NodeKind::LetStmt],
+        CmdStmt::Set { .. } => &[NodeKind::SetStmt],
+        CmdStmt::Command(_) => &[NodeKind::CommandStmt],
+        CmdStmt::If { .. } => &[NodeKind::IfStmt],
+        CmdStmt::For { .. } => &[NodeKind::ForStmt],
+        CmdStmt::While { .. } => &[NodeKind::WhileStmt],
+        CmdStmt::Return(_) => &[NodeKind::ReturnStmt],
+        CmdStmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+        CmdStmt::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
+        CmdStmt::Default(_) => &[NodeKind::DefaultBlock],
     }
 }
 
@@ -128,12 +130,12 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 
 /// Each entry of `body` points to an element of a kind it can be lowered from.
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
-    assert_eq!(body.stmts.len(), map.stmts.len());
+    assert_eq!(body.cmd_stmts.len(), map.cmd_stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.commands.len(), map.commands.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
-    for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
+    for (stmt, &ptr) in body.cmd_stmts.iter().zip(&map.cmd_stmts) {
         check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
     }
     for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {

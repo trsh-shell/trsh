@@ -21,12 +21,12 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr, Literal,
-    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
-    Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdStmt, Code, CommandLine,
+    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr,
+    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, PlaceId};
 use crate::visit::{Cx, Visit, Visitor};
 
 impl Lowered {
@@ -119,26 +119,26 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         }
     }
 
-    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> Flow {
-        match &cx.body().stmts[id] {
-            Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
-            Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
-            Stmt::Command(line) => self.line(|v| v.command_line(cx, line)),
-            Stmt::If {
+    fn visit_cmd_stmt(&mut self, cx: Cx<'hir>, id: CmdStmtId) -> Flow {
+        match &cx.body().cmd_stmts[id] {
+            CmdStmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
+            CmdStmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
+            CmdStmt::Command(line) => self.line(|v| v.command_line(cx, line)),
+            CmdStmt::If {
                 branches,
                 else_block,
             } => self.if_stmt(cx, branches, else_block.as_ref()),
-            Stmt::For {
+            CmdStmt::For {
                 binding,
                 iterable,
                 block,
             } => self.for_stmt(cx, *binding, *iterable, block),
-            Stmt::While { condition, block } => self.while_stmt(cx, *condition, block),
-            Stmt::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
-            Stmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
-            Stmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
-            Stmt::Def(def) => self.visit_def(cx.file(), *def),
-            Stmt::Default(body) => self.default_stmt(cx, *body),
+            CmdStmt::While { condition, block } => self.while_stmt(cx, *condition, block),
+            CmdStmt::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
+            CmdStmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
+            CmdStmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
+            CmdStmt::Def(def) => self.visit_def(cx.file(), *def),
+            CmdStmt::Default(body) => self.default_stmt(cx, *body),
         }
     }
 

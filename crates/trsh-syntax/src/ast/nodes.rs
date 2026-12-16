@@ -34,11 +34,11 @@ ast! {
 
     /// An indented block, a scope: its statements.
     struct Block {
-        statements: Many<Stmt>,
+        statements: Many<CmdStmt>,
     }
 
     /// A statement: a line, or a compound statement's header line and its blocks.
-    enum Stmt {
+    enum CmdStmt {
         Let(LetStmt),
         Set(SetStmt),
         Command(CommandStmt),

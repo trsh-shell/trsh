@@ -1773,7 +1773,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
     };
     let block = main.block().into_result().expect("main has a block");
     let mut statements = block.statements();
-    let Some(ast::Stmt::Let(stmt)) = statements.next() else {
+    let Some(ast::CmdStmt::Let(stmt)) = statements.next() else {
         panic!("the first statement is a `let`");
     };
     let missing = stmt
@@ -1789,7 +1789,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         Ok("x")
     );
 
-    let Some(ast::Stmt::Command(stmt)) = statements.next() else {
+    let Some(ast::CmdStmt::Command(stmt)) = statements.next() else {
         panic!("the second statement is a command");
     };
     let chain = stmt.chain();

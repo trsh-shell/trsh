@@ -11,8 +11,8 @@ use super::def::def_ids;
 use super::source::Exports;
 use super::{Lowerer, TopLevel};
 use crate::error::LowerErrorKind;
-use crate::hir::{BindingKind, Block, BodyKind, Branch, Jump, Place, PlaceRoot, Stmt, ValueRes};
-use crate::ids::{BindingId, FileId, LocalDefId, PlaceId, StmtId};
+use crate::hir::{BindingKind, Block, BodyKind, Branch, CmdStmt, Jump, Place, PlaceRoot, ValueRes};
+use crate::ids::{BindingId, CmdStmtId, FileId, LocalDefId, PlaceId};
 
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into, inside the
@@ -56,7 +56,7 @@ impl<'t> Lowerer<'_> {
 
     /// A block's statements, in a scope of their own that its definitions enter as each is
     /// reached.
-    pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::Stmt<'t>>) -> Block {
+    pub(super) fn lower_statements(&mut self, stmts: Many<'t, ast::CmdStmt<'t>>) -> Block {
         self.with_scope(|l| {
             let defs = l.alloc_defs(stmts.clone().filter_map(stmt_definition));
             l.top_scope().set_unreached(defs);
@@ -76,50 +76,52 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
+    fn lower_stmt(&mut self, stmt: ast::CmdStmt<'t>) -> CmdStmtId {
         self.nested(|l| {
             let lowered = match stmt {
-                ast::Stmt::Let(stmt) => l.lower_let(stmt),
-                ast::Stmt::Set(stmt) => l.lower_set(stmt),
-                ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
-                ast::Stmt::If(stmt) => l.lower_if(stmt),
-                ast::Stmt::For(stmt) => l.lower_for(stmt),
-                ast::Stmt::While(stmt) => l.lower_while(stmt),
-                ast::Stmt::Return(stmt) => {
-                    Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
+                ast::CmdStmt::Let(stmt) => l.lower_let(stmt),
+                ast::CmdStmt::Set(stmt) => l.lower_set(stmt),
+                ast::CmdStmt::Command(stmt) => CmdStmt::Command(l.lower_command_line(stmt.chain())),
+                ast::CmdStmt::If(stmt) => l.lower_if(stmt),
+                ast::CmdStmt::For(stmt) => l.lower_for(stmt),
+                ast::CmdStmt::While(stmt) => l.lower_while(stmt),
+                ast::CmdStmt::Return(stmt) => {
+                    CmdStmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Stmt::Break(stmt) => l.lower_jump(stmt.syntax(), Jump::Break),
-                ast::Stmt::Continue(stmt) => l.lower_jump(stmt.syntax(), Jump::Continue),
-                ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Definition::Cmd(def))),
-                ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Definition::Fn(def))),
-                ast::Stmt::ExternCmd(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Definition::ExternCmd(decl)))
+                ast::CmdStmt::Break(stmt) => l.lower_jump(stmt.syntax(), Jump::Break),
+                ast::CmdStmt::Continue(stmt) => l.lower_jump(stmt.syntax(), Jump::Continue),
+                ast::CmdStmt::Cmd(def) => {
+                    CmdStmt::Def(l.lower_local_def(ast::Definition::Cmd(def)))
                 }
-                ast::Stmt::ExternFn(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Definition::ExternFn(decl)))
+                ast::CmdStmt::Fn(def) => CmdStmt::Def(l.lower_local_def(ast::Definition::Fn(def))),
+                ast::CmdStmt::ExternCmd(decl) => {
+                    CmdStmt::Def(l.lower_local_def(ast::Definition::ExternCmd(decl)))
                 }
-                ast::Stmt::ExternLet(decl) => {
-                    Stmt::Def(l.lower_local_def(ast::Definition::ExternLet(decl)))
+                ast::CmdStmt::ExternFn(decl) => {
+                    CmdStmt::Def(l.lower_local_def(ast::Definition::ExternFn(decl)))
                 }
-                ast::Stmt::Default(block) => l.lower_default(block),
+                ast::CmdStmt::ExternLet(decl) => {
+                    CmdStmt::Def(l.lower_local_def(ast::Definition::ExternLet(decl)))
+                }
+                ast::CmdStmt::Default(block) => l.lower_default(block),
             };
-            l.alloc_stmt(lowered, stmt.syntax())
+            l.alloc_cmd_stmt(lowered, stmt.syntax())
         })
     }
 
-    fn lower_let(&mut self, stmt: ast::LetStmt<'t>) -> Stmt {
+    fn lower_let(&mut self, stmt: ast::LetStmt<'t>) -> CmdStmt {
         let value = self.lower_required_expr(stmt.value());
         let binding = self.bind(stmt.name(), BindingKind::Let);
-        Stmt::Let { binding, value }
+        CmdStmt::Let { binding, value }
     }
 
-    fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> Stmt {
+    fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> CmdStmt {
         let value = self.lower_required_expr(stmt.value());
         let place = self.lower_place(stmt.place());
-        Stmt::Set { place, value }
+        CmdStmt::Set { place, value }
     }
 
-    fn lower_if(&mut self, stmt: ast::IfStmt<'t>) -> Stmt {
+    fn lower_if(&mut self, stmt: ast::IfStmt<'t>) -> CmdStmt {
         let first = self.lower_branch(stmt.condition(), stmt.block());
         let mut branches = vec![first];
         for clause in stmt.elif_clauses() {
@@ -128,7 +130,7 @@ impl<'t> Lowerer<'_> {
         let else_block = stmt
             .else_clause()
             .map(|clause| self.lower_block(clause.block()));
-        Stmt::If {
+        CmdStmt::If {
             branches: branches.into(),
             else_block,
         }
@@ -145,28 +147,28 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> Stmt {
+    fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> CmdStmt {
         let iterable = self.lower_required_expr(stmt.iterable());
-        self.with_scope(|l| Stmt::For {
+        self.with_scope(|l| CmdStmt::For {
             binding: l.bind(stmt.name(), BindingKind::For),
             iterable,
             block: l.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
         })
     }
 
-    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> Stmt {
-        Stmt::While {
+    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> CmdStmt {
+        CmdStmt::While {
             condition: self.lower_required_expr(stmt.condition()),
             block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
         }
     }
 
     /// `jump`, the statement `node`, which must be in a loop in its body.
-    fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> Stmt {
+    fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> CmdStmt {
         if self.body().loops.is_empty() {
-            Stmt::Jump(Err(self.outside_loop(node, jump)))
+            CmdStmt::Jump(Err(self.outside_loop(node, jump)))
         } else {
-            Stmt::Jump(Ok(jump))
+            CmdStmt::Jump(Ok(jump))
         }
     }
 
@@ -189,9 +191,9 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
+    fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> CmdStmt {
         let def = self.def_lowered();
-        Stmt::Default(self.with_body(|l| BodyKind::Default {
+        CmdStmt::Default(self.with_body(|l| BodyKind::Default {
             def,
             block: l.lower_block(block.block()),
         }))
@@ -324,22 +326,22 @@ fn item_source(item: ast::Item<'_>) -> Option<ast::SourceStmt<'_>> {
 }
 
 /// The definition a statement is, if it is one.
-fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
+fn stmt_definition(stmt: ast::CmdStmt<'_>) -> Option<ast::Definition<'_>> {
     match stmt {
-        ast::Stmt::Cmd(def) => Some(ast::Definition::Cmd(def)),
-        ast::Stmt::Fn(def) => Some(ast::Definition::Fn(def)),
-        ast::Stmt::ExternCmd(decl) => Some(ast::Definition::ExternCmd(decl)),
-        ast::Stmt::ExternFn(decl) => Some(ast::Definition::ExternFn(decl)),
-        ast::Stmt::ExternLet(decl) => Some(ast::Definition::ExternLet(decl)),
-        ast::Stmt::Let(_)
-        | ast::Stmt::Set(_)
-        | ast::Stmt::Command(_)
-        | ast::Stmt::If(_)
-        | ast::Stmt::For(_)
-        | ast::Stmt::While(_)
-        | ast::Stmt::Return(_)
-        | ast::Stmt::Break(_)
-        | ast::Stmt::Continue(_)
-        | ast::Stmt::Default(_) => None,
+        ast::CmdStmt::Cmd(def) => Some(ast::Definition::Cmd(def)),
+        ast::CmdStmt::Fn(def) => Some(ast::Definition::Fn(def)),
+        ast::CmdStmt::ExternCmd(decl) => Some(ast::Definition::ExternCmd(decl)),
+        ast::CmdStmt::ExternFn(decl) => Some(ast::Definition::ExternFn(decl)),
+        ast::CmdStmt::ExternLet(decl) => Some(ast::Definition::ExternLet(decl)),
+        ast::CmdStmt::Let(_)
+        | ast::CmdStmt::Set(_)
+        | ast::CmdStmt::Command(_)
+        | ast::CmdStmt::If(_)
+        | ast::CmdStmt::For(_)
+        | ast::CmdStmt::While(_)
+        | ast::CmdStmt::Return(_)
+        | ast::CmdStmt::Break(_)
+        | ast::CmdStmt::Continue(_)
+        | ast::CmdStmt::Default(_) => None,
     }
 }

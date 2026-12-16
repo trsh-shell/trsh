@@ -9,8 +9,8 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, ParamIdx, PlaceId,
-    StmtId,
+    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, LocalDefId, ParamIdx,
+    PlaceId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -157,7 +157,7 @@ pub enum BodyKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
-    pub stmts: IndexVec<StmtId, Stmt>,
+    pub cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub commands: IndexVec<CommandId, Command>,
     pub args: IndexVec<ArgId, Arg>,
@@ -171,11 +171,11 @@ pub struct Body {
 /// An indented block's statements, or the script's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    pub stmts: Box<[StmtId]>,
+    pub stmts: Box<[CmdStmtId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Stmt {
+pub enum CmdStmt {
     Let {
         binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,

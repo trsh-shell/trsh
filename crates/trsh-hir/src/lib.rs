@@ -50,8 +50,8 @@ use trsh_diag::{Emitted, ErrorEmitted};
 pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
-    LowerErrorIdx, ParamIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, LoadErrorIdx,
+    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
@@ -59,8 +59,8 @@ pub use load::{
 pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
-    Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
-    walk_place, walk_stmt,
+    Cx, Visit, Visitor, walk_arg, walk_body, walk_cmd_stmt, walk_command, walk_def, walk_expr,
+    walk_file, walk_place,
 };
 
 /// A file lowered: its HIR, where each part came from, and what lowering reported in it.

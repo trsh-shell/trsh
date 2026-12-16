@@ -20,7 +20,7 @@ ids! {
     /// A body's place in its [`File::bodies`](crate::File::bodies).
     BodyId,
     /// A statement's place in its [`Body::stmts`](crate::Body::stmts).
-    StmtId,
+    CmdStmtId,
     /// An expression's place in its [`Body::exprs`](crate::Body::exprs).
     ExprId,
     /// A command's place in its [`Body::commands`](crate::Body::commands).

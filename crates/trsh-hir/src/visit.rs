@@ -19,12 +19,12 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr, Literal,
-    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
-    Signature, Spread, Stmt, StringPart, ValueRes, Word, WordPart,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdStmt, Code, Command, CommandLine,
+    CommandRes, CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, LetExpr,
+    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, PlaceId};
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
 #[derive(Debug, Clone, Copy)]
@@ -75,8 +75,8 @@ pub trait Visitor<'hir>: Sized {
         walk_body(self, file, id)
     }
 
-    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<Self::Break> {
-        walk_stmt(self, cx, id)
+    fn visit_cmd_stmt(&mut self, cx: Cx<'hir>, id: CmdStmtId) -> ControlFlow<Self::Break> {
+        walk_cmd_stmt(self, cx, id)
     }
 
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<Self::Break> {
@@ -157,12 +157,12 @@ pub fn walk_body<'hir, V: Visitor<'hir>>(
     }
 }
 
-pub fn walk_stmt<'hir, V: Visitor<'hir>>(
+pub fn walk_cmd_stmt<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: StmtId,
+    id: CmdStmtId,
 ) -> ControlFlow<V::Break> {
-    cx.body.stmts[id].visit_with(cx, v)
+    cx.body.cmd_stmts[id].visit_with(cx, v)
 }
 
 pub fn walk_expr<'hir, V: Visitor<'hir>>(
@@ -252,7 +252,7 @@ macro_rules! visit_id {
 }
 
 visit_id! {
-    StmtId => visit_stmt,
+    CmdStmtId => visit_cmd_stmt,
     ExprId => visit_expr,
     CommandId => visit_command,
     ArgId => visit_arg,
@@ -354,26 +354,26 @@ impl<'hir> Visit<'hir> for Block {
     }
 }
 
-impl<'hir> Visit<'hir> for Stmt {
+impl<'hir> Visit<'hir> for CmdStmt {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            Stmt::Let { binding, value } => {
+            CmdStmt::Let { binding, value } => {
                 binding.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Set { place, value } => {
+            CmdStmt::Set { place, value } => {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Command(line) => line.visit_with(cx, v),
-            Stmt::If {
+            CmdStmt::Command(line) => line.visit_with(cx, v),
+            CmdStmt::If {
                 branches,
                 else_block,
             } => {
                 branches.visit_with(cx, v)?;
                 else_block.visit_with(cx, v)
             }
-            Stmt::For {
+            CmdStmt::For {
                 binding,
                 iterable,
                 block,
@@ -382,13 +382,15 @@ impl<'hir> Visit<'hir> for Stmt {
                 iterable.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            Stmt::While { condition, block } => {
+            CmdStmt::While { condition, block } => {
                 condition.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            Stmt::Return(value) => value.visit_with(cx, v),
-            Stmt::Jump(Err(error)) => v.visit_error(cx, *error),
-            Stmt::Jump(Ok(_)) | Stmt::Def(_) | Stmt::Default(_) => ControlFlow::Continue(()),
+            CmdStmt::Return(value) => value.visit_with(cx, v),
+            CmdStmt::Jump(Err(error)) => v.visit_error(cx, *error),
+            CmdStmt::Jump(Ok(_)) | CmdStmt::Def(_) | CmdStmt::Default(_) => {
+                ControlFlow::Continue(())
+            }
         }
     }
 }
