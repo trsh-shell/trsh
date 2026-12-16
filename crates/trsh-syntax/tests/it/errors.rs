@@ -8140,3 +8140,161 @@ fn a_var_ref_doesnt_take_the_block_after_it() {
         ]
     "#]].assert_debug_eq(&found);
 }
+
+// `break` and `continue`.
+
+#[test]
+fn break_and_continue_take_nothing_after_them() {
+    check(
+        indoc! {"
+            for x in xs
+                break 1
+                continue x
+                break
+                    echo hi
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      BreakStmt
+                        BreakKw "break"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Int "1"
+                        Newline "\n"
+                      Whitespace "        "
+                      ContinueStmt
+                        ContinueKw "continue"
+                        Whitespace " "
+                        Error -> parse error 1
+                          Ident "x"
+                        Newline "\n"
+                      Whitespace "        "
+                      BreakStmt
+                        BreakKw "break"
+                        Newline "\n"
+                      Error -> parse error 2
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
+                                  Word
+                                    WordText "hi"
+                                    WordEnd ""
+                            Newline "\n"
+                          Dedent ""
+                      Dedent ""
+                  Dedent ""
+            error 39..40: expected the end of the line, found a number
+            error 58..59: expected the end of the line, found a name
+            error 74..86: unexpected indent: only a block header like `if` or `for` opens a block
+        "#]],
+    );
+}
+
+#[test]
+fn break_and_continue_in_expressions_are_names() {
+    check(
+        indoc! {"
+            let x = break
+            echo (continue)
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    NameRef
+                      Ident "break"
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          ExprArg
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "continue"
+                              RParen ")"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn break_and_continue_at_the_top_level() {
+    check_file(
+        indoc! {"
+            break
+            continue
+        "},
+        &expect![[r#"
+            SourceFile
+              Error -> parse error 0
+                BreakStmt
+                  BreakKw "break"
+                  Newline "\n"
+                ContinueStmt
+                  ContinueKw "continue"
+                  Newline "\n"
+            error 0..5: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+        "#]],
+    );
+}

@@ -111,6 +111,8 @@ impl<'t> Printer<'t> {
             | NodeKind::ForStmt
             | NodeKind::WhileStmt
             | NodeKind::ReturnStmt
+            | NodeKind::BreakStmt
+            | NodeKind::ContinueStmt
             | NodeKind::CmdDef
             | NodeKind::FnDef
             | NodeKind::DefaultBlock
@@ -370,6 +372,8 @@ impl<'t> Printer<'t> {
             ast::Stmt::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
                 p.optional_required("value", stmt.value(), Self::expr);
             }),
+            ast::Stmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
+            ast::Stmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
             ast::Stmt::Cmd(def) => self.cmd_def(def),
             ast::Stmt::Fn(def) => self.fn_def(def),
             ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {

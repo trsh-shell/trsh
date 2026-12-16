@@ -188,6 +188,8 @@ pub enum TokenKind {
     CmdKw,
     FnKw,
     ReturnKw,
+    BreakKw,
+    ContinueKw,
     MatchKw,
     TryKw,
     WithKw,
@@ -331,6 +333,8 @@ impl TokenKind {
             | TokenKind::CmdKw
             | TokenKind::FnKw
             | TokenKind::ReturnKw
+            | TokenKind::BreakKw
+            | TokenKind::ContinueKw
             | TokenKind::MatchKw
             | TokenKind::TryKw
             | TokenKind::WithKw
@@ -420,6 +424,8 @@ impl TokenKind {
             TokenKind::CmdKw => "`cmd`",
             TokenKind::FnKw => "`fn`",
             TokenKind::ReturnKw => "`return`",
+            TokenKind::BreakKw => "`break`",
+            TokenKind::ContinueKw => "`continue`",
             TokenKind::MatchKw => "`match`",
             TokenKind::TryKw => "`try`",
             TokenKind::WithKw => "`with`",

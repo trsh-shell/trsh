@@ -211,6 +211,8 @@ struct OpenBody {
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
     map: BodySourceMap,
+    /// The ranges of the `for` and `while` loops being lowered, the innermost last.
+    loops: Vec<Range<u32>>,
 }
 
 impl<'t, 'p> Lowerer<'p> {
@@ -328,6 +330,24 @@ impl<'t, 'p> Lowerer<'p> {
     fn def_lowered(&self) -> DefId {
         self.def
             .expect("a file's top level holds only definitions, so code is in one")
+    }
+
+    /// Runs `f` inside the loop at `range`, the innermost of the body being lowered.
+    fn in_loop<R>(&mut self, range: Range<u32>, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.body().loops.push(range.clone());
+        let result = f(self);
+        assert_eq!(self.body().loops.pop(), Some(range), "inner loops are left");
+        result
+    }
+
+    /// The range of the innermost loop around the body being lowered, in a body around it.
+    /// Only a `default` block can be in a loop: a definition can't.
+    fn loop_around_body(&self) -> Option<Range<u32>> {
+        let (_, outer) = self.open.split_last().expect("lowering is inside a body");
+        outer
+            .iter()
+            .rev()
+            .find_map(|body| body.loops.last().cloned())
     }
 
     /// Runs `f` one node deeper in the tree. Every recursion goes through here, so it never
@@ -508,6 +528,7 @@ impl DefSlot {
 
 impl OpenBody {
     fn finish(self, kind: BodyKind) -> (Body, BodySourceMap) {
+        assert!(self.loops.is_empty(), "every loop is left");
         if let BodyKind::Def {
             code: Code::Extern(_),
             ..
