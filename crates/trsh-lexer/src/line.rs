@@ -1,23 +1,35 @@
 //! The line rule: how a logical line picks its mode from its first token.
 
-use crate::Lexer;
 use crate::cursor::is_blank;
 use crate::frames::{CmdState, LineMode, Quote, SigWord};
 use crate::keyword::{Rest, StmtKeyword};
+use crate::{Lexer, World};
 
 /// What a statement's first token makes it.
 enum Lead {
     Keyword(StmtKeyword),
+    /// In command world, a line whose first name is followed directly by `(`: lexed as an
+    /// expression, for the parser to report, since a call must be part of an expression.
     Call,
     Command,
+    /// In expression world, any line no statement keyword leads.
+    Expression,
 }
 
 impl Lexer<'_> {
     /// Lexes one logical line, indented by `indent`, ending with its `Newline`.
+    /// The line is in its block's world, and records the world of a block opened under it.
     pub(crate) fn lex_line(&mut self, indent: u32) {
-        let mode = match self.classify() {
+        let world = self.blocks.world();
+        let lead = self.classify(world);
+        let keyword = match lead {
+            Lead::Keyword(keyword) => Some(keyword),
+            Lead::Call | Lead::Command | Lead::Expression => None,
+        };
+        self.blocks.set_below(world.below(keyword));
+        let mode = match lead {
             Lead::Keyword(keyword) => self.lex_leading_keyword(keyword),
-            Lead::Call => LineMode::Expr,
+            Lead::Call | Lead::Expression => LineMode::Expr,
             Lead::Command => LineMode::Cmd(CmdState::START),
         };
         self.run_line(mode, indent);
@@ -37,17 +49,23 @@ impl Lexer<'_> {
 
     /// The line rule. A statement keyword leads the line when it ends there (see
     /// [`Self::ends_keyword_at`]): `if x`, `if(x > 1)` and `else` start statements, while
-    /// `if-up`, `if:x`, `match.sh` and `for=1` start commands. Otherwise a line whose first name
-    /// is followed directly by `(` is a call, and any other line is a command.
-    fn classify(&self) -> Lead {
-        let len = self.cursor.ident_len();
-        if len == 0 {
-            return Lead::Command;
+    /// `if-up`, `if:x`, `match.sh` and `for=1` start commands. Otherwise, in command world, a
+    /// line whose first name is followed directly by `(` is a call, and any other line is a
+    /// command; in expression world, any other line is an expression.
+    fn classify(&self, world: World) -> Lead {
+        if let Some(keyword) = self.keyword_here() {
+            return Lead::Keyword(keyword);
         }
-        match self.keyword_here() {
-            Some(keyword) => Lead::Keyword(keyword),
-            None if self.cursor.peek_at(len) == Some(b'(') => Lead::Call,
-            None => Lead::Command,
+        match world {
+            World::Expression => Lead::Expression,
+            World::Command => {
+                let len = self.cursor.ident_len();
+                if len > 0 && self.cursor.peek_at(len) == Some(b'(') {
+                    Lead::Call
+                } else {
+                    Lead::Command
+                }
+            }
         }
     }
 

@@ -974,8 +974,6 @@ fn functions() {
             Newline "\n"
             Indent
               Whitespace "    "
-              ReturnKw "return"
-              Whitespace " "
               LBracket "["
               Ident "u"
               Whitespace " "
@@ -1006,23 +1004,20 @@ fn functions() {
             LParen "("
             Ident "stage"
             RParen ")"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Ident "trim"
+            LParen "("
+            DollarParen "$("
+            WordText "lookup-host"
+            WordEnd
+            Whitespace " "
+            Var "$stage"
+            WordEnd
+            RParen ")"
+            RParen ")"
             Newline "\n"
-            Indent
-              Whitespace "    "
-              ReturnKw "return"
-              Whitespace " "
-              Ident "trim"
-              LParen "("
-              DollarParen "$("
-              WordText "lookup-host"
-              WordEnd
-              Whitespace " "
-              Var "$stage"
-              WordEnd
-              RParen ")"
-              RParen ")"
-              Newline "\n"
-            Dedent
             TriviaNewline "\n"
             LetKw "let"
             Whitespace " "
@@ -1089,13 +1084,14 @@ fn script() {
               Newline "\n"
               Indent
                 Whitespace "        "
-                Ident "deploy_to"
-                LParen "("
-                Ident "h"
-                Comma ","
+                WordText "deploy-to"
+                WordEnd
                 Whitespace " "
-                Ident "stage"
-                RParen ")"
+                Var "$h"
+                WordEnd
+                Whitespace " "
+                Var "$stage"
+                WordEnd
                 Newline "\n"
               Dedent
               TriviaNewline "\n"
@@ -1126,15 +1122,16 @@ fn script() {
               Dedent
             Dedent
             TriviaNewline "\n"
-            FnKw "fn"
+            CmdKw "cmd"
             Whitespace " "
-            Ident "deploy_to"
-            LParen "("
-            Ident "host"
-            Comma ","
+            SigName "deploy-to"
+            WordEnd
             Whitespace " "
-            Ident "stage"
-            RParen ")"
+            SigName "host"
+            WordEnd
+            Whitespace " "
+            SigName "stage"
+            WordEnd
             Newline "\n"
             Indent
               Whitespace "    "

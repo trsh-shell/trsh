@@ -2,7 +2,7 @@
 //! against.
 //!
 //! The lexer picks each line's mode (command, expression, signature) from the line
-//! rule and owns layout, so it emits `Newline`, `Indent` and `Dedent`. It is lazy one logical
+//! rule and its block's world (see [`World`]), and owns layout, so it emits `Newline`, `Indent` and `Dedent`. It is lazy one logical
 //! line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
 
 mod cmd;
@@ -20,6 +20,7 @@ mod signature;
 mod source;
 mod strings;
 mod token;
+mod world;
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -37,6 +38,7 @@ pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};
 pub use token::{Token, TokenKind};
+pub use world::World;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LexError {

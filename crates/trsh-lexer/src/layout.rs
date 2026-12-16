@@ -4,11 +4,12 @@ use std::cmp::Ordering;
 
 use crate::cursor::{ContentLine, is_blank};
 use crate::nesting::MAX_NESTING;
-use crate::{LexErrorId, LexErrorKind, Lexer, TokenKind};
+use crate::{LexErrorId, LexErrorKind, Lexer, TokenKind, World};
 
 #[derive(Clone, Copy, Debug)]
 struct Block {
     indent: u32,
+    world: World,
     /// The column of the block's last misaligned line, right of its indent, while it stands in
     /// for the block's column: until a line in the block is left of it.
     misaligned: Option<u32>,
@@ -18,9 +19,10 @@ struct Block {
 }
 
 impl Block {
-    fn new(indent: u32, too_deep: Option<LexErrorId>) -> Self {
+    fn new(indent: u32, world: World, too_deep: Option<LexErrorId>) -> Self {
         Self {
             indent,
+            world,
             misaligned: None,
             too_deep,
         }
@@ -30,12 +32,15 @@ impl Block {
 /// The open blocks. The root block, at column 0, is never closed.
 pub(crate) struct BlockStack {
     blocks: Vec<Block>,
+    /// The world of a block opened under the line lexed last.
+    below: World,
 }
 
 impl Default for BlockStack {
     fn default() -> Self {
         Self {
-            blocks: vec![Block::new(0, None)],
+            blocks: vec![Block::new(0, World::Command, None)],
+            below: World::Command,
         }
     }
 }
@@ -49,6 +54,16 @@ impl BlockStack {
         self.blocks
             .last_mut()
             .expect("the root block is never closed")
+    }
+
+    /// The world of the innermost block, which the next line is in.
+    pub(crate) fn world(&self) -> World {
+        self.top().world
+    }
+
+    /// Records the world of a block opened under the line just lexed.
+    pub(crate) fn set_below(&mut self, world: World) {
+        self.below = world;
     }
 
     /// Open blocks, not counting the root.
@@ -258,7 +273,9 @@ impl Lexer<'_> {
     }
 
     /// Past the nesting budget a block gets a `CutBlock` in place of its `Indent`, and the
-    /// first such block of a run gets an error.
+    /// first such block of a run gets an error. A block gets the world the line above it opens,
+    /// unless it is past the budget: the parser takes its lines as the enclosing block's, so it
+    /// stays in that block's world.
     fn open_block(&mut self, line: ContentLine) {
         let too_deep = match self.blocks.depth().cmp(&MAX_NESTING) {
             Ordering::Less => {
@@ -281,7 +298,13 @@ impl Lexer<'_> {
                 Some(error)
             }
         };
-        self.blocks.blocks.push(Block::new(line.indent, too_deep));
+        let world = match too_deep {
+            None => self.blocks.below,
+            Some(_) => self.blocks.world(),
+        };
+        self.blocks
+            .blocks
+            .push(Block::new(line.indent, world, too_deep));
     }
 
     fn close_block(&mut self) {

@@ -127,6 +127,20 @@
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
 //!
+//! # Worlds
+//!
+//! Each block is in a world, which decides how a line in it that no statement keyword leads is
+//! lexed. The file is in command world, where such a line is a command, except that one whose
+//! first name is followed directly by `(` is lexed as an expression, for the parser to report:
+//! a call must be part of an expression. In expression world, such a line is an expression. A
+//! line a statement keyword leads is lexed the same in both worlds.
+//!
+//! A block opened under a line led by `cmd` is in command world, one under a line led by `fn`
+//! in expression world, and any other block in the world of the block around it. A `fn` after
+//! `extern` doesn't lead its line, so a block under it stays in its world. A block past the
+//! nesting budget stays in the world of the block around it too, since it has no `Indent` and
+//! the parser takes its lines as that block's.
+//!
 //! # Extern declarations
 //!
 //! After an `extern` that leads a line come blanks, comments and strings, the ABI as in
