@@ -78,14 +78,14 @@ impl<'t> Lowerer<'_> {
 
     fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
         self.nested(|l| {
-            l.with_stmt(stmt.syntax(), |l, id| match stmt {
+            let lowered = match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
                 ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
                 ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
-                ast::Stmt::For(stmt) => l.lower_for(stmt, id),
-                ast::Stmt::While(stmt) => l.lower_while(stmt, id),
+                ast::Stmt::For(stmt) => l.lower_for(stmt),
+                ast::Stmt::While(stmt) => l.lower_while(stmt),
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
@@ -103,7 +103,8 @@ impl<'t> Lowerer<'_> {
                     Stmt::Def(l.lower_local_def(ast::Definition::ExternLet(decl)))
                 }
                 ast::Stmt::Default(block) => l.lower_default(block),
-            })
+            };
+            l.alloc_stmt(lowered, stmt.syntax())
         })
     }
 
@@ -145,31 +146,29 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// The `for` loop `id`.
-    fn lower_for(&mut self, stmt: ast::ForStmt<'t>, id: StmtId) -> Stmt {
+    fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> Stmt {
         let iterable = self.lower_required_expr(stmt.iterable());
         self.with_scope(|l| Stmt::For {
             binding: l.bind(stmt.name(), BindingKind::For),
             iterable,
-            block: l.in_loop(id, |l| l.lower_block(stmt.block())),
+            block: l.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
         })
     }
 
-    /// The `while` loop `id`.
-    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>, id: StmtId) -> Stmt {
+    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> Stmt {
         Stmt::While {
             condition: self.lower_required_expr(stmt.condition()),
-            block: self.in_loop(id, |l| l.lower_block(stmt.block())),
+            block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
         }
     }
 
-    /// `jump`, the statement `node`, and the innermost loop around it in its body.
+    /// `jump`, the statement `node`, which must be in a loop in its body.
     fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> Stmt {
-        let target = match self.body().loops.last() {
-            Some(&id) => Ok(id),
-            None => Err(self.outside_loop(node, jump)),
-        };
-        Stmt::Jump(jump, target)
+        if self.body().loops.is_empty() {
+            Stmt::Jump(Err(self.outside_loop(node, jump)))
+        } else {
+            Stmt::Jump(Ok(jump))
+        }
     }
 
     /// Reports `jump`, the statement `node`, with no loop around it in its body; if a body

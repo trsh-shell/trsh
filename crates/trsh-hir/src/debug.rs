@@ -22,9 +22,9 @@ use ustr::Ustr;
 use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Jump, Literal, MapEntry, Param,
-    Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt,
-    StringPart, ValueRes, Word, WordPart,
+    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry, Param, Pipeline,
+    Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StringPart,
+    ValueRes, Word, WordPart,
 };
 use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
 use crate::visit::{Cx, Visit, Visitor};
@@ -132,7 +132,8 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             } => self.for_stmt(cx, *binding, *iterable, block),
             Stmt::While { condition, block } => self.while_stmt(cx, *condition, block),
             Stmt::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
-            Stmt::Jump(jump, target) => self.line(|v| v.jump(cx, *jump, *target)),
+            Stmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
+            Stmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
             Stmt::Def(def) => self.visit_def(cx.file(), *def),
             Stmt::Default(body) => self.default_stmt(cx, *body),
         }
@@ -520,36 +521,6 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             }
             None => ControlFlow::Continue(()),
         }
-    }
-
-    /// `break` or `continue`, then the loop it names by its header, as `(for x#N)` or
-    /// `(while cond)`.
-    fn jump(&mut self, cx: Cx<'hir>, jump: Jump, target: Result<StmtId, ErrorEmitted>) -> Flow {
-        out!(self, "{} ", jump.keyword());
-        let id = match target {
-            Ok(id) => id,
-            Err(error) => return self.visit_error(cx, error),
-        };
-        match &cx.body().stmts[id] {
-            Stmt::For { binding, .. } => {
-                out!(self, "(for ");
-                self.binding_or_err(cx, *binding)?;
-            }
-            Stmt::While { condition, .. } => {
-                out!(self, "(while ");
-                self.visit_expr(cx, *condition)?;
-            }
-            Stmt::Let { .. }
-            | Stmt::Set { .. }
-            | Stmt::Expr(_)
-            | Stmt::Command(_)
-            | Stmt::If { .. }
-            | Stmt::Return(_)
-            | Stmt::Jump(..)
-            | Stmt::Def(_)
-            | Stmt::Default(_) => panic!("a jump names a `for` or `while` loop"),
-        }
-        self.write(format_args!(")"))
     }
 
     fn default_stmt(&mut self, cx: Cx<'hir>, body: BodyId) -> Flow {

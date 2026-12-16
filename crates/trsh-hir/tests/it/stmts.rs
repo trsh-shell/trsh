@@ -300,7 +300,7 @@ fn var_in_place_and_binding() {
 }
 
 #[test]
-fn break_and_continue_name_the_innermost_for() {
+fn break_and_continue_in_nested_fors() {
     check(
         indoc! {"
             for x in [1]
@@ -314,12 +314,12 @@ fn break_and_continue_name_the_innermost_for() {
         &expect![[r"
             cmd main@d0
                 for x#0 in [1]
-                    continue (for x#0)
+                    continue
                     for y#1 in [2]
                         if (y#1 > 1)
-                            break (for y#1)
-                        continue (for y#1)
-                    break (for x#0)
+                            break
+                        continue
+                    break
         "]],
     );
 }
@@ -337,14 +337,14 @@ fn break_and_continue_in_a_while() {
             cmd main@d0
                 while true
                     if false
-                        continue (while true)
-                    break (while true)
+                        continue
+                    break
         "]],
     );
 }
 
 #[test]
-fn break_and_continue_name_the_innermost_of_for_and_while() {
+fn break_and_continue_in_for_and_while() {
     check(
         indoc! {"
             for x in [1]
@@ -360,12 +360,12 @@ fn break_and_continue_name_the_innermost_of_for_and_while() {
             cmd main@d0
                 for x#0 in [1]
                     while (x#0 > 0)
-                        break (while (x#0 > 0))
-                    continue (for x#0)
+                        break
+                    continue
                 while true
                     for y#1 in [2]
-                        continue (for y#1)
-                    break (while true)
+                        continue
+                    break
         "]],
     );
 }
@@ -385,14 +385,14 @@ fn break_and_continue_outside_a_loop() {
         "},
         &expect![[r"
             cmd main@d0
-                break <error>
+                <error>
                 if true
-                    continue <error>
+                    <error>
                 for x#0 in [1]
                     echo@prelude ${x#0}
                 while false
                     echo@prelude hi
-                continue <error>
+                <error>
             main.trsh: lower error 13..18: `break` must be in a `for` or `while` loop
             main.trsh: lower error 39..47: `continue` must be in a `for` or `while` loop
             main.trsh: lower error 117..125: `continue` must be in a `for` or `while` loop
@@ -433,10 +433,10 @@ fn break_and_continue_in_a_default_block_are_outside_the_loop_around_it() {
             cmd main@d0
                 while true
                     default
-                        break <error>
+                        <error>
                         for x#0 in [1]
-                            break (for x#0)
-                        continue <error>
+                            break
+                        <error>
             main.trsh: lower error 52..57: `break` must be in a `for` or `while` loop: a `default` block is a body of its own, so the loop around it doesn't count
             main.trsh:   related 13..126
             main.trsh: lower error 117..125: `continue` must be in a `for` or `while` loop: a `default` block is a body of its own, so the loop around it doesn't count
@@ -455,7 +455,7 @@ fn break_and_continue_at_a_file_s_top_level() {
         "},
         &expect![[r"
             cmd main@d0
-                continue <error>
+                <error>
             main.trsh: error 0..5: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
             main.trsh: lower error 19..27: `continue` must be in a `for` or `while` loop
         "]],

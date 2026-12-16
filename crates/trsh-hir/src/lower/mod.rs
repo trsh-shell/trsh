@@ -205,16 +205,14 @@ impl SlotKind {
 /// A body being lowered: its arenas, and where each entry came from.
 #[derive(Default)]
 struct OpenBody {
-    /// Each statement, from when its id is taken, before its parts are lowered, until it is
-    /// lowered.
-    stmts: IndexVec<StmtId, Option<Stmt>>,
+    stmts: IndexVec<StmtId, Stmt>,
     exprs: IndexVec<ExprId, Expr>,
     commands: IndexVec<CommandId, Command>,
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
     map: BodySourceMap,
-    /// The `for` and `while` loops being lowered, the innermost last.
-    loops: Vec<StmtId>,
+    /// The ranges of the `for` and `while` loops being lowered, the innermost last.
+    loops: Vec<Range<u32>>,
 }
 
 impl<'t, 'p> Lowerer<'p> {
@@ -334,11 +332,11 @@ impl<'t, 'p> Lowerer<'p> {
             .expect("a file's top level holds only definitions, so code is in one")
     }
 
-    /// Runs `f` inside the loop `id`, the innermost of the body being lowered.
-    fn in_loop<R>(&mut self, id: StmtId, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.body().loops.push(id);
+    /// Runs `f` inside the loop at `range`, the innermost of the body being lowered.
+    fn in_loop<R>(&mut self, range: Range<u32>, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.body().loops.push(range.clone());
         let result = f(self);
-        assert_eq!(self.body().loops.pop(), Some(id), "inner loops are left");
+        assert_eq!(self.body().loops.pop(), Some(range), "inner loops are left");
         result
     }
 
@@ -349,7 +347,7 @@ impl<'t, 'p> Lowerer<'p> {
         outer
             .iter()
             .rev()
-            .find_map(|body| Some(body.map.stmts[*body.loops.last()?].range()))
+            .find_map(|body| body.loops.last().cloned())
     }
 
     /// Runs `f` one node deeper in the tree. Every recursion goes through here, so it never
@@ -371,20 +369,9 @@ impl<'t, 'p> Lowerer<'p> {
         self.open.last_mut().expect("lowering is inside a body")
     }
 
-    /// Takes the next statement id, then runs `f` to lower the statement with it, so a
-    /// statement's id comes before those of the statements in its blocks.
-    fn with_stmt<'a>(
-        &mut self,
-        from: impl Into<SyntaxElement<'a>>,
-        f: impl FnOnce(&mut Self, StmtId) -> Stmt,
-    ) -> StmtId {
+    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
         let body = self.body();
-        let id = alloc(&mut body.stmts, &mut body.map.stmts, None, from);
-        let stmt = f(self, id);
-        let slot = &mut self.body().stmts[id];
-        assert!(slot.is_none(), "a statement is lowered once");
-        *slot = Some(stmt);
-        id
+        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -554,11 +541,7 @@ impl OpenBody {
         }
         let body = Body {
             kind,
-            stmts: self
-                .stmts
-                .into_iter()
-                .map(|stmt| stmt.expect("every statement is lowered"))
-                .collect(),
+            stmts: self.stmts,
             exprs: self.exprs,
             commands: self.commands,
             args: self.args,

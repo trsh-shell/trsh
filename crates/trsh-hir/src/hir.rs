@@ -192,8 +192,8 @@ pub enum Stmt {
         block: Result<Block, ErrorEmitted>,
     },
     Return(Option<ExprId>),
-    /// `break` or `continue`, and the loop it jumps in, by its `for` or `while` statement.
-    Jump(Jump, Result<StmtId, ErrorEmitted>),
+    /// `break` or `continue`, which jumps in the innermost `for` or `while` loop around it.
+    Jump(Result<Jump, ErrorEmitted>),
     /// A `cmd` or `fn`, in its block's scope from here on.
     Def(DefId),
     /// `default` and its body.
