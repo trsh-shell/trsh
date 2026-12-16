@@ -2,10 +2,12 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use trsh_hir::{Expr, ExprId, Literal, MapEntry, StringPart, ValueRes};
+use trsh_hir::{BinaryOp, Expr, ExprId, Literal, LogicOp, MapEntry, StringPart, ValueRes};
+use trsh_syntax::ast::PrefixOpKind;
 
-use crate::error::RuntimeError;
+use crate::error::{Operator, RuntimeError};
 use crate::format::TextError;
+use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::value::{Num, Value};
 
@@ -37,13 +39,87 @@ impl<'hir> Interp<'hir> {
             Expr::Subst(_) => todo!("`$(…)`"),
             Expr::ListComp { .. } => todo!("a list comprehension"),
             Expr::If { .. } => todo!("an `if` expression"),
-            Expr::Prefix { .. } => todo!("a prefix operator"),
-            Expr::Binary { .. } => todo!("a binary operator"),
+            Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand).await,
+            Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs).await,
             Expr::Fallback { .. } => todo!("`||` in an expression"),
             Expr::Field { .. } => todo!("a field"),
             Expr::Index { .. } => todo!("an index"),
             Expr::Call { .. } => todo!("a `fn` call"),
         }
+    }
+
+    async fn eval_prefix(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+        op: PrefixOpKind,
+        operand: ExprId,
+    ) -> Result<Value, RuntimeError> {
+        let value = self.eval_expr(cx, operand).await?;
+        op::prefix(op, &value).map_err(|OpError { kind, blame }| {
+            let span = match blame {
+                PrefixPart::Operator => cx.op_span(expr),
+                PrefixPart::Operand => cx.expr_span(operand),
+            };
+            RuntimeError::new(kind, span)
+        })
+    }
+
+    async fn eval_binary(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+        lhs: ExprId,
+        op: BinaryOp,
+        rhs: ExprId,
+    ) -> Result<Value, RuntimeError> {
+        let operands = Operands { expr, lhs, rhs };
+        match op {
+            BinaryOp::Arith(op) => {
+                self.eval_strict(cx, operands, |a, b| op::arith(op, a, b))
+                    .await
+            }
+            BinaryOp::Order(op) => {
+                self.eval_strict(cx, operands, |a, b| op::compare(op, a, b))
+                    .await
+            }
+            BinaryOp::Eq(op) => {
+                self.eval_strict(cx, operands, |a, b| Ok(op::equal(op, a, b)))
+                    .await
+            }
+            BinaryOp::In => self.eval_strict(cx, operands, op::contains).await,
+            BinaryOp::Logic(op) => self.eval_logic(cx, operands, op).await,
+        }
+    }
+
+    /// A binary operator that takes the values of both sides.
+    async fn eval_strict(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        operands: Operands,
+        apply: impl FnOnce(&Value, &Value) -> Result<Value, OpError<BinaryPart>>,
+    ) -> Result<Value, RuntimeError> {
+        let lhs = self.eval_expr(cx, operands.lhs).await?;
+        let rhs = self.eval_expr(cx, operands.rhs).await?;
+        apply(&lhs, &rhs).map_err(|error| binary_error(cx, error, operands))
+    }
+
+    /// `and` or `or`, which evaluate their right side only if their left side does not decide.
+    async fn eval_logic(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        operands: Operands,
+        op: LogicOp,
+    ) -> Result<Value, RuntimeError> {
+        let error = |error| binary_error(cx, error, operands);
+        let left = self.eval_expr(cx, operands.lhs).await?;
+        let left = op::boolean(Operator::Logic(op), &left, BinaryPart::Lhs).map_err(error)?;
+        if left == op::decisive(op) {
+            return Ok(Value::Bool(left));
+        }
+        let right = self.eval_expr(cx, operands.rhs).await?;
+        let right = op::boolean(Operator::Logic(op), &right, BinaryPart::Rhs).map_err(error)?;
+        Ok(Value::Bool(right))
     }
 
     /// Pushes a string's parts onto `text`, each value formatted as text.
@@ -105,6 +181,28 @@ impl<'hir> Interp<'hir> {
         }
         Ok(Value::Map(Rc::new(map)))
     }
+}
+
+/// A binary expression and its sides, to point an error at.
+#[derive(Clone, Copy)]
+struct Operands {
+    expr: ExprId,
+    lhs: ExprId,
+    rhs: ExprId,
+}
+
+/// `error` of a binary expression, at the part to blame.
+fn binary_error(
+    cx: BodyCx<'_, '_>,
+    OpError { kind, blame }: OpError<BinaryPart>,
+    Operands { expr, lhs, rhs }: Operands,
+) -> RuntimeError {
+    let span = match blame {
+        BinaryPart::Operator => cx.op_span(expr),
+        BinaryPart::Lhs => cx.expr_span(lhs),
+        BinaryPart::Rhs => cx.expr_span(rhs),
+    };
+    RuntimeError::new(kind, span)
 }
 
 fn eval_literal(literal: &Literal) -> Value {

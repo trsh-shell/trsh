@@ -1,7 +1,8 @@
 use std::ops::Range;
 use std::{fmt, io};
 
-use trsh_hir::FileId;
+use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
+use trsh_syntax::ast::PrefixOpKind;
 
 use crate::value::ValueKind;
 
@@ -25,6 +26,46 @@ pub enum RuntimeErrorKind {
     ArgNotString(ValueKind),
     /// Writing a command's output failed.
     Write(io::Error),
+    /// An operand of a kind its operator never takes, as in `-'a'` or `1 + true`.
+    OperandKind { op: Operator, found: ValueKind },
+    /// `+` on values of kinds it takes, but not together, as in `1 + 'a'`.
+    JoinKinds { lhs: ValueKind, rhs: ValueKind },
+    /// An ordering operator on values of kinds it takes, but not together, as in `1 < 'a'`.
+    OrderKinds {
+        op: OrderOp,
+        lhs: ValueKind,
+        rhs: ValueKind,
+    },
+    /// Items of two lists, the first that differ, of kinds an ordering operator takes, but not
+    /// together, as in `[1] < ['a']`.
+    OrderItemKinds {
+        op: OrderOp,
+        lhs: ValueKind,
+        rhs: ValueKind,
+    },
+    /// Items of two lists, the first that differ, of a kind an ordering operator never takes,
+    /// as in `[{}] < [[]]`.
+    UnorderedItem { op: OrderOp, found: ValueKind },
+    /// An operation on ints whose result does not fit in 64 bits.
+    IntOverflow(Operator),
+    /// `/`, `//` or `%` by zero.
+    DivisionByZero(ArithOp),
+    /// `in` a string or a map, looking for something that is not a string.
+    NeedleNotString {
+        haystack: ValueKind,
+        found: ValueKind,
+    },
+}
+
+/// An operator that takes values of only some kinds, as an error names it. `==` and `!=` take
+/// any values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Operator {
+    Prefix(PrefixOpKind),
+    Arith(ArithOp),
+    Order(OrderOp),
+    In,
+    Logic(LogicOp),
 }
 
 impl RuntimeError {
@@ -35,8 +76,7 @@ impl RuntimeError {
         }
     }
 
-    /// `kind`, which a builtin `cmd` reported, at the command that ran it.
-    pub(crate) fn at_command(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
+    pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
         RuntimeError { kind, span }
     }
 }
@@ -52,6 +92,32 @@ impl fmt::Display for RuntimeErrorKind {
         match self {
             RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
+            RuntimeErrorKind::OperandKind { op, found } => write_operand_kind(f, *op, *found),
+            RuntimeErrorKind::JoinKinds { lhs, rhs } => write_join_kinds(f, *lhs, *rhs),
+            RuntimeErrorKind::OrderKinds { op, lhs, rhs } => write!(
+                f,
+                "`{}` must compare two values of one kind, not {lhs} and {rhs}",
+                op.text()
+            ),
+            RuntimeErrorKind::OrderItemKinds { op, lhs, rhs } => write!(
+                f,
+                "`{}` must compare two values of one kind, not items that are {lhs} and {rhs}",
+                op.text()
+            ),
+            RuntimeErrorKind::UnorderedItem { op, found } => write!(
+                f,
+                "`{}` must take numbers, strings or lists, not lists holding {found}",
+                op.text()
+            ),
+            RuntimeErrorKind::IntOverflow(op) => {
+                write!(f, "`{op}` overflows: an int must fit in 64 bits")
+            }
+            RuntimeErrorKind::NeedleNotString { haystack, found } => {
+                write!(f, "`in` {haystack} must look for a string, not {found}")
+            }
+            RuntimeErrorKind::DivisionByZero(op) => {
+                write!(f, "`{}` by zero: a divisor must not be zero", op.text())
+            }
         }
     }
 }
@@ -69,11 +135,61 @@ fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Re
     }
 }
 
+fn write_operand_kind(f: &mut fmt::Formatter<'_>, op: Operator, found: ValueKind) -> fmt::Result {
+    write!(f, "`{op}` must take {}, not {found}", takes(op))
+}
+
+/// What `op` takes, for a message that says it must.
+fn takes(op: Operator) -> &'static str {
+    match op {
+        Operator::Prefix(PrefixOpKind::Neg) => "a number",
+        Operator::Prefix(PrefixOpKind::Not) => "a bool",
+        Operator::Arith(ArithOp::Add) | Operator::Order(_) => "numbers, strings or lists",
+        Operator::Arith(
+            ArithOp::Sub | ArithOp::Mul | ArithOp::Div | ArithOp::FloorDiv | ArithOp::Rem,
+        ) => "numbers",
+        Operator::In => "a list, a string or a map on its right",
+        Operator::Logic(_) => "bools",
+    }
+}
+
+fn write_join_kinds(f: &mut fmt::Formatter<'_>, lhs: ValueKind, rhs: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "`+` must join two values of one kind, not {lhs} and {rhs}"
+    )?;
+    if [lhs, rhs].contains(&ValueKind::Str) {
+        f.write_str(": put a value in a string with interpolation, as \"n: $n\"")?;
+    }
+    Ok(())
+}
+
+impl fmt::Display for Operator {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Operator::Prefix(PrefixOpKind::Neg) => "-",
+            Operator::Prefix(PrefixOpKind::Not) => "not",
+            Operator::Arith(op) => op.text(),
+            Operator::Order(op) => op.text(),
+            Operator::In => "in",
+            Operator::Logic(op) => op.text(),
+        })
+    }
+}
+
 impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.kind {
             RuntimeErrorKind::Write(error) => Some(error),
-            RuntimeErrorKind::ArgNotString(_) => None,
+            RuntimeErrorKind::ArgNotString(_)
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::OrderKinds { .. }
+            | RuntimeErrorKind::OrderItemKinds { .. }
+            | RuntimeErrorKind::UnorderedItem { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::NeedleNotString { .. } => None,
         }
     }
 }

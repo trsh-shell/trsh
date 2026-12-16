@@ -3,10 +3,20 @@
 use std::fmt::{Display, Write as _};
 
 use expect_test::Expect;
+use indoc::indoc;
 use tokio::io::AsyncWrite;
 use trsh_eval::{Invalid, Io, RuntimeError, Span, UnknownBuiltin, run, validate};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
+
+/// Lines of a `cmd` body that declare `inf`, from floats past the largest, and `nan`, a float
+/// that is not a number.
+pub const INF_AND_NAN: &str = indoc! {"
+    let e = 10000000000.0
+    let big = e * e * e * e * e * e * e * e * e * e
+    let inf = big * big * big * big
+    let nan = inf - inf
+"};
 
 /// A script that ran: its files, and the run's result.
 pub struct Ran {
@@ -82,6 +92,19 @@ pub fn print(fixture: &str) -> String {
 /// gives with `expect`.
 pub fn check(body: &str, expect: &Expect) {
     check_file(&in_main(body), expect);
+}
+
+/// Runs each of `bodies`, lines of a `cmd` body, [in `cmd main`](in_main), and compares
+/// each body's lines, marked with `>`, then what [`print`] gives for it, with `expect`.
+pub fn check_each(bodies: &[&str], expect: &Expect) {
+    let mut out = String::new();
+    for body in bodies {
+        for line in body.lines() {
+            writeln!(out, "> {line}").unwrap();
+        }
+        out.push_str(&print(&in_main(body)));
+    }
+    expect.assert_eq(&out);
 }
 
 /// Runs the [fixture](Fixture::parse) `fixture`, a script and any files it sources, and

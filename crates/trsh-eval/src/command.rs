@@ -58,7 +58,7 @@ impl<'hir> Interp<'hir> {
                     .cmd(def)
                     .run(&words, io)
                     .await
-                    .map_err(|kind| RuntimeError::at_command(kind, cx.command_span(id))),
+                    .map_err(|kind| RuntimeError::new(kind, cx.command_span(id))),
             },
             Code::Block(_) => todo!("a call of a `cmd`"),
         }
