@@ -6,10 +6,12 @@ use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, PlaceId, StmtId};
+use crate::ids::{
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, PlaceId, StmtId,
+};
 
-/// The definitions, bindings and bodies of one file: the script, or the prelude. A script's
-/// top level holds only definitions, those with no parent, in the order of their ids.
+/// The definitions, bindings and bodies of one file. Its top level holds only definitions,
+/// those with no parent, in the order of their ids.
 #[derive(Debug, Clone, PartialEq)]
 pub struct File {
     pub id: FileId,
@@ -27,14 +29,6 @@ impl File {
             local,
         }
     }
-}
-
-/// Which file a definition is in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum FileId {
-    /// The definitions in scope in every script, around its own.
-    Prelude,
-    Script,
 }
 
 /// The two namespaces names are looked up in. A command line's head is looked up among

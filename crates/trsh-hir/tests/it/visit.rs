@@ -7,14 +7,14 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId, Prelude,
-    StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_place,
+    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId, StmtId,
+    Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_place,
     walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
 
-use crate::common::{lower, parse};
+use crate::common::{load, lower};
 
 /// An entry of a body's arenas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -196,15 +196,15 @@ fn check_file(file: &File, what: &str) {
 
 /// [`check_file`] on `src`'s HIR, and an error only in a tainted script.
 fn check_walks(src: &str) {
-    let lowered: Lowered = lower(&parse(src));
-    check_file(&lowered.script, &format!("{src:?}"));
+    let lowered: Lowered = lower(&load(src));
+    check_file(&lowered.root().file, &format!("{src:?}"));
     if lowered.tainted_by_errors.is_none() {
         assert!(
             lowered.main.is_ok(),
             "an untainted script has a main, in {src:?}"
         );
         assert_eq!(
-            walk_file(&mut FirstError, &lowered.script),
+            walk_file(&mut FirstError, &lowered.root().file),
             ControlFlow::Continue(()),
             "an untainted script holds no error, in {src:?}"
         );
@@ -222,7 +222,7 @@ fn a_walk_visits_in_source_order() {
                 echo "$x" (f(x)) >out
             set xs[0] = 2
     "#};
-    let lowered = lower(&parse(src));
+    let lowered = lower(&load(src));
     expect![[r"
         def 0
           binding 0
@@ -263,25 +263,26 @@ fn a_walk_visits_in_source_order() {
               Expr(8)
             Expr(7)
     "]]
-    .assert_eq(&walk(&lowered.script).log);
+    .assert_eq(&walk(&lowered.root().file).log);
 }
 
 #[test]
 fn a_walk_stops_at_the_first_break() {
-    let lowered = lower(&parse(indoc! {"
+    let lowered = lower(&load(indoc! {"
         cmd main
             echo $nope $nope
     "}));
-    let errors = lowered.errors.with_ids().map(|(id, _)| id.emitted());
+    let errors = lowered.root().errors.with_ids().map(|(id, _)| id.emitted());
     assert_eq!(
-        walk_file(&mut FirstError, &lowered.script),
+        walk_file(&mut FirstError, &lowered.root().file),
         ControlFlow::Break(errors.into_iter().next().expect("an error"))
     );
 }
 
 #[test]
 fn the_prelude_walks_cleanly() {
-    check_file(Prelude::new().file(), "the prelude");
+    let lowered = lower(&load("cmd main\n"));
+    check_file(&lowered.files[lowered.prelude].file, "the prelude");
 }
 
 #[test]

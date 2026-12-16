@@ -1,26 +1,27 @@
-//! The HIR: a script with its names resolved, lowered from its syntax tree.
+//! The HIR: a script with its names resolved, lowered from its syntax trees.
 //!
-//! [`lower`] walks the typed AST views once, resolving each name as it goes (see the `lower`
-//! module), and gives the script's [`File`]: its definitions, its variables ([`Binding`]s),
-//! and its [`Body`]s, and its `cmd main`, which runs it. A script's top level holds only
-//! definitions. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
+//! [`load`] reads and parses a script and every file it sources (see the `load` module), doing
+//! all the I/O. Then [`lower`] walks each file's typed AST views once, resolving each name as
+//! it goes (see the `lower` module), and gives the file's [`File`]: its definitions, its
+//! variables ([`Binding`]s) and its [`Body`]s; and the script's `cmd main`, which runs it. A
+//! file's top level holds only definitions and `source` lines. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
 //! block, and holds its statements, expressions, commands, arguments and places in arenas of
 //! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
 //! to those of the bodies around it.
 //!
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
 //! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
-//! [`Prelude`]'s definitions are in scope around the script's, in a file of their own, so a
-//! [`DefId`] names its file. The prelude is trsh source too, which [`lower_prelude`] lowers
-//! the same way, but in no scope and with no `cmd main`; its `extern "builtin"` declarations
-//! are the builtins, which the interpreter implements.
+//! prelude's definitions are in scope around the script's, in a file of their own, so a
+//! [`DefId`] names its [`FileId`]. The prelude is trsh source too, lowered the same way, but
+//! in no scope and with no `cmd main`; its `extern "builtin"` declarations are the builtins,
+//! which the interpreter implements.
 //!
-//! Every id of the script has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in the [`SourceMap`],
-//! back to the node or token it came from.
+//! Every id of a file has a [`SyntaxPtr`](trsh_syntax::SyntaxPtr) in its file's
+//! [`SourceMap`], back to the node or token it came from.
 //!
 //! A missing piece or an invalid token lowers to an error value made from the syntax tree's
 //! [`ErrorEmitted`](trsh_diag::ErrorEmitted), with no diagnostic of its own; lowering
-//! reports only the mistakes it finds, in [`Lowered::errors`].
+//! reports only the mistakes it finds, in each [`LoweredFile::errors`].
 //!
 //! Lowering also simplifies, keeping a source for every id:
 //!
@@ -36,29 +37,33 @@ mod debug;
 mod error;
 mod hir;
 mod ids;
+mod load;
 mod lower;
 mod prelude;
 mod source_map;
+mod text;
 mod visit;
 
+use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
-pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
+pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, LocalDefId, LowerErrorIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
+    LowerErrorIdx, PlaceId, StmtId,
 };
-pub use lower::{lower, lower_prelude};
-pub use prelude::Prelude;
+pub use load::{
+    Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
+};
+pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
     walk_place, walk_stmt,
 };
 
-/// A file lowered, as [`lower_prelude`] lowers the prelude: its HIR, where each part came
-/// from, and what lowering reported. Unlike [`Lowered`], it has no `tainted_by_errors`:
-/// [`Prelude::new`] asserts that the prelude has no diagnostics.
+/// A file lowered: its HIR, where each part came from, and what lowering reported in it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoweredFile {
     pub file: File,
@@ -66,15 +71,27 @@ pub struct LoweredFile {
     pub errors: Emitted<LowerErrorIdx, LowerError>,
 }
 
-/// A script lowered: its HIR, where each part came from, and what lowering reported.
+/// A script lowered: each of its files, the prelude among them.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Lowered {
-    pub script: File,
-    /// The script's `cmd main`, which runs it; an error if it has none.
+    /// Every file, as [`Loaded::files`] orders them: each after the files it sources, in the
+    /// order of its `source` lines, the prelude first and the root last. Globals initialize in
+    /// this order, each file's once.
+    pub files: IndexVec<FileId, LoweredFile>,
+    /// The file whose definitions are in scope around every other file's.
+    pub prelude: FileId,
+    /// The script run.
+    pub root: FileId,
+    /// The root's `cmd main`, which runs it; an error if it has none.
     pub main: Result<DefId, ErrorEmitted>,
-    pub source_map: SourceMap,
-    pub errors: Emitted<LowerErrorIdx, LowerError>,
-    /// An error if the lexer, the parser or lowering reported one. The script's HIR holds an
-    /// error value only if this is `Some`.
+    /// An error if the lexer, the parser or lowering reported one. The HIR holds an error
+    /// value only if this is `Some`.
     pub tainted_by_errors: Option<ErrorEmitted>,
+}
+
+impl Lowered {
+    /// The script run.
+    pub fn root(&self) -> &LoweredFile {
+        &self.files[self.root]
+    }
 }

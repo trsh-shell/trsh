@@ -134,6 +134,12 @@ impl CmdState {
         position: Position::Head,
         word: Word::Outside,
     };
+
+    /// Past a command's head, as after `source`.
+    pub(crate) const ARGS: Self = Self {
+        position: Position::Arg,
+        word: Word::Outside,
+    };
 }
 
 /// Where the lexer is in a signature word. Each word is classified by its first character.

@@ -36,6 +36,16 @@ const REDIRECT: TokenSet = TokenSet::new(&[
 
 const ARG_START: TokenSet = WORD_START.union(REDIRECT);
 
+/// The tokens in a word that make it more than written-out text: a variable, a substitution,
+/// an `(expr)` or a spread.
+const EXPANSION: TokenSet = TokenSet::new(&[
+    TokenKind::Var,
+    TokenKind::DollarParen,
+    TokenKind::DollarBrace,
+    TokenKind::LParen,
+    TokenKind::DotDotDot,
+]);
+
 /// The tokens that start a command.
 pub(super) const COMMAND_START: TokenSet = ARG_START.union(TokenSet::new(&[TokenKind::EnvName]));
 
@@ -235,6 +245,32 @@ fn word_part(p: &mut Parser) {
     } else {
         p.bump();
     }
+}
+
+/// The path of `source`: one word, written out, in a `Word`. A word with an expansion in it,
+/// as `$dir/lib.trsh`, is reported and skipped in an `Error` node, with a `Missing` path after
+/// it. Words after the path are left to the end of the line.
+pub(super) fn source_path(p: &mut Parser) {
+    if !p.at_set(WORD_START) {
+        p.missing_piece(Expected::Path);
+        return;
+    }
+    if !has_expansion(p) {
+        whole_word(p);
+        return;
+    }
+    let skipped = p.skip_in_error(whole_word, |p, range| {
+        ErrorCause::Parse(p.error(range, ParseErrorKind::SourcePathNotLiteral))
+    });
+    p.missing(skipped.cause);
+}
+
+/// Whether the word here has an expansion in it, before its `WordEnd`.
+fn has_expansion(p: &Parser) -> bool {
+    (0..)
+        .map_while(|n| p.nth(n))
+        .take_while(|&kind| kind != TokenKind::WordEnd)
+        .any(|kind| EXPANSION.contains(kind))
 }
 
 /// The end of a whole word. Parts left over can only follow an `(expr)`, which must be a

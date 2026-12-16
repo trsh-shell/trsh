@@ -1,15 +1,15 @@
-//! `extern` declarations: builtins in the prelude, and errors anywhere else.
+//! `extern` declarations: builtins in any file, and errors for any other ABI.
 
 use std::fmt::Write as _;
 
 use expect_test::{Expect, expect};
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, Code, Prelude, lower_prelude};
+use trsh_hir::{Abi, BodyKind, Code};
 
-use crate::common::{check, check_file, parse};
+use crate::common::{ROOT, check, check_file, load, load_files, lower};
 
 #[test]
-fn a_script_must_not_declare_builtins() {
+fn a_script_may_declare_builtins() {
     check_file(
         indoc! {r#"
             extern "builtin" fn len(x)
@@ -17,10 +17,9 @@ fn a_script_must_not_declare_builtins() {
                 let n = len([1])
         "#},
         &expect![[r#"
-            extern <error> fn len@d0(x#0)
+            extern "builtin" fn len@d0(x#0)
             cmd main@d1
                 let n#1 = len@d0([1])
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -41,8 +40,8 @@ fn a_script_must_not_declare_an_unknown_abi() {
             cmd main@d2
                 ls@d0 a
                 f@d1()
-            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
-            lower error 33..36: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
+            lower error 33..36: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -102,9 +101,8 @@ fn an_abi_with_an_invalid_escape() {
     );
 }
 
-/// An erroneous `extern let` is still a global, so setting it reports nothing more.
 #[test]
-fn a_script_must_not_declare_a_global() {
+fn a_script_may_declare_a_global() {
     check_file(
         indoc! {r#"
             extern "builtin" let env
@@ -113,11 +111,10 @@ fn a_script_must_not_declare_a_global() {
                 echo $env
         "#},
         &expect![[r#"
-            extern <error> let env@d0
+            extern "builtin" let env@d0
             cmd main@d1
                 set env@d0 = {}
                 echo@prelude ${env@d0}
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -131,9 +128,8 @@ fn an_extern_in_a_cmd_block() {
         "#},
         &expect![[r#"
             cmd main@d0
-                extern <error> fn f@d1(x#0)
+                extern "builtin" fn f@d1(x#0)
                 f@d1(1)
-            lower error 20..29: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -148,10 +144,9 @@ fn an_extern_used_above_it_in_a_cmd_block() {
         &expect![[r#"
             cmd main@d0
                 <error>(1)
-                extern <error> fn f@d1(x#0)
+                extern "builtin" fn f@d1(x#0)
             lower error 13..14: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
               related 42..43
-            lower error 29..38: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -168,10 +163,9 @@ fn an_extern_let_used_above_it_in_a_cmd_block() {
         &expect![[r#"
             cmd main@d0
                 echo@prelude ${<error>}
-                extern <error> let g@d1
+                extern "builtin" let g@d1
             lower error 18..20: `g` is defined below: a `let` global in a `cmd` must be defined before it is used
               related 46..47
-            lower error 32..41: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -187,13 +181,12 @@ fn an_extern_defined_twice() {
                 f()
         "#},
         &expect![[r#"
-            extern <error> fn f@d0(x#0)
+            extern "builtin" fn f@d0(x#0)
             fn f@d1() <duplicate>
                 return 1
             cmd main@d2
                 f@d0()
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 28..29: the script already defines a `fn` named `f`: names must be unique at the top level
+            lower error 28..29: this file already defines a `fn` named `f`: names must be unique at the top level
               related 20..21
         "#]],
     );
@@ -210,20 +203,18 @@ fn an_extern_has_defaults() {
                 c
         "#},
         &expect![[r#"
-            extern <error> fn f@d0(x#0, y#1 = 1, z#2 = <error>)
-            extern <error> cmd c@d1 --empty:empty#3= --sep:sep#4=, --sub:sub#5=${len@prelude([])} --dry:dry#6
+            extern "builtin" fn f@d0(x#0, y#1 = 1, z#2 = <error>)
+            extern "builtin" cmd c@d1 --empty:empty#3= --sep:sep#4=, --sub:sub#5=${len@prelude([])} --dry:dry#6
             cmd main@d2
                 c@d1
             error 35..35: expected an expression, found `)`
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 45..54: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
 
 #[test]
-fn a_prelude_extern_has_defaults() {
-    check_prelude(
+fn a_sourced_extern_has_defaults() {
+    check_library(
         indoc! {r#"
             extern "builtin" fn len(x)
             extern "builtin" fn f(x, y = 1, z = )
@@ -245,8 +236,7 @@ fn a_cmd_named_main_may_be_extern() {
             extern "builtin" cmd main
         "#},
         &expect![[r#"
-            extern <error> cmd main@d0
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            extern "builtin" cmd main@d0
         "#]],
     );
 }
@@ -269,9 +259,9 @@ fn a_broken_extern_with_a_block_keeps_its_name() {
                 let n = len([])
         "#},
         &expect![[r#"
-            extern <error> fn f@d0(x#0)
-            extern <error> let g@d1
-            extern <error> fn len@d2(<error>)
+            extern "builtin" fn f@d0(x#0)
+            extern "builtin" let g@d1
+            extern "builtin" fn len@d2(<error>)
             cmd main@d3
                 f@d0(1)
                 echo@prelude ${g@d1}
@@ -279,9 +269,6 @@ fn a_broken_extern_with_a_block_keeps_its_name() {
             error 25..29: expected the end of the line, found a name
             error 65..68: an `extern let` must not have a value: what it declares is defined elsewhere
             error 104..104: expected a parameter list `(…)`, found the end of the line
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 49..58: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 88..97: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
         "#]],
     );
 }
@@ -300,7 +287,7 @@ fn a_broken_local_extern_with_a_block_keeps_its_name() {
                 extern <error> fn f@d1(x#0)
                 f@d1(1)
             error 32..36: expected the end of the line, found a name
-            lower error 20..23: `"x"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 20..23: `"x"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -312,8 +299,7 @@ fn an_extern_fn_main() {
             extern "builtin" fn main()
         "#},
         &expect![[r#"
-            extern <error> fn main@d0()
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
+            extern "builtin" fn main@d0()
             lower error 20..24: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
         "#]],
     );
@@ -330,13 +316,12 @@ fn an_extern_let_and_a_fn_of_one_name() {
                 f()
         "#},
         &expect![[r#"
-            extern <error> let f@d0
+            extern "builtin" let f@d0
             fn f@d1() <duplicate>
                 return 1
             cmd main@d2
                 <error>()
-            lower error 7..16: only the prelude may declare `extern "builtin"`: define a `cmd` or `fn` instead
-            lower error 26..27: the script already defines a `let` global named `f`: names must be unique at the top level
+            lower error 26..27: this file already defines a `let` global named `f`: names must be unique at the top level
               related 21..22
             lower error 56..57: `f` is a `let` global, not a `fn`: only a `fn` can be called
         "#]],
@@ -355,7 +340,7 @@ fn an_empty_abi() {
             extern <error> fn f@d0()
             cmd main@d1
                 f@d0()
-            lower error 7..9: `""` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 7..9: `""` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -363,7 +348,7 @@ fn an_empty_abi() {
 /// `--sep=` and `--sep=,` are options with defaults, which an `extern cmd` may have.
 #[test]
 fn an_extern_cmd_with_options() {
-    check_prelude(
+    check_library(
         indoc! {r#"
             extern "builtin" cmd join --sep= ...words
             extern "builtin" cmd split --sep=, text
@@ -375,17 +360,24 @@ fn an_extern_cmd_with_options() {
     );
 }
 
-/// Lowers `src` as the prelude, and prints each definition's name and body, then every
-/// diagnostic.
-fn check_prelude(src: &str, expect: &Expect) {
-    let tree = parse(src);
-    let lowered = lower_prelude(&tree);
+/// Lowers `src` as a file the script sources, and prints each of its definitions' name and
+/// body, then every diagnostic in it.
+fn check_library(src: &str, expect: &Expect) {
+    let script = indoc! {"
+        source ./lib.trsh
+        cmd main
+            exit 0
+    "};
+    let loaded = load_files(&[(ROOT, script), ("/script/lib.trsh", src)]);
+    let lowered = lower(&loaded);
+    let lib = loaded.files[loaded.root].sources[0].expect("the script sources lib.trsh");
+    let file = &lowered.files[lib].file;
     let mut out = String::new();
-    for def in &lowered.file.defs {
+    for def in &file.defs {
         let name = def
             .name
             .map_or("<error>".to_owned(), |name| name.to_string());
-        let body = match &lowered.file.bodies[def.body].kind {
+        let body = match &file.bodies[def.body].kind {
             BodyKind::Def {
                 code: Code::Block(_),
                 ..
@@ -402,20 +394,23 @@ fn check_prelude(src: &str, expect: &Expect) {
         };
         writeln!(out, "{name}: {body}").unwrap();
     }
-    for line in tree.debug_diagnostics() {
+    for line in loaded.files[lib].tree.debug_diagnostics() {
         writeln!(out, "{line}").unwrap();
     }
-    for (_, error) in lowered.errors.in_order_by_key(|error| error.range.start) {
+    for (_, error) in lowered.files[lib]
+        .errors
+        .in_order_by_key(|error| error.range.start)
+    {
         let (start, end) = (error.range.start, error.range.end);
         writeln!(out, "lower error {start}..{end}: {error}").unwrap();
     }
     expect.assert_eq(&out);
 }
 
-/// A prelude needs no `cmd main`, and may define code of its own around its builtins.
+/// A sourced file needs no `cmd main`, and may define code of its own around its builtins.
 #[test]
-fn a_prelude_declares_builtins() {
-    check_prelude(
+fn a_sourced_file_declares_builtins() {
+    check_library(
         indoc! {r#"
             extern "builtin" fn len(x)
             extern "builtin" cmd echo ...words
@@ -439,8 +434,8 @@ fn a_prelude_declares_builtins() {
 }
 
 #[test]
-fn a_prelude_must_not_declare_an_unknown_abi() {
-    check_prelude(
+fn a_sourced_file_must_not_declare_an_unknown_abi() {
+    check_library(
         indoc! {r#"
             extern "c" fn f(x)
             extern cmd ls
@@ -452,10 +447,10 @@ fn a_prelude_must_not_declare_an_unknown_abi() {
             ls: error
             g: error
             h: error
-            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 7..10: `"c"` is not an ABI trsh supports: the only one is `"builtin"`
             lower error 19..25: `extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name
             lower error 40..44: an ABI must be plain text, as `"builtin"`
-            lower error 58..64: `"a\tb"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
+            lower error 58..64: `"a\tb"` is not an ABI trsh supports: the only one is `"builtin"`
         "#]],
     );
 }
@@ -469,24 +464,21 @@ fn an_unknown_abi_is_shown_as_a_string() {
         extern 'CONTROL' fn g()
     "}
     .replace("CONTROL", "\u{1b}");
-    check_prelude(
+    check_library(
         &src,
         &expect![[r#"
-        f: error
-        g: error
-        lower error 7..11: `"\$x"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
-        lower error 26..29: `"\u{1b}"` is not an ABI trsh supports: the only one is `"builtin"`, for the prelude
-    "#]],
+            f: error
+            g: error
+            lower error 7..11: `"\$x"` is not an ABI trsh supports: the only one is `"builtin"`
+            lower error 26..29: `"\u{1b}"` is not an ABI trsh supports: the only one is `"builtin"`
+        "#]],
     );
 }
 
 #[test]
 fn the_prelude_lowers_without_diagnostics() {
-    let prelude = Prelude::new();
-    let tree = parse(prelude.source());
-    let lowered = lower_prelude(&tree);
-    assert_eq!(tree.debug_diagnostics(), Vec::<String>::new());
-    assert_eq!(lowered.errors.with_ids().count(), 0);
-    assert_eq!(lowered.file, *prelude.file());
-    assert_eq!(prelude.source_map().defs.len(), prelude.file().defs.len());
+    let lowered = lower(&load("cmd main\n"));
+    let prelude = &lowered.files[lowered.prelude];
+    assert_eq!(prelude.errors.with_ids().count(), 0);
+    assert_eq!(prelude.source_map.defs.len(), prelude.file.defs.len());
 }

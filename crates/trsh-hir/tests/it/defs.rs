@@ -404,7 +404,7 @@ fn a_script_of_statements_has_no_main() {
     check_file(
         "echo hi\n",
         &expect![[r"
-            error 0..4: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
             lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
         "]],
     );
@@ -425,7 +425,7 @@ fn main_must_be_a_cmd() {
             fn main@d1() <duplicate>
                 return 2
             lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
-            lower error 26..30: the script already defines a `fn` named `main`: names must be unique at the top level
+            lower error 26..30: this file already defines a `fn` named `main`: names must be unique at the top level
               related 3..7
         "]],
     );
@@ -445,7 +445,7 @@ fn main_defined_twice() {
                 echo@prelude 1
             cmd main@d1 <duplicate>
                 echo@prelude 2
-            lower error 24..28: the script already defines a `cmd` named `main`: names must be unique at the top level
+            lower error 24..28: this file already defines a `cmd` named `main`: names must be unique at the top level
               related 4..8
         "]],
     );

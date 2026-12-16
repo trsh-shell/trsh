@@ -1,8 +1,9 @@
 //! A plain-text dump of a lowered script, for snapshot tests.
 //!
 //! It reads like the source, with every name resolved: a variable is `name#N`, by its
-//! [`BindingId`], where it is bound and where it is read; a definition of the script is
-//! `name@dN`, by its [`LocalDefId`](crate::LocalDefId), and one of the prelude `name@prelude`;
+//! [`BindingId`], where it is bound and where it is read; a definition of the file is
+//! `name@dN`, by its [`LocalDefId`](crate::LocalDefId), one of the prelude `name@prelude`, and
+//! one of another file `name@fM.dN`, by its [`FileId`] too;
 //! a program on `PATH` is `name@path`. Every operator is parenthesized, a `$name`, `$(…)` or
 //! `${…}` in a word or string prints as `${…}`, quoted text prints in double quotes with Rust's
 //! escapes, and an error prints as `<error>`. A definition's header ends with what it captures.
@@ -18,39 +19,35 @@ use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
+use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, Fd, File, FileId, Head, HeadTarget, Literal, MapEntry, Param,
-    Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt,
-    StringPart, ValueRes, Word, WordPart,
+    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry, Param, Pipeline,
+    Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StringPart,
+    ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
 use crate::visit::{Cx, Visit, Visitor};
-use crate::{Lowered, Prelude};
 
 impl Lowered {
-    /// The script, one statement per line, each block indented four spaces deeper.
-    pub fn debug_text(&self, prelude: &Prelude) -> String {
-        DebugText {
-            lowered: self,
-            prelude,
-        }
-        .to_string()
+    /// The file `id`, one statement per line, each block indented four spaces deeper.
+    pub fn debug_text(&self, id: FileId) -> String {
+        DebugText { lowered: self, id }.to_string()
     }
 }
 
-/// A lowered script, displayed as [`Lowered::debug_text`] prints it.
+/// A lowered file, displayed as [`Lowered::debug_text`] prints it.
 struct DebugText<'a> {
     lowered: &'a Lowered,
-    prelude: &'a Prelude,
+    id: FileId,
 }
 
 impl fmt::Display for DebugText<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let file = &self.lowered.script;
+        let file = &self.lowered.files[self.id].file;
         let mut visitor = DebugVisitor {
             f,
-            prelude: self.prelude,
+            lowered: self.lowered,
             indent: 0,
             bodies: 0,
         };
@@ -73,7 +70,7 @@ impl fmt::Display for DebugText<'_> {
 /// Writes what it visits to `f`.
 struct DebugVisitor<'a, 'f, 'hir> {
     f: &'a mut fmt::Formatter<'f>,
-    prelude: &'hir Prelude,
+    lowered: &'hir Lowered,
     /// How many blocks deep the current line is.
     indent: usize,
     /// How many bodies have been printed.
@@ -94,11 +91,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
 
     /// The definition's header line, then its block.
     fn visit_def(&mut self, file: &'hir File, id: DefId) -> Flow {
-        assert_eq!(
-            id.file,
-            FileId::Script,
-            "a script's statement defines in the script"
-        );
+        assert_eq!(id.file, file.id, "a file's statement defines in the file");
         let def = &file.defs[id.local];
         let cx = Cx::new(file, def.body);
         self.line(|v| v.header(cx, id, def))?;
@@ -347,19 +340,21 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.write(format_args!("]"))
     }
 
-    /// `name@dN` for a definition of the script, `name@prelude` for one of the prelude.
+    /// `name@dN` for a definition of the file, `name@prelude` for one of the prelude, and
+    /// `name@fM.dN` for one of another file.
     fn def_name(&mut self, cx: Cx<'hir>, id: DefId) -> Flow {
-        let def = match id.file {
-            FileId::Script => &cx.file().defs[id.local],
-            FileId::Prelude => self.prelude.def(id.local),
-        };
+        let def = &self.lowered.files[id.file].file.defs[id.local];
         match def.name {
             Ok(name) => out!(self, "{name}"),
             Err(error) => self.visit_error(cx, error)?,
         }
-        match id.file {
-            FileId::Script => out!(self, "@d{}", id.local.index()),
-            FileId::Prelude => out!(self, "@prelude"),
+        let local = id.local.index();
+        if id.file == cx.file().id {
+            out!(self, "@d{local}");
+        } else if id.file == self.lowered.prelude {
+            out!(self, "@prelude");
+        } else {
+            out!(self, "@f{}.d{local}", id.file.index());
         }
         ControlFlow::Continue(())
     }

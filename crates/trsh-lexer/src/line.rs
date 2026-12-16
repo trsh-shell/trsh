@@ -31,6 +31,7 @@ impl Lexer<'_> {
             Rest::Expr => LineMode::Expr,
             Rest::Signature => LineMode::Signature(SigWord::Outside),
             Rest::Extern => LineMode::Extern,
+            Rest::Args => LineMode::Cmd(CmdState::ARGS),
         }
     }
 

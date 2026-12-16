@@ -6,17 +6,18 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
+use super::scope::Scope;
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, SlotKind};
-use crate::error::{DefPlace, LowerErrorKind};
+use super::{DefSlot, Lowerer, SlotKind, TopLevel};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, Code, DefKind, FileId, Namespace, Param, SigName, SigParam,
-    Signature,
+    Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
+use crate::text::{StringText, dq_text, sq_text};
 
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
@@ -49,23 +50,25 @@ impl<'t> Lowerer<'_> {
     /// name an earlier one already has. Returns them, to be lowered in order.
     pub(super) fn alloc_defs(
         &mut self,
-        defs: impl Iterator<Item = ast::Item<'t>>,
+        defs: impl Iterator<Item = ast::Definition<'t>>,
     ) -> Range<LocalDefId> {
         let start = self.defs.next_idx();
         let mut first = FirstDefs::new();
         for def in defs {
             let local = match def {
-                ast::Item::Cmd(def) => {
+                ast::Definition::Cmd(def) => {
                     self.alloc_def(def.syntax(), SlotKind::cmd(), cmd_name(def.name()))
                 }
-                ast::Item::Fn(def) => self.alloc_def(def.syntax(), SlotKind::Fn, name(def.name())),
-                ast::Item::ExternCmd(decl) => {
+                ast::Definition::Fn(def) => {
+                    self.alloc_def(def.syntax(), SlotKind::Fn, name(def.name()))
+                }
+                ast::Definition::ExternCmd(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::cmd(), cmd_name(decl.name()))
                 }
-                ast::Item::ExternFn(decl) => {
+                ast::Definition::ExternFn(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::Fn, name(decl.name()))
                 }
-                ast::Item::ExternLet(decl) => {
+                ast::Definition::ExternLet(decl) => {
                     self.alloc_def(decl.syntax(), SlotKind::Global, name(decl.name()))
                 }
             };
@@ -74,39 +77,44 @@ impl<'t> Lowerer<'_> {
         start..self.defs.next_idx()
     }
 
-    /// Puts the file's definitions, `defs`, in its scope, the innermost: they are hoisted.
-    pub(super) fn hoist(&mut self, defs: Range<LocalDefId>) {
+    /// The scope of the file's definitions, `defs`: they are hoisted.
+    pub(super) fn hoist(&self, defs: Range<LocalDefId>) -> Scope {
+        let mut scope = Scope::default();
         for local in def_ids(defs) {
-            self.define(local);
+            if let Some((namespace, name)) = self.defs[local].scoped_name() {
+                let shadows = scope.define(namespace, name, self.def_id(local));
+                assert!(!shadows, "a file defines `{name}` once at its top level");
+            }
         }
+        scope
     }
 
-    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none, a
-    /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
-    /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
-    /// start, the first place a reader looks.
-    pub(super) fn main(&mut self) -> Result<DefId, ErrorEmitted> {
+    /// The script's `cmd main`, which runs it, once its definitions, `top`, are lowered.
+    /// With none, a top-level `cmd` whose name is an error may be it, and nothing more is
+    /// reported; otherwise a `fn main` is reported at its name, or, with neither, the script
+    /// at its start, the first place a reader looks.
+    pub(super) fn main(&mut self, top: &TopLevel) -> Result<DefId, ErrorEmitted> {
         let main = ustr("main");
-        let mut unnamed_cmd = None;
-        let mut fn_main = None;
-        for (local, slot) in self.defs.iter_enumerated() {
-            if slot.parent.is_some() {
-                continue;
-            }
-            match (&slot.kind, slot.name) {
-                (SlotKind::Cmd { .. }, Ok(name)) if name == main => {
-                    return Ok(self.def_id(local));
-                }
-                (SlotKind::Cmd { .. }, Err(error)) => unnamed_cmd = unnamed_cmd.or(Some(error)),
-                (SlotKind::Fn, Ok(name)) if name == main => {
-                    fn_main = fn_main.or(Some(slot.name_range.clone()));
-                }
-                (SlotKind::Cmd { .. } | SlotKind::Fn | SlotKind::Global, _) => {}
-            }
+        if let Some(def) = top.scope.top_level(Namespace::Command, main) {
+            return Ok(def);
         }
+        let unnamed_cmd = def_ids(top.defs.clone()).find_map(|local| {
+            let slot = &self.defs[local];
+            match (&slot.kind, slot.name) {
+                (SlotKind::Cmd { .. }, Err(error)) => Some(error),
+                (SlotKind::Cmd { .. }, Ok(_)) | (SlotKind::Fn | SlotKind::Global, _) => None,
+            }
+        });
+        let fn_main = top
+            .scope
+            .top_level(Namespace::Value, main)
+            .filter(|&def| self.def_what(def) == DefWhat::Fn);
         Err(match (unnamed_cmd, fn_main) {
             (Some(error), _) => error,
-            (None, Some(range)) => self.report(LowerErrorKind::FnMain, range, None),
+            (None, Some(def)) => {
+                let range = self.defs[def.local].name_range.clone();
+                self.report(LowerErrorKind::FnMain, range, None)
+            }
             (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
         })
     }
@@ -167,14 +175,10 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// Puts `local` in scope, the innermost, shadowing anything of its name, unless it is a
-    /// duplicate, which never is.
+    /// Puts `local` in scope, the innermost, shadowing anything of its name, unless it has
+    /// no name to be in scope under.
     fn define(&mut self, local: LocalDefId) {
-        let slot = &self.defs[local];
-        if let Ok(name) = slot.name
-            && slot.duplicate.is_none()
-        {
-            let namespace = slot.kind.namespace();
+        if let Some((namespace, name)) = self.defs[local].scoped_name() {
             let def = self.def_id(local);
             self.top_scope().define(namespace, name, def);
         }
@@ -182,20 +186,20 @@ impl<'t> Lowerer<'_> {
 
     /// Lowers the next definition of the `cmd`'s block, `item`, which is reached: it is in
     /// scope from here on, in its own body too.
-    pub(super) fn lower_local_def(&mut self, item: ast::Item<'t>) -> DefId {
+    pub(super) fn lower_local_def(&mut self, item: ast::Definition<'t>) -> DefId {
         let local = self.top_scope().next_unreached();
         self.define(local);
         self.lower_def_item(item, local)
     }
 
     /// Lowers `item`, allocated as `local`.
-    pub(super) fn lower_def_item(&mut self, item: ast::Item<'t>, local: LocalDefId) -> DefId {
+    pub(super) fn lower_def_item(&mut self, item: ast::Definition<'t>, local: LocalDefId) -> DefId {
         match item {
-            ast::Item::Cmd(def) => self.lower_cmd_def(def, local),
-            ast::Item::Fn(def) => self.lower_fn_def(def, local),
-            ast::Item::ExternCmd(decl) => self.lower_extern_cmd(decl, local),
-            ast::Item::ExternFn(decl) => self.lower_extern_fn(decl, local),
-            ast::Item::ExternLet(decl) => self.lower_extern_let(decl, local),
+            ast::Definition::Cmd(def) => self.lower_cmd_def(def, local),
+            ast::Definition::Fn(def) => self.lower_fn_def(def, local),
+            ast::Definition::ExternCmd(decl) => self.lower_extern_cmd(decl, local),
+            ast::Definition::ExternFn(decl) => self.lower_extern_fn(decl, local),
+            ast::Definition::ExternLet(decl) => self.lower_extern_let(decl, local),
         }
     }
 
@@ -294,16 +298,14 @@ impl<'t> Lowerer<'_> {
         };
         let range = abi.syntax().range();
         let text = match abi_text(abi) {
-            AbiText::Text(text) => text,
-            AbiText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
-            AbiText::Invalid(error) => return Err(error),
+            StringText::Plain(text) => text,
+            StringText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
+            StringText::Invalid(error) => return Err(error),
         };
-        let kind = match (abi_named(&text), self.role.file()) {
-            (Some(Abi::Builtin), FileId::Prelude) => return Ok(Abi::Builtin),
-            (Some(Abi::Builtin), FileId::Script) => LowerErrorKind::BuiltinOutsidePrelude,
-            (None, FileId::Prelude | FileId::Script) => LowerErrorKind::UnknownAbi(ustr(&text)),
-        };
-        Err(self.report(kind, range, None))
+        match abi_named(&text) {
+            Some(abi) => Ok(abi),
+            None => Err(self.report(LowerErrorKind::UnknownAbi(ustr(&text)), range, None)),
+        }
     }
 
     /// The signature of `cmd`, its names bound in the innermost scope.
@@ -518,33 +520,9 @@ fn abi_named(text: &str) -> Option<Abi> {
     }
 }
 
-/// What an ABI string holds.
-enum AbiText {
-    /// Plain text, its escapes decoded.
-    Text(String),
-    /// Code, as `$abi` or `${…}`, which an ABI must not be.
-    Code,
-    /// An invalid token, which this error reports.
-    Invalid(ErrorEmitted),
-}
-
-fn abi_text(abi: ast::Abi<'_>) -> AbiText {
-    let string = match abi {
-        ast::Abi::SqString(string) => {
-            return AbiText::Text(string.text().map_or("", |text| text.text()).to_owned());
-        }
-        ast::Abi::DqString(string) => string,
-    };
-    let mut text = String::new();
-    for part in string.parts() {
-        match part {
-            ast::StringPart::Text(part) => text.push_str(part.text()),
-            ast::StringPart::Escape(escape) => text.push_str(unescape(escape.text())),
-            ast::StringPart::Var(_) | ast::StringPart::Subst(_) | ast::StringPart::Interp(_) => {
-                return AbiText::Code;
-            }
-            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.emitted()),
-        }
+fn abi_text(abi: ast::Abi<'_>) -> StringText {
+    match abi {
+        ast::Abi::SqString(string) => StringText::Plain(sq_text(string).to_owned()),
+        ast::Abi::DqString(string) => dq_text(string),
     }
-    AbiText::Text(text)
 }

@@ -529,8 +529,8 @@ fn a_statement_at_the_top_level() {
                                 WordEnd ""
                       Newline "\n"
                     Dedent ""
-            error 0..3: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`
-            error 31..33: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 0..3: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 31..33: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
 }
@@ -543,7 +543,7 @@ fn a_statement_at_the_top_level() {
 fn a_run_of_top_level_statements_is_one_error() {
     expect![[r#"
         [
-            "error 0..4: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             "error 19..23: `else` must follow an `if` or `elif` block",
             "lex error 40..41: this `)` doesn't close any open bracket",
         ]
@@ -681,7 +681,7 @@ fn a_definition_in_a_block_under_an_error_is_not_reported_again() {
 fn a_block_under_a_misplaced_line_is_part_of_the_run() {
     expect![[r#"
         [
-            "error 38..42: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "error 38..42: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             "lex error 60..64: this line's indentation must match an enclosing block",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
@@ -778,7 +778,7 @@ fn a_misplaced_definition_after_a_header_without_its_block_is_that_error() {
 fn a_definition_in_a_block_under_a_misplaced_line_is_not_reported() {
     expect![[r#"
         [
-            "error 0..4: only definitions (`cmd`, `fn` and `extern`) may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
         echo a

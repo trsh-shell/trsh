@@ -556,7 +556,6 @@ dependencies = [
  "trsh-diag",
  "trsh-hir",
  "trsh-lexer",
- "trsh-syntax",
  "trsh-test-support",
 ]
 
@@ -568,6 +567,7 @@ dependencies = [
  "index_vec",
  "indoc",
  "proptest",
+ "tempfile",
  "trsh-diag",
  "trsh-syntax",
  "trsh-test-support",
@@ -618,6 +618,7 @@ name = "trsh-test-support"
 version = "0.1.0"
 dependencies = [
  "proptest",
+ "trsh-hir",
 ]
 
 [[package]]

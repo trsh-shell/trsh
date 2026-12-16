@@ -6,12 +6,11 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
-use super::{Lowerer, Role, SlotKind};
-use crate::Prelude;
+use super::source::Export;
+use super::{Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn};
-use crate::hir::{Access, Capture, CommandRes, DefKind, FileId, Namespace, ValueRes};
+use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
-use crate::prelude::PreludeName;
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
 pub(super) struct Unresolved {
@@ -28,6 +27,14 @@ impl Unresolved {
     }
 }
 
+/// The definition `value`, in a file's scope, is.
+fn top_level_def(value: ValueRes) -> DefId {
+    match value {
+        ValueRes::Def(def) => def,
+        ValueRes::Local(_) => unreachable!("a file's scope holds only its top-level definitions"),
+    }
+}
+
 /// A definition in the value namespace.
 enum ValueDef {
     Fn,
@@ -36,6 +43,15 @@ enum ValueDef {
 
 fn undefined(name: Ustr) -> Unresolved {
     Unresolved::new(LowerErrorKind::Undefined(name))
+}
+
+/// What a definition of `kind` is.
+fn what(kind: &DefKind) -> DefWhat {
+    match kind {
+        DefKind::Cmd(_) => DefWhat::Cmd,
+        DefKind::Fn(_) => DefWhat::Fn,
+        DefKind::Global => DefWhat::Global,
+    }
 }
 
 /// The names a block, a definition's parameters, a loop or a comprehension declares.
@@ -50,19 +66,50 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    /// The outermost scope: the prelude's definitions.
-    pub(super) fn prelude(prelude: &Prelude) -> Scope {
+    /// A scope of what a file exports.
+    pub(super) fn of(exports: &[Export]) -> Scope {
         let mut scope = Scope::default();
-        for PreludeName {
+        for &Export {
             namespace,
             name,
             def,
-        } in prelude.names()
+        } in exports
         {
             let shadows = scope.define(namespace, name, def);
-            assert!(!shadows, "the prelude defines `{name}` once");
+            assert!(!shadows, "a file exports `{name}` once");
         }
         scope
+    }
+
+    /// What a file's scope, holding its top-level definitions, exports: each of them, in
+    /// order.
+    pub(super) fn exports(&self) -> Box<[Export]> {
+        let values = self.values.iter().map(|(&name, &value)| Export {
+            namespace: Namespace::Value,
+            name,
+            def: top_level_def(value),
+        });
+        let commands = self.commands.iter().map(|(&name, &def)| Export {
+            namespace: Namespace::Command,
+            name,
+            def,
+        });
+        let mut exports: Vec<Export> = values.chain(commands).collect();
+        exports.sort_by_key(|export| export.def);
+        exports.into()
+    }
+
+    /// The top-level definition `name` names in `namespace`, in a file's scope.
+    pub(super) fn top_level(&self, namespace: Namespace, name: Ustr) -> Option<DefId> {
+        match namespace {
+            Namespace::Value => self.values.get(&name).copied().map(top_level_def),
+            Namespace::Command => self.commands.get(&name).copied(),
+        }
+    }
+
+    /// Takes the command `name` out of the scope, returning it.
+    pub(super) fn remove_command(&mut self, name: Ustr) -> Option<DefId> {
+        self.commands.remove(&name)
     }
 
     /// Records the block's definitions, `defs`, to be reached in order.
@@ -227,11 +274,9 @@ impl Lowerer<'_> {
             .rev()
             .filter_map(|scope| scope.unreached.clone())
             .find_map(|unreached| {
-                self.defs[unreached].iter().find(|slot| {
-                    slot.name == Ok(name)
-                        && slot.duplicate.is_none()
-                        && slot.kind.namespace() == namespace
-                })
+                self.defs[unreached]
+                    .iter()
+                    .find(|slot| slot.scoped_name() == Some((namespace, name)))
             })?;
         Some(Unresolved {
             kind: LowerErrorKind::DefinedBelow {
@@ -256,25 +301,21 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `def` is a global, which `set` can change: declared `extern … let`
-    /// in the file being lowered, or in the prelude around it.
+    /// Whether `def` is a global, which `set` can change: declared `extern … let`.
     fn is_global(&self, def: DefId) -> bool {
         self.def_what(def) == DefWhat::Global
     }
 
-    /// What `def` is: a definition of the file being lowered, or of the prelude around it.
-    fn def_what(&self, def: DefId) -> DefWhat {
-        match (self.role, def.file) {
-            (Role::Script(_), FileId::Script) | (Role::Prelude, FileId::Prelude) => {
-                self.defs[def.local].kind.what()
-            }
-            (Role::Script(prelude), FileId::Prelude) => match prelude.def(def.local).kind {
-                DefKind::Cmd(_) => DefWhat::Cmd,
-                DefKind::Fn(_) => DefWhat::Fn,
-                DefKind::Global => DefWhat::Global,
-            },
-            (Role::Prelude, FileId::Script) => unreachable!("the prelude is in no script's scope"),
+    /// What `def` is: a definition of the file being lowered, or of one lowered before it.
+    pub(super) fn def_what(&self, def: DefId) -> DefWhat {
+        if def.file == self.id {
+            return self.defs[def.local].kind.what();
         }
+        assert!(
+            def.file < self.id,
+            "a file only sees files lowered before it"
+        );
+        what(&self.files[def.file].file.defs[def.local].kind)
     }
 
     /// Whether setting a variable declared in `declared_in`, or outside every definition if

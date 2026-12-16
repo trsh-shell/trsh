@@ -1,14 +1,22 @@
 //! Only a script with no errors is valid.
 
+use std::path::Path;
+
 use indoc::indoc;
 use trsh_eval::validate;
-use trsh_hir::{FileId, Lowered, Prelude};
-use trsh_syntax::SyntaxTree;
-use trsh_test_support::DocExample;
+use trsh_hir::Lowered;
+use trsh_test_support::{DocExample, MemoryFs};
 
 fn lower(src: &str) -> Lowered {
-    let tree = SyntaxTree::parse(src).expect("the source fits");
-    trsh_hir::lower(&Prelude::new(), &tree)
+    lower_with_lib(src, "")
+}
+
+/// Lowers `src` as the script, with `lib` beside it as `lib.trsh`.
+fn lower_with_lib(src: &str, lib: &str) -> Lowered {
+    let root = "/script/main.trsh";
+    let fs = MemoryFs::new(&[(root, src), ("/script/lib.trsh", lib)]);
+    let loaded = trsh_hir::load(&fs, Path::new(root)).expect("the script is there");
+    trsh_hir::lower(&loaded)
 }
 
 #[test]
@@ -16,7 +24,7 @@ fn a_script_with_no_errors_is_valid() {
     let lowered = lower(&DocExample::OVERVIEW.script());
     let valid = validate(&lowered).expect("the script has no errors");
     assert_eq!(valid.main(), lowered.main.unwrap());
-    assert_eq!(valid.main().file, FileId::Script);
+    assert_eq!(valid.main().file, lowered.root);
 }
 
 #[test]
@@ -47,4 +55,20 @@ fn a_script_with_no_main_is_not_valid() {
     "});
     let error = validate(&lowered).expect_err("the script has no `cmd main`");
     assert_eq!(lowered.main, Err(error));
+}
+
+#[test]
+fn a_script_with_an_error_in_a_sourced_file_is_not_valid() {
+    let script = indoc! {"
+        source ./lib.trsh
+        cmd main
+            greet
+    "};
+    let lib = indoc! {"
+        cmd greet
+            echo $nope
+    "};
+    let lowered = lower_with_lib(script, lib);
+    let error = validate(&lowered).expect_err("`nope` is undefined in lib.trsh");
+    assert_eq!(Some(error), lowered.tainted_by_errors);
 }

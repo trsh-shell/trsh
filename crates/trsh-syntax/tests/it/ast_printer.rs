@@ -101,6 +101,7 @@ impl<'t> Printer<'t> {
         match node.kind() {
             NodeKind::Error | NodeKind::Missing => return None,
             NodeKind::SourceFile => self.source_file(view(node)),
+            NodeKind::SourceStmt => self.source_stmt(view(node)),
             NodeKind::Block => self.block(view(node)),
             NodeKind::LetStmt
             | NodeKind::SetStmt
@@ -315,12 +316,25 @@ impl<'t> Printer<'t> {
 
     fn item(&mut self, item: ast::Item<'t>) {
         match item {
-            ast::Item::Cmd(def) => self.cmd_def(def),
-            ast::Item::Fn(def) => self.fn_def(def),
-            ast::Item::ExternCmd(decl) => self.extern_cmd(decl),
-            ast::Item::ExternFn(decl) => self.extern_fn(decl),
-            ast::Item::ExternLet(decl) => self.extern_let(decl),
+            ast::Item::Source(stmt) => self.source_stmt(stmt),
+            ast::Item::Definition(definition) => self.definition(definition),
         }
+    }
+
+    fn definition(&mut self, definition: ast::Definition<'t>) {
+        match definition {
+            ast::Definition::Cmd(def) => self.cmd_def(def),
+            ast::Definition::Fn(def) => self.fn_def(def),
+            ast::Definition::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::Definition::ExternFn(decl) => self.extern_fn(decl),
+            ast::Definition::ExternLet(decl) => self.extern_let(decl),
+        }
+    }
+
+    fn source_stmt(&mut self, stmt: ast::SourceStmt<'t>) {
+        self.node(stmt, "SourceStmt", |p| {
+            p.required("path", stmt.path(), Self::word);
+        });
     }
 
     fn block(&mut self, block: ast::Block<'t>) {
