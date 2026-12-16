@@ -1,7 +1,8 @@
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, Code, Command, CommandId, CommandLine, CommandRes, HeadTarget, Word, WordPart,
+    Abi, Arg, ArgId, Code, Command, CommandId, CommandLine, CommandRes, ExprId, HeadTarget, Word,
+    WordPart,
 };
 
 use crate::error::RuntimeError;
@@ -78,35 +79,45 @@ impl<'hir> Interp<'hir> {
         Ok(words)
     }
 
-    /// A word's text: its bare text, its strings with each value formatted as text, and its
-    /// unquoted `$` parts, each of which must be a string.
+    /// A word's text. A word that is only a `$` part must be a string; anywhere else, as in
+    /// `file${n}.txt` or inside quotes, a value is formatted as text.
     async fn eval_word(
         &self,
         cx: BodyCx<'_, 'hir>,
         word: &'hir Word,
     ) -> Result<Rc<str>, RuntimeError> {
+        if let [WordPart::Expr(expr)] = &*word.parts {
+            return self.eval_bare_arg(cx, *expr).await;
+        }
         let mut text = String::new();
         for part in &word.parts {
             match part {
                 WordPart::Bare(bare) => text.push_str(bare),
                 WordPart::String(parts) => self.push_string(cx, parts, &mut text).await?,
-                WordPart::Expr(expr) => match self.eval_expr(cx, *expr).await? {
-                    Value::Str(part) => text.push_str(&part),
-                    value @ (Value::Num(_)
-                    | Value::Bool(_)
-                    | Value::Null
-                    | Value::List(_)
-                    | Value::Map(_)
-                    | Value::Bytes(_)) => {
-                        return Err(RuntimeError::arg_not_string(
-                            value.kind(),
-                            cx.expr_span(*expr),
-                        ));
-                    }
-                },
+                WordPart::Expr(expr) => self.push_text(cx, *expr, &mut text).await?,
                 WordPart::Err(error) => no_error(*error),
             }
         }
         Ok(text.into())
+    }
+
+    /// A `$x` argument on its own, which must be a string.
+    async fn eval_bare_arg(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+    ) -> Result<Rc<str>, RuntimeError> {
+        match self.eval_expr(cx, expr).await? {
+            Value::Str(text) => Ok(text),
+            value @ (Value::Num(_)
+            | Value::Bool(_)
+            | Value::Null
+            | Value::List(_)
+            | Value::Map(_)
+            | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(
+                value.kind(),
+                cx.expr_span(expr),
+            )),
+        }
     }
 }

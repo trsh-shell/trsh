@@ -56,16 +56,25 @@ impl<'hir> Interp<'hir> {
         for part in parts {
             match part {
                 StringPart::Text(part) => text.push_str(part),
-                StringPart::Expr(expr) => {
-                    let value = self.eval_expr(cx, *expr).await?;
-                    let formatted = value
-                        .to_text()
-                        .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
-                    text.push_str(&formatted);
-                }
+                StringPart::Expr(expr) => self.push_text(cx, *expr, text).await?,
                 StringPart::Err(error) => no_error(*error),
             }
         }
+        Ok(())
+    }
+
+    /// Pushes an expression's value onto `text`, formatted as text.
+    pub(crate) async fn push_text(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+        text: &mut String,
+    ) -> Result<(), RuntimeError> {
+        let value = self.eval_expr(cx, expr).await?;
+        let formatted = value
+            .to_text()
+            .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
+        text.push_str(&formatted);
         Ok(())
     }
 

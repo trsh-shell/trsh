@@ -134,7 +134,7 @@ fn a_repeated_key_keeps_its_place_and_its_last_value() {
 }
 
 #[test]
-fn an_unquoted_number_is_an_error() {
+fn a_bare_number_is_an_error() {
     check(
         indoc! {"
             let n = 3
@@ -144,55 +144,56 @@ fn an_unquoted_number_is_an_error() {
         "},
         &expect![[r"
             before
-            runtime error 48..50 `$n`: an unquoted `$` in a command's argument must be a string, not a number: quote it to format it as text
+            runtime error 48..50 `$n`: a `$` argument on its own must be a string, not a number: quote it to format it as text
         "]],
     );
 }
 
 #[test]
-fn an_unquoted_list_is_an_error() {
+fn a_bare_list_is_an_error() {
     check(
         indoc! {"
             let files = ['a', 'b']
             echo $files
         "},
         &expect![[r"
-            runtime error 45..51 `$files`: an unquoted `$` in a command's argument must be a string, not a list: spread a list with `...`, or quote it to format it as text
+            runtime error 45..51 `$files`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
         "]],
     );
 }
 
 #[test]
-fn an_unquoted_value_of_each_kind_is_an_error() {
+fn a_bare_value_of_each_kind_is_an_error() {
     let mut out = String::new();
     for value in ["2.5", "true", "null", "{a: 1}", "[]"] {
         let src = in_main(&format!("let v = {value}\necho $v\n"));
         let mut stdout = Vec::new();
         let error = run_to(&src, &mut stdout)
             .expect("the script is valid")
-            .expect_err("an unquoted `$v` must be a string");
+            .expect_err("a bare `$v` must be a string");
         assert_eq!(stdout, b"");
         writeln!(out, "{value}: {}", print_error(&src, &error)).unwrap();
     }
     expect![[r"
-        2.5: runtime error 34..36 `$v`: an unquoted `$` in a command's argument must be a string, not a number: quote it to format it as text
-        true: runtime error 35..37 `$v`: an unquoted `$` in a command's argument must be a string, not a bool: quote it to format it as text
-        null: runtime error 35..37 `$v`: an unquoted `$` in a command's argument must be a string, not null: quote it to format it as text
-        {a: 1}: runtime error 37..39 `$v`: an unquoted `$` in a command's argument must be a string, not a map: quote it to format it as text
-        []: runtime error 33..35 `$v`: an unquoted `$` in a command's argument must be a string, not a list: spread a list with `...`, or quote it to format it as text
+        2.5: runtime error 34..36 `$v`: a `$` argument on its own must be a string, not a number: quote it to format it as text
+        true: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not a bool: quote it to format it as text
+        null: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not null: quote it to format it as text
+        {a: 1}: runtime error 37..39 `$v`: a `$` argument on its own must be a string, not a map: quote it to format it as text
+        []: runtime error 33..35 `$v`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
     "]].assert_eq(&out);
 }
 
 #[test]
-fn an_unquoted_number_inside_a_word_is_an_error() {
+fn a_value_inside_a_longer_word_formats_as_text() {
     check(
         indoc! {"
             let n = 3
-            echo file${n}.txt
+            let xs = ['a', 1]
+            echo file${n}.txt $n.txt x$xs ${n}${n}
         "},
-        &expect![[r"
-            runtime error 38..39 `n`: an unquoted `$` in a command's argument must be a string, not a number: quote it to format it as text
-        "]],
+        &expect![[r#"
+            file3.txt 3.txt x["a", 1] 33
+        "#]],
     );
 }
 

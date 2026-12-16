@@ -21,7 +21,7 @@ pub struct Span {
 
 #[derive(Debug)]
 pub enum RuntimeErrorKind {
-    /// An unquoted `$` part of a command's argument that is not a string.
+    /// A command's argument that is only a `$` part, whose value is not a string.
     ArgNotString(ValueKind),
     /// Writing a command's output failed.
     Write(io::Error),
@@ -57,10 +57,7 @@ impl fmt::Display for RuntimeErrorKind {
 }
 
 fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
-    write!(
-        f,
-        "an unquoted `$` in a command's argument must be a string, not {found}"
-    )?;
+    write!(f, "a `$` argument on its own must be a string, not {found}")?;
     match found {
         ValueKind::List => {
             f.write_str(": spread a list with `...`, or quote it to format it as text")
