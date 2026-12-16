@@ -6,9 +6,10 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
+use super::source::Export;
 use super::{Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn};
-use crate::hir::{Access, Capture, CommandRes, DefKind, File, Namespace, ValueRes};
+use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
@@ -26,6 +27,14 @@ impl Unresolved {
     }
 }
 
+/// The definition `value`, in a file's scope, is.
+fn top_level_def(value: ValueRes) -> DefId {
+    match value {
+        ValueRes::Def(def) => def,
+        ValueRes::Local(_) => unreachable!("a file's scope holds only its top-level definitions"),
+    }
+}
+
 /// A definition in the value namespace.
 enum ValueDef {
     Fn,
@@ -34,31 +43,6 @@ enum ValueDef {
 
 fn undefined(name: Ustr) -> Unresolved {
     Unresolved::new(LowerErrorKind::Undefined(name))
-}
-
-/// A top-level definition of a file lowered before the one being lowered.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct TopLevelName {
-    pub(super) namespace: Namespace,
-    pub(super) name: Ustr,
-    pub(super) def: DefId,
-    pub(super) what: DefWhat,
-}
-
-/// The top-level definitions of `file` that are in scope where it is sourced: each named
-/// one, but duplicates.
-pub(super) fn top_level_names(file: &File) -> impl Iterator<Item = TopLevelName> + '_ {
-    file.defs.iter_enumerated().filter_map(|(local, def)| {
-        if def.parent.is_some() || def.duplicate.is_some() {
-            return None;
-        }
-        Some(TopLevelName {
-            namespace: def.kind.namespace(),
-            name: def.name.ok()?,
-            def: file.def_id(local),
-            what: what(&def.kind),
-        })
-    })
 }
 
 /// What a definition of `kind` is.
@@ -82,20 +66,50 @@ pub(super) struct Scope {
 }
 
 impl Scope {
-    /// A scope around a file's own: the top-level definitions of `file`.
-    pub(super) fn file(file: &File) -> Scope {
+    /// A scope of what a file exports.
+    pub(super) fn of(exports: &[Export]) -> Scope {
         let mut scope = Scope::default();
-        for TopLevelName {
+        for &Export {
             namespace,
             name,
             def,
-            ..
-        } in top_level_names(file)
+        } in exports
         {
             let shadows = scope.define(namespace, name, def);
-            assert!(!shadows, "a file defines `{name}` once at its top level");
+            assert!(!shadows, "a file exports `{name}` once");
         }
         scope
+    }
+
+    /// What a file's scope, holding its top-level definitions, exports: each of them, in
+    /// order.
+    pub(super) fn exports(&self) -> Box<[Export]> {
+        let values = self.values.iter().map(|(&name, &value)| Export {
+            namespace: Namespace::Value,
+            name,
+            def: top_level_def(value),
+        });
+        let commands = self.commands.iter().map(|(&name, &def)| Export {
+            namespace: Namespace::Command,
+            name,
+            def,
+        });
+        let mut exports: Vec<Export> = values.chain(commands).collect();
+        exports.sort_by_key(|export| export.def);
+        exports.into()
+    }
+
+    /// The top-level definition `name` names in `namespace`, in a file's scope.
+    pub(super) fn top_level(&self, namespace: Namespace, name: Ustr) -> Option<DefId> {
+        match namespace {
+            Namespace::Value => self.values.get(&name).copied().map(top_level_def),
+            Namespace::Command => self.commands.get(&name).copied(),
+        }
+    }
+
+    /// Takes the command `name` out of the scope, returning it.
+    pub(super) fn remove_command(&mut self, name: Ustr) -> Option<DefId> {
+        self.commands.remove(&name)
     }
 
     /// Records the block's definitions, `defs`, to be reached in order.
@@ -260,11 +274,9 @@ impl Lowerer<'_> {
             .rev()
             .filter_map(|scope| scope.unreached.clone())
             .find_map(|unreached| {
-                self.defs[unreached].iter().find(|slot| {
-                    slot.name == Ok(name)
-                        && slot.duplicate.is_none()
-                        && slot.kind.namespace() == namespace
-                })
+                self.defs[unreached]
+                    .iter()
+                    .find(|slot| slot.scoped_name() == Some((namespace, name)))
             })?;
         Some(Unresolved {
             kind: LowerErrorKind::DefinedBelow {
@@ -295,7 +307,7 @@ impl Lowerer<'_> {
     }
 
     /// What `def` is: a definition of the file being lowered, or of one lowered before it.
-    fn def_what(&self, def: DefId) -> DefWhat {
+    pub(super) fn def_what(&self, def: DefId) -> DefWhat {
         if def.file == self.id {
             return self.defs[def.local].kind.what();
         }

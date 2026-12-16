@@ -9,9 +9,10 @@ use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
+use super::scope::Scope;
 use super::stmt::name_text;
-use super::{DefSlot, Lowerer, SlotKind};
-use crate::error::{DefPlace, LowerErrorKind};
+use super::{DefSlot, Lowerer, SlotKind, TopLevel};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind};
 use crate::hir::{
     Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
@@ -76,39 +77,44 @@ impl<'t> Lowerer<'_> {
         start..self.defs.next_idx()
     }
 
-    /// Puts the file's definitions, `defs`, in its scope, the innermost: they are hoisted.
-    pub(super) fn hoist(&mut self, defs: Range<LocalDefId>) {
+    /// The scope of the file's definitions, `defs`: they are hoisted.
+    pub(super) fn hoist(&self, defs: Range<LocalDefId>) -> Scope {
+        let mut scope = Scope::default();
         for local in def_ids(defs) {
-            self.define(local);
+            if let Some((namespace, name)) = self.defs[local].scoped_name() {
+                let shadows = scope.define(namespace, name, self.def_id(local));
+                assert!(!shadows, "a file defines `{name}` once at its top level");
+            }
         }
+        scope
     }
 
-    /// The script's `cmd main`, which runs it, once its definitions are lowered. With none, a
-    /// top-level `cmd` whose name is an error may be it, and nothing more is reported;
-    /// otherwise a `fn main` is reported at its name, or, with neither, the script at its
-    /// start, the first place a reader looks.
-    pub(super) fn main(&mut self) -> Result<DefId, ErrorEmitted> {
+    /// The script's `cmd main`, which runs it, once its definitions, `top`, are lowered.
+    /// With none, a top-level `cmd` whose name is an error may be it, and nothing more is
+    /// reported; otherwise a `fn main` is reported at its name, or, with neither, the script
+    /// at its start, the first place a reader looks.
+    pub(super) fn main(&mut self, top: &TopLevel) -> Result<DefId, ErrorEmitted> {
         let main = ustr("main");
-        let mut unnamed_cmd = None;
-        let mut fn_main = None;
-        for (local, slot) in self.defs.iter_enumerated() {
-            if slot.parent.is_some() {
-                continue;
-            }
-            match (&slot.kind, slot.name) {
-                (SlotKind::Cmd { .. }, Ok(name)) if name == main => {
-                    return Ok(self.def_id(local));
-                }
-                (SlotKind::Cmd { .. }, Err(error)) => unnamed_cmd = unnamed_cmd.or(Some(error)),
-                (SlotKind::Fn, Ok(name)) if name == main => {
-                    fn_main = fn_main.or(Some(slot.name_range.clone()));
-                }
-                (SlotKind::Cmd { .. } | SlotKind::Fn | SlotKind::Global, _) => {}
-            }
+        if let Some(def) = top.scope.top_level(Namespace::Command, main) {
+            return Ok(def);
         }
+        let unnamed_cmd = def_ids(top.defs.clone()).find_map(|local| {
+            let slot = &self.defs[local];
+            match (&slot.kind, slot.name) {
+                (SlotKind::Cmd { .. }, Err(error)) => Some(error),
+                (SlotKind::Cmd { .. }, Ok(_)) | (SlotKind::Fn | SlotKind::Global, _) => None,
+            }
+        });
+        let fn_main = top
+            .scope
+            .top_level(Namespace::Value, main)
+            .filter(|&def| self.def_what(def) == DefWhat::Fn);
         Err(match (unnamed_cmd, fn_main) {
             (Some(error), _) => error,
-            (None, Some(range)) => self.report(LowerErrorKind::FnMain, range, None),
+            (None, Some(def)) => {
+                let range = self.defs[def.local].name_range.clone();
+                self.report(LowerErrorKind::FnMain, range, None)
+            }
             (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
         })
     }
@@ -169,14 +175,10 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// Puts `local` in scope, the innermost, shadowing anything of its name, unless it is a
-    /// duplicate, which never is.
+    /// Puts `local` in scope, the innermost, shadowing anything of its name, unless it has
+    /// no name to be in scope under.
     fn define(&mut self, local: LocalDefId) {
-        let slot = &self.defs[local];
-        if let Ok(name) = slot.name
-            && slot.duplicate.is_none()
-        {
-            let namespace = slot.kind.namespace();
+        if let Some((namespace, name)) = self.defs[local].scoped_name() {
             let def = self.def_id(local);
             self.top_scope().define(namespace, name, def);
         }

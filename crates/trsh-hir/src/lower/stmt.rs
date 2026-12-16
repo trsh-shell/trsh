@@ -7,19 +7,21 @@ use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
 use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
-use super::Lowerer;
 use super::def::def_ids;
+use super::source::Exports;
+use super::{Lowerer, TopLevel};
 use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, FileId, LocalDefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
     /// The file's definitions, in a scope of their own that they are hoisted into, inside the
-    /// scope of what its `source` lines, which read `sources`, bring in.
+    /// scope of what its `source` lines, which read `sources`, bring in from `exports`.
     pub(super) fn lower_items(
         &mut self,
         items: Many<'t, ast::Item<'t>>,
         sources: &[Result<FileId, ErrorEmitted>],
-    ) {
+        exports: &Exports,
+    ) -> TopLevel {
         let lines: Vec<_> = items.clone().filter_map(item_source).collect();
         assert_eq!(
             lines.len(),
@@ -28,19 +30,21 @@ impl<'t> Lowerer<'_> {
         );
         let definitions = items.filter_map(item_definition);
         let defs = self.alloc_defs(definitions.clone());
-        let brought_in = self.sourced_scope(lines.into_iter().zip(sources), defs.clone());
-        self.with_scope_of(brought_in, |l| {
-            l.with_scope(|l| l.lower_top_level(definitions, defs));
+        let own = self.hoist(defs.clone());
+        let brought_in = self.sourced_scope(lines.into_iter().zip(sources), exports, &own);
+        let (scope, _) = self.with_scope_of(brought_in, |l| {
+            let ((), own) = l.with_scope_of(own, |l| l.lower_top_level(definitions, defs.clone()));
+            own
         });
+        TopLevel { defs, scope }
     }
 
-    /// The file's `definitions`, allocated as `defs`, hoisted into the innermost scope.
+    /// The file's `definitions`, allocated as `defs`.
     fn lower_top_level(
         &mut self,
         definitions: impl Iterator<Item = ast::Definition<'t>>,
         defs: Range<LocalDefId>,
     ) {
-        self.hoist(defs.clone());
         let mut defs = def_ids(defs);
         for item in definitions {
             let local = defs.next().expect("each item is allocated");

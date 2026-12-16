@@ -52,27 +52,31 @@ use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
 
 use scope::Scope;
+use source::Exports;
 
 /// Lowers each of a script's files, in order, each in scope of the prelude's definitions and
 /// those its `source` lines bring in. Never fails: broken code lowers to error values, built
 /// from the diagnostics of the phases before.
 pub fn lower(loaded: &Loaded) -> Lowered {
     let mut files: IndexVec<FileId, LoweredFile> = IndexVec::new();
+    let mut exports = Exports::new();
     let mut main = None;
     for (id, file) in loaded.files.iter_enumerated() {
         let role = Role::of(loaded, id);
         let scopes = match role {
             Role::Prelude => Vec::new(),
-            Role::Root | Role::Sourced => vec![Scope::file(&files[loaded.prelude].file)],
+            Role::Root | Role::Sourced => vec![Scope::of(&exports[loaded.prelude])],
         };
         let mut lowerer = Lowerer::new(&files, id, scopes);
-        lowerer.lower_items(source_file(&file.tree).items(), &file.sources);
+        let items = source_file(&file.tree).items();
+        let mut top = lowerer.lower_items(items, &file.sources, &exports);
         match role {
             Role::Prelude => {}
-            Role::Root => main = Some(lowerer.main()),
-            Role::Sourced => lowerer.reject_main(),
+            Role::Root => main = Some(lowerer.main(&top)),
+            Role::Sourced => lowerer.reject_main(&mut top.scope),
         }
         let file_lowered = lowerer.finish();
+        exports.push(top.scope.exports());
         if let Role::Prelude = role {
             prelude::assert_clean(&file.tree, &file_lowered);
         }
@@ -94,6 +98,13 @@ pub fn lower(loaded: &Loaded) -> Lowered {
 
 fn source_file(tree: &SyntaxTree) -> ast::SourceFile<'_> {
     ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile")
+}
+
+/// A file's top-level definitions, lowered: allocated as `defs`, and in `scope` but for
+/// those with no name to be in scope under.
+struct TopLevel {
+    defs: Range<LocalDefId>,
+    scope: Scope,
 }
 
 /// What a file is lowered as.
@@ -270,17 +281,18 @@ impl<'t, 'p> Lowerer<'p> {
 
     /// Runs `f` with a new scope on top, popped after.
     fn with_scope<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
-        self.with_scope_of(Scope::default(), f)
+        let (result, _) = self.with_scope_of(Scope::default(), f);
+        result
     }
 
-    /// Runs `f` with `scope` on top, popped after.
-    fn with_scope_of<R>(&mut self, scope: Scope, f: impl FnOnce(&mut Self) -> R) -> R {
+    /// Runs `f` with `scope` on top, then pops it and returns it with `f`'s result.
+    fn with_scope_of<R>(&mut self, scope: Scope, f: impl FnOnce(&mut Self) -> R) -> (R, Scope) {
         self.scopes.push(scope);
         let depth = self.scopes.len();
         let result = f(self);
         assert_eq!(self.scopes.len(), depth, "inner scopes are popped");
-        self.scopes.pop();
-        result
+        let scope = self.scopes.pop().expect("the scope is on top");
+        (result, scope)
     }
 
     /// Runs `f` lowering a new body, which `f` returns the kind of.
@@ -469,6 +481,15 @@ fn alloc<'a, I: Idx, T>(
 }
 
 impl DefSlot {
+    /// The namespace and name it is in scope under: none for a definition with no name or a
+    /// duplicate.
+    fn scoped_name(&self) -> Option<(Namespace, Ustr)> {
+        match (self.name, self.duplicate) {
+            (Ok(name), None) => Some((self.kind.namespace(), name)),
+            (Err(_), _) | (Ok(_), Some(_)) => None,
+        }
+    }
+
     fn finish(self, children: Vec<DefId>) -> Def {
         let (kind, body) = self
             .lowered

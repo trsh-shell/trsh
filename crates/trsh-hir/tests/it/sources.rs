@@ -396,7 +396,7 @@ fn a_sourced_file_must_not_define_main() {
         ],
         &expect![[r"
             == f1 /script/lib.trsh
-            cmd <error>@d0
+            cmd main@d0
                 echo@prelude lib
             fn main@d1()
                 return 1
