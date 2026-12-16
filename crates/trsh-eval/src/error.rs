@@ -85,6 +85,10 @@ pub enum RuntimeErrorKind {
     SliceBackwards { start: usize, end: usize },
     /// A map's key that it does not have.
     MissingKey(Rc<str>),
+    /// A call that would nest deeper than the limit, the `usize`.
+    CallsTooDeep(usize),
+    /// `len` of a value that has no length: not a string, a list or a map.
+    NoLength(ValueKind),
     /// `in` a string or a map, looking for something that is not a string.
     NeedleNotString {
         haystack: ValueKind,
@@ -170,6 +174,12 @@ impl fmt::Display for RuntimeErrorKind {
                 write!(f, "`{op}` overflows: an int must fit in 64 bits")
             }
             RuntimeErrorKind::ConditionNotBool(found) => write_condition_not_bool(f, *found),
+            RuntimeErrorKind::CallsTooDeep(limit) => {
+                write!(f, "calls must not nest more than {limit} deep")
+            }
+            RuntimeErrorKind::NoLength(found) => {
+                write!(f, "`len` must take a string, a list or a map, not {found}")
+            }
             RuntimeErrorKind::NotIterable(found) => {
                 write!(f, "`for` must run over a list or a map, not {found}")
             }
@@ -377,7 +387,9 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::SliceBoundOutOfRange { .. }
             | RuntimeErrorKind::SliceInsideChar { .. }
             | RuntimeErrorKind::SliceBackwards { .. }
-            | RuntimeErrorKind::MissingKey(_) => None,
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_) => None,
         }
     }
 }

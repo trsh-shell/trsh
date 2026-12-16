@@ -8,12 +8,14 @@
 //! map and bytes. Functions are not values.
 //!
 //! The interpreter is async, on a single-threaded runtime, so nothing it holds needs to be
-//! `Send`. Each call of a definition gets a frame for the variables declared in it.
+//! `Send`. Each call of a definition gets a frame for the variables declared in it, linked to
+//! the frame of the call of the definition around it, whose variables it reads.
 
 mod access;
 mod arith;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod builtin;
+mod call;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod command;
 mod error;
@@ -25,6 +27,7 @@ mod iter;
 mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
+mod stack;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod stmt;
 mod validate;

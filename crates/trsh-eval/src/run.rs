@@ -1,7 +1,7 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
+    Binding, BindingId, Block, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
     DefKind, ExprId, File, FileId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
@@ -10,6 +10,7 @@ use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::stmt::Flow;
 use crate::validate::Valid;
+use crate::value::Value;
 
 /// Where a script's output goes.
 pub struct Io<'io> {
@@ -37,7 +38,7 @@ pub(crate) struct BodyCx<'a, 'hir> {
     pub(crate) body: &'hir Body,
     pub(crate) file: FileId,
     source: &'hir BodySourceMap,
-    pub(crate) frame: &'a Frame,
+    pub(crate) frame: &'a Frame<'a>,
 }
 
 impl BodyCx<'_, '_> {
@@ -75,28 +76,39 @@ impl<'hir> Interp<'hir> {
         if !signature.params.is_empty() {
             todo!("`cmd main` with parameters");
         }
-        let frame = Frame::new(main);
-        self.run_def_block(main, &frame, io).await
-    }
-
-    /// Runs the block of `def`, a `cmd` or `fn` defined in its file, in `frame`.
-    async fn run_def_block(
-        &self,
-        def: DefId,
-        frame: &Frame,
-        io: &mut Io<'_>,
-    ) -> Result<(), RuntimeError> {
-        let cx = self.body_cx(def.file, self.def(def).body, frame);
-        match self.code(def) {
-            Code::Block(block) => match self.exec_block(cx, valid(block.as_ref()), io).await? {
-                Flow::Next => Ok(()),
-                Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
-            },
-            Code::Extern(_) => panic!("an `extern` declaration has no block to run"),
+        let frame = Frame::main(main);
+        let cx = self.def_cx(main, &frame);
+        match self.code(main) {
+            Code::Block(block) => {
+                let _value = self.run_block(cx, valid(block.as_ref()), io).await?;
+                Ok(())
+            }
+            Code::Extern(_) => panic!("`cmd main` is defined in the script"),
         }
     }
 
-    fn body_cx<'a>(&self, file: FileId, body: BodyId, frame: &'a Frame) -> BodyCx<'a, 'hir> {
+    /// Runs `block`, a definition's, in the frame of a call of it, to its end or a `return`:
+    /// gives the value returned, or `null` if none is.
+    pub(crate) async fn run_block(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        block: &'hir Block,
+        io: &mut Io<'_>,
+    ) -> Result<Value, RuntimeError> {
+        match self.exec_block(cx, block, io).await? {
+            Flow::Next => Ok(Value::Null),
+            Flow::Return(value) => Ok(value),
+            Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+        }
+    }
+
+    /// The body of `def`, run in `frame`, a frame of a call of it.
+    pub(crate) fn def_cx<'a>(&self, def: DefId, frame: &'a Frame<'a>) -> BodyCx<'a, 'hir> {
+        assert_eq!(frame.def(), def, "a definition runs in a frame of its own");
+        self.body_cx(def.file, self.def(def).body, frame)
+    }
+
+    fn body_cx<'a>(&self, file: FileId, body: BodyId, frame: &'a Frame<'a>) -> BodyCx<'a, 'hir> {
         BodyCx {
             body: &self.hir(file).bodies[body],
             file,
@@ -126,14 +138,10 @@ impl<'hir> Interp<'hir> {
         &self.hir(file).bindings[binding]
     }
 
-    /// The frame that holds `binding`, a variable of the code `cx` runs.
-    pub(crate) fn frame_of<'a>(&self, cx: BodyCx<'a, 'hir>, binding: BindingId) -> &'a Frame {
-        assert_eq!(
-            self.binding(cx.file, binding).def,
-            cx.frame.def(),
-            "a variable is one of the running definition's own, until calls of nested ones"
-        );
-        cx.frame
+    /// The frame that holds `binding`, a variable that the code `cx` runs reads or sets: its
+    /// own frame, or for a variable declared around it, the frame its static link leads to.
+    pub(crate) fn frame_of<'a>(&self, cx: BodyCx<'a, 'hir>, binding: BindingId) -> &'a Frame<'a> {
+        cx.frame.enclosing(self.binding(cx.file, binding).def)
     }
 }
 

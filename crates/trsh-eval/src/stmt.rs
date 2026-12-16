@@ -15,13 +15,16 @@ use crate::value::Value;
 pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<Flow, RuntimeError>> + 'a>>;
 
 /// Where running goes after a statement or a block.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Flow {
     /// On to the next statement.
     Next,
     /// Out of the statements around, up to the innermost loop, which the jump leaves or
     /// restarts.
     Jump(Jump),
+    /// Out of the statements and loops around, up to the call that runs them, which gives the
+    /// value.
+    Return(Value),
 }
 
 impl<'hir> Interp<'hir> {
@@ -43,7 +46,7 @@ impl<'hir> Interp<'hir> {
         for &stmt in &block.stmts {
             match self.exec_stmt(cx, stmt, io).await? {
                 Flow::Next => {}
-                jump @ Flow::Jump(_) => return Ok(jump),
+                flow @ (Flow::Jump(_) | Flow::Return(_)) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -57,11 +60,13 @@ impl<'hir> Interp<'hir> {
     ) -> Result<Flow, RuntimeError> {
         match &cx.body.stmts[stmt] {
             Stmt::Let { binding, value } => {
-                self.exec_let(cx, *valid(binding.as_ref()), *value).await?;
+                self.exec_let(cx, *valid(binding.as_ref()), *value, io)
+                    .await?;
                 Ok(Flow::Next)
             }
             Stmt::Set { place, value } => {
-                self.exec_set(cx, *valid(place.as_ref()), *value).await?;
+                self.exec_set(cx, *valid(place.as_ref()), *value, io)
+                    .await?;
                 Ok(Flow::Next)
             }
             Stmt::Command(line) => {
@@ -69,7 +74,10 @@ impl<'hir> Interp<'hir> {
                 Ok(Flow::Next)
             }
             Stmt::Def(_) => Ok(Flow::Next),
-            Stmt::Expr(_) => todo!("an expression statement"),
+            Stmt::Expr(expr) => {
+                let _discarded = self.eval_expr(cx, *expr, io).await?;
+                Ok(Flow::Next)
+            }
             Stmt::If {
                 branches,
                 else_block,
@@ -87,7 +95,7 @@ impl<'hir> Interp<'hir> {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::Return(_) => todo!("`return`"),
+            Stmt::Return(value) => self.exec_return(cx, *value, io).await,
             Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
             Stmt::Default(_) => todo!("a `default` block"),
         }
@@ -102,7 +110,7 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         for Branch { condition, block } in branches {
-            if self.eval_condition(cx, *condition).await? {
+            if self.eval_condition(cx, *condition, io).await? {
                 return self.exec_block(cx, valid(block.as_ref()), io).await;
             }
         }
@@ -121,7 +129,7 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        let value = self.eval_expr(cx, iterable).await?;
+        let value = self.eval_expr(cx, iterable, io).await?;
         let items = iter::for_iter(&value)
             .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
         for item in items {
@@ -141,7 +149,7 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        while self.eval_condition(cx, condition).await? {
+        while self.eval_condition(cx, condition, io).await? {
             if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
                 return Ok(flow);
             }
@@ -149,19 +157,34 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
+    /// `return`, with the value of `value`, or `null` if there is none.
+    async fn exec_return(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        value: Option<ExprId>,
+        io: &mut Io<'_>,
+    ) -> Result<Flow, RuntimeError> {
+        let value = match value {
+            Some(value) => self.eval_expr(cx, value, io).await?,
+            None => Value::Null,
+        };
+        Ok(Flow::Return(value))
+    }
+
     async fn exec_let(
         &self,
         cx: BodyCx<'_, 'hir>,
         binding: BindingId,
         value: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let value = self.eval_expr(cx, value).await?;
+        let value = self.eval_expr(cx, value, io).await?;
         self.declare(cx, binding, value);
         Ok(())
     }
 
     /// Declares `binding`, a variable of the definition `cx` runs, as `value`.
-    fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
+    pub(crate) fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
         assert_eq!(
             self.binding(cx.file, binding).def,
             cx.frame.def(),
@@ -177,9 +200,10 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
         value: ExprId,
+        io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let value = self.eval_expr(cx, value).await?;
-        let (root, path) = self.eval_place(cx, place).await?;
+        let value = self.eval_expr(cx, value, io).await?;
+        let (root, path) = self.eval_place(cx, place, io).await?;
         match root {
             PlaceRoot::Local(binding) => self
                 .frame_of(cx, binding)
@@ -196,6 +220,7 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
+        io: &mut Io<'_>,
     ) -> Result<(PlaceRoot, Vec<Projection>), RuntimeError> {
         let mut outward = Vec::new();
         let mut current = place;
@@ -212,7 +237,7 @@ impl<'hir> Interp<'hir> {
         outward.reverse();
         let mut path = Vec::with_capacity(outward.len());
         for place in outward {
-            path.push(self.eval_projection(cx, place).await?);
+            path.push(self.eval_projection(cx, place, io).await?);
         }
         Ok((root, path))
     }
@@ -222,6 +247,7 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
+        io: &mut Io<'_>,
     ) -> Result<Projection, RuntimeError> {
         match cx.body.places[place] {
             Place::Field { base, field } => Ok(Projection {
@@ -230,7 +256,7 @@ impl<'hir> Interp<'hir> {
                 key_span: cx.place_span(place),
             }),
             Place::Index { base, index } => Ok(Projection {
-                key: Key::Index(self.eval_expr(cx, index).await?),
+                key: Key::Index(self.eval_expr(cx, index, io).await?),
                 base: cx.place_span(base),
                 key_span: cx.expr_span(index),
             }),
@@ -247,6 +273,7 @@ fn after_pass(flow: Flow) -> ControlFlow<Flow> {
     match flow {
         Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),
         Flow::Jump(Jump::Break) => ControlFlow::Break(Flow::Next),
+        flow @ Flow::Return(_) => ControlFlow::Break(flow),
     }
 }
 
