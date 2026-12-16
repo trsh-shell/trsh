@@ -18,7 +18,7 @@ use crate::value::Value;
 pub(crate) const MAX_CALL_DEPTH: usize = 1000;
 
 /// An argument's value, and the expression it is the value of.
-struct Passed {
+struct ArgValue {
     value: Value,
     expr: ExprId,
 }
@@ -41,7 +41,7 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
         let params = self.params(callee);
-        let passed = self.eval_call_args(cx, call, params, args, io).await?;
+        let arg_values = self.eval_call_args(cx, call, params, args, io).await?;
         let depth = cx.frame.depth() + 1;
         if depth > MAX_CALL_DEPTH {
             let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
@@ -53,7 +53,7 @@ impl<'hir> Interp<'hir> {
             .map(|parent| cx.frame.enclosing(parent));
         let frame = Frame::call(callee, link, depth);
         let callee_cx = self.def_cx(callee, &frame);
-        let bound = self.bind_params(callee_cx, params, passed, io).await?;
+        let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
         match self.code(callee) {
             Code::Block(block) => self.run_block(callee_cx, valid(block.as_ref()), io).await,
             Code::Extern(abi) => match valid(abi.as_ref()) {
@@ -79,8 +79,9 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<IndexVec<ParamIdx, Option<Passed>>, RuntimeError> {
-        let mut passed: IndexVec<ParamIdx, Option<Passed>> = params.iter().map(|_| None).collect();
+    ) -> Result<IndexVec<ParamIdx, Option<ArgValue>>, RuntimeError> {
+        let mut arg_values: IndexVec<ParamIdx, Option<ArgValue>> =
+            params.iter().map(|_| None).collect();
         let arg_params = &cx.body.call_params[&call];
         assert_eq!(
             arg_params.len(),
@@ -93,10 +94,10 @@ impl<'hir> Interp<'hir> {
                 CallArg::Err { error, value: _ } => no_error(error),
             };
             let value = self.eval_expr(cx, expr, io).await?;
-            let earlier = passed[param].replace(Passed { value, expr });
+            let earlier = arg_values[param].replace(ArgValue { value, expr });
             assert!(earlier.is_none(), "a valid call passes each parameter once");
         }
-        Ok(passed)
+        Ok(arg_values)
     }
 
     /// Declares each of `params` in the frame of the call `cx` runs, in order: as the
@@ -105,16 +106,16 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         params: &'hir IndexSlice<ParamIdx, [Param]>,
-        passed: IndexVec<ParamIdx, Option<Passed>>,
+        arg_values: IndexVec<ParamIdx, Option<ArgValue>>,
         io: &mut Io<'_>,
     ) -> Result<Bound, RuntimeError> {
         let mut bound = Bound {
             values: IndexVec::with_capacity(params.len()),
             exprs: IndexVec::with_capacity(params.len()),
         };
-        for (param, passed) in params.iter().zip(passed) {
-            let (value, expr) = match passed {
-                Some(Passed { value, expr }) => (value, Some(expr)),
+        for (param, arg) in params.iter().zip(arg_values) {
+            let (value, expr) = match arg {
+                Some(ArgValue { value, expr }) => (value, Some(expr)),
                 None => {
                     let default = param
                         .default
