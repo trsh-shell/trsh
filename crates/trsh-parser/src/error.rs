@@ -39,6 +39,8 @@ pub enum ParseErrorKind {
     CallStatement,
     /// A line in a `fn` that reads as a command: a name, then more that isn't an operator.
     CommandInFn,
+    /// A line in a `fn` that reads as an assignment: a name, or a place, then `=`.
+    AssignInFn,
     /// `return` in a `fn`, which gives the value of its block's last line.
     ReturnInFn,
     /// `default` in a `fn`, which has no subcommands.
@@ -208,6 +210,9 @@ impl fmt::Display for ParseErrorKind {
             ),
             ParseErrorKind::CommandInFn => f.write_str(
                 "a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions",
+            ),
+            ParseErrorKind::AssignInFn => f.write_str(
+                "a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
             ),
             ParseErrorKind::ReturnInFn => f.write_str(
                 "a `fn` must not `return`: it gives the value of its block's last line",

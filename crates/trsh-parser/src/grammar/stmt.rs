@@ -433,9 +433,9 @@ fn call_line(p: &mut Parser) -> Stmt {
 }
 
 /// A line that gives a value, in expression world, in an `ExprLine`. A line led by a name that
-/// has more after the expression reads as a command, which a `fn` must run with `$(…)`: the
-/// whole line is in an `Error` node, reported unless the line is misplaced, so already in
-/// error.
+/// has more after the expression reads as an assignment, if `=` follows, else as a command,
+/// which a `fn` must run with `$(…)`: the whole line is in an `Error` node, reported unless
+/// the line is misplaced, so already in error.
 fn value_line(p: &mut Parser) -> Stmt {
     let m = p.start();
     let led_by_name = p.at(TokenKind::Ident);
@@ -448,11 +448,16 @@ fn value_line(p: &mut Parser) -> Stmt {
     {
         return simple_stmt_end(p, m, NodeKind::ExprLine);
     }
+    let kind = if p.at(TokenKind::Eq) {
+        ParseErrorKind::AssignInFn
+    } else {
+        ParseErrorKind::CommandInFn
+    };
     p.skip_rest_of_line();
     let error = match p.placement() {
         Placement::Allowed => {
             let range = p.range_since(start);
-            ErrorCause::Parse(p.error(range, ParseErrorKind::CommandInFn))
+            ErrorCause::Parse(p.error(range, kind))
         }
         Placement::Misplaced(cause) => cause,
     };

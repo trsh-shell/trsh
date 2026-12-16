@@ -1108,3 +1108,22 @@ fn a_value_line_in_error_with_a_stray_block() {
         "#]],
     );
 }
+
+/// A name, or a place, then `=` reads as an assignment, which a `fn` makes with `let` or `set`.
+#[test]
+fn an_assignment_without_let_or_set_in_a_fn() {
+    expect![[r#"
+        [
+            "error 12..17: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
+            "error 22..29: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
+            "error 34..43: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        fn f(x)
+            y = 5
+            x.a = 1
+            xs[0] = 2
+            x == 1
+    "}));
+}
