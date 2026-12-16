@@ -9,12 +9,26 @@ use trsh_hir::{Abi, CallArg, Code, DefId, DefKind, ExprId, Param, ParamIdx};
 
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::frame::Frame;
+use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::Value;
 
 /// How deep calls may nest; `cmd main` is not a call. The call that would go deeper is an
 /// error.
 pub(crate) const MAX_CALL_DEPTH: usize = 1000;
+
+/// An argument's value, and the expression it is the value of.
+struct Passed {
+    value: Value,
+    expr: ExprId,
+}
+
+/// The values a call's parameters are bound to, and for each passed by an argument, the
+/// argument's expression.
+struct Bound {
+    values: IndexVec<ParamIdx, Value>,
+    exprs: IndexVec<ParamIdx, Option<ExprId>>,
+}
 
 impl<'hir> Interp<'hir> {
     /// `callee(args)`, the call `call`.
@@ -39,11 +53,11 @@ impl<'hir> Interp<'hir> {
             .map(|parent| cx.frame.enclosing(parent));
         let frame = Frame::call(callee, link, depth);
         let callee_cx = self.def_cx(callee, &frame);
-        self.bind_params(callee_cx, params, passed, io).await?;
+        let bound = self.bind_params(callee_cx, params, passed, io).await?;
         match self.code(callee) {
             Code::Block(block) => self.run_block(callee_cx, valid(block.as_ref()), io).await,
             Code::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => todo!("a call of a builtin `fn`"),
+                Abi::Builtin => self.call_builtin(cx, call, callee, &bound),
             },
         }
     }
@@ -65,8 +79,8 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<IndexVec<ParamIdx, Option<Value>>, RuntimeError> {
-        let mut passed: IndexVec<ParamIdx, Option<Value>> = params.iter().map(|_| None).collect();
+    ) -> Result<IndexVec<ParamIdx, Option<Passed>>, RuntimeError> {
+        let mut passed: IndexVec<ParamIdx, Option<Passed>> = params.iter().map(|_| None).collect();
         let arg_params = &cx.body.call_params[&call];
         assert_eq!(
             arg_params.len(),
@@ -79,7 +93,7 @@ impl<'hir> Interp<'hir> {
                 CallArg::Err { error, value: _ } => no_error(error),
             };
             let value = self.eval_expr(cx, expr, io).await?;
-            let earlier = passed[param].replace(value);
+            let earlier = passed[param].replace(Passed { value, expr });
             assert!(earlier.is_none(), "a valid call passes each parameter once");
         }
         Ok(passed)
@@ -91,21 +105,45 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         params: &'hir IndexSlice<ParamIdx, [Param]>,
-        passed: IndexVec<ParamIdx, Option<Value>>,
+        passed: IndexVec<ParamIdx, Option<Passed>>,
         io: &mut Io<'_>,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<Bound, RuntimeError> {
+        let mut bound = Bound {
+            values: IndexVec::with_capacity(params.len()),
+            exprs: IndexVec::with_capacity(params.len()),
+        };
         for (param, passed) in params.iter().zip(passed) {
-            let value = match passed {
-                Some(value) => value,
+            let (value, expr) = match passed {
+                Some(Passed { value, expr }) => (value, Some(expr)),
                 None => {
                     let default = param
                         .default
                         .expect("a valid call passes each parameter with no default");
-                    self.eval_expr(cx, default, io).await?
+                    (self.eval_expr(cx, default, io).await?, None)
                 }
             };
-            self.declare(cx, *valid(param.binding.as_ref()), value);
+            self.declare(cx, *valid(param.binding.as_ref()), value.clone());
+            bound.values.push(value);
+            bound.exprs.push(expr);
         }
-        Ok(())
+        Ok(bound)
+    }
+
+    /// The value of the builtin `fn` `callee`, called by `call` in `cx` with `bound`. An error
+    /// points at the argument to blame, or the call if it passes no argument for it.
+    fn call_builtin(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        call: ExprId,
+        callee: DefId,
+        bound: &Bound,
+    ) -> Result<Value, RuntimeError> {
+        let builtin = self.script.builtins().func(callee);
+        builtin
+            .call(&bound.values)
+            .map_err(|OpError { kind, blame }| {
+                let expr = bound.exprs[blame].unwrap_or(call);
+                RuntimeError::new(kind, cx.expr_span(expr))
+            })
     }
 }

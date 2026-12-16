@@ -15,7 +15,6 @@ mod access;
 mod arith;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod builtin;
-#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod call;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod command;

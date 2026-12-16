@@ -1,12 +1,17 @@
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use index_vec::IndexSlice;
 use tokio::io::AsyncWriteExt as _;
-use trsh_hir::{Abi, Code, Def, DefId, DefKind, DefWhat, File, LocalDefId, Lowered, LoweredFile};
+use trsh_hir::{
+    Abi, Code, Def, DefId, DefKind, DefWhat, File, LocalDefId, Lowered, LoweredFile, ParamIdx,
+};
 
 use crate::error::{RuntimeErrorKind, Span};
+use crate::op::OpError;
 use crate::run::{Io, code, valid};
 use crate::validate::UnknownBuiltin;
+use crate::value::{Num, Value};
 
 /// The builtin each `extern "builtin"` declaration of a script's files names, by its id.
 #[derive(Debug)]
@@ -15,10 +20,6 @@ pub(crate) struct Builtins {
 }
 
 #[derive(Debug, Clone, Copy)]
-#[expect(
-    dead_code,
-    reason = "calls of builtin `fn`s and reads of `env` come later"
-)]
 enum Builtin {
     Cmd(BuiltinCmd),
     Fn(BuiltinFn),
@@ -82,6 +83,16 @@ impl Builtins {
             Some(Builtin::Cmd(cmd)) => *cmd,
             Some(Builtin::Fn(_) | Builtin::Global(_)) | None => {
                 panic!("an `extern \"builtin\" cmd` is a builtin `cmd`")
+            }
+        }
+    }
+
+    /// The builtin `fn` `def` is.
+    pub(crate) fn func(&self, def: DefId) -> BuiltinFn {
+        match self.defs.get(&def) {
+            Some(Builtin::Fn(func)) => *func,
+            Some(Builtin::Cmd(_) | Builtin::Global(_)) | None => {
+                panic!("an `extern \"builtin\" fn` is a builtin `fn`")
             }
         }
     }
@@ -161,6 +172,31 @@ impl BuiltinFn {
             _ => return None,
         })
     }
+
+    /// Its value, called with `args`, one for each of its parameters; or an error, and the
+    /// parameter to blame.
+    pub(crate) fn call(
+        self,
+        args: &IndexSlice<ParamIdx, [Value]>,
+    ) -> Result<Value, OpError<ParamIdx>> {
+        match self {
+            BuiltinFn::Len => {
+                let [value] = args.as_raw_slice() else {
+                    panic!("`len` has one parameter");
+                };
+                len(value).map_err(|kind| OpError {
+                    kind,
+                    blame: ParamIdx::from_usize(0),
+                })
+            }
+            BuiltinFn::Lines => todo!("the builtin `lines`"),
+            BuiltinFn::Trim => todo!("the builtin `trim`"),
+            BuiltinFn::Num => todo!("the builtin `num`"),
+            BuiltinFn::ToJson => todo!("the builtin `to_json`"),
+            BuiltinFn::FromJson => todo!("the builtin `from_json`"),
+            BuiltinFn::StdinLines => todo!("the builtin `stdin_lines`"),
+        }
+    }
 }
 
 impl BuiltinGlobal {
@@ -170,6 +206,20 @@ impl BuiltinGlobal {
             _ => return None,
         })
     }
+}
+
+/// `len(value)`: a string's length in bytes, a list's items, or a map's entries.
+fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
+    let len = match value {
+        Value::Str(text) => text.len(),
+        Value::List(items) => items.len(),
+        Value::Map(entries) => entries.len(),
+        Value::Num(_) | Value::Bool(_) | Value::Null | Value::Bytes(_) => {
+            return Err(RuntimeErrorKind::NoLength(value.kind()));
+        }
+    };
+    let len = i64::try_from(len).expect("a length fits in an int");
+    Ok(Value::Num(Num::Int(len)))
 }
 
 /// `echo ...words`: its words joined by spaces, and a newline.

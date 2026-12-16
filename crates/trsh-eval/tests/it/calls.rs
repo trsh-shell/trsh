@@ -1,10 +1,10 @@
 //! Calls of `fn`s: arguments and defaults, `return`, variables of the `cmd` around a `fn`,
-//! and recursion and how deep it may go.
+//! recursion and how deep it may go, and the builtin `len`.
 
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check, check_file};
+use crate::common::{check, check_each, check_file};
 
 #[test]
 fn arguments_by_position_and_by_name() {
@@ -174,6 +174,7 @@ fn a_call_as_a_statement() {
                 echo "$x!"
                 return [x]
             shout('hey')
+            len('ignored')
             echo done
         "#},
         &expect![[r"
@@ -292,5 +293,46 @@ fn an_error_in_a_fn_points_into_it() {
         &expect![[r"
             main.trsh: runtime error 26..27 `0`: `/` by zero: a divisor must not be zero
         "]],
+    );
+}
+
+#[test]
+fn len_of_strings_lists_and_maps() {
+    check(
+        indoc! {r#"
+            echo "${len('')} ${len('abc')} ${len('héllo')} ${len('日本')}"
+            echo "${len([])} ${len([1, [2, 3]])} ${len({})} ${len({a: 1, b: 2})}"
+            echo "${len(value = 'ab')}"
+        "#},
+        &expect![[r"
+            0 3 6 6
+            0 2 0 2
+            2
+        "]],
+    );
+}
+
+#[test]
+fn len_of_a_value_with_no_length() {
+    check_each(
+        &[
+            r#"echo "${len(1)}""#,
+            r#"echo "${len(1.5)}""#,
+            r#"echo "${len(true)}""#,
+            r#"echo "${len(null)}""#,
+            r#"echo "${len(value = 2 + 3)}""#,
+        ],
+        &expect![[r#"
+            > echo "${len(1)}"
+            main.trsh: runtime error 25..26 `1`: `len` must take a string, a list or a map, not a number
+            > echo "${len(1.5)}"
+            main.trsh: runtime error 25..28 `1.5`: `len` must take a string, a list or a map, not a number
+            > echo "${len(true)}"
+            main.trsh: runtime error 25..29 `true`: `len` must take a string, a list or a map, not a bool
+            > echo "${len(null)}"
+            main.trsh: runtime error 25..29 `null`: `len` must take a string, a list or a map, not null
+            > echo "${len(value = 2 + 3)}"
+            main.trsh: runtime error 33..38 `2 + 3`: `len` must take a string, a list or a map, not a number
+        "#]],
     );
 }
