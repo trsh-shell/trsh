@@ -2,8 +2,9 @@
 //! against.
 //!
 //! The lexer picks each line's mode (command, expression, signature) from the line
-//! rule and its block's world (see [`World`]), and owns layout, so it emits `Newline`, `Indent` and `Dedent`. It is lazy one logical
-//! line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
+//! rule and its block's world (see [`World`]), and owns layout, so it emits `Newline`, `Indent`,
+//! `ExprIndent` and `Dedent`: a block opens with `Indent` in command world and `ExprIndent` in
+//! expression world. It is lazy one logical line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
 
 mod cmd;
 mod cursor;
