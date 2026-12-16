@@ -1,3 +1,4 @@
+use std::ops::ControlFlow;
 use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
@@ -125,8 +126,8 @@ impl<'hir> Interp<'hir> {
             items::items(&value).map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
         for item in items {
             self.declare(cx, binding, item);
-            if self.exec_block(cx, block, io).await? == Flow::Jump(Jump::Break) {
-                break;
+            if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
+                return Ok(flow);
             }
         }
         Ok(Flow::Next)
@@ -141,8 +142,8 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         while self.eval_condition(cx, condition).await? {
-            if self.exec_block(cx, block, io).await? == Flow::Jump(Jump::Break) {
-                break;
+            if let ControlFlow::Break(flow) = after_pass(self.exec_block(cx, block, io).await?) {
+                return Ok(flow);
             }
         }
         Ok(Flow::Next)
@@ -232,6 +233,15 @@ impl<'hir> Interp<'hir> {
             }),
             Place::Root(_) => panic!("a step of a place is a field or an index"),
         }
+    }
+}
+
+/// What a loop does after its block ran a pass with `flow`: go on with the next pass, or stop
+/// with the flow of the whole loop statement.
+fn after_pass(flow: Flow) -> ControlFlow<Flow> {
+    match flow {
+        Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),
+        Flow::Jump(Jump::Break) => ControlFlow::Break(Flow::Next),
     }
 }
 
