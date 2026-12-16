@@ -515,6 +515,65 @@ fn return_with_and_without_value() {
 }
 
 #[test]
+fn break_and_continue() {
+    check(
+        indoc! {"
+            for x in xs
+                if x
+                    continue
+                break
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ForStmt
+                    ForKw "for"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    InKw "in"
+                    Whitespace " "
+                    NameRef
+                      Ident "xs"
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      IfStmt
+                        IfKw "if"
+                        Whitespace " "
+                        NameRef
+                          Ident "x"
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "            "
+                          ContinueStmt
+                            ContinueKw "continue"
+                            Newline "\n"
+                          Dedent ""
+                      Whitespace "        "
+                      BreakStmt
+                        BreakKw "break"
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
 fn nested_blocks() {
     check(
         r"for x in xs

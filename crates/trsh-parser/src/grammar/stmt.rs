@@ -198,6 +198,8 @@ fn keyword_line(keyword: StmtKeyword) -> Line {
         | StmtKeyword::For
         | StmtKeyword::While
         | StmtKeyword::Return
+        | StmtKeyword::Break
+        | StmtKeyword::Continue
         | StmtKeyword::Default => Line::Statement,
         StmtKeyword::Elif
         | StmtKeyword::Else
@@ -264,6 +266,8 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
         StmtKeyword::Cmd => def::cmd_def(p),
         StmtKeyword::Fn => def::fn_def(p),
         StmtKeyword::Return => return_stmt(p),
+        StmtKeyword::Break => keyword_alone(p, NodeKind::BreakStmt),
+        StmtKeyword::Continue => keyword_alone(p, NodeKind::ContinueStmt),
         StmtKeyword::Default => def::default_block(p),
         StmtKeyword::Extern => def::extern_decl(p),
         StmtKeyword::Source => source_stmt(p),
@@ -423,6 +427,13 @@ fn return_stmt(p: &mut Parser) -> Stmt {
         expr::expr(p);
     }
     simple_stmt_end(p, m, NodeKind::ReturnStmt)
+}
+
+/// `break` or `continue`, a statement of `kind` that is its keyword alone.
+fn keyword_alone(p: &mut Parser, kind: NodeKind) -> Stmt {
+    let m = p.start();
+    p.bump();
+    simple_stmt_end(p, m, kind)
 }
 
 /// A line led by a reserved keyword: skipped with its block, and with the `with` and

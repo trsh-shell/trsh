@@ -10,7 +10,8 @@ use ustr::{Ustr, ustr};
 use super::def::def_ids;
 use super::source::Exports;
 use super::{Lowerer, TopLevel};
-use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
+use crate::error::LowerErrorKind;
+use crate::hir::{BindingKind, Block, BodyKind, Branch, Jump, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, FileId, LocalDefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
@@ -84,13 +85,12 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
                 ast::Stmt::For(stmt) => l.lower_for(stmt),
-                ast::Stmt::While(stmt) => Stmt::While {
-                    condition: l.lower_required_expr(stmt.condition()),
-                    block: l.lower_block(stmt.block()),
-                },
+                ast::Stmt::While(stmt) => l.lower_while(stmt),
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
+                ast::Stmt::Break(stmt) => l.lower_jump(stmt.syntax(), Jump::Break),
+                ast::Stmt::Continue(stmt) => l.lower_jump(stmt.syntax(), Jump::Continue),
                 ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Definition::Cmd(def))),
                 ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Definition::Fn(def))),
                 ast::Stmt::ExternCmd(decl) => {
@@ -151,8 +151,43 @@ impl<'t> Lowerer<'_> {
         self.with_scope(|l| Stmt::For {
             binding: l.bind(stmt.name(), BindingKind::For),
             iterable,
-            block: l.lower_block(stmt.block()),
+            block: l.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
         })
+    }
+
+    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> Stmt {
+        Stmt::While {
+            condition: self.lower_required_expr(stmt.condition()),
+            block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
+        }
+    }
+
+    /// `jump`, the statement `node`, which must be in a loop in its body.
+    fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> Stmt {
+        if self.body().loops.is_empty() {
+            Stmt::Jump(Err(self.outside_loop(node, jump)))
+        } else {
+            Stmt::Jump(Ok(jump))
+        }
+    }
+
+    /// Reports `jump`, the statement `node`, with no loop around it in its body; if a body
+    /// it is in has one, it is related.
+    fn outside_loop(&mut self, node: SyntaxNode<'t>, jump: Jump) -> ErrorEmitted {
+        let keyword = match jump {
+            Jump::Break => TokenKind::BreakKw,
+            Jump::Continue => TokenKind::ContinueKw,
+        };
+        let range = node
+            .first_child_token(keyword)
+            .expect("a jump starts with its keyword")
+            .range();
+        match self.loop_around_body() {
+            Some(around) => {
+                self.report(LowerErrorKind::LoopAroundDefault(jump), range, Some(around))
+            }
+            None => self.report(LowerErrorKind::OutsideLoop(jump), range, None),
+        }
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
@@ -288,6 +323,8 @@ fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
         | ast::Stmt::For(_)
         | ast::Stmt::While(_)
         | ast::Stmt::Return(_)
+        | ast::Stmt::Break(_)
+        | ast::Stmt::Continue(_)
         | ast::Stmt::Default(_) => None,
     }
 }

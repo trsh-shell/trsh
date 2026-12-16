@@ -387,7 +387,8 @@ impl<'hir> Visit<'hir> for Stmt {
                 block.visit_with(cx, v)
             }
             Stmt::Return(value) => value.visit_with(cx, v),
-            Stmt::Def(_) | Stmt::Default(_) => ControlFlow::Continue(()),
+            Stmt::Jump(Err(error)) => v.visit_error(cx, *error),
+            Stmt::Jump(Ok(_)) | Stmt::Def(_) | Stmt::Default(_) => ControlFlow::Continue(()),
         }
     }
 }

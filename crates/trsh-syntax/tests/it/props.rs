@@ -410,6 +410,8 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
         NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
         NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
+        NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
+        NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
         NodeKind::SourceStmt => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
@@ -622,6 +624,9 @@ else
     r"return
 ",
     r"return )
+",
+    r"break
+continue
 ",
     r"cmd
 ",

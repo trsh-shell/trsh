@@ -1487,6 +1487,8 @@ fn every_keyword_lexes_as_its_token() {
         ("cmd", TokenKind::CmdKw),
         ("fn", TokenKind::FnKw),
         ("return", TokenKind::ReturnKw),
+        ("break", TokenKind::BreakKw),
+        ("continue", TokenKind::ContinueKw),
         ("match", TokenKind::MatchKw),
         ("try", TokenKind::TryKw),
         ("with", TokenKind::WithKw),
@@ -1541,6 +1543,47 @@ fn every_keyword_lexes_as_its_token() {
             "{text} is a statement keyword only if it leads a statement"
         );
     }
+}
+
+/// `break` and `continue` are keywords only leading a line: what follows them is an
+/// expression, and elsewhere they are words and names.
+#[test]
+fn break_and_continue_lead_a_line() {
+    check(
+        r"break
+continue
+break 1
+echo break continue
+let x = break
+",
+        &expect![[r#"
+            BreakKw "break"
+            Newline "\n"
+            ContinueKw "continue"
+            Newline "\n"
+            BreakKw "break"
+            Whitespace " "
+            Int "1"
+            Newline "\n"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "break"
+            WordEnd
+            Whitespace " "
+            WordText "continue"
+            WordEnd
+            Newline "\n"
+            LetKw "let"
+            Whitespace " "
+            Ident "x"
+            Whitespace " "
+            Eq "="
+            Whitespace " "
+            Ident "break"
+            Newline "\n"
+        "#]],
+    );
 }
 
 #[test]

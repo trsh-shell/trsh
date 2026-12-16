@@ -52,6 +52,7 @@ impl<'hir> Interp<'hir> {
             Stmt::For { .. } => todo!("a `for` loop"),
             Stmt::While { .. } => todo!("a `while` loop"),
             Stmt::Return(_) => todo!("`return`"),
+            Stmt::Jump(_) => todo!("`break` and `continue`"),
             Stmt::Default(_) => todo!("a `default` block"),
         }
     }

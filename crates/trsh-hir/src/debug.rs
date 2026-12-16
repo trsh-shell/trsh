@@ -132,6 +132,8 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             } => self.for_stmt(cx, *binding, *iterable, block),
             Stmt::While { condition, block } => self.while_stmt(cx, *condition, block),
             Stmt::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
+            Stmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
+            Stmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
             Stmt::Def(def) => self.visit_def(cx.file(), *def),
             Stmt::Default(body) => self.default_stmt(cx, *body),
         }

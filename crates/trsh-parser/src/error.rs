@@ -149,6 +149,8 @@ impl Reserved {
             | StmtKeyword::Cmd
             | StmtKeyword::Fn
             | StmtKeyword::Return
+            | StmtKeyword::Break
+            | StmtKeyword::Continue
             | StmtKeyword::Default
             | StmtKeyword::Extern
             | StmtKeyword::Source => None,
