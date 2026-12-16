@@ -42,7 +42,8 @@ impl<'t> Lowerer<'_> {
 
     /// The lines of `block`, a block that gives a value: its statements, each `let`'s name in
     /// scope from the line after it, then its last line, the expression whose value it gives. A
-    /// last line that is no expression is reported, unless it is in error already.
+    /// last line that gives no value, a statement or an `if` none of whose blocks gives one, is
+    /// a statement, reported once, unless it is in error already.
     fn lower_block_lines(&mut self, block: ast::BlockExpr<'t>) -> Expr {
         let last = block.last_line();
         let mut lines: Vec<ast::FnStmt<'t>> = block.statements().collect();
@@ -58,7 +59,9 @@ impl<'t> Lowerer<'_> {
             .map(|line| self.lower_fn_stmt(line))
             .collect();
         let tail = match last {
-            ast::LastLine::Stmt(ast::FnStmt::Expr(line)) => self.lower_expr(line.expr()),
+            ast::LastLine::Stmt(ast::FnStmt::Expr(line)) if gives_value(line) => {
+                self.lower_expr(line.expr())
+            }
             ast::LastLine::Stmt(stmt) => {
                 let id = self.lower_fn_stmt(stmt);
                 stmts.push(id);
@@ -244,4 +247,32 @@ fn lost_else(expr: ast::IfBlockExpr<'_>) -> Option<ErrorEmitted> {
             ast::LastLine::Stmt(_) | ast::LastLine::Error(_) => None,
         },
     }
+}
+
+/// Whether `line`, the last line of a block, gives a value as it is meant to: an indented `if`
+/// does if one of its blocks does, or may, being in error, and any other expression does.
+fn gives_value(line: ast::ExprLine<'_>) -> bool {
+    let ast::Expr::IfBlock(expr) = line.expr() else {
+        return true;
+    };
+    let elifs = expr.elif_blocks().map(ast::ElifBlock::block);
+    let else_block = expr.else_block().map(ast::ElseBlock::block);
+    std::iter::once(expr.block())
+        .chain(elifs)
+        .chain(else_block)
+        .any(|block| match block {
+            Required::Missing(_) => true,
+            Required::Present(block) => match block.last_line() {
+                ast::LastLine::Stmt(ast::FnStmt::Expr(line)) => gives_value(line),
+                ast::LastLine::Stmt(
+                    ast::FnStmt::Let(_)
+                    | ast::FnStmt::Set(_)
+                    | ast::FnStmt::For(_)
+                    | ast::FnStmt::While(_)
+                    | ast::FnStmt::Break(_)
+                    | ast::FnStmt::Continue(_),
+                ) => false,
+                ast::LastLine::Error(_) | ast::LastLine::Cut(_) => true,
+            },
+        })
 }

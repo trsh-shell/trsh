@@ -599,3 +599,59 @@ fn a_misaligned_last_line_is_one_error() {
         "]],
     );
 }
+
+/// An `if` as a block's last line none of whose blocks gives a value is a statement: the block
+/// ends with no value, reported once.
+#[test]
+fn a_last_if_whose_blocks_give_no_value_is_one_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    set x = 1
+                elif x
+                    if x
+                        set x = 3
+                    else
+                        set x = 4
+                else
+                    set x = 2
+            fn g(x)
+                if x
+                    set x = 1
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { if x#0 { set x#0 = 1 } elif x#0 { if x#0 { set x#0 = 3 } else { set x#0 = 4 } } else { set x#0 = 2 }; <error> }
+                fn g@d2(x#1)
+                    { if x#1 { set x#1 = 1 }; <error> }
+            main.trsh: lower error 29..192: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 212..239: a block in a `fn` must end with an expression: the value the block gives
+        "]],
+    );
+}
+
+/// An `if` one of whose blocks gives a value gives the block's value, and each block that
+/// gives none is reported.
+#[test]
+fn a_last_if_one_of_whose_blocks_gives_a_value() {
+    check(
+        indoc! {"
+            fn f(x)
+                if x
+                    1
+                elif x
+                    set x = 2
+                else
+                    set x = 3
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (if x#0 then { 1 } else (if x#0 then { set x#0 = 2; <error> } else { set x#0 = 3; <error> })) }
+            main.trsh: lower error 75..85: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 110..120: a block in a `fn` must end with an expression: the value the block gives
+        "]],
+    );
+}
