@@ -102,7 +102,7 @@ impl<'t> Lowerer<'_> {
             | FnStmt::Jump(Ok(_))
             | FnStmt::Expr(_) => self.report(
                 LowerErrorKind::BlockWithoutValue,
-                stmt.syntax().range(),
+                stmt.syntax().first_line(),
                 None,
             ),
         }
@@ -192,7 +192,7 @@ impl<'t> Lowerer<'_> {
             None => {
                 let error = match lost_else(expr) {
                     Some(error) => error,
-                    None => self.report(LowerErrorKind::IfWithoutElse, expr.syntax().range(), None),
+                    None => self.if_without_else(expr),
                 };
                 self.alloc_expr(Expr::Err(error), expr.syntax())
             }
@@ -208,6 +208,20 @@ impl<'t> Lowerer<'_> {
                 };
                 self.alloc_expr(lowered, branch.node)
             })
+    }
+
+    /// Reports `expr`, an indented `if` that gives a value, with no `else`: at its last branch's
+    /// line, with the `if`'s own line related when that is an `elif`.
+    fn if_without_else(&mut self, expr: ast::IfBlockExpr<'t>) -> ErrorEmitted {
+        let if_line = expr.syntax().first_line();
+        match expr.elif_blocks().last() {
+            Some(elif) => self.report(
+                LowerErrorKind::IfWithoutElse,
+                elif.syntax().first_line(),
+                Some(if_line),
+            ),
+            None => self.report(LowerErrorKind::IfWithoutElse, if_line, None),
+        }
     }
 
     /// The condition and block of a branch of an indented `if` that gives a value, `node`.

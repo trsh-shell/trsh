@@ -137,6 +137,23 @@ impl<'a> SyntaxNode<'a> {
         })
     }
 
+    /// The range of the node's first line, without its line end: a header's, for a node with a
+    /// block, or the whole node, for one with no `Newline` in it.
+    pub fn first_line(self) -> Range<u32> {
+        let start = self.range().start;
+        let end = self
+            .descendants()
+            .find_map(|element| match element {
+                SyntaxElement::Token(token) if token.kind() == TokenKind::Newline => {
+                    Some(token.range().start)
+                }
+                SyntaxElement::Token(_) | SyntaxElement::Node(_) => None,
+            })
+            .unwrap_or(self.range().end);
+        assert!(start <= end, "a node's first line ends after it starts");
+        start..end
+    }
+
     /// The node and everything inside it, each before its children, in source order, trivia
     /// included.
     pub fn descendants(self) -> impl Iterator<Item = SyntaxElement<'a>> + Clone + 'a {

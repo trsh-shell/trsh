@@ -104,8 +104,8 @@ fn a_body_in_error_is_lowered_as_far_as_it_goes() {
                 fn h@d3(x#3)
                     <error>
             main.trsh: error 91..91: expected an expression, found the end of the line
-            main.trsh: lower error 29..39: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 59..78: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh: lower error 29..38: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 59..63: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
         "]],
     );
 }
@@ -417,11 +417,11 @@ fn a_block_must_end_with_an_expression() {
                     { (if x#6 then { 1 } else <error>) }
                 fn k@d6(x#7)
                     { <error>; <error> }
-            main.trsh: lower error 29..39: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 59..69: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 90..123: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 143..172: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 192..211: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh: lower error 29..38: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 59..68: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 90..101: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 143..150: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 192..196: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
             main.trsh: lower error 231..236: `break` must be in a `for` or `while` loop
         "]],
     );
@@ -441,7 +441,7 @@ fn a_branch_s_block_must_end_with_an_expression() {
             cmd main@d0
                 fn f@d1(x#0)
                     { (if x#0 then { let y#1 = 1; <error> } else { print@prelude(x#0) }) }
-            main.trsh: lower error 46..56: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 46..55: a block in a `fn` must end with an expression: the value the block gives
         "]],
     );
 }
@@ -477,7 +477,8 @@ fn the_last_if_must_have_an_else() {
             cmd main@d0
                 fn f@d1(x#0)
                     { (if x#0 then { 1 } else (if x#0 then { 2 } else <error>)) }
-            main.trsh: lower error 29..77: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh: lower error 56..62: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh:   related 29..33
         "]],
     );
 }
@@ -626,8 +627,8 @@ fn a_last_if_whose_blocks_give_no_value_is_one_error() {
                     { if x#0 { set x#0 = 1 } elif x#0 { if x#0 { set x#0 = 3 } else { set x#0 = 4 } } else { set x#0 = 2 }; <error> }
                 fn g@d2(x#1)
                     { if x#1 { set x#1 = 1 }; <error> }
-            main.trsh: lower error 29..192: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 212..239: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 29..33: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 212..216: a block in a `fn` must end with an expression: the value the block gives
         "]],
     );
 }
@@ -650,8 +651,8 @@ fn a_last_if_one_of_whose_blocks_gives_a_value() {
             cmd main@d0
                 fn f@d1(x#0)
                     { (if x#0 then { 1 } else (if x#0 then { set x#0 = 2; <error> } else { set x#0 = 3; <error> })) }
-            main.trsh: lower error 75..85: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 110..120: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 75..84: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 110..119: a block in a `fn` must end with an expression: the value the block gives
         "]],
     );
 }
