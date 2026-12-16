@@ -1,12 +1,11 @@
 //! Only a script with no errors is valid.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use indoc::indoc;
 use trsh_eval::validate;
 use trsh_hir::Lowered;
-use trsh_test_support::DocExample;
+use trsh_test_support::{DocExample, MemoryFs};
 
 fn lower(src: &str) -> Lowered {
     lower_with_lib(src, "")
@@ -14,12 +13,9 @@ fn lower(src: &str) -> Lowered {
 
 /// Lowers `src` as the script, with `lib` beside it as `lib.trsh`.
 fn lower_with_lib(src: &str, lib: &str) -> Lowered {
-    let root = Path::new("/script/main.trsh");
-    let fs = HashMap::from([
-        (PathBuf::from(root), src.to_owned()),
-        (PathBuf::from("/script/lib.trsh"), lib.to_owned()),
-    ]);
-    let loaded = trsh_hir::load(&fs, root).expect("the script is there");
+    let root = "/script/main.trsh";
+    let fs = MemoryFs::new(&[(root, src), ("/script/lib.trsh", lib)]);
+    let loaded = trsh_hir::load(&fs, Path::new(root)).expect("the script is there");
     trsh_hir::lower(&loaded)
 }
 

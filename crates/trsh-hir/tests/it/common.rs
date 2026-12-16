@@ -1,13 +1,12 @@
 //! Loading and lowering a source and printing what every phase gives.
 
-use std::collections::HashMap;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use expect_test::Expect;
 use trsh_hir::{FileId, Loaded, Lowered};
 use trsh_syntax::SyntaxTree;
-use trsh_test_support::in_main;
+use trsh_test_support::{MemoryFs, in_main};
 
 /// Where a test's script is.
 pub const ROOT: &str = "/script/main.trsh";
@@ -25,12 +24,8 @@ pub fn load(src: &str) -> Loaded {
 /// Loads the first of `files`, each an absolute path and its text, as the script; the others
 /// are there to source.
 pub fn load_files(files: &[(&str, &str)]) -> Loaded {
-    let fs: HashMap<PathBuf, String> = files
-        .iter()
-        .map(|&(path, text)| (PathBuf::from(path), text.to_owned()))
-        .collect();
     let (root, _) = files[0];
-    trsh_hir::load(&fs, Path::new(root)).expect("the script is there")
+    trsh_hir::load(&MemoryFs::new(files), Path::new(root)).expect("the script is there")
 }
 
 pub fn lower(loaded: &Loaded) -> Lowered {

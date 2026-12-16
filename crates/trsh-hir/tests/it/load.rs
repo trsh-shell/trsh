@@ -105,6 +105,7 @@ fn a_file_reached_along_several_paths_is_loaded_once() {
             ("/script/a.trsh", "source ./util.trsh\n"),
             ("/script/b.trsh", "source /script/util.trsh\n"),
             ("/script/util.trsh", ""),
+            ("/script/lib/unused.trsh", ""),
         ],
         &expect![[r"
             f0 <prelude>: []
@@ -113,6 +114,20 @@ fn a_file_reached_along_several_paths_is_loaded_once() {
             f3 /script/b.trsh: [f1]
             f4 /script/main.trsh: [f2, f3, f1]
             tainted: false
+        "]],
+    );
+}
+
+/// A `..` must leave a directory that exists, as on the disk.
+#[test]
+fn a_path_through_a_missing_directory_is_not_found() {
+    check(
+        &[(ROOT, "source nope/../lib.trsh"), ("/script/lib.trsh", "")],
+        &expect![[r"
+            f0 <prelude>: []
+            f1 /script/main.trsh: [<error>]
+              load error 7..23: can't read `nope/../lib.trsh`: entity not found
+            tainted: true
         "]],
     );
 }

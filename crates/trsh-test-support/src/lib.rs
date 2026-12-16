@@ -1,7 +1,11 @@
 //! Test data and helpers shared by the crates' integration tests. A dev-dependency only.
 
+mod memory_fs;
+
 use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;
+
+pub use memory_fs::MemoryFs;
 
 /// An example from the design doc, from `doc_examples/<name>.trsh`.
 #[derive(Clone, Copy, Debug)]

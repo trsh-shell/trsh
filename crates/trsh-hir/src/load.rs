@@ -8,15 +8,14 @@
 //! id is given once its sources are loaded, so every file comes after the files it sources,
 //! and the root comes last. The prelude, built in, is the first file.
 //!
-//! Reading goes through a [`FileSystem`]: [`Disk`], or a map of path to text, as tests use.
+//! Reading goes through a [`FileSystem`]: [`Disk`], or one in memory, as tests use.
 //! Lowering does no I/O: it takes the [`Loaded`] files.
 
 use std::collections::HashMap;
 use std::fmt;
-use std::hash::BuildHasher;
 use std::io;
 use std::ops::Range;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use index_vec::IndexVec;
 use trsh_diag::{DiagId, Diagnostics, Emitted, ErrorEmitted};
@@ -47,36 +46,6 @@ impl FileSystem for Disk {
 
     fn read_to_string(&self, path: &Path) -> io::Result<String> {
         std::fs::read_to_string(path)
-    }
-}
-
-/// Files in memory, each by its absolute path. A path is canonical once its `.` and `..`
-/// are resolved.
-impl<S: BuildHasher> FileSystem for HashMap<PathBuf, String, S> {
-    fn canonicalize(&self, path: &Path) -> io::Result<PathBuf> {
-        let mut canonical = PathBuf::new();
-        for component in path.components() {
-            match component {
-                Component::CurDir => {}
-                Component::ParentDir => {
-                    canonical.pop();
-                }
-                Component::Prefix(_) | Component::RootDir | Component::Normal(_) => {
-                    canonical.push(component);
-                }
-            }
-        }
-        if self.contains_key(&canonical) {
-            Ok(canonical)
-        } else {
-            Err(io::ErrorKind::NotFound.into())
-        }
-    }
-
-    fn read_to_string(&self, path: &Path) -> io::Result<String> {
-        self.get(path)
-            .cloned()
-            .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
 }
 
