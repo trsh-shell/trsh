@@ -183,10 +183,8 @@ impl<'hir> Interp<'hir> {
         match root {
             PlaceRoot::Local(binding) => self
                 .frame_of(cx, binding)
-                .update(binding, |target| {
-                    access::set(target, steps.iter().map(|step| &step.key), value)
-                })
-                .map_err(|error| set_error(error, &steps)),
+                .update(binding, |target| access::set(target, &steps, value))
+                .map_err(set_error),
             PlaceRoot::Global(_) => todo!("`set` of a prelude global"),
             PlaceRoot::Err(error) => no_error(error),
         }
@@ -254,10 +252,15 @@ struct Step {
     key_span: Span,
 }
 
-/// `error` of a `set` through `steps`, at the part to blame.
-fn set_error(OpError { kind, blame }: OpError<StepPart>, steps: &[Step]) -> RuntimeError {
+impl AsRef<Key> for Step {
+    fn as_ref(&self) -> &Key {
+        &self.key
+    }
+}
+
+/// `error` of a step of a `set`, at the part to blame.
+fn set_error(OpError { kind, blame }: OpError<StepPart<'_, Step>>) -> RuntimeError {
     let StepPart { step, part } = blame;
-    let step = &steps[step];
     let span = match part {
         AccessPart::Base => step.base.clone(),
         AccessPart::Key => step.key_span.clone(),

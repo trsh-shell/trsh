@@ -6,7 +6,7 @@ use ustr::Ustr;
 
 use crate::error::RuntimeErrorKind;
 use crate::op::OpError;
-use crate::value::{List, Map, Num, Value};
+use crate::value::{Map, Num, Value};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AccessPart {
@@ -16,12 +16,20 @@ pub(crate) enum AccessPart {
     Key,
 }
 
-/// Where a part of a place is, in a `set`: the step from its variable outward, and the part of
-/// that step.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct StepPart {
-    pub(crate) step: usize,
+/// Where a part of a place is, in a `set`: the step it is in, and the part of that step.
+#[derive(Debug)]
+pub(crate) struct StepPart<'s, S> {
+    pub(crate) step: &'s S,
     pub(crate) part: AccessPart,
+}
+
+/// What a step does when the map it goes into has no value at its key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IfAbsent {
+    /// Fails: the key must be there.
+    Fail,
+    /// Adds the key, as setting a map's key does.
+    Add,
 }
 
 /// A step of a place, from its base to a part of it.
@@ -68,40 +76,48 @@ pub(crate) fn index(base: &Value, index: &Value) -> Result<Value, OpError<Access
     }
 }
 
-/// Sets the value at the end of `keys` in `target`, steps from it outward, to `value`: a
+/// Sets the value at the end of `steps` in `target`, steps from it outward, to `value`: a
 /// map's field or key, which it adds or replaces, or a list's item, which must be there. Every
 /// step before the last must be there. On an error `target` is as it was. A list or a map
 /// that `target` shares with another value is copied before it changes, so the other value
 /// never does.
-pub(crate) fn set<'k>(
+pub(crate) fn set<'s, S: AsRef<Key>>(
     target: &mut Value,
-    keys: impl IntoIterator<Item = &'k Key>,
+    steps: &'s [S],
     value: Value,
-) -> Result<(), OpError<StepPart>> {
+) -> Result<(), OpError<StepPart<'s, S>>> {
+    let Some((last, path)) = steps.split_last() else {
+        *target = value;
+        return Ok(());
+    };
     let mut target = target;
-    let mut keys = keys.into_iter().enumerate().peekable();
-    while let Some((step, key)) = keys.next() {
-        let at_step = |OpError { kind, blame: part }| error(kind, StepPart { step, part });
-        if keys.peek().is_none() {
-            return set_slot(target, key, value).map_err(at_step);
-        }
-        target = slot(target, key).map_err(at_step)?;
+    for step in path {
+        target = slot(target, step, IfAbsent::Fail)?;
     }
-    *target = value;
+    *slot(target, last, IfAbsent::Add)? = value;
     Ok(())
 }
 
-/// The value at `key` in `base`, which must be there, to change in place.
-fn slot<'v>(base: &'v mut Value, key: &Key) -> Result<&'v mut Value, OpError<AccessPart>> {
-    match key {
-        Key::Field(name) => field_slot(base, *name),
-        Key::Index(index) => index_slot(base, index),
-    }
+/// The value at `step`'s key in `base`, to change in place.
+fn slot<'v, 's, S: AsRef<Key>>(
+    base: &'v mut Value,
+    step: &'s S,
+    if_absent: IfAbsent,
+) -> Result<&'v mut Value, OpError<StepPart<'s, S>>> {
+    let slot = match step.as_ref() {
+        Key::Field(name) => field_slot(base, name.as_str(), if_absent),
+        Key::Index(index) => index_slot(base, index, if_absent),
+    };
+    slot.map_err(|OpError { kind, blame: part }| error(kind, StepPart { step, part }))
 }
 
-fn field_slot(base: &mut Value, name: Ustr) -> Result<&mut Value, OpError<AccessPart>> {
+fn field_slot<'v>(
+    base: &'v mut Value,
+    name: &str,
+    if_absent: IfAbsent,
+) -> Result<&'v mut Value, OpError<AccessPart>> {
     match base {
-        Value::Map(entries) => map_slot(entries, name.as_str()),
+        Value::Map(entries) => map_slot(entries, name, if_absent),
         Value::Str(_)
         | Value::Num(_)
         | Value::Bool(_)
@@ -114,67 +130,34 @@ fn field_slot(base: &mut Value, name: Ustr) -> Result<&mut Value, OpError<Access
 fn index_slot<'v>(
     base: &'v mut Value,
     index: &Value,
+    if_absent: IfAbsent,
 ) -> Result<&'v mut Value, OpError<AccessPart>> {
     match base {
-        Value::List(items) => list_slot(items, index),
-        Value::Map(entries) => map_slot(entries, map_key(index)?),
-        Value::Str(_) | Value::Num(_) | Value::Bool(_) | Value::Null | Value::Bytes(_) => {
-            Err(not_indexable(base))
-        }
-    }
-}
-
-/// The item of `items` at `index`, which must be there, to change in place.
-fn list_slot<'v>(items: &'v mut List, index: &Value) -> Result<&'v mut Value, OpError<AccessPart>> {
-    let position = list_position(items, index)?;
-    Ok(&mut Rc::make_mut(items)[position])
-}
-
-/// The value of `entries` at `key`, which must be there, to change in place.
-fn map_slot<'v>(entries: &'v mut Map, key: &str) -> Result<&'v mut Value, OpError<AccessPart>> {
-    Rc::make_mut(entries)
-        .get_mut(key)
-        .ok_or_else(|| missing_key(key))
-}
-
-/// Sets the value at `key` in `base` to `value`: a map's, which it adds or replaces, or a
-/// list's item, which must be there.
-fn set_slot(base: &mut Value, key: &Key, value: Value) -> Result<(), OpError<AccessPart>> {
-    match key {
-        Key::Field(name) => set_field(base, *name, value),
-        Key::Index(index) => set_index(base, index, value),
-    }
-}
-
-fn set_field(base: &mut Value, name: Ustr, value: Value) -> Result<(), OpError<AccessPart>> {
-    match base {
-        Value::Map(entries) => {
-            Rc::make_mut(entries).insert(Rc::from(name.as_str()), value);
-            Ok(())
-        }
-        Value::Str(_)
-        | Value::Num(_)
-        | Value::Bool(_)
-        | Value::Null
-        | Value::List(_)
-        | Value::Bytes(_) => Err(no_fields(base)),
-    }
-}
-
-fn set_index(base: &mut Value, index: &Value, value: Value) -> Result<(), OpError<AccessPart>> {
-    match base {
         Value::List(items) => {
-            *list_slot(items, index)? = value;
-            Ok(())
+            let position = list_position(items, index)?;
+            Ok(&mut Rc::make_mut(items)[position])
         }
-        Value::Map(entries) => {
-            let key = Rc::clone(map_key(index)?);
-            Rc::make_mut(entries).insert(key, value);
-            Ok(())
-        }
+        Value::Map(entries) => map_slot(entries, map_key(index)?, if_absent),
         Value::Str(_) | Value::Num(_) | Value::Bool(_) | Value::Null | Value::Bytes(_) => {
             Err(not_indexable(base))
         }
+    }
+}
+
+/// The value of `entries` at `key`. A key it adds holds `null` until it is set.
+fn map_slot<'v>(
+    entries: &'v mut Map,
+    key: &str,
+    if_absent: IfAbsent,
+) -> Result<&'v mut Value, OpError<AccessPart>> {
+    match if_absent {
+        IfAbsent::Fail => {
+            let position = entries.get_index_of(key).ok_or_else(|| missing_key(key))?;
+            Ok(&mut Rc::make_mut(entries)[position])
+        }
+        IfAbsent::Add => Ok(Rc::make_mut(entries)
+            .entry(Rc::from(key))
+            .or_insert(Value::Null)),
     }
 }
 
