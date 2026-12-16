@@ -193,7 +193,7 @@ fn check_named_args(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceM
         .flatten()
         .filter_map(|arg| match *arg {
             CallArg::Named { value, .. } => Some(value),
-            CallArg::Positional(_) | CallArg::Err(_) => None,
+            CallArg::Positional(_) | CallArg::Err { .. } => None,
         })
         .collect();
     assert_eq!(map.named_args.len(), values.len(), "in {src:?}");

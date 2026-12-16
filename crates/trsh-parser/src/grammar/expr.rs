@@ -574,14 +574,13 @@ fn call_arg(p: &mut Parser, order: ArgOrder) -> ArgOrder {
     order
 }
 
-/// A positional argument after a named one: reported and parsed in an `Error` node, with a
-/// `Missing` node after it standing for the argument, whose parameter isn't known.
+/// A positional argument after a named one: reported, and parsed in an `Error` node, which
+/// holds its expression.
 fn positional_after_named(p: &mut Parser) {
-    let skipped = p.skip_in_error(
+    p.skip_in_error(
         |p| expr_before(p, COMMA),
         |p, range| ErrorCause::Parse(p.error_unmarked(range, ParseErrorKind::PositionalAfterNamed)),
     );
-    p.missing(skipped.cause);
 }
 
 /// `name = value`. The caller checks for the name and the `=`.

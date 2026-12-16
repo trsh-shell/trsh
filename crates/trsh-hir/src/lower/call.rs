@@ -38,7 +38,7 @@ enum ArgSite {
         name: Ustr,
         range: Range<u32>,
     },
-    /// A missing argument, already reported.
+    /// An error among the arguments, already reported.
     Err,
 }
 
@@ -150,7 +150,7 @@ fn arg_site(arg: CallArg, map: &BodySourceMap) -> ArgSite {
             name,
             range: map.named_args[&value].range(),
         },
-        CallArg::Err(_) => ArgSite::Err,
+        CallArg::Err { .. } => ArgSite::Err,
     }
 }
 
@@ -161,7 +161,7 @@ fn check_args(callee: &Callee, args: &[ArgSite], call: Range<u32>) -> Checked {
         match arg {
             ArgSite::Positional(range) => check.positional(range.clone()),
             ArgSite::Named { name, range } => check.named(*name, range.clone()),
-            ArgSite::Err => check.missing(),
+            ArgSite::Err => check.error(),
         }
     }
     check.finish(call)
@@ -179,7 +179,7 @@ struct ArgCheck<'c> {
     /// The positional arguments past the last parameter so far, from the first to the last.
     extra: Option<Range<u32>>,
     named_seen: NamedSeen,
-    /// Whether an argument's parameter isn't known: one missing or misplaced, already
+    /// Whether an argument's parameter isn't known: an error among the arguments, already
     /// reported, may be meant for any parameter not passed.
     unknown: Unknown,
     mistakes: Vec<Mistake>,
@@ -251,8 +251,9 @@ impl<'c> ArgCheck<'c> {
         }
     }
 
-    /// A missing argument: if no named one is before it, it takes the next parameter's place.
-    fn missing(&mut self) {
+    /// An error among the arguments: if no named one is before it, it takes the next
+    /// parameter's place.
+    fn error(&mut self) {
         self.unknown = Unknown::Some;
         if self.named_seen == NamedSeen::No {
             self.next += 1;

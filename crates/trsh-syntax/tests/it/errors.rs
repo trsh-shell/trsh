@@ -4389,7 +4389,6 @@ fn positional_after_named() {
                         Error -> parse error 0
                           NameRef
                             Ident "b"
-                        Missing -> parse error 0
                         Comma ","
                         Whitespace " "
                         NamedArg
@@ -4404,6 +4403,115 @@ fn positional_after_named() {
                     Newline "\n"
                   Dedent ""
             error 22..23: positional arguments must come before named arguments
+        "#]],
+    );
+}
+
+#[test]
+fn call_with_two_args_without_a_comma() {
+    check(
+        "f(1 2)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        Literal
+                          Int "1"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Int "2"
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+            error 17..18: expected `,`, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn call_with_a_named_arg_and_no_comma() {
+    check(
+        "f(b = 1 2)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NamedArg
+                          ParamRef
+                            Ident "b"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                        Whitespace " "
+                        Error -> parse error 0
+                          Int "2"
+                        RParen ")"
+                    Newline "\n"
+                  Dedent ""
+            error 21..22: expected `,`, found a number
+        "#]],
+    );
+}
+
+#[test]
+fn call_never_closed() {
+    check(
+        "f(\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  ExprStmt
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        Cut "" -> lex error 0
+                    Newline "\n"
+                  Dedent ""
+            lex error 14..15: this `(` must be closed with `)`
         "#]],
     );
 }

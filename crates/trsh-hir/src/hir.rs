@@ -654,5 +654,11 @@ pub enum CallArg {
         name: Ustr,
         value: ExprId,
     },
-    Err(ErrorEmitted),
+    /// An argument the parser couldn't read, or an error among the arguments: what it stands
+    /// for isn't known. `value` is the expression of a positional argument after a named one,
+    /// lowered all the same, so that the names in it resolve.
+    Err {
+        error: ErrorEmitted,
+        value: Option<ExprId>,
+    },
 }

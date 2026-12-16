@@ -44,8 +44,8 @@ fn a_positional_argument_after_a_named_one() {
             cmd main@d0
                 fn f@d1(a#0, b#1)
                     return a#0
-                let x#2 = f@d1(a = 1, <error>)
-                let y#3 = f@d1(b = 1, <error>, <error>)
+                let x#2 = f@d1(a = 1, <error>(2))
+                let y#3 = f@d1(b = 1, <error>(2), <error>(3))
             main.trsh: error 62..63: positional arguments must come before named arguments
             main.trsh: error 86..87: positional arguments must come before named arguments
             main.trsh: error 89..90: positional arguments must come before named arguments
@@ -170,11 +170,64 @@ fn each_mistake_of_one_call() {
             cmd main@d0
                 fn f@d1(a#0, b#1)
                     return a#0
-                let x#2 = f@d1(1, a = 2, d = 4, <error>)
+                let x#2 = f@d1(1, a = 2, d = 4, <error>(5))
             main.trsh: error 72..73: positional arguments must come before named arguments
             main.trsh: lower error 58..59: `a` is already passed in this call: each parameter must be passed once
             main.trsh:   related 55..56
             main.trsh: lower error 65..66: `f` has no parameter named `d`: a named argument must name a parameter of the `fn` called
+        "]],
+    );
+}
+
+/// An error among the arguments may stand for any of them, so whether each parameter is
+/// passed isn't checked.
+#[test]
+fn errors_among_the_arguments() {
+    check(
+        indoc! {"
+            fn f(a, b)
+                return a
+            let x = f(1 2)
+            let y = f(b = 1 2)
+            let z = f(
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(a#0, b#1)
+                    return a#0
+                let x#2 = f@d1(1, <error>)
+                let y#3 = f@d1(b = 1, <error>)
+                let z#4 = f@d1(<error>)
+            main.trsh: error 57..58: expected `,`, found a number
+            main.trsh: error 80..81: expected `,`, found a number
+            main.trsh: lex error 96..97: this `(` must be closed with `)`
+        "]],
+    );
+}
+
+/// A positional argument after a named one is lowered all the same: the names in it resolve,
+/// and the calls in it are checked.
+#[test]
+fn a_misplaced_argument_is_lowered() {
+    check(
+        indoc! {"
+            fn f(a, b = 2)
+                return a
+            let x = f(a = 1, nope)
+            let y = f(a = 1, f(c = 2))
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(a#0, b#1 = 2)
+                    return a#0
+                let x#2 = f@d1(a = 1, <error>(<error>))
+                let y#3 = f@d1(a = 1, <error>(f@d1(c = 2)))
+            main.trsh: error 66..70: positional arguments must come before named arguments
+            main.trsh: error 93..101: positional arguments must come before named arguments
+            main.trsh: lower error 66..70: `nope` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 93..101: this call must pass `a`: it is a parameter of `f` with no default
+            main.trsh:   related 18..19
+            main.trsh: lower error 95..96: `f` has no parameter named `c`: a named argument must name a parameter of the `fn` called
         "]],
     );
 }
