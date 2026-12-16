@@ -5,7 +5,7 @@ use std::path::Path;
 
 use expect_test::Expect;
 use tokio::io::AsyncWrite;
-use trsh_eval::{Io, RuntimeError, Span, run, validate};
+use trsh_eval::{Invalid, Io, RuntimeError, Span, UnknownBuiltin, run, validate};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{MemoryFs, in_main};
 
@@ -21,17 +21,46 @@ pub fn run_to(
     let fs = MemoryFs::new(&[(ROOT, src)]);
     let loaded = trsh_hir::load(&fs, Path::new(ROOT)).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
-    let Ok(valid) = validate(&lowered) else {
-        return Err(print_diagnostics(&loaded, &lowered));
+    let valid = match validate(&lowered) {
+        Ok(valid) => valid,
+        Err(Invalid::Reported(_)) => return Err(print_diagnostics(&loaded, &lowered)),
+        Err(Invalid::UnknownBuiltins(unknown)) => {
+            return Err(print_unknown_builtins(src, &lowered, &unknown));
+        }
     };
     let result = run(valid, Io { stdout });
     if let Err(error) = &result {
-        assert_eq!(
-            error.span.file, lowered.root,
-            "an error in these tests is in the script"
-        );
+        assert_in_script(&lowered, &error.span);
     }
     Ok(result)
+}
+
+fn assert_in_script(lowered: &Lowered, span: &Span) {
+    assert_eq!(
+        span.file, lowered.root,
+        "an error in these tests is in the script"
+    );
+}
+
+/// The span of `src`, the script, and the text it points at.
+fn print_span(src: &str, span: &Span) -> String {
+    let range = &span.range;
+    let text = &src[range.start as usize..range.end as usize];
+    format!("{range:?} `{text}`")
+}
+
+fn print_unknown_builtins(src: &str, lowered: &Lowered, unknown: &[UnknownBuiltin]) -> String {
+    let mut out = String::new();
+    for builtin in unknown {
+        assert_in_script(lowered, &builtin.span);
+        writeln!(
+            out,
+            "validate error {}: {builtin}",
+            print_span(src, &builtin.span)
+        )
+        .unwrap();
+    }
+    out
 }
 
 /// Every diagnostic of every file: the lexer's and the parser's, then loading's, then
@@ -75,9 +104,7 @@ pub fn print(src: &str) -> String {
 
 /// `error` and the span of `src`, the script, it points at.
 pub fn print_error(src: &str, error: &RuntimeError) -> String {
-    let Span { range, .. } = &error.span;
-    let text = &src[range.start as usize..range.end as usize];
-    format!("runtime error {range:?} `{text}`: {error}")
+    format!("runtime error {}: {error}", print_span(src, &error.span))
 }
 
 /// Runs `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what [`print`]

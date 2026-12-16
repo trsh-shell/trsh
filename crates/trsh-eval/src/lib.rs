@@ -1,7 +1,8 @@
 //! The interpreter: a tree walk over the HIR.
 //!
 //! Only a script with no errors runs: [`validate`] gives a [`Valid`] script only if no phase
-//! reported one, and [`run`] takes a `Valid` one.
+//! reported one and the interpreter has every builtin it declares, and [`run`] takes a `Valid`
+//! one.
 //!
 //! The runtime's [`Value`]s are what the language's values are: str, num, bool, null, list,
 //! map and bytes. Functions are not values.
@@ -28,5 +29,5 @@ mod value;
 pub use error::{RuntimeError, RuntimeErrorKind, Span};
 pub use format::TextError;
 pub use run::{Io, run};
-pub use validate::{Valid, validate};
+pub use validate::{Invalid, UnknownBuiltin, Valid, validate};
 pub use value::{List, Map, Num, Value, ValueKind};

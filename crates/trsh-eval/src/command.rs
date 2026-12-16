@@ -53,7 +53,8 @@ impl<'hir> Interp<'hir> {
         match self.code(def) {
             Code::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self
-                    .builtins
+                    .script
+                    .builtins()
                     .cmd(def)
                     .run(&words, io)
                     .await

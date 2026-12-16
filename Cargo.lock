@@ -575,6 +575,7 @@ dependencies = [
  "trsh-lexer",
  "trsh-syntax",
  "trsh-test-support",
+ "ustr",
 ]
 
 [[package]]

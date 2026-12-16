@@ -6,7 +6,6 @@ use trsh_hir::{
 };
 use trsh_syntax::SyntaxPtr;
 
-use crate::builtin::Builtins;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::validate::Valid;
@@ -22,17 +21,13 @@ pub fn run(script: Valid<'_>, mut io: Io<'_>) -> Result<(), RuntimeError> {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .expect("a runtime with no I/O or time driver builds");
-    let interp = Interp {
-        script,
-        builtins: Builtins::new(script.lowered()),
-    };
+    let interp = Interp { script };
     runtime.block_on(interp.run_main(&mut io))
 }
 
 /// What a script runs with.
 pub(crate) struct Interp<'hir> {
-    script: Valid<'hir>,
-    pub(crate) builtins: Builtins,
+    pub(crate) script: Valid<'hir>,
 }
 
 /// A body as it runs: its arenas, where they came from, and the frame of the call it runs in.

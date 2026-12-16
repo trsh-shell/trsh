@@ -2,15 +2,27 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use tokio::io::AsyncWriteExt as _;
-use trsh_hir::{Abi, Code, DefId, DefKind, Lowered};
+use trsh_hir::{Abi, Code, Def, DefId, DefKind, DefWhat, File, LocalDefId, Lowered, LoweredFile};
 
-use crate::error::RuntimeErrorKind;
+use crate::error::{RuntimeErrorKind, Span};
 use crate::run::{Io, code, valid};
+use crate::validate::UnknownBuiltin;
 
-/// The Rust function of each `extern "builtin" cmd` of a script's files, by its id. Builtin
-/// `fn`s and globals join it when calls and `env` are implemented.
+/// The builtin each `extern "builtin"` declaration of a script's files names, by its id.
+#[derive(Debug)]
 pub(crate) struct Builtins {
-    cmds: HashMap<DefId, BuiltinCmd>,
+    defs: HashMap<DefId, Builtin>,
+}
+
+#[derive(Debug, Clone, Copy)]
+#[expect(
+    dead_code,
+    reason = "calls of builtin `fn`s and reads of `env` come later"
+)]
+enum Builtin {
+    Cmd(BuiltinCmd),
+    Fn(BuiltinFn),
+    Global(BuiltinGlobal),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -21,41 +33,93 @@ pub(crate) enum BuiltinCmd {
     Fail,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum BuiltinFn {
+    Len,
+    Lines,
+    Trim,
+    Num,
+    ToJson,
+    FromJson,
+    StdinLines,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum BuiltinGlobal {
+    Env,
+}
+
 impl Builtins {
-    /// Every builtin `cmd` of `lowered`'s files, which hold no error. A builtin with no Rust
-    /// function is a bug: this panics.
-    pub(crate) fn new(lowered: &Lowered) -> Builtins {
-        let mut cmds = HashMap::new();
+    /// The builtin of each `extern "builtin"` declaration of `lowered`'s files, which hold no
+    /// error; else every declaration that names no builtin of the interpreter.
+    pub(crate) fn new(lowered: &Lowered) -> Result<Builtins, Box<[UnknownBuiltin]>> {
+        let mut defs = HashMap::new();
+        let mut unknown = Vec::new();
         for lowered_file in &lowered.files {
             let file = &lowered_file.file;
             for (local, def) in file.defs.iter_enumerated() {
-                match code(file, def) {
-                    Code::Extern(abi) => match valid(abi.as_ref()) {
-                        Abi::Builtin => {}
-                    },
-                    Code::Block(_) => continue,
+                if !is_builtin(file, def) {
+                    continue;
                 }
-                let name = valid(def.name.as_ref());
-                match &def.kind {
-                    DefKind::Cmd(_) => {
-                        let cmd = BuiltinCmd::named(name).unwrap_or_else(|| {
-                            panic!("the builtin `cmd {name}` has no Rust function")
-                        });
-                        cmds.insert(file.def_id(local), cmd);
+                match Builtin::named(&def.kind, valid(def.name.as_ref()).as_str()) {
+                    Some(builtin) => {
+                        defs.insert(file.def_id(local), builtin);
                     }
-                    DefKind::Fn(_) | DefKind::Global => {}
+                    None => unknown.push(unknown_builtin(lowered_file, def, local)),
                 }
             }
         }
-        Builtins { cmds }
+        if unknown.is_empty() {
+            Ok(Builtins { defs })
+        } else {
+            Err(unknown.into())
+        }
     }
 
     /// The builtin `cmd` `def` is.
     pub(crate) fn cmd(&self, def: DefId) -> BuiltinCmd {
-        *self
-            .cmds
-            .get(&def)
-            .expect("an `extern \"builtin\" cmd` is a builtin `cmd`")
+        match self.defs.get(&def) {
+            Some(Builtin::Cmd(cmd)) => *cmd,
+            Some(Builtin::Fn(_) | Builtin::Global(_)) | None => {
+                panic!("an `extern \"builtin\" cmd` is a builtin `cmd`")
+            }
+        }
+    }
+}
+
+/// Whether `def`, a definition of `file`, is declared `extern "builtin"`.
+fn is_builtin(file: &File, def: &Def) -> bool {
+    match code(file, def) {
+        Code::Extern(abi) => match valid(abi.as_ref()) {
+            Abi::Builtin => true,
+        },
+        Code::Block(_) => false,
+    }
+}
+
+fn unknown_builtin(lowered_file: &LoweredFile, def: &Def, local: LocalDefId) -> UnknownBuiltin {
+    let what = match def.kind {
+        DefKind::Cmd(_) => DefWhat::Cmd,
+        DefKind::Fn(_) => DefWhat::Fn,
+        DefKind::Global => DefWhat::Global,
+    };
+    UnknownBuiltin {
+        what,
+        name: *valid(def.name.as_ref()),
+        span: Span {
+            file: lowered_file.file.id,
+            range: lowered_file.source_map.defs[local].range(),
+        },
+    }
+}
+
+impl Builtin {
+    fn named(kind: &DefKind, name: &str) -> Option<Builtin> {
+        match kind {
+            DefKind::Cmd(_) => BuiltinCmd::named(name).map(Builtin::Cmd),
+            DefKind::Fn(_) => BuiltinFn::named(name).map(Builtin::Fn),
+            DefKind::Global => BuiltinGlobal::named(name).map(Builtin::Global),
+        }
     }
 }
 
@@ -81,6 +145,30 @@ impl BuiltinCmd {
             BuiltinCmd::Exit => todo!("the builtin `exit`"),
             BuiltinCmd::Fail => todo!("the builtin `fail`"),
         }
+    }
+}
+
+impl BuiltinFn {
+    fn named(name: &str) -> Option<BuiltinFn> {
+        Some(match name {
+            "len" => BuiltinFn::Len,
+            "lines" => BuiltinFn::Lines,
+            "trim" => BuiltinFn::Trim,
+            "num" => BuiltinFn::Num,
+            "to_json" => BuiltinFn::ToJson,
+            "from_json" => BuiltinFn::FromJson,
+            "stdin_lines" => BuiltinFn::StdinLines,
+            _ => return None,
+        })
+    }
+}
+
+impl BuiltinGlobal {
+    fn named(name: &str) -> Option<BuiltinGlobal> {
+        Some(match name {
+            "env" => BuiltinGlobal::Env,
+            _ => return None,
+        })
     }
 }
 
