@@ -132,7 +132,7 @@ fn the_base_then_the_start_then_the_end_are_checked() {
             > echo "${{}[1.5:true]}"
             main.trsh: runtime error 21..23 `{}`: only a list or a string can be sliced, not a map
             > echo "${[1][1.5:true]}"
-            main.trsh: runtime error 25..28 `1.5`: a slice's end must be an int, not a float
+            main.trsh: runtime error 25..28 `1.5`: a slice's start must be an int, not a float
             > echo "${[1][0:true]}"
             main.trsh: runtime error 27..31 `true`: a slice's end must be an int, not a bool
         "#]],
@@ -166,7 +166,7 @@ fn only_a_list_or_a_string_can_be_sliced() {
 }
 
 #[test]
-fn a_slice_end_must_be_an_int() {
+fn a_slice_start_or_end_must_be_an_int() {
     check_each(
         &[
             r#"echo "${[1, 2][0.0:]}""#,
@@ -174,24 +174,30 @@ fn a_slice_end_must_be_an_int() {
             r#"echo "${'ab'['0':]}""#,
             r#"echo "${'ab'[:null]}""#,
             r#"echo "${[1][[0]:]}""#,
+            r#"echo "${'abc'[1.5:]}""#,
+            r#"echo "${'abc'[:'2']}""#,
         ],
         &expect![[r#"
             > echo "${[1, 2][0.0:]}"
-            main.trsh: runtime error 28..31 `0.0`: a slice's end must be an int, not a float
+            main.trsh: runtime error 28..31 `0.0`: a slice's start must be an int, not a float
             > echo "${[1, 2][:1.0]}"
             main.trsh: runtime error 29..32 `1.0`: a slice's end must be an int, not a float
             > echo "${'ab'['0':]}"
-            main.trsh: runtime error 26..29 `'0'`: a slice's end must be an int, not a string
+            main.trsh: runtime error 26..29 `'0'`: a slice's start must be an int, not a string
             > echo "${'ab'[:null]}"
             main.trsh: runtime error 27..31 `null`: a slice's end must be an int, not null
             > echo "${[1][[0]:]}"
-            main.trsh: runtime error 25..28 `[0]`: a slice's end must be an int, not a list
+            main.trsh: runtime error 25..28 `[0]`: a slice's start must be an int, not a list
+            > echo "${'abc'[1.5:]}"
+            main.trsh: runtime error 27..30 `1.5`: a slice's start must be an int, not a float
+            > echo "${'abc'[:'2']}"
+            main.trsh: runtime error 28..31 `'2'`: a slice's end must be an int, not a string
         "#]],
     );
 }
 
 #[test]
-fn a_slice_end_must_be_in_range() {
+fn a_slice_start_or_end_must_be_in_range() {
     check_each(
         &[
             r#"echo "${[1, 2, 3][:4]}""#,
@@ -204,28 +210,34 @@ fn a_slice_end_must_be_in_range() {
             r#"echo "${'a'[-2:]}""#,
             r#"echo "${[1][-9223372036854775807 - 1:]}""#,
             r#"echo "${[1][:9223372036854775807]}""#,
+            r#"echo "${'abc'[4:]}""#,
+            r#"echo "${[][1:]}""#,
         ],
         &expect![[r#"
             > echo "${[1, 2, 3][:4]}"
             main.trsh: runtime error 32..33 `4`: slice end 4 is out of range: the list has 3 items, so an end must be from -3 to 3
             > echo "${[1, 2, 3][4:]}"
-            main.trsh: runtime error 31..32 `4`: slice end 4 is out of range: the list has 3 items, so an end must be from -3 to 3
+            main.trsh: runtime error 31..32 `4`: slice start 4 is out of range: the list has 3 items, so a start must be from -3 to 3
             > echo "${[1, 2, 3][-4:]}"
-            main.trsh: runtime error 31..33 `-4`: slice end -4 is out of range: the list has 3 items, so an end must be from -3 to 3
+            main.trsh: runtime error 31..33 `-4`: slice start -4 is out of range: the list has 3 items, so a start must be from -3 to 3
             > echo "${[1, 2, 3][:-4]}"
             main.trsh: runtime error 32..34 `-4`: slice end -4 is out of range: the list has 3 items, so an end must be from -3 to 3
             > echo "${[1][2:]}"
-            main.trsh: runtime error 25..26 `2`: slice end 2 is out of range: the list has 1 item, so an end must be from -1 to 1
+            main.trsh: runtime error 25..26 `2`: slice start 2 is out of range: the list has 1 item, so a start must be from -1 to 1
             > echo "${[][:1]}"
             main.trsh: runtime error 25..26 `1`: slice end 1 is out of range: the list has 0 items, so an end must be 0
             > echo "${'héllo'[:6]}"
             main.trsh: runtime error 31..32 `6`: slice end 6 is out of range: the string has 5 characters, so an end must be from -5 to 5
             > echo "${'a'[-2:]}"
-            main.trsh: runtime error 25..27 `-2`: slice end -2 is out of range: the string has 1 character, so an end must be from -1 to 1
+            main.trsh: runtime error 25..27 `-2`: slice start -2 is out of range: the string has 1 character, so a start must be from -1 to 1
             > echo "${[1][-9223372036854775807 - 1:]}"
-            main.trsh: runtime error 25..49 `-9223372036854775807 - 1`: slice end -9223372036854775808 is out of range: the list has 1 item, so an end must be from -1 to 1
+            main.trsh: runtime error 25..49 `-9223372036854775807 - 1`: slice start -9223372036854775808 is out of range: the list has 1 item, so a start must be from -1 to 1
             > echo "${[1][:9223372036854775807]}"
             main.trsh: runtime error 26..45 `9223372036854775807`: slice end 9223372036854775807 is out of range: the list has 1 item, so an end must be from -1 to 1
+            > echo "${'abc'[4:]}"
+            main.trsh: runtime error 27..28 `4`: slice start 4 is out of range: the string has 3 characters, so a start must be from -3 to 3
+            > echo "${[][1:]}"
+            main.trsh: runtime error 24..25 `1`: slice start 1 is out of range: the list has 0 items, so a start must be 0
         "#]],
     );
 }

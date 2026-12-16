@@ -61,14 +61,15 @@ pub enum RuntimeErrorKind {
     IndexOutOfRange { index: i64, len: usize },
     /// A slice of a value that is neither a list nor a string.
     NotSliceable(ValueKind),
-    /// A slice's end that is not a number.
-    SliceEndNotInt(ValueKind),
-    /// A slice's end that is a float.
-    SliceEndFloat,
-    /// A slice's end past either end of the `sequence` of `len` items it slices. An end may be
-    /// the length itself.
-    SliceEndOutOfRange {
-        end: i64,
+    /// A slice's start or end that is not a number.
+    SliceBoundNotInt { bound: SliceBound, found: ValueKind },
+    /// A slice's start or end that is a float.
+    SliceBoundFloat(SliceBound),
+    /// A slice's start or end, `position`, past either end of the `sequence` of `len` items it
+    /// slices. It may be the length itself.
+    SliceBoundOutOfRange {
+        bound: SliceBound,
+        position: i64,
         len: usize,
         sequence: Sequence,
     },
@@ -81,6 +82,23 @@ pub enum RuntimeErrorKind {
         haystack: ValueKind,
         found: ValueKind,
     },
+}
+
+/// A slice's start or end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SliceBound {
+    Start,
+    End,
+}
+
+impl SliceBound {
+    /// "start" or "end", as a message names it.
+    fn name(self) -> &'static str {
+        match self {
+            SliceBound::Start => "start",
+            SliceBound::End => "end",
+        }
+    }
 }
 
 /// What a slice or an index is taken of, as a message names its length.
@@ -159,15 +177,18 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::NotSliceable(found) => {
                 write!(f, "only a list or a string can be sliced, not {found}")
             }
-            RuntimeErrorKind::SliceEndNotInt(found) => {
-                write!(f, "a slice's end must be an int, not {found}")
+            RuntimeErrorKind::SliceBoundNotInt { bound, found } => {
+                write_slice_bound_not_int(f, *bound, &found.to_string())
             }
-            RuntimeErrorKind::SliceEndFloat => {
-                f.write_str("a slice's end must be an int, not a float")
+            RuntimeErrorKind::SliceBoundFloat(bound) => {
+                write_slice_bound_not_int(f, *bound, "a float")
             }
-            RuntimeErrorKind::SliceEndOutOfRange { end, len, sequence } => {
-                write_slice_end_out_of_range(f, *end, *len, *sequence)
-            }
+            RuntimeErrorKind::SliceBoundOutOfRange {
+                bound,
+                position,
+                len,
+                sequence,
+            } => write_slice_bound_out_of_range(f, *bound, *position, *len, *sequence),
             RuntimeErrorKind::SliceBackwards { start, end } => write!(
                 f,
                 "a slice must not start after its end: this one starts at {start} and ends at {end}"
@@ -211,18 +232,32 @@ fn write_index_out_of_range(f: &mut fmt::Formatter<'_>, index: i64, len: usize) 
     write_length(f, Sequence::List, len)
 }
 
-fn write_slice_end_out_of_range(
+fn write_slice_bound_not_int(
     f: &mut fmt::Formatter<'_>,
-    end: i64,
+    bound: SliceBound,
+    found: &str,
+) -> fmt::Result {
+    write!(f, "a slice's {} must be an int, not {found}", bound.name())
+}
+
+fn write_slice_bound_out_of_range(
+    f: &mut fmt::Formatter<'_>,
+    bound: SliceBound,
+    position: i64,
     len: usize,
     sequence: Sequence,
 ) -> fmt::Result {
-    write!(f, "slice end {end} is out of range: ")?;
+    let name = bound.name();
+    write!(f, "slice {name} {position} is out of range: ")?;
     write_length(f, sequence, len)?;
+    let article = match bound {
+        SliceBound::Start => "a",
+        SliceBound::End => "an",
+    };
     if len == 0 {
-        f.write_str(", so an end must be 0")
+        write!(f, ", so {article} {name} must be 0")
     } else {
-        write!(f, ", so an end must be from -{len} to {len}")
+        write!(f, ", so {article} {name} must be from -{len} to {len}")
     }
 }
 
@@ -297,9 +332,9 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::MapKeyNotString(_)
             | RuntimeErrorKind::IndexOutOfRange { .. }
             | RuntimeErrorKind::NotSliceable(_)
-            | RuntimeErrorKind::SliceEndNotInt(_)
-            | RuntimeErrorKind::SliceEndFloat
-            | RuntimeErrorKind::SliceEndOutOfRange { .. }
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_) => None,
         }

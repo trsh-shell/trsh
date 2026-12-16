@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use ustr::Ustr;
 
-use crate::error::{RuntimeErrorKind, Sequence};
+use crate::error::{RuntimeErrorKind, Sequence, SliceBound};
 use crate::op::OpError;
 use crate::value::{Map, Num, Value, ValueKind};
 
@@ -21,8 +21,7 @@ pub(crate) enum AccessPart {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SlicePart {
     Base,
-    Start,
-    End,
+    Bound(SliceBound),
 }
 
 /// Where a part of a place is, in a `set`: the projection it is in, and the part of that
@@ -120,42 +119,46 @@ fn slice_range(
     end: Option<&Value>,
 ) -> Result<Range<usize>, OpError<SlicePart>> {
     let start = start.map_or(Ok(0), |start| {
-        slice_position(sequence, len, start, SlicePart::Start)
+        slice_position(sequence, len, start, SliceBound::Start)
     })?;
     let end = end.map_or(Ok(len), |end| {
-        slice_position(sequence, len, end, SlicePart::End)
+        slice_position(sequence, len, end, SliceBound::End)
     })?;
     if start > end {
         return Err(error(
             RuntimeErrorKind::SliceBackwards { start, end },
-            SlicePart::Start,
+            SlicePart::Bound(SliceBound::Start),
         ));
     }
     Ok(start..end)
 }
 
-/// Where `end`, the slice's `part`, is in a `sequence` of `len` items: counting from the end
-/// if it is negative. It must be an int in `0..=len`.
+/// Where `value`, the slice's `bound`, is in a `sequence` of `len` items: counting from the
+/// end if it is negative. It must be an int in `0..=len`.
 fn slice_position(
     sequence: Sequence,
     len: usize,
-    end: &Value,
-    part: SlicePart,
+    value: &Value,
+    bound: SliceBound,
 ) -> Result<usize, OpError<SlicePart>> {
-    let end = int(end).map_err(|not_int| {
+    let blame = SlicePart::Bound(bound);
+    let position = int(value).map_err(|not_int| {
         let kind = match not_int {
-            NotInt::Float => RuntimeErrorKind::SliceEndFloat,
-            NotInt::Kind(found) => RuntimeErrorKind::SliceEndNotInt(found),
+            NotInt::Float => RuntimeErrorKind::SliceBoundFloat(bound),
+            NotInt::Kind(found) => RuntimeErrorKind::SliceBoundNotInt { bound, found },
         };
-        error(kind, part)
+        error(kind, blame)
     })?;
-    from_end(end, len)
-        .filter(|&position| position <= len)
+    from_end(position, len)
+        .filter(|&resolved| resolved <= len)
         .ok_or_else(|| {
-            error(
-                RuntimeErrorKind::SliceEndOutOfRange { end, len, sequence },
-                part,
-            )
+            let kind = RuntimeErrorKind::SliceBoundOutOfRange {
+                bound,
+                position,
+                len,
+                sequence,
+            };
+            error(kind, blame)
         })
 }
 
@@ -275,7 +278,7 @@ enum NotInt {
     Kind(ValueKind),
 }
 
-/// `value`, a list's index or a slice's end, as an int.
+/// `value`, a list's index or a slice's start or end, as an int.
 fn int(value: &Value) -> Result<i64, NotInt> {
     match value {
         Value::Num(Num::Int(int)) => Ok(*int),

@@ -7,7 +7,7 @@ use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
 use crate::access::{self, AccessPart, SlicePart};
-use crate::error::{Operator, RuntimeError, RuntimeErrorKind};
+use crate::error::{Operator, RuntimeError, RuntimeErrorKind, SliceBound};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, no_error, valid};
@@ -326,8 +326,8 @@ fn slice_error(
 ) -> RuntimeError {
     let blamed = match blame {
         SlicePart::Base => Some(base),
-        SlicePart::Start => start,
-        SlicePart::End => end,
+        SlicePart::Bound(SliceBound::Start) => start,
+        SlicePart::Bound(SliceBound::End) => end,
     };
     let blamed = blamed.expect("an end left out is never to blame");
     RuntimeError::new(kind, cx.expr_span(blamed))
