@@ -4,7 +4,9 @@ use trsh_diag::ErrorEmitted;
 use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt, StmtId};
 
 use crate::error::RuntimeError;
+use crate::items;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::value::Value;
 
 /// The future of running a block, boxed so that blocks can nest.
 pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<Flow, RuntimeError>> + 'a>>;
@@ -69,7 +71,15 @@ impl<'hir> Interp<'hir> {
                 branches,
                 else_block,
             } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
-            Stmt::For { .. } => todo!("a `for` loop"),
+            Stmt::For {
+                binding,
+                iterable,
+                block,
+            } => {
+                let binding = *valid(binding.as_ref());
+                self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
+                    .await
+            }
             Stmt::While { condition, block } => {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
@@ -99,6 +109,27 @@ impl<'hir> Interp<'hir> {
         }
     }
 
+    /// Runs `block` once for each value `iterable` holds, with `binding` declared as it.
+    async fn exec_for(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        binding: BindingId,
+        iterable: ExprId,
+        block: &'hir Block,
+        io: &mut Io<'_>,
+    ) -> Result<Flow, RuntimeError> {
+        let value = self.eval_expr(cx, iterable).await?;
+        let items =
+            items::items(&value).map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
+        for item in items {
+            self.declare(cx, binding, item);
+            if self.exec_block(cx, block, io).await? == Flow::Jump(Jump::Break) {
+                break;
+            }
+        }
+        Ok(Flow::Next)
+    }
+
     /// Runs `block` while `condition` holds.
     async fn exec_while(
         &self,
@@ -122,13 +153,18 @@ impl<'hir> Interp<'hir> {
         value: ExprId,
     ) -> Result<(), RuntimeError> {
         let value = self.eval_expr(cx, value).await?;
+        self.declare(cx, binding, value);
+        Ok(())
+    }
+
+    /// Declares `binding`, a variable of the definition `cx` runs, as `value`.
+    fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
         assert_eq!(
             self.binding(cx.file, binding).def,
             cx.frame.def(),
-            "a `let` declares a variable of the definition it is in"
+            "a variable is declared in the definition it is in"
         );
         cx.frame.declare(binding, value);
-        Ok(())
     }
 
     async fn exec_set(
