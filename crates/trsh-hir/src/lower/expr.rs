@@ -2,7 +2,7 @@
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, unescape};
+use trsh_syntax::{NodeKind, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
@@ -63,7 +63,14 @@ impl<'t> Lowerer<'_> {
         let from = from.into();
         let expr = match self.resolve_value(name) {
             Ok(res) => Expr::Name(res),
-            Err(unresolved) => Expr::Err(self.unresolved(unresolved, from.range(), reported)),
+            Err(unresolved) => {
+                let unresolved = if leads_fn_line(from) {
+                    unresolved.leading_line()
+                } else {
+                    unresolved
+                };
+                Expr::Err(self.unresolved(unresolved, from.range(), reported))
+            }
         };
         self.alloc_expr(expr, from)
     }
@@ -453,4 +460,21 @@ impl StringParts {
         self.flush();
         self.parts
     }
+}
+
+/// Whether `from` is a bare name that leads a line of a `fn`'s block, an `ExprLine`, with more
+/// after it on the line: the line reads as a command.
+fn leads_fn_line(from: SyntaxElement<'_>) -> bool {
+    let SyntaxElement::Node(node) = from else {
+        return false;
+    };
+    let Some(parent) = node.parent() else {
+        return false;
+    };
+    node.kind() == NodeKind::NameRef
+        && parent.kind() != NodeKind::ExprLine
+        && parent
+            .ancestors()
+            .find(|ancestor| ancestor.kind() == NodeKind::ExprLine)
+            .is_some_and(|line| line.range().start == node.range().start)
 }

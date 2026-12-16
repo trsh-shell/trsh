@@ -178,6 +178,36 @@ fn a_command_after_the_value_is_one_error() {
 }
 
 #[test]
+fn a_command_that_parses_as_an_expression_says_how_to_run_a_command() {
+    check(
+        indoc! {"
+            fn f(x)
+                rm -rf /tmp/foo
+            fn g(x)
+                ls -la
+            fn h(x)
+                x > out.txt
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { (<error> - ((<error> / <error>) / <error>)) }
+                fn g@d2(x#1)
+                    { (<error> - <error>) }
+                fn h@d3(x#2)
+                    { (x#2 > <error>.txt) }
+            main.trsh: lower error 29..31: `rm` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
+            main.trsh: lower error 33..35: `rf` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 37..40: `tmp` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 41..44: `foo` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 65..67: `ls` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
+            main.trsh: lower error 69..71: `la` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 96..99: `out` is not defined here: a name must be declared before it is used
+        "]],
+    );
+}
+
+#[test]
 fn a_let_without_a_value_as_a_fn_s_only_line_is_one_error() {
     check(
         indoc! {"
