@@ -8,7 +8,7 @@ use trsh_hir::FileSystem;
 
 /// Files in memory, each by its absolute path. Paths resolve as on the disk, with no symbolic
 /// links: a directory exists if some file is under it, and a `..` must leave one that does.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MemoryFs(HashMap<PathBuf, String>);
 
 impl MemoryFs {

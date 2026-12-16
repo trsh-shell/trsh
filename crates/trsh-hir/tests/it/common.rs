@@ -1,66 +1,46 @@
 //! Loading and lowering a source and printing what every phase gives.
 
-use std::fmt::Write as _;
-use std::path::Path;
-
 use expect_test::Expect;
 use trsh_hir::{FileId, Loaded, Lowered};
 use trsh_syntax::SyntaxTree;
-use trsh_test_support::{MemoryFs, in_main};
-
-/// Where a test's script is.
-pub const ROOT: &str = "/script/main.trsh";
+use trsh_test_support::{Fixture, in_main, write_diagnostics};
 
 /// Parses `src`, which tests keep small.
 pub fn parse(src: &str) -> SyntaxTree {
     SyntaxTree::parse(src).expect("the source fits")
 }
 
-/// Loads `src` as the script at [`ROOT`], with no other file to source.
+/// Loads `src` as the [one file of a script](Fixture::script), whatever its lines.
 pub fn load(src: &str) -> Loaded {
-    load_files(&[(ROOT, src)])
+    load_from(&Fixture::script(src))
 }
 
-/// Loads the first of `files`, each an absolute path and its text, as the script; the others
-/// are there to source.
-pub fn load_files(files: &[(&str, &str)]) -> Loaded {
-    let (root, _) = files[0];
-    trsh_hir::load(&MemoryFs::new(files), Path::new(root)).expect("the script is there")
+/// Loads the [fixture](Fixture::parse) `fixture`: its root is the script, its other files are
+/// there to source.
+pub fn load_fixture(fixture: &str) -> Loaded {
+    load_from(&Fixture::parse(fixture))
+}
+
+fn load_from(fixture: &Fixture) -> Loaded {
+    trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there")
 }
 
 pub fn lower(loaded: &Loaded) -> Lowered {
     trsh_hir::lower(loaded)
 }
 
-/// The HIR of `src`, then every diagnostic: the lexer's and the parser's, then loading's,
-/// then lowering's.
-pub fn print(src: &str) -> String {
-    let loaded = load(src);
+/// The HIR of `fixture`'s root, then every diagnostic in it: the lexer's and the parser's,
+/// then loading's, then lowering's.
+pub fn print(fixture: &str) -> String {
+    let loaded = load_fixture(fixture);
     let lowered = lower(&loaded);
     print_file(&loaded, &lowered, loaded.root)
 }
 
 /// The HIR of the file `id`, then every diagnostic in it.
 pub fn print_file(loaded: &Loaded, lowered: &Lowered, id: FileId) -> String {
-    let file = &loaded.files[id];
     let mut out = lowered.debug_text(id);
-    for line in file.tree.debug_diagnostics() {
-        writeln!(out, "{line}").unwrap();
-    }
-    for (_, error) in file.errors.in_order_by_key(|error| error.range.start) {
-        let (start, end) = (error.range.start, error.range.end);
-        writeln!(out, "load error {start}..{end}: {error}").unwrap();
-    }
-    for (_, error) in lowered.files[id]
-        .errors
-        .in_order_by_key(|error| error.range.start)
-    {
-        let (start, end) = (error.range.start, error.range.end);
-        writeln!(out, "lower error {start}..{end}: {error}").unwrap();
-        if let Some(related) = &error.related {
-            writeln!(out, "  related {}..{}", related.start, related.end).unwrap();
-        }
-    }
+    write_diagnostics(&mut out, loaded, lowered, id);
     out
 }
 
@@ -70,7 +50,8 @@ pub fn check(body: &str, expect: &Expect) {
     check_file(&in_main(body), expect);
 }
 
-/// Lowers `src`, a whole file, and compares what [`print`] gives with `expect`.
-pub fn check_file(src: &str, expect: &Expect) {
-    expect.assert_eq(&print(src));
+/// Lowers `fixture`, a whole file or a fixture of several, and compares what [`print`] gives
+/// with `expect`.
+pub fn check_file(fixture: &str, expect: &Expect) {
+    expect.assert_eq(&print(fixture));
 }

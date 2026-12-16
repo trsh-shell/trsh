@@ -9,7 +9,7 @@ use expect_test::{Expect, expect};
 use indoc::indoc;
 use trsh_hir::{Disk, Loaded, ReadError};
 
-use crate::common::{ROOT, load_files};
+use crate::common::load_fixture;
 
 /// Each file, by id, with its path and what its `source` lines read, then its diagnostics.
 fn print(loaded: &Loaded) -> String {
@@ -40,14 +40,14 @@ fn print(loaded: &Loaded) -> String {
     out
 }
 
-fn check(files: &[(&str, &str)], expect: &Expect) {
-    expect.assert_eq(&print(&load_files(files)));
+fn check(fixture: &str, expect: &Expect) {
+    expect.assert_eq(&print(&load_fixture(fixture)));
 }
 
 #[test]
 fn a_script_with_no_sources() {
     check(
-        &[(ROOT, "")],
+        "",
         &expect![[r"
         f0 <prelude>: []
         f1 /script/main.trsh: []
@@ -59,25 +59,17 @@ fn a_script_with_no_sources() {
 #[test]
 fn sources_load_before_the_files_that_source_them() {
     check(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib/lib.trsh
-                    source other.trsh
-                "},
-            ),
-            (
-                "/script/lib/lib.trsh",
-                indoc! {"
-                    source ./util.trsh
-                    source ../shared.trsh
-                "},
-            ),
-            ("/script/lib/util.trsh", ""),
-            ("/script/shared.trsh", ""),
-            ("/script/other.trsh", ""),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib/lib.trsh
+            source other.trsh
+            #- lib/lib.trsh
+            source ./util.trsh
+            source ../shared.trsh
+            #- lib/util.trsh
+            #- shared.trsh
+            #- other.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/lib/util.trsh: []
@@ -93,20 +85,18 @@ fn sources_load_before_the_files_that_source_them() {
 #[test]
 fn a_file_reached_along_several_paths_is_loaded_once() {
     check(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./a.trsh
-                    source ./b.trsh
-                    source lib/../util.trsh
-                "},
-            ),
-            ("/script/a.trsh", "source ./util.trsh\n"),
-            ("/script/b.trsh", "source /script/util.trsh\n"),
-            ("/script/util.trsh", ""),
-            ("/script/lib/unused.trsh", ""),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./a.trsh
+            source ./b.trsh
+            source lib/../util.trsh
+            #- a.trsh
+            source ./util.trsh
+            #- b.trsh
+            source /script/util.trsh
+            #- util.trsh
+            #- lib/unused.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/util.trsh: []
@@ -121,11 +111,12 @@ fn a_file_reached_along_several_paths_is_loaded_once() {
 #[test]
 fn an_absolute_path_is_read_as_written() {
     check(
-        &[
-            (ROOT, "source /lib/shared.trsh"),
-            ("/lib/shared.trsh", ""),
-            ("/script/lib/shared.trsh", ""),
-        ],
+        indoc! {"
+            #- main.trsh
+            source /lib/shared.trsh
+            #- /lib/shared.trsh
+            #- lib/shared.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /lib/shared.trsh: []
@@ -139,7 +130,11 @@ fn an_absolute_path_is_read_as_written() {
 #[test]
 fn a_path_through_a_missing_directory_is_not_found() {
     check(
-        &[(ROOT, "source nope/../lib.trsh"), ("/script/lib.trsh", "")],
+        indoc! {"
+            #- main.trsh
+            source nope/../lib.trsh
+            #- lib.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/main.trsh: [<error>]
@@ -152,17 +147,14 @@ fn a_path_through_a_missing_directory_is_not_found() {
 #[test]
 fn a_path_may_be_quoted() {
     check(
-        &[
-            (
-                ROOT,
-                indoc! {r#"
-                    source 'my lib.trsh'
-                    source "dir/\$x.trsh"
-                "#},
-            ),
-            ("/script/my lib.trsh", r#"source "dir/\$x.trsh""#),
-            ("/script/dir/$x.trsh", ""),
-        ],
+        indoc! {r#"
+            #- main.trsh
+            source 'my lib.trsh'
+            source "dir/\$x.trsh"
+            #- my lib.trsh
+            source "dir/\$x.trsh"
+            #- dir/$x.trsh
+        "#},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/dir/$x.trsh: []
@@ -176,16 +168,13 @@ fn a_path_may_be_quoted() {
 #[test]
 fn a_missing_file_is_an_error_at_its_source_line() {
     check(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    source ./nope.trsh
-                "},
-            ),
-            ("/script/lib.trsh", "source ../gone/util.trsh\n"),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            source ./nope.trsh
+            #- lib.trsh
+            source ../gone/util.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/lib.trsh: [<error>]
@@ -200,17 +189,15 @@ fn a_missing_file_is_an_error_at_its_source_line() {
 #[test]
 fn a_cycle_is_an_error_at_the_source_line_that_closes_it() {
     check(
-        &[
-            (ROOT, "source ./a.trsh\n"),
-            ("/script/a.trsh", "source ./b.trsh\n"),
-            (
-                "/script/b.trsh",
-                indoc! {"
-                    source ./a.trsh
-                    source ./main.trsh
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./a.trsh
+            #- a.trsh
+            source ./b.trsh
+            #- b.trsh
+            source ./a.trsh
+            source ./main.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/b.trsh: [<error>, <error>]
@@ -226,7 +213,7 @@ fn a_cycle_is_an_error_at_the_source_line_that_closes_it() {
 #[test]
 fn a_file_must_not_source_itself() {
     check(
-        &[(ROOT, "source main.trsh\n")],
+        "source main.trsh\n",
         &expect![[r"
         f0 <prelude>: []
         f1 /script/main.trsh: [<error>]
@@ -240,14 +227,11 @@ fn a_file_must_not_source_itself() {
 #[test]
 fn a_path_with_an_error_reads_nothing() {
     check(
-        &[(
-            ROOT,
-            indoc! {"
-                source $dir/lib.trsh
-                source
-                source 'lib.trsh
-            "},
-        )],
+        indoc! {"
+            source $dir/lib.trsh
+            source
+            source 'lib.trsh
+        "},
         &expect![[r"
             f0 <prelude>: []
             f1 /script/main.trsh: [<error>, <error>, <error>]

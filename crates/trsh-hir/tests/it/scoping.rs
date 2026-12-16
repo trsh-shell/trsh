@@ -20,7 +20,7 @@ fn a_local_fn_called_above_its_definition_is_an_error() {
                 echo@prelude (<error>(2))
                 fn double@d1(n#0)
                     return (n#0 * 2)
-            lower error 19..25: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
+            lower error main.trsh 19..25: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
               related 37..43
         "]],
     );
@@ -85,7 +85,7 @@ fn a_local_fn_does_not_see_a_variable_declared_below_it() {
                     return "hi ${<error>}"
                 let name#0 = "andy"
                 echo@prelude (greet@d1())
-            lower error 43..48: `name` is not defined here: a name must be declared before it is used
+            lower error main.trsh 43..48: `name` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -176,7 +176,7 @@ fn local_fns_cannot_call_each_other() {
                 fn is_odd@d2(n#1)
                     return ((n#1 != 0) and is_even@d1((n#1 - 1)))
                 echo@prelude (is_even@d1(4))
-            lower error 52..58: `is_odd` is defined below: a `fn` in a `cmd` must be defined before it is used
+            lower error main.trsh 52..58: `is_odd` is defined below: a `fn` in a `cmd` must be defined before it is used
               related 73..79
         "]],
     );
@@ -201,7 +201,7 @@ fn a_subcommand_does_not_see_a_variable_declared_below_it() {
                 cmd prod@d2
                     echo@prelude ${<error>}
                 let host#1 = stage#0
-            lower error 79..84: `host` is not defined here: a name must be declared before it is used
+            lower error main.trsh 79..84: `host` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -226,7 +226,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_use_between() {
                 fn f@d2() <duplicate>
                     return 2
                 echo@prelude (f@d1())
-            lower error 59..60: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            lower error main.trsh 59..60: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
         "]],
     );
@@ -246,7 +246,7 @@ fn a_local_cmd_run_above_its_definition_is_an_error() {
                 <error>
                 cmd greet@d1
                     echo@prelude hi
-            lower error 13..18: `greet` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env greet`
+            lower error main.trsh 13..18: `greet` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env greet`
               related 27..32
         "]],
     );
@@ -268,7 +268,7 @@ fn a_local_fn_called_in_a_block_above_its_definition_is_an_error() {
                     echo@prelude (<error>(2))
                 fn double@d1(n#0)
                     return (n#0 * 2)
-            lower error 35..41: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
+            lower error main.trsh 35..41: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
               related 53..59
         "]],
     );
@@ -292,7 +292,7 @@ fn a_subcommand_cannot_run_a_sibling_defined_below_it() {
                 cmd test@d2
                     echo@prelude ok
                 build@d1
-            lower error 31..35: `test` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env test`
+            lower error main.trsh 31..35: `test` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env test`
               related 44..48
         "]],
     );
@@ -314,8 +314,8 @@ fn a_local_cmd_does_not_set_a_variable_declared_below_it() {
                     set <error> = (<error> + 1)
                 let count#0 = 0
                 bump@d1
-            lower error 34..39: `count` is not defined here: a name must be declared before it is used
-            lower error 42..47: `count` is not defined here: a name must be declared before it is used
+            lower error main.trsh 34..39: `count` is not defined here: a name must be declared before it is used
+            lower error main.trsh 42..47: `count` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -365,7 +365,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_variable_between() {
                 let f#0 = 0
                 fn f@d2() <duplicate>
                     return 2
-            lower error 58..59: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            lower error main.trsh 58..59: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
         "]],
     );
@@ -391,7 +391,7 @@ fn a_local_cmd_defined_twice_is_an_error_even_with_a_use_between() {
                 cmd greet@d2 <duplicate>
                     echo@prelude hello
                 greet@d1
-            lower error 57..62: this `cmd` already defines a `cmd` named `greet`: names must be unique in a `cmd`
+            lower error main.trsh 57..62: this `cmd` already defines a `cmd` named `greet`: names must be unique in a `cmd`
               related 17..22
         "]],
     );
@@ -412,7 +412,7 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
                 set <error> = 1
                 fn f@d1()
                     return 1
-            lower error 17..18: `f` is not defined here: a name must be declared before it is used
+            lower error main.trsh 17..18: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -433,7 +433,7 @@ fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
                 <error> status
                 cmd git@d1
                     echo@prelude no
-            lower error 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env git`
+            lower error main.trsh 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env git`
               related 32..35
         "]],
     );
@@ -482,7 +482,7 @@ fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
                 cmd c@d2
                     echo@prelude c
                 a@d1
-            lower error 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env c`
+            lower error main.trsh 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env c`
               related 65..66
         "]],
     );
@@ -504,7 +504,7 @@ fn a_signature_default_does_not_see_a_variable_declared_below_its_cmd() {
                     echo@prelude ${host#0}
                 let fallback#1 = "localhost"
                 deploy@d1
-            lower error 31..40: `fallback` is not defined here: a name must be declared before it is used
+            lower error main.trsh 31..40: `fallback` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -523,7 +523,7 @@ fn a_local_fn_used_as_a_value_above_its_definition_is_an_error() {
                 let g#0 = <error>
                 fn f@d1()
                     return 1
-            lower error 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
+            lower error main.trsh 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
               related 30..31
         "]],
     );

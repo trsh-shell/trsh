@@ -45,7 +45,7 @@ fn a_definition_sees_the_variables_above_it() {
                 fn f@d1()  [captures before#0]
                     return (before#0 + <error>)
                 let after#1 = 2
-            lower error 63..68: `after` is not defined here: a name must be declared before it is used
+            lower error main.trsh 63..68: `after` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -76,7 +76,7 @@ fn definitions_are_scoped_to_their_cmd() {
                     d@d3
                 <error>()
                 d@path
-            lower error 112..113: `f` is not defined here: a name must be declared before it is used
+            lower error main.trsh 112..113: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -225,11 +225,11 @@ fn broken_signatures() {
             cmd main@d0
                 cmd c@d1 -v/<error> -w/<error> ...<error> --sep:sep#0= -x/--x-long:x_long#1=1
                     echo@prelude ${<error>} ${<error>} ${sep#0} ${x_long#1}
-            error 19..21: a short flag must have a long name, as in `-v/--verbose`
-            error 25..25: expected a long flag like `--verbose`, found the end of the word
-            lex error 29..30: unexpected `2` in a signature: each word must be a name, `...name` or a flag
-            lower error 65..67: `v` is not defined here: a name must be declared before it is used
-            lower error 68..70: `w` is not defined here: a name must be declared before it is used
+            error main.trsh 19..21: a short flag must have a long name, as in `-v/--verbose`
+            error main.trsh 25..25: expected a long flag like `--verbose`, found the end of the word
+            lex error main.trsh 29..30: unexpected `2` in a signature: each word must be a name, `...name` or a flag
+            lower error main.trsh 65..67: `v` is not defined here: a name must be declared before it is used
+            lower error main.trsh 68..70: `w` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -253,10 +253,10 @@ fn missing_names_and_params() {
                     return
                 fn f@d3(<error> = 1, a#0, b#1 = <error>)
                     return
-            error 16..16: expected a name, found the end of the line
-            error 36..36: expected a name, found the end of the line
-            error 61..61: expected a name, found `=`
-            error 72..72: expected an expression, found `)`
+            error main.trsh 16..16: expected a name, found the end of the line
+            error main.trsh 36..36: expected a name, found the end of the line
+            error main.trsh 61..61: expected a name, found `=`
+            error main.trsh 72..72: expected an expression, found `)`
         "]],
     );
 }
@@ -330,15 +330,15 @@ fn a_short_flag_twice_in_a_signature() {
                 cmd tool@d2 -v/--verbose:verbose#2 <error>/--version:version#3 --n:n#4=1 <error>/--very:very#5=2
                     cmd sub@d3 <error>/--other:other#6 -w/--w1:w1#7 <error>/--w2:w2#8
                         echo@prelude
-            lower error 33..35: `-q` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 33..35: `-q` is already a short flag here: each short flag must name one parameter
               related 22..24
-            lower error 83..85: `-v` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 83..85: `-v` is already a short flag here: each short flag must name one parameter
               related 70..72
-            lower error 102..104: `-v` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 102..104: `-v` is already a short flag here: each short flag must name one parameter
               related 70..72
-            lower error 130..132: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 130..132: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 70..72
-            lower error 149..151: `-w` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 149..151: `-w` is already a short flag here: each short flag must name one parameter
               related 141..143
         "]],
     );
@@ -383,7 +383,7 @@ fn a_script_without_main() {
             cmd build@d0
                 cmd main@d1
                     echo@prelude
-            lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+            lower error main.trsh 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
         "]],
     );
 }
@@ -393,8 +393,8 @@ fn an_empty_script_has_no_main() {
     check_file(
         "",
         &expect![[r"
-        lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
-    "]],
+            lower error main.trsh 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+        "]],
     );
 }
 
@@ -404,8 +404,8 @@ fn a_script_of_statements_has_no_main() {
     check_file(
         "echo hi\n",
         &expect![[r"
-            error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
-            lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+            error main.trsh 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+            lower error main.trsh 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
         "]],
     );
 }
@@ -424,8 +424,8 @@ fn main_must_be_a_cmd() {
                 return 1
             fn main@d1() <duplicate>
                 return 2
-            lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
-            lower error 26..30: this file already defines a `fn` named `main`: names must be unique at the top level
+            lower error main.trsh 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
+            lower error main.trsh 26..30: this file already defines a `fn` named `main`: names must be unique at the top level
               related 3..7
         "]],
     );
@@ -445,7 +445,7 @@ fn main_defined_twice() {
                 echo@prelude 1
             cmd main@d1 <duplicate>
                 echo@prelude 2
-            lower error 24..28: this file already defines a `cmd` named `main`: names must be unique at the top level
+            lower error main.trsh 24..28: this file already defines a `cmd` named `main`: names must be unique at the top level
               related 4..8
         "]],
     );
@@ -462,7 +462,7 @@ fn no_main_is_reported_when_a_cmd_name_is_an_error() {
         &expect![[r"
             cmd <error>@d0
                 echo@prelude
-            error 3..3: expected a name, found the end of the line
+            error main.trsh 3..3: expected a name, found the end of the line
         "]],
     );
     check_file(
@@ -477,7 +477,7 @@ fn no_main_is_reported_when_a_cmd_name_is_an_error() {
                 echo@prelude
             fn main@d1()
                 return 1
-            lex error 4..9: unexpected `$` in a signature: each word must be a name, `...name` or a flag
+            lex error main.trsh 4..9: unexpected `$` in a signature: each word must be a name, `...name` or a flag
         "]],
     );
 }

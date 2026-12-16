@@ -5,12 +5,12 @@ use std::fmt::Write as _;
 use expect_test::{Expect, expect};
 use indoc::indoc;
 
-use crate::common::{ROOT, load_files, lower, print_file};
+use crate::common::{load_fixture, lower, print_file};
 
-/// Loads and lowers the first of `files` as the script, and prints each file but the prelude,
-/// in order, as [`print_file`] does, under its path.
-fn check_files(files: &[(&str, &str)], expect: &Expect) {
-    let loaded = load_files(files);
+/// Loads and lowers `fixture`, and prints each file but the prelude, in order, as
+/// [`print_file`] does, under its path.
+fn check_files(fixture: &str, expect: &Expect) {
+    let loaded = load_fixture(fixture);
     let lowered = lower(&loaded);
     let mut out = String::new();
     for (id, file) in loaded.files.iter_enumerated() {
@@ -26,27 +26,19 @@ fn check_files(files: &[(&str, &str)], expect: &Expect) {
 #[test]
 fn a_sourced_file_s_definitions_are_in_scope() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        deploy prod
-                        echo (double(2)) $count
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {r#"
-                    extern "builtin" let count
-                    fn double(x)
-                        return x * 2
-                    cmd deploy stage
-                        echo $stage
-                "#},
-            ),
-        ],
+        indoc! {r#"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                deploy prod
+                echo (double(2)) $count
+            #- lib.trsh
+            extern "builtin" let count
+            fn double(x)
+                return x * 2
+            cmd deploy stage
+                echo $stage
+        "#},
         &expect![[r#"
             == f1 /script/lib.trsh
             extern "builtin" let count@d0
@@ -65,31 +57,19 @@ fn a_sourced_file_s_definitions_are_in_scope() {
 #[test]
 fn sourcing_is_not_transitive() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        echo (twice(1)) (inc(1))
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    source ./util.trsh
-                    fn twice(x)
-                        return inc(inc(x))
-                "},
-            ),
-            (
-                "/script/util.trsh",
-                indoc! {"
-                    fn inc(x)
-                        return x + 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                echo (twice(1)) (inc(1))
+            #- lib.trsh
+            source ./util.trsh
+            fn twice(x)
+                return inc(inc(x))
+            #- util.trsh
+            fn inc(x)
+                return x + 1
+        "},
         &expect![[r"
             == f1 /script/util.trsh
             fn inc@d0(x#0)
@@ -100,7 +80,7 @@ fn sourcing_is_not_transitive() {
             == f3 /script/main.trsh
             cmd main@d0
                 echo@prelude (twice@f2.d0(1)) (<error>(1))
-            lower error 48..51: `inc` is not defined here: a name must be declared before it is used
+            lower error main.trsh 48..51: `inc` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -108,30 +88,22 @@ fn sourcing_is_not_transitive() {
 #[test]
 fn a_sourced_file_does_not_see_the_file_that_sources_it() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    fn helper()
-                        return 1
-                    cmd main
-                        run
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    cmd run
-                        echo (helper())
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            fn helper()
+                return 1
+            cmd main
+                run
+            #- lib.trsh
+            cmd run
+                echo (helper())
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             cmd run@d0
                 echo@prelude (<error>())
-            lower error 18..24: `helper` is not defined here: a name must be declared before it is used
+            lower error lib.trsh 18..24: `helper` is not defined here: a name must be declared before it is used
             == f2 /script/main.trsh
             fn helper@d0()
                 return 1
@@ -144,30 +116,22 @@ fn a_sourced_file_does_not_see_the_file_that_sources_it() {
 #[test]
 fn a_sourced_name_must_not_clash_with_the_file_s_own() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    fn f()
-                        return 1
-                    cmd deploy
-                        echo mine
-                    cmd main
-                        deploy
-                        echo (f())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    fn f()
-                        return 2
-                    cmd deploy
-                        echo theirs
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            fn f()
+                return 1
+            cmd deploy
+                echo mine
+            cmd main
+                deploy
+                echo (f())
+            #- lib.trsh
+            fn f()
+                return 2
+            cmd deploy
+                echo theirs
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             fn f@d0()
@@ -182,9 +146,9 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
             cmd main@d2
                 deploy@d1
                 echo@prelude (f@d0())
-            lower error 7..17: the file sourced here defines a `fn` named `f`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
+            lower error main.trsh 7..17: the file sourced here defines a `fn` named `f`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
               related 21..22
-            lower error 7..17: the file sourced here defines a `cmd` named `deploy`, and this file defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
+            lower error main.trsh 7..17: the file sourced here defines a `cmd` named `deploy`, and this file defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
               related 42..48
         "]],
     );
@@ -194,26 +158,18 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
 #[test]
 fn a_sourced_name_in_another_namespace_does_not_clash() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    fn deploy()
-                        return 1
-                    cmd main
-                        deploy
-                        echo (deploy())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    cmd deploy
-                        echo deployed
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            fn deploy()
+                return 1
+            cmd main
+                deploy
+                echo (deploy())
+            #- lib.trsh
+            cmd deploy
+                echo deployed
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             cmd deploy@d0
@@ -231,36 +187,24 @@ fn a_sourced_name_in_another_namespace_does_not_clash() {
 #[test]
 fn names_from_two_sources_must_not_clash() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./a.trsh
-                    source ./b.trsh
-                    cmd main
-                        greet
-                        echo (f())
-                "},
-            ),
-            (
-                "/script/a.trsh",
-                indoc! {"
-                    fn f()
-                        return 1
-                    cmd greet
-                        echo a
-                "},
-            ),
-            (
-                "/script/b.trsh",
-                indoc! {"
-                    fn f()
-                        return 2
-                    cmd greet
-                        echo b
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./a.trsh
+            source ./b.trsh
+            cmd main
+                greet
+                echo (f())
+            #- a.trsh
+            fn f()
+                return 1
+            cmd greet
+                echo a
+            #- b.trsh
+            fn f()
+                return 2
+            cmd greet
+                echo b
+        "},
         &expect![[r"
             == f1 /script/a.trsh
             fn f@d0()
@@ -276,9 +220,9 @@ fn names_from_two_sources_must_not_clash() {
             cmd main@d0
                 greet@f1.d1
                 echo@prelude (f@f1.d0())
-            lower error 23..31: the file sourced here defines a `fn` named `f`, and a file sourced above defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
+            lower error main.trsh 23..31: the file sourced here defines a `fn` named `f`, and a file sourced above defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
               related 7..15
-            lower error 23..31: the file sourced here defines a `cmd` named `greet`, and a file sourced above defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
+            lower error main.trsh 23..31: the file sourced here defines a `cmd` named `greet`, and a file sourced above defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
               related 7..15
         "]],
     );
@@ -288,24 +232,16 @@ fn names_from_two_sources_must_not_clash() {
 #[test]
 fn a_sourced_global_clashes_with_a_fn_of_its_name() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    fn count()
-                        return 1
-                    cmd main
-                        echo (count())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {r#"
-                    extern "builtin" let count
-                "#},
-            ),
-        ],
+        indoc! {r#"
+            #- main.trsh
+            source ./lib.trsh
+            fn count()
+                return 1
+            cmd main
+                echo (count())
+            #- lib.trsh
+            extern "builtin" let count
+        "#},
         &expect![[r#"
             == f1 /script/lib.trsh
             extern "builtin" let count@d0
@@ -314,7 +250,7 @@ fn a_sourced_global_clashes_with_a_fn_of_its_name() {
                 return 1
             cmd main@d1
                 echo@prelude (count@d0())
-            lower error 7..17: the file sourced here defines a `let` global named `count`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
+            lower error main.trsh 7..17: the file sourced here defines a `let` global named `count`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
               related 21..26
         "#]],
     );
@@ -323,23 +259,15 @@ fn a_sourced_global_clashes_with_a_fn_of_its_name() {
 #[test]
 fn a_builtin_declared_in_a_sourced_file_is_used_from_the_root() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        greet (shout('hi'))
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {r#"
-                    extern "builtin" fn shout(text)
-                    extern "builtin" cmd greet name
-                "#},
-            ),
-        ],
+        indoc! {r#"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                greet (shout('hi'))
+            #- lib.trsh
+            extern "builtin" fn shout(text)
+            extern "builtin" cmd greet name
+        "#},
         &expect![[r#"
             == f1 /script/lib.trsh
             extern "builtin" fn shout@d0(text#0)
@@ -356,40 +284,24 @@ fn a_builtin_declared_in_a_sourced_file_is_used_from_the_root() {
 #[test]
 fn a_diamond_loads_the_shared_file_once() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./a.trsh
-                    source ./b.trsh
-                    cmd main
-                        echo (a()) (b())
-                "},
-            ),
-            (
-                "/script/a.trsh",
-                indoc! {"
-                    source ./util.trsh
-                    fn a()
-                        return one()
-                "},
-            ),
-            (
-                "/script/b.trsh",
-                indoc! {"
-                    source ./util.trsh
-                    fn b()
-                        return one()
-                "},
-            ),
-            (
-                "/script/util.trsh",
-                indoc! {"
-                    fn one()
-                        return 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./a.trsh
+            source ./b.trsh
+            cmd main
+                echo (a()) (b())
+            #- a.trsh
+            source ./util.trsh
+            fn a()
+                return one()
+            #- b.trsh
+            source ./util.trsh
+            fn b()
+                return one()
+            #- util.trsh
+            fn one()
+                return 1
+        "},
         &expect![[r"
             == f1 /script/util.trsh
             fn one@d0()
@@ -410,24 +322,16 @@ fn a_diamond_loads_the_shared_file_once() {
 #[test]
 fn a_file_sourced_twice_does_not_clash_with_itself() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    source lib.trsh
-                    cmd main
-                        echo (f())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    fn f()
-                        return 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            source lib.trsh
+            cmd main
+                echo (f())
+            #- lib.trsh
+            fn f()
+                return 1
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             fn f@d0()
@@ -442,32 +346,24 @@ fn a_file_sourced_twice_does_not_clash_with_itself() {
 #[test]
 fn a_sourced_file_must_not_define_main() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        echo root
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    cmd main
-                        echo lib
-                    fn main()
-                        return 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                echo root
+            #- lib.trsh
+            cmd main
+                echo lib
+            fn main()
+                return 1
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             cmd main@d0
                 echo@prelude lib
             fn main@d1()
                 return 1
-            lower error 4..8: only the script run may define `cmd main`: a sourced file's would never run
+            lower error lib.trsh 4..8: only the script run may define `cmd main`: a sourced file's would never run
             == f2 /script/main.trsh
             cmd main@d0
                 echo@prelude root
@@ -479,26 +375,18 @@ fn a_sourced_file_must_not_define_main() {
 #[test]
 fn a_sourced_name_shadows_the_prelude() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        echo (len([1]))
-                        exit 0
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    fn len(x)
-                        return 0
-                    cmd echo ...words
-                        exit 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                echo (len([1]))
+                exit 0
+            #- lib.trsh
+            fn len(x)
+                return 0
+            cmd echo ...words
+                exit 1
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             fn len@d0(x#0)
@@ -517,20 +405,17 @@ fn a_sourced_name_shadows_the_prelude() {
 #[test]
 fn a_missing_file_brings_nothing_in() {
     check_files(
-        &[(
-            ROOT,
-            indoc! {"
-                source ./nope.trsh
-                cmd main
-                    echo (f())
-            "},
-        )],
+        indoc! {"
+            source ./nope.trsh
+            cmd main
+                echo (f())
+        "},
         &expect![[r"
             == f1 /script/main.trsh
             cmd main@d0
                 echo@prelude (<error>())
-            load error 7..18: can't read `./nope.trsh`: entity not found
-            lower error 38..39: `f` is not defined here: a name must be declared before it is used
+            load error main.trsh 7..18: can't read `./nope.trsh`: entity not found
+            lower error main.trsh 38..39: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -538,29 +423,21 @@ fn a_missing_file_brings_nothing_in() {
 #[test]
 fn a_cycle_is_lowered_without_its_closing_line() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        echo (f())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    source ./main.trsh
-                    fn f()
-                        return 1
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                echo (f())
+            #- lib.trsh
+            source ./main.trsh
+            fn f()
+                return 1
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             fn f@d0()
                 return 1
-            load error 7..18: `./main.trsh` sources this file, directly or through others: files must not source each other in a cycle
+            load error lib.trsh 7..18: `./main.trsh` sources this file, directly or through others: files must not source each other in a cycle
             == f2 /script/main.trsh
             cmd main@d0
                 echo@prelude (f@f1.d0())
@@ -572,27 +449,19 @@ fn a_cycle_is_lowered_without_its_closing_line() {
 #[test]
 fn a_sourced_file_s_broken_definitions_are_not_brought_in() {
     check_files(
-        &[
-            (
-                ROOT,
-                indoc! {"
-                    source ./lib.trsh
-                    cmd main
-                        echo (f())
-                "},
-            ),
-            (
-                "/script/lib.trsh",
-                indoc! {"
-                    fn f()
-                        return 1
-                    fn f()
-                        return 2
-                    fn ()
-                        return 3
-                "},
-            ),
-        ],
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            cmd main
+                echo (f())
+            #- lib.trsh
+            fn f()
+                return 1
+            fn f()
+                return 2
+            fn ()
+                return 3
+        "},
         &expect![[r"
             == f1 /script/lib.trsh
             fn f@d0()
@@ -601,8 +470,8 @@ fn a_sourced_file_s_broken_definitions_are_not_brought_in() {
                 return 2
             fn <error>@d2()
                 return 3
-            error 42..42: expected a name, found `(`
-            lower error 23..24: this file already defines a `fn` named `f`: names must be unique at the top level
+            error lib.trsh 42..42: expected a name, found `(`
+            lower error lib.trsh 23..24: this file already defines a `fn` named `f`: names must be unique at the top level
               related 3..4
             == f2 /script/main.trsh
             cmd main@d0
@@ -615,20 +484,18 @@ fn a_sourced_file_s_broken_definitions_are_not_brought_in() {
 /// order of its `source` lines, each once.
 #[test]
 fn files_are_in_initialization_order() {
-    let loaded = load_files(&[
-        (
-            ROOT,
-            indoc! {"
-                source ./b.trsh
-                source ./a.trsh
-                cmd main
-                    exit 0
-            "},
-        ),
-        ("/script/a.trsh", "source ./util.trsh"),
-        ("/script/b.trsh", "source ./util.trsh"),
-        ("/script/util.trsh", ""),
-    ]);
+    let loaded = load_fixture(indoc! {"
+        #- main.trsh
+        source ./b.trsh
+        source ./a.trsh
+        cmd main
+            exit 0
+        #- a.trsh
+        source ./util.trsh
+        #- b.trsh
+        source ./util.trsh
+        #- util.trsh
+    "});
     let lowered = lower(&loaded);
     let order: Vec<String> = lowered
         .files

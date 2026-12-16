@@ -57,18 +57,18 @@ fn int_literal_range() {
                     return a#10
                 cmd c@d2 --n:n#11=9223372036854775808
                     echo@prelude ${n#11}
-            lower error 58..77: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 93..123: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 142..161: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 181..200: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 217..236: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 249..268: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 302..321: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 341..360: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 378..397: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 414..433: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 446..465: an int must be between -9223372036854775808 and 9223372036854775807
-            lower error 518..537: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 58..77: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 93..123: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 142..161: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 181..200: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 217..236: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 249..268: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 302..321: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 341..360: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 378..397: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 414..433: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 446..465: an int must be between -9223372036854775808 and 9223372036854775807
+            lower error main.trsh 518..537: an int must be between -9223372036854775808 and 9223372036854775807
         "#]],
     );
 }
@@ -88,13 +88,13 @@ fn operators() {
                 let x#1 = ((a#0 + (a#0 * a#0)) or (a#0 and (((((((a#0 == a#0) != a#0) < a#0) <= a#0) > a#0) >= a#0) in (a#0 - (((a#0 / a#0) // a#0) % a#0)))))
                 let y#2 = (-(not a#0))
                 let z#3 = (a#0 || a#0)
-            error 61..63: comparisons must not be chained: combine them with `and`
-            error 66..67: comparisons must not be chained: combine them with `and`
-            error 70..72: comparisons must not be chained: combine them with `and`
-            error 75..76: comparisons must not be chained: combine them with `and`
-            error 79..81: comparisons must not be chained: combine them with `and`
-            error 84..86: comparisons must not be chained: combine them with `and`
-            error 120..123: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
+            error main.trsh 61..63: comparisons must not be chained: combine them with `and`
+            error main.trsh 66..67: comparisons must not be chained: combine them with `and`
+            error main.trsh 70..72: comparisons must not be chained: combine them with `and`
+            error main.trsh 75..76: comparisons must not be chained: combine them with `and`
+            error main.trsh 79..81: comparisons must not be chained: combine them with `and`
+            error main.trsh 84..86: comparisons must not be chained: combine them with `and`
+            error main.trsh 120..123: `not` must not be the operand of a comparison or arithmetic: wrap it in parentheses, as in `a == (not b)`
         "]],
     );
 }
@@ -125,7 +125,7 @@ fn lists_and_missing_elements() {
             cmd main@d0
                 let x#0 = [1, <error>, 3]
                 let y#1 = []
-            error 24..24: expected an expression, found `,`
+            error main.trsh 24..24: expected an expression, found `,`
         "]],
     );
 }
@@ -143,7 +143,7 @@ fn comprehension_scopes() {
                 let xs#0 = [[1]]
                 let x#3 = [y#2 for x#1 in xs#0 for y#2 in x#1 if (y#2 > x#1[0])]
                 echo@prelude ${<error>}
-            lower error 88..90: `y` is not defined here: a name must be declared before it is used
+            lower error main.trsh 88..90: `y` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -177,13 +177,13 @@ fn comprehension_missing_pieces() {
                 let x#1 = [<error> for a#0 in <error>]
                 let y#2 = [<error> for <error> in (if <error> then <error> else <error>)]
                 let z#4 = [<error> for b#3 in <error>]
-            error 22..22: expected an expression, found `for`
-            error 52..52: expected a name, found `in`
-            error 58..58: expected an expression, found `]`
-            error 83..83: expected an expression, found `]`
-            lower error 31..32: `b` is not defined here: a name must be declared before it is used
-            lower error 47..48: `a` is not defined here: a name must be declared before it is used
-            lower error 73..74: `a` is not defined here: a name must be declared before it is used
+            error main.trsh 22..22: expected an expression, found `for`
+            error main.trsh 52..52: expected a name, found `in`
+            error main.trsh 58..58: expected an expression, found `]`
+            error main.trsh 83..83: expected an expression, found `]`
+            lower error main.trsh 31..32: `b` is not defined here: a name must be declared before it is used
+            lower error main.trsh 47..48: `a` is not defined here: a name must be declared before it is used
+            lower error main.trsh 73..74: `a` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -203,9 +203,9 @@ fn maps() {
                 let x#1 = {"k": k#0, "b": 2, "c${k#0}": 3}
                 let y#2 = {<error>: <error>, "d": <error>}
                 let z#3 = {}
-            error 73..73: expected a map key (a name or a string), found `:`
-            error 74..74: expected an expression, found `,`
-            error 78..78: expected `:`, found `}`
+            error main.trsh 73..73: expected a map key (a name or a string), found `:`
+            error main.trsh 74..74: expected an expression, found `,`
+            error main.trsh 78..78: expected `:`, found `}`
         "#]],
     );
 }
@@ -225,10 +225,10 @@ fn if_expr() {
                 let x#1 = (if c#0 then 1 else (if c#0 then 2 else 3))
                 let y#2 = (if c#0 then 1 else <error>)
                 let z#3 = (if <error> then <error> else <error>)
-            error 97..97: expected `else` (an `if` expression must have both branches), found the end of the line
-            error 112..112: expected an expression, found `then`
-            error 117..117: expected an expression, found `else`
-            error 122..122: expected an expression, found the end of the line
+            error main.trsh 97..97: expected `else` (an `if` expression must have both branches), found the end of the line
+            error main.trsh 112..112: expected an expression, found `then`
+            error main.trsh 117..117: expected an expression, found `else`
+            error main.trsh 122..122: expected an expression, found the end of the line
         "]],
     );
 }
@@ -248,8 +248,8 @@ fn field_index_call() {
                 let x#1 = len@prelude(a#0.b[0], n = 1)[0].d
                 let y#2 = a#0.<error>
                 let z#3 = a#0[<error>]
-            error 82..82: expected a field name, found the end of the line
-            error 97..97: expected an expression, found `]`
+            error main.trsh 82..82: expected a field name, found the end of the line
+            error main.trsh 97..97: expected an expression, found `]`
         "#]],
     );
 }
@@ -267,8 +267,8 @@ fn call_args() {
                 fn f@d1(a#0, n#1 = 1)
                     return a#0
                 f@d1(1, <error>, n = <error>, m = 2)
-            error 53..53: expected an expression, found `,`
-            error 59..59: expected an expression, found `,`
+            error main.trsh 53..53: expected an expression, found `,`
+            error main.trsh 59..59: expected an expression, found `,`
         "]],
     );
 }
@@ -284,7 +284,7 @@ fn var_in_expr() {
             cmd main@d0
                 let x#0 = 1
                 let y#1 = x#0
-            error 35..37: use a bare name here: write `name`, not `$name`
+            error main.trsh 35..37: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
@@ -326,7 +326,7 @@ fn invalid_escape() {
         &expect![[r#"
             cmd main@d0
                 let s#0 = "a<error>b"
-            lex error 23..25: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
+            lex error main.trsh 23..25: `\q` isn't an escape: in a double-quoted string, `\` must be followed by n, t, \, ", $ or a line break
         "#]],
     );
 }
@@ -342,7 +342,7 @@ fn subst() {
             cmd main@d0
                 let x#0 = $(echo@prelude a | tr@path a b || echo@prelude c)
                 let y#1 = $(<error>)
-            error 64..64: expected a command, found `)`
+            error main.trsh 64..64: expected a command, found `)`
         "]],
     );
 }

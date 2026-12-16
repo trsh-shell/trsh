@@ -24,15 +24,15 @@ fn undefined_names() {
                 <error>(1)
                 echo@prelude "${<error>} ${<error>}"
                 let m#2 = <error>.r[<error>]
-            lower error 18..20: `x` is not defined here: a name must be declared before it is used
-            lower error 33..34: `y` is not defined here: a name must be declared before it is used
-            lower error 47..48: `f` is not defined here: a name must be declared before it is used
-            lower error 49..50: `w` is not defined here: a name must be declared before it is used
-            lower error 56..57: `g` is not defined here: a name must be declared before it is used
-            lower error 71..73: `u` is not defined here: a name must be declared before it is used
-            lower error 76..77: `v` is not defined here: a name must be declared before it is used
-            lower error 92..93: `q` is not defined here: a name must be declared before it is used
-            lower error 96..97: `s` is not defined here: a name must be declared before it is used
+            lower error main.trsh 18..20: `x` is not defined here: a name must be declared before it is used
+            lower error main.trsh 33..34: `y` is not defined here: a name must be declared before it is used
+            lower error main.trsh 47..48: `f` is not defined here: a name must be declared before it is used
+            lower error main.trsh 49..50: `w` is not defined here: a name must be declared before it is used
+            lower error main.trsh 56..57: `g` is not defined here: a name must be declared before it is used
+            lower error main.trsh 71..73: `u` is not defined here: a name must be declared before it is used
+            lower error main.trsh 76..77: `v` is not defined here: a name must be declared before it is used
+            lower error main.trsh 92..93: `q` is not defined here: a name must be declared before it is used
+            lower error main.trsh 96..97: `s` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -60,9 +60,9 @@ fn undefined_after_its_block() {
                 echo@prelude ${<error>}
                 let c#3 = [j#2 for j#2 in [1]]
                 echo@prelude ${<error>}
-            lower error 48..50: `y` is not defined here: a name must be declared before it is used
-            lower error 93..95: `i` is not defined here: a name must be declared before it is used
-            lower error 134..136: `j` is not defined here: a name must be declared before it is used
+            lower error main.trsh 48..50: `y` is not defined here: a name must be declared before it is used
+            lower error main.trsh 93..95: `i` is not defined here: a name must be declared before it is used
+            lower error main.trsh 134..136: `j` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -80,7 +80,7 @@ fn a_param_is_undefined_outside_its_fn() {
                 fn f@d1(p#0)
                     return p#0
                 echo@prelude ${<error>}
-            lower error 47..49: `p` is not defined here: a name must be declared before it is used
+            lower error main.trsh 47..49: `p` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -100,8 +100,8 @@ fn a_cmd_is_not_a_value() {
                     echo@prelude
                 let d#0 = <error>
                 echo@prelude ${<error>}
-            lower error 49..55: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
-            lower error 65..72: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            lower error main.trsh 49..55: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
+            lower error main.trsh 65..72: `deploy` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(deploy …)`
         "]],
     );
 }
@@ -136,7 +136,7 @@ fn a_variable_declared_below_a_fn_is_not_in_its_scope() {
                 fn f@d1()
                     return <error>
                 let later#0 = 1
-            lower error 35..40: `later` is not defined here: a name must be declared before it is used
+            lower error main.trsh 35..40: `later` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -152,8 +152,8 @@ fn set_of_undefined_names() {
             cmd main@d0
                 set <error> = 1
                 set <error>.x = 1
-            error 34..39: use a bare name here: write `name`, not `$name`
-            lower error 17..21: `nope` is not defined here: a name must be declared before it is used
+            error main.trsh 34..39: use a bare name here: write `name`, not `$name`
+            lower error main.trsh 17..21: `nope` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -190,11 +190,11 @@ fn defined_twice() {
                     echo@prelude
                 f@d1()
                 c@d4
-            lower error 44..45: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            lower error main.trsh 44..45: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
-            lower error 72..73: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            lower error main.trsh 72..73: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
               related 16..17
-            lower error 124..125: this `cmd` already defines a `cmd` named `c`: names must be unique in a `cmd`
+            lower error main.trsh 124..125: this `cmd` already defines a `cmd` named `c`: names must be unique in a `cmd`
               related 101..102
         "]],
     );
@@ -217,7 +217,7 @@ fn defined_twice_among_subcommands() {
                         echo@prelude
                     cmd a@d3 <duplicate>
                         echo@prelude
-            lower error 65..66: this `cmd` already defines a `cmd` named `a`: names must be unique in a `cmd`
+            lower error main.trsh 65..66: this `cmd` already defines a `cmd` named `a`: names must be unique in a `cmd`
               related 34..35
         "]],
     );
@@ -272,19 +272,19 @@ fn bound_twice() {
                     echo@prelude
                 cmd e@d4 s#5 ...<error>
                     echo@prelude
-            lower error 21..22: `a` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 21..22: `a` is already a parameter here: each parameter must bind a name of its own
               related 18..19
-            lower error 31..32: `b` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 31..32: `b` is already a parameter here: each parameter must bind a name of its own
               related 24..25
-            lower error 63..64: `x` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 63..64: `x` is already a parameter here: each parameter must bind a name of its own
               related 61..62
-            lower error 65..68: `x` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 65..68: `x` is already a parameter here: each parameter must bind a name of its own
               related 61..62
-            lower error 105..114: `dry_run` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 105..114: `dry_run` is already a parameter here: each parameter must bind a name of its own
               related 95..104
-            lower error 128..137: `verbose` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 128..137: `verbose` is already a parameter here: each parameter must bind a name of its own
               related 118..127
-            lower error 168..169: `s` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 168..169: `s` is already a parameter here: each parameter must bind a name of its own
               related 163..164
         "]],
     );
@@ -309,10 +309,10 @@ fn set_of_what_is_not_a_variable() {
                 set <error> = 1
                 set <error>.x[0] = 1
                 set <error>.x = 1
-            lower error 45..46: `set` must change a variable, and `f` is not one
-            lower error 59..62: `set` must change a variable, and `len` is not one
-            lower error 75..78: `set` must change a variable, and `len` is not one
-            lower error 96..100: `set` must change a variable, and `trim` is not one
+            lower error main.trsh 45..46: `set` must change a variable, and `f` is not one
+            lower error main.trsh 59..62: `set` must change a variable, and `len` is not one
+            lower error main.trsh 75..78: `set` must change a variable, and `len` is not one
+            lower error main.trsh 96..100: `set` must change a variable, and `trim` is not one
         "]],
     );
 }
@@ -349,9 +349,9 @@ fn a_fn_must_not_set_an_outer_variable() {
                 fn f@d1()
                     set <error> = 1
                     set <error>.a = 2
-            lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error main.trsh 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
               related 17..22
-            lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error main.trsh 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
               related 35..38
         "#]],
     );
@@ -397,7 +397,7 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                     let n#0 = 0
                     fn f@d2()
                         set <error> = 1
-            lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error main.trsh 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
               related 31..32
         "]],
     );
@@ -426,10 +426,10 @@ fn a_var_where_a_name_belongs_is_reported_once() {
                 set <error> = 2
                 let x#1 = 1
                 let z#2 = x#1
-            error 21..26: use a bare name here: write `name`, not `$name`
-            error 35..40: use a bare name here: write `name`, not `$name`
-            error 81..83: use a bare name here: write `name`, not `$name`
-            error 114..116: use a bare name here: write `name`, not `$name`
+            error main.trsh 21..26: use a bare name here: write `name`, not `$name`
+            error main.trsh 35..40: use a bare name here: write `name`, not `$name`
+            error main.trsh 81..83: use a bare name here: write `name`, not `$name`
+            error main.trsh 114..116: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
@@ -453,11 +453,11 @@ fn a_subcommand_must_not_redefine_a_parent_flag() {
                             echo@prelude
                 cmd other@d2 --verbose:verbose#3
                     echo@prelude
-            lower error 63..72: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 63..72: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 25..34
-            lower error 73..75: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 73..75: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 22..24
-            lower error 105..113: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 105..113: an enclosing `cmd` already has the flag `--region`: a subcommand must not redefine its parent's flags
               related 35..43
         "]],
     );
@@ -476,7 +476,7 @@ fn a_redefined_flag_s_uses_resolve_to_the_parent_s() {
                 cmd tool@d1 --verbose:verbose#0
                     cmd sub@d2 <error>  [captures verbose#0]
                         echo@prelude ${verbose#0}
-            lower error 48..57: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 48..57: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 22..31
         "]],
     );
@@ -501,7 +501,7 @@ fn a_fn_must_not_set_env() {
                     return env@prelude.D
                 cmd c@d2
                     set env@prelude.E = 3
-            lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            lower error main.trsh 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
         "]],
     );
 }
@@ -528,19 +528,19 @@ fn each_clashing_flag_is_reported() {
                         echo@prelude
                     cmd d@d4 --q:q#3 <error> -w/--w1:w1#4 <error>/<error>
                         echo@prelude
-            lower error 46..48: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 46..48: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 19..21
-            lower error 53..55: `-v` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 53..55: `-v` is already a short flag here: each short flag must name one parameter
               related 46..48
-            lower error 91..93: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 91..93: an enclosing `cmd` already has the flag `-v`: a subcommand must not redefine its parent's flags
               related 19..21
-            lower error 94..103: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 94..103: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 22..31
-            lower error 139..142: `q` is already a parameter here: each parameter must bind a name of its own
+            lower error main.trsh 139..142: `q` is already a parameter here: each parameter must bind a name of its own
               related 135..138
-            lower error 151..153: `-w` is already a short flag here: each short flag must name one parameter
+            lower error main.trsh 151..153: `-w` is already a short flag here: each short flag must name one parameter
               related 143..145
-            lower error 154..163: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
+            lower error main.trsh 154..163: an enclosing `cmd` already has the flag `--verbose`: a subcommand must not redefine its parent's flags
               related 22..31
         "]],
     );
