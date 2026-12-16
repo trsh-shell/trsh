@@ -7,6 +7,7 @@ use trsh_diag::DiagId;
 use trsh_syntax::quote;
 use ustr::Ustr;
 
+use crate::hir::Jump;
 use crate::ids::LowerErrorIdx;
 
 /// A lowering error, by its index in its file's [`LoweredFile::errors`](crate::LoweredFile::errors).
@@ -77,6 +78,11 @@ pub enum LowerErrorKind {
     },
     /// A `cmd main` in a sourced file, which never runs.
     MainInSourcedFile,
+    /// A `break` or `continue` with no loop around it.
+    OutsideLoop(Jump),
+    /// A `break` or `continue` with no loop around it in its `default` block, which is
+    /// inside a loop.
+    LoopAroundDefault(Jump),
 }
 
 /// What a sourced name clashes with.
@@ -151,6 +157,8 @@ impl fmt::Display for LowerErrorKind {
                 with,
             } => sourced_clash(name, what, first, with),
             Self::MainInSourcedFile => main_in_sourced_file(),
+            Self::OutsideLoop(jump) => outside_loop(jump),
+            Self::LoopAroundDefault(jump) => loop_around_default(jump),
         };
         f.write_str(&message)
     }
@@ -274,6 +282,17 @@ fn sourced_clash(name: Ustr, what: DefWhat, first: DefWhat, with: ClashWith) -> 
 
 fn main_in_sourced_file() -> String {
     "only the script run may define `cmd main`: a sourced file's would never run".to_owned()
+}
+
+fn outside_loop(jump: Jump) -> String {
+    format!("`{}` must be in a `for` or `while` loop", jump.keyword())
+}
+
+fn loop_around_default(jump: Jump) -> String {
+    format!(
+        "{}: a `default` block is a body of its own, so the loop around it doesn't count",
+        outside_loop(jump)
+    )
 }
 
 fn def_what(what: DefWhat) -> &'static str {

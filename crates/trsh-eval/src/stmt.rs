@@ -34,6 +34,7 @@ impl<'hir> Interp<'hir> {
             Stmt::For { .. } => todo!("a `for` loop"),
             Stmt::While { .. } => todo!("a `while` loop"),
             Stmt::Return(_) => todo!("`return`"),
+            Stmt::Jump(jump, _) => todo!("`{}`", jump.keyword()),
             Stmt::Default(_) => todo!("a `default` block"),
         }
     }

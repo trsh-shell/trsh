@@ -298,6 +298,11 @@ fn every_kind_of_node_walks_cleanly() {
             set m.a = (if true then 1 else 2)
             while false
                 return
+            for x in xs
+                if x
+                    continue
+                break
+            break
             echo $(echo hi || echo no) ...$xs
     "#});
 }

@@ -10,7 +10,8 @@ use ustr::{Ustr, ustr};
 use super::def::def_ids;
 use super::source::Exports;
 use super::{Lowerer, TopLevel};
-use crate::hir::{BindingKind, Block, BodyKind, Branch, Place, PlaceRoot, Stmt, ValueRes};
+use crate::error::LowerErrorKind;
+use crate::hir::{BindingKind, Block, BodyKind, Branch, Jump, Place, PlaceRoot, Stmt, ValueRes};
 use crate::ids::{BindingId, FileId, LocalDefId, PlaceId, StmtId};
 
 impl<'t> Lowerer<'_> {
@@ -77,20 +78,19 @@ impl<'t> Lowerer<'_> {
 
     fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
         self.nested(|l| {
-            l.with_stmt(stmt.syntax(), |l, _| match stmt {
+            l.with_stmt(stmt.syntax(), |l, id| match stmt {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
                 ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
                 ast::Stmt::Command(stmt) => Stmt::Command(l.lower_command_line(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
-                ast::Stmt::For(stmt) => l.lower_for(stmt),
-                ast::Stmt::While(stmt) => Stmt::While {
-                    condition: l.lower_required_expr(stmt.condition()),
-                    block: l.lower_block(stmt.block()),
-                },
+                ast::Stmt::For(stmt) => l.lower_for(stmt, id),
+                ast::Stmt::While(stmt) => l.lower_while(stmt, id),
                 ast::Stmt::Return(stmt) => {
                     Stmt::Return(stmt.value().map(|value| l.lower_required_expr(value)))
                 }
+                ast::Stmt::Break(stmt) => l.lower_jump(stmt.syntax(), Jump::Break),
+                ast::Stmt::Continue(stmt) => l.lower_jump(stmt.syntax(), Jump::Continue),
                 ast::Stmt::Cmd(def) => Stmt::Def(l.lower_local_def(ast::Definition::Cmd(def))),
                 ast::Stmt::Fn(def) => Stmt::Def(l.lower_local_def(ast::Definition::Fn(def))),
                 ast::Stmt::ExternCmd(decl) => {
@@ -145,13 +145,50 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> Stmt {
+    /// The `for` loop `id`.
+    fn lower_for(&mut self, stmt: ast::ForStmt<'t>, id: StmtId) -> Stmt {
         let iterable = self.lower_required_expr(stmt.iterable());
         self.with_scope(|l| Stmt::For {
             binding: l.bind(stmt.name(), BindingKind::For),
             iterable,
-            block: l.lower_block(stmt.block()),
+            block: l.in_loop(id, |l| l.lower_block(stmt.block())),
         })
+    }
+
+    /// The `while` loop `id`.
+    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>, id: StmtId) -> Stmt {
+        Stmt::While {
+            condition: self.lower_required_expr(stmt.condition()),
+            block: self.in_loop(id, |l| l.lower_block(stmt.block())),
+        }
+    }
+
+    /// `jump`, the statement `node`, and the innermost loop around it in its body.
+    fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> Stmt {
+        let target = match self.body().loops.last() {
+            Some(&id) => Ok(id),
+            None => Err(self.outside_loop(node, jump)),
+        };
+        Stmt::Jump(jump, target)
+    }
+
+    /// Reports `jump`, the statement `node`, with no loop around it in its body; if a body
+    /// it is in has one, it is related.
+    fn outside_loop(&mut self, node: SyntaxNode<'t>, jump: Jump) -> ErrorEmitted {
+        let keyword = match jump {
+            Jump::Break => TokenKind::BreakKw,
+            Jump::Continue => TokenKind::ContinueKw,
+        };
+        let range = node
+            .first_child_token(keyword)
+            .expect("a jump starts with its keyword")
+            .range();
+        match self.loop_around_body() {
+            Some(around) => {
+                self.report(LowerErrorKind::LoopAroundDefault(jump), range, Some(around))
+            }
+            None => self.report(LowerErrorKind::OutsideLoop(jump), range, None),
+        }
     }
 
     fn lower_default(&mut self, block: ast::DefaultBlock<'t>) -> Stmt {
@@ -287,6 +324,8 @@ fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
         | ast::Stmt::For(_)
         | ast::Stmt::While(_)
         | ast::Stmt::Return(_)
+        | ast::Stmt::Break(_)
+        | ast::Stmt::Continue(_)
         | ast::Stmt::Default(_) => None,
     }
 }

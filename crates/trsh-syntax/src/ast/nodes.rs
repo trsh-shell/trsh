@@ -47,6 +47,8 @@ ast! {
         For(ForStmt),
         While(WhileStmt),
         Return(ReturnStmt),
+        Break(BreakStmt),
+        Continue(ContinueStmt),
         Cmd(CmdDef),
         Fn(FnDef),
         Default(DefaultBlock),
@@ -123,6 +125,12 @@ ast! {
         /// The value, if the line goes on after `return`.
         value: Option<Required<Expr>>,
     }
+
+    /// `break`: leaves the innermost loop, a `for` or `while`.
+    struct BreakStmt {}
+
+    /// `continue`: goes on with the innermost loop's next pass.
+    struct ContinueStmt {}
 
     /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
     /// holds a valid target: an invalid one is an `Error` node, and the place is `Missing`.

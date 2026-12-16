@@ -59,6 +59,8 @@ keywords! {
         Cmd = "cmd" => CmdKw,
         Fn = "fn" => FnKw,
         Return = "return" => ReturnKw,
+        Break = "break" => BreakKw,
+        Continue = "continue" => ContinueKw,
         Match = "match" => MatchKw,
         Try = "try" => TryKw,
         With = "with" => WithKw,
@@ -122,8 +124,8 @@ impl StmtKeyword {
         self.text().len() as u32
     }
 
-    /// `else`, `try`, `with`, `finally` and `default` normally stand alone; whatever follows
-    /// them is lexed as an expression.
+    /// `else`, `break`, `continue`, `try`, `with`, `finally` and `default` normally stand
+    /// alone; whatever follows them is lexed as an expression.
     pub(crate) fn rest(self) -> Rest {
         match self {
             Self::Let
@@ -135,6 +137,8 @@ impl StmtKeyword {
             | Self::While
             | Self::Fn
             | Self::Return
+            | Self::Break
+            | Self::Continue
             | Self::Match
             | Self::Try
             | Self::With

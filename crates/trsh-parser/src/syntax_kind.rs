@@ -43,6 +43,8 @@ pub enum NodeKind {
     ForStmt,
     WhileStmt,
     ReturnStmt,
+    BreakStmt,
+    ContinueStmt,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
     SourceStmt,
     /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace` or `IndexPlace`.

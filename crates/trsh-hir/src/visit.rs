@@ -7,9 +7,9 @@
 //!
 //! A node's children are the entries of its body's arenas that its ids name. A walk doesn't
 //! follow any other id: a [`DefId`] a name resolves to, a definition nested in a block, a
-//! definition's body. [`walk_file`] visits every definition and every body instead, each once,
-//! in the order of their ids. A variable's [`BindingId`] goes to [`Visitor::visit_binding`],
-//! where it is declared and where it is used.
+//! definition's body, the loop a `break` or `continue` names. [`walk_file`] visits every
+//! definition and every body instead, each once, in the order of their ids. A variable's
+//! [`BindingId`] goes to [`Visitor::visit_binding`], where it is declared and where it is used.
 //!
 //! Every hook returns [`ControlFlow`], and a walk stops at the first `Break`.
 
@@ -387,6 +387,10 @@ impl<'hir> Visit<'hir> for Stmt {
                 block.visit_with(cx, v)
             }
             Stmt::Return(value) => value.visit_with(cx, v),
+            Stmt::Jump(_, target) => match target {
+                Ok(_) => ControlFlow::Continue(()),
+                Err(error) => v.visit_error(cx, *error),
+            },
             Stmt::Def(_) | Stmt::Default(_) => ControlFlow::Continue(()),
         }
     }

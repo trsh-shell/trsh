@@ -5,13 +5,15 @@
 //! source_file  = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
 //! source       = 'source' word Newline             (a word written out, with no expansion)
 //! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
-//! stmt         = let | set | if | for | while | return | cmd | fn | default | extern
-//!              | expr_stmt | command_stmt
+//! stmt         = let | set | if | for | while | return | break | continue | cmd | fn
+//!              | default | extern | expr_stmt | command_stmt
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
 //! set          = 'set' place '=' expr Newline
 //! place        = name_ref ('.' Ident | '[' expr ']')*  (in `FieldPlace` and `IndexPlace`)
 //! return       = 'return' expr? Newline
+//! break        = 'break' Newline
+//! continue     = 'continue' Newline
 //! expr_stmt    = expr Newline                       (a line starting with `name(`)
 //! command_stmt = command_line Newline
 //! command_line = pipeline ('||' pipeline)*          (always in a `FallbackChain`)

@@ -192,10 +192,30 @@ pub enum Stmt {
         block: Result<Block, ErrorEmitted>,
     },
     Return(Option<ExprId>),
+    /// `break` or `continue`, and the loop it jumps in, by its `for` or `while` statement.
+    Jump(Jump, Result<StmtId, ErrorEmitted>),
     /// A `cmd` or `fn`, in its block's scope from here on.
     Def(DefId),
     /// `default` and its body.
     Default(BodyId),
+}
+
+/// A statement that jumps within a loop.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Jump {
+    /// Leaves the loop.
+    Break,
+    /// Goes on with the loop's next pass.
+    Continue,
+}
+
+impl Jump {
+    pub fn keyword(self) -> &'static str {
+        match self {
+            Jump::Break => "break",
+            Jump::Continue => "continue",
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
