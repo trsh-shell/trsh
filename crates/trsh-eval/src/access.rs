@@ -16,14 +16,15 @@ pub(crate) enum AccessPart {
     Key,
 }
 
-/// Where a part of a place is, in a `set`: the step it is in, and the part of that step.
+/// Where a part of a place is, in a `set`: the projection it is in, and the part of that
+/// projection.
 #[derive(Debug)]
-pub(crate) struct StepPart<'s, S> {
-    pub(crate) step: &'s S,
+pub(crate) struct ProjectionPart<'s, S> {
+    pub(crate) projection: &'s S,
     pub(crate) part: AccessPart,
 }
 
-/// What a step does when the map it goes into has no value at its key.
+/// What a projection does when the map it goes into has no value at its key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum IfAbsent {
     /// Fails: the key must be there.
@@ -32,7 +33,7 @@ enum IfAbsent {
     Add,
 }
 
-/// A step of a place, from its base to a part of it.
+/// What a projection takes from its base: a field or an index.
 #[derive(Debug, Clone)]
 pub(crate) enum Key {
     /// `.name`
@@ -76,39 +77,39 @@ pub(crate) fn index(base: &Value, index: &Value) -> Result<Value, OpError<Access
     }
 }
 
-/// Sets the value at the end of `steps` in `target`, steps from it outward, to `value`: a
+/// Sets the value at the end of `path`, projections from `target` outward, to `value`: a
 /// map's field or key, which it adds or replaces, or a list's item, which must be there. Every
-/// step before the last must be there. On an error `target` is as it was. A list or a map
+/// projection before the last must be there. On an error `target` is as it was. A list or a map
 /// that `target` shares with another value is copied before it changes, so the other value
 /// never does.
 pub(crate) fn set<'s, S: AsRef<Key>>(
     target: &mut Value,
-    steps: &'s [S],
+    path: &'s [S],
     value: Value,
-) -> Result<(), OpError<StepPart<'s, S>>> {
-    let Some((last, path)) = steps.split_last() else {
+) -> Result<(), OpError<ProjectionPart<'s, S>>> {
+    let Some((last, leading)) = path.split_last() else {
         *target = value;
         return Ok(());
     };
     let mut target = target;
-    for step in path {
-        target = slot(target, step, IfAbsent::Fail)?;
+    for projection in leading {
+        target = slot(target, projection, IfAbsent::Fail)?;
     }
     *slot(target, last, IfAbsent::Add)? = value;
     Ok(())
 }
 
-/// The value at `step`'s key in `base`, to change in place.
+/// The value at `projection`'s key in `base`, to change in place.
 fn slot<'v, 's, S: AsRef<Key>>(
     base: &'v mut Value,
-    step: &'s S,
+    projection: &'s S,
     if_absent: IfAbsent,
-) -> Result<&'v mut Value, OpError<StepPart<'s, S>>> {
-    let slot = match step.as_ref() {
+) -> Result<&'v mut Value, OpError<ProjectionPart<'s, S>>> {
+    let slot = match projection.as_ref() {
         Key::Field(name) => field_slot(base, name.as_str(), if_absent),
         Key::Index(index) => index_slot(base, index, if_absent),
     };
-    slot.map_err(|OpError { kind, blame: part }| error(kind, StepPart { step, part }))
+    slot.map_err(|OpError { kind, blame: part }| error(kind, ProjectionPart { projection, part }))
 }
 
 fn field_slot<'v>(

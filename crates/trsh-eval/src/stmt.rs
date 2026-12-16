@@ -4,7 +4,7 @@ use std::pin::Pin;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt, StmtId};
 
-use crate::access::{self, AccessPart, Key, StepPart};
+use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::error::{RuntimeError, Span};
 use crate::items;
 use crate::op::OpError;
@@ -179,24 +179,24 @@ impl<'hir> Interp<'hir> {
         value: ExprId,
     ) -> Result<(), RuntimeError> {
         let value = self.eval_expr(cx, value).await?;
-        let (root, steps) = self.eval_place(cx, place).await?;
+        let (root, path) = self.eval_place(cx, place).await?;
         match root {
             PlaceRoot::Local(binding) => self
                 .frame_of(cx, binding)
-                .update(binding, |target| access::set(target, &steps, value))
+                .update(binding, |target| access::set(target, &path, value))
                 .map_err(set_error),
             PlaceRoot::Global(_) => todo!("`set` of a prelude global"),
             PlaceRoot::Err(error) => no_error(error),
         }
     }
 
-    /// The variable `place` changes, and the steps from it out to `place`, with each index
+    /// The variable `place` changes, and the projections from it out to `place`, with each index
     /// evaluated, from the variable outward.
     async fn eval_place(
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
-    ) -> Result<(PlaceRoot, Vec<Step>), RuntimeError> {
+    ) -> Result<(PlaceRoot, Vec<Projection>), RuntimeError> {
         let mut outward = Vec::new();
         let mut current = place;
         let root = loop {
@@ -209,27 +209,31 @@ impl<'hir> Interp<'hir> {
             }
         };
         outward.reverse();
-        let mut steps = Vec::with_capacity(outward.len());
+        let mut path = Vec::with_capacity(outward.len());
         for place in outward {
-            steps.push(self.eval_step(cx, place).await?);
+            path.push(self.eval_projection(cx, place).await?);
         }
-        Ok((root, steps))
+        Ok((root, path))
     }
 
-    /// The step to `place`, a field or an index, from its base.
-    async fn eval_step(&self, cx: BodyCx<'_, 'hir>, place: PlaceId) -> Result<Step, RuntimeError> {
+    /// The projection to `place`, a field or an index, from its base.
+    async fn eval_projection(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        place: PlaceId,
+    ) -> Result<Projection, RuntimeError> {
         match cx.body.places[place] {
-            Place::Field { base, field } => Ok(Step {
+            Place::Field { base, field } => Ok(Projection {
                 key: Key::Field(*valid(field.as_ref())),
                 base: cx.place_span(base),
                 key_span: cx.place_span(place),
             }),
-            Place::Index { base, index } => Ok(Step {
+            Place::Index { base, index } => Ok(Projection {
                 key: Key::Index(self.eval_expr(cx, index).await?),
                 base: cx.place_span(base),
                 key_span: cx.expr_span(index),
             }),
-            Place::Root(_) => panic!("a step of a place is a field or an index"),
+            Place::Root(_) => panic!("a projection of a place is a field or an index"),
         }
     }
 }
@@ -243,27 +247,27 @@ fn after_pass(flow: Flow) -> ControlFlow<Flow> {
     }
 }
 
-/// A step of a place being set, from its base outward, and where its parts are.
-struct Step {
+/// A projection of a place being set, from its base outward, and where its parts are.
+struct Projection {
     key: Key,
-    /// The base the step is from.
+    /// The base the projection is from.
     base: Span,
     /// The index, or for a field, the whole field place, as reading a field points at.
     key_span: Span,
 }
 
-impl AsRef<Key> for Step {
+impl AsRef<Key> for Projection {
     fn as_ref(&self) -> &Key {
         &self.key
     }
 }
 
-/// `error` of a step of a `set`, at the part to blame.
-fn set_error(OpError { kind, blame }: OpError<StepPart<'_, Step>>) -> RuntimeError {
-    let StepPart { step, part } = blame;
+/// `error` of a projection of a `set`, at the part to blame.
+fn set_error(OpError { kind, blame }: OpError<ProjectionPart<'_, Projection>>) -> RuntimeError {
+    let ProjectionPart { projection, part } = blame;
     let span = match part {
-        AccessPart::Base => step.base.clone(),
-        AccessPart::Key => step.key_span.clone(),
+        AccessPart::Base => projection.base.clone(),
+        AccessPart::Key => projection.key_span.clone(),
     };
     RuntimeError::new(kind, span)
 }
