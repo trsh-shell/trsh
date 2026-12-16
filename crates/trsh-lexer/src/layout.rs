@@ -79,12 +79,23 @@ impl BlockStack {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum Progress {
-    /// More lines to lex.
-    #[default]
-    Lines,
+    /// More lines to lex. `opens` is the world of a block opened under the next one, which
+    /// the line before it decided.
+    Lines {
+        opens: World,
+    },
     Done,
+}
+
+impl Default for Progress {
+    /// Before the first line, which a file's block holds, in command world.
+    fn default() -> Self {
+        Progress::Lines {
+            opens: World::Command,
+        }
+    }
 }
 
 /// Where a content line goes relative to the innermost block.
@@ -121,9 +132,9 @@ impl Lexer<'_> {
     /// it, so errors aren't found in source order: see
     /// [`Lexed::errors_in_source_order`](crate::Lexed::errors_in_source_order).
     pub(crate) fn lex_next_line(&mut self) {
-        if let Progress::Done = self.progress {
+        let Progress::Lines { opens } = self.progress else {
             return;
-        }
+        };
         let Some(line) = self.cursor.next_content_line(0) else {
             self.close_all_blocks();
             self.lex_trivia_lines();
@@ -134,7 +145,7 @@ impl Lexer<'_> {
             self.progress = Progress::Done;
             return;
         };
-        self.place_line(line, self.opens);
+        self.place_line(line, opens);
         self.lex_trivia_lines();
         assert_eq!(
             self.cursor.next_content_line(0).map(|next| next.offset),
@@ -142,7 +153,9 @@ impl Lexer<'_> {
             "trivia lines end at the content line"
         );
         self.bump_blank(line.indent);
-        self.opens = self.lex_line(line.indent);
+        self.progress = Progress::Lines {
+            opens: self.lex_line(line.indent),
+        };
     }
 
     /// Lexes blank, comment-only and empty continued lines as trivia, up to the next content

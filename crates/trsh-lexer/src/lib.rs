@@ -177,8 +177,6 @@ pub struct Lexer<'a> {
     /// The frames open inside the line, innermost last.
     frames: IndexVec<FrameIdx, Frame>,
     blocks: BlockStack,
-    /// The world of a block opened under the last logical line, which that line decided.
-    opens: World,
     progress: Progress,
 }
 
@@ -194,7 +192,6 @@ impl<'a> Lexer<'a> {
             line: None,
             frames: IndexVec::new(),
             blocks: BlockStack::default(),
-            opens: World::Command,
             progress: Progress::default(),
         }
     }
@@ -223,7 +220,7 @@ impl Iterator for Lexer<'_> {
                 return Some(token);
             }
             match self.progress {
-                Progress::Lines => self.lex_next_line(),
+                Progress::Lines { .. } => self.lex_next_line(),
                 Progress::Done => return None,
             }
         }
