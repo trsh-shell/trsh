@@ -56,7 +56,7 @@ pub enum NodeKind {
     /// `IndexPlace` or `SlicePlace`.
     IndexPlace,
     /// `base[start:end]` in a place, which lowering reports: its base as an `IndexPlace`'s,
-    /// then `[`, the start if written, `:`, the end if written, and `]`.
+    /// then `[`, the start if written, `:`, a `SliceEnd` if the end is written, and `]`.
     SlicePlace,
 
     /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
@@ -143,9 +143,11 @@ pub enum NodeKind {
     FallbackExpr,
     FieldExpr,
     IndexExpr,
-    /// `base[start:end]`: the base, `[`, the start if written, `:`, the end if written, and
-    /// `]`. A step after a second `:` is skipped in an `Error` node.
+    /// `base[start:end]`: the base, `[`, the start if written, `:`, a `SliceEnd` if the end is
+    /// written, and `]`. A step after a second `:` is skipped in an `Error` node.
     SliceExpr,
+    /// A slice's end, after its `:`: an expression.
+    SliceEnd,
     CallExpr,
     ArgList,
     /// `name = value` in a call: a `ParamRef`, `=`, then the value.

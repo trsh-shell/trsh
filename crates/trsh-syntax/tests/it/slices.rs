@@ -44,10 +44,11 @@ fn a_slice_is_a_postfix_step_with_a_colon() {
                       Literal
                         Int "1"
                       Colon ":"
-                      PrefixExpr
-                        Minus "-"
-                        Literal
-                          Int "1"
+                      SliceEnd
+                        PrefixExpr
+                          Minus "-"
+                          Literal
+                            Int "1"
                       RBracket "]"
                     Newline "\n"
                   Dedent ""
@@ -76,12 +77,12 @@ fn either_end_may_be_left_out() {
                     value: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
-                      end: Literal Int "3"
+                      end: SliceEnd value: Literal Int "3"
                   LetStmt
                     name: Name "b"
                     value: SliceExpr
                       base: NameRef "xs"
-                      end: Literal Int "3"
+                      end: SliceEnd value: Literal Int "3"
                   LetStmt
                     name: Name "c"
                     value: SliceExpr
@@ -99,7 +100,7 @@ fn either_end_may_be_left_out() {
                         lhs: NameRef "i"
                         op: Add "+"
                         rhs: Literal Int "1"
-                      end: BinaryExpr
+                      end: SliceEnd value: BinaryExpr
                         lhs: CallExpr
                           callee: NameRef "len"
                           args: ArgList
@@ -139,14 +140,14 @@ fn slices_chain_with_other_steps() {
                         base: FieldExpr
                           base: NameRef "m"
                           field: "items"
-                        end: Literal Int "2"
+                        end: SliceEnd value: Literal Int "2"
                       field: "name"
                   LetStmt
                     name: Name "c"
                     value: SliceExpr
                       base: SliceExpr
                         base: NameRef "xs"
-                        end: Literal Int "2"
+                        end: SliceEnd value: Literal Int "2"
                       start: Literal Int "1"
                   LetStmt
                     name: Name "d"
@@ -177,16 +178,15 @@ fn a_broken_end_is_missing() {
                 block: Block
                   LetStmt
                     name: Name "a"
-                    value: SliceExpr
+                    value: IndexExpr
                       base: NameRef "xs"
-                      start: Missing <- error 24..25: expected an expression, found `,`
-                      end: Literal Int "2"
+                      index: Missing <- error 24..27: expected an expression, found `,`
                   LetStmt
                     name: Name "b"
                     value: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
-                      end: Missing <- error 46..47: expected an expression, found `,`
+                      end: SliceEnd value: Missing <- error 46..47: expected an expression, found `,`
                   LetStmt
                     name: Name "c"
                     value: SliceExpr
@@ -199,7 +199,66 @@ fn a_broken_end_is_missing() {
                     name: Name "d"
                     value: SliceExpr
                       base: NameRef "xs"
-                      end: Missing <- error 86..91: `match` is not supported yet
+                      end: SliceEnd value: Missing <- error 86..91: `match` is not supported yet
+        "#]],
+    );
+}
+
+/// A bracket the lexer cut right after the `:` leaves the end out, with no error of its own:
+/// the lexer's error explains it.
+#[test]
+fn an_unclosed_slice_has_no_end() {
+    check(
+        indoc! {"
+            let a = xs[1:
+            echo next
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "a"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    SliceExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Literal
+                        Int "1"
+                      Colon ":"
+                      Cut "" -> lex error 0
+                    Newline "\n"
+                  Whitespace "    "
+                  CommandStmt
+                    FallbackChain
+                      Pipeline
+                        Command
+                          CommandHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Word
+                            WordText "next"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            lex error 23..24: this `[` must be closed with `]`
         "#]],
     );
 }
@@ -236,8 +295,9 @@ fn a_slice_must_not_have_a_step() {
                       Literal
                         Int "1"
                       Colon ":"
-                      Literal
-                        Int "5"
+                      SliceEnd
+                        Literal
+                          Int "5"
                       Error -> parse error 0
                         Colon ":"
                         Int "2"
@@ -317,13 +377,13 @@ fn a_slice_in_a_place_parses_as_one() {
                     place: Place target: SlicePlace
                       base: NameRef "xs"
                       start: Literal Int "1"
-                      end: Literal Int "3"
+                      end: SliceEnd value: Literal Int "3"
                     value: NameRef "ys"
                   SetStmt
                     place: Place target: IndexPlace
                       base: SlicePlace
                         base: NameRef "xs"
-                        end: Literal Int "1"
+                        end: SliceEnd value: Literal Int "1"
                       index: Literal Int "0"
                     value: NameRef "v"
                   SetStmt
@@ -365,8 +425,9 @@ fn a_slice_place_in_the_tree() {
                           Ident "xs"
                         LBracket "["
                         Colon ":"
-                        Literal
-                          Int "2"
+                        SliceEnd
+                          Literal
+                            Int "2"
                         RBracket "]"
                     Whitespace " "
                     Eq "="

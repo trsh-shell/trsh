@@ -387,9 +387,9 @@ enum PlaceSteps {
     TooDeep,
 }
 
-/// A name, then `.name`, `[expr]` and `[start:end]` steps, up to anything else. A `(` after a step or a `.`
-/// makes the place invalid. Steps past the recursion budget are skipped with the rest of the
-/// line.
+/// A name, then `.name`, `[expr]` and `[start:end]` steps, up to anything else. A `(` after a
+/// step or a `.` makes the place invalid. Steps past the recursion budget are skipped with the
+/// rest of the line.
 fn place_steps(p: &mut Parser) -> PlaceSteps {
     let mut target = if p.at(TokenKind::Var) {
         var_ref(p)
@@ -492,18 +492,27 @@ fn subscript(p: &mut Parser, lhs: CompletedMarker, within: SubscriptIn) -> Compl
     m.complete(p, within.node_kind(subscript))
 }
 
-/// An index, or a slice's start, if written, then its `:` and its end, if written. Either end
-/// may be left out, as in `xs[:3]`, `xs[2:]` and `xs[:]`.
+/// An index, or a slice's start, if written, then its `:` and its end, if written, in a
+/// `SliceEnd`. Either end may be left out, as in `xs[:3]`, `xs[2:]` and `xs[:]`. A start is
+/// an expression, never `Missing`: anything else before a `:` is a broken index, whose
+/// recovery skips the `:` too, so a slice's start and end are told apart by kind.
 fn subscript_body(p: &mut Parser) -> Subscript {
     if !p.at(TokenKind::Colon) {
-        expr_before(p, COLON);
+        let stop = if p.at_set(EXPR_START) {
+            COLON
+        } else {
+            TokenSet::EMPTY
+        };
+        expr_before(p, stop);
         if !p.at(TokenKind::Colon) {
             return Subscript::Index;
         }
     }
     p.bump();
     if !p.at(TokenKind::Colon) && !p.at(TokenKind::RBracket) && !p.at_cut() {
+        let end = p.start();
         expr_before(p, COLON);
+        end.complete(p, NodeKind::SliceEnd);
     }
     if p.at(TokenKind::Colon) {
         slice_step(p);

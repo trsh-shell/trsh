@@ -187,8 +187,8 @@ impl<'t> Lowerer<'_> {
     fn lower_slice(&mut self, expr: ast::SliceExpr<'t>) -> ExprId {
         let lowered = Expr::Slice {
             base: self.lower_expr(expr.base()),
-            start: expr.start().map(|start| self.lower_required_expr(start)),
-            end: expr.end().map(|end| self.lower_required_expr(end)),
+            start: expr.start().map(|start| self.lower_expr(start)),
+            end: expr.end().map(|end| self.lower_required_expr(end.value())),
         };
         self.alloc_expr(lowered, expr.syntax())
     }

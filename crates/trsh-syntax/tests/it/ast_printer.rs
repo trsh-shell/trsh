@@ -171,6 +171,7 @@ impl<'t> Printer<'t> {
             NodeKind::ParamRef => self.param_ref(view(node)),
             NodeKind::ThenBranch => self.then_branch(view(node)),
             NodeKind::ElseBranch => self.else_branch(view(node)),
+            NodeKind::SliceEnd => self.slice_end(view(node)),
         }
         Some(())
     }
@@ -443,8 +444,8 @@ impl<'t> Printer<'t> {
     fn slice_place(&mut self, place: ast::SlicePlace<'t>) {
         self.node(place, "SlicePlace", |p| {
             p.part("base", place.base(), Self::place_target);
-            p.optional_required("start", place.start(), Self::expr);
-            p.optional_required("end", place.end(), Self::expr);
+            p.optional("start", place.start(), Self::expr);
+            p.optional("end", place.end(), Self::slice_end);
         });
     }
 
@@ -802,8 +803,14 @@ impl<'t> Printer<'t> {
     fn slice_expr(&mut self, expr: ast::SliceExpr<'t>) {
         self.node(expr, "SliceExpr", |p| {
             p.part("base", expr.base(), Self::expr);
-            p.optional_required("start", expr.start(), Self::expr);
-            p.optional_required("end", expr.end(), Self::expr);
+            p.optional("start", expr.start(), Self::expr);
+            p.optional("end", expr.end(), Self::slice_end);
+        });
+    }
+
+    fn slice_end(&mut self, end: ast::SliceEnd<'t>) {
+        self.inline(end, "SliceEnd", |p| {
+            p.required("value", end.value(), Self::expr);
         });
     }
 

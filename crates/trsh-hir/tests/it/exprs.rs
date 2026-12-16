@@ -274,8 +274,8 @@ fn slices() {
                 let c#3 = xs#0[1:]
                 let d#4 = xs#0[:][0:1][0]
                 let e#5 = xs#0[<error>:<error>]
-                let f#6 = xs#0[<error>:]
-            main.trsh: error 152..153: expected an expression, found `,`
+                let f#6 = xs#0[<error>]
+            main.trsh: error 152..154: expected an expression, found `,`
             main.trsh: lower error 132..133: `i` is not defined here: a name must be declared before it is used
             main.trsh: lower error 134..135: `j` is not defined here: a name must be declared before it is used
         "]],

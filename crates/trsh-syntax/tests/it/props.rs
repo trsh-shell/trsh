@@ -461,6 +461,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         | NodeKind::MapKey
         | NodeKind::PrefixExpr
         | NodeKind::BinaryExpr
+        | NodeKind::SliceEnd
         | NodeKind::CallExpr => &[],
         NodeKind::Error | NodeKind::Missing => {
             unreachable!("an Error node isn't walked, and a Missing one is empty")
@@ -717,7 +718,9 @@ continue
 ",
     r"let x = a[b:c][:][:,]
 ",
-    r"set a[b:][,:] = 1
+    r"set a[b:][:,] = 1
+",
+    r"let x = a[,:]
 ",
     r"let $x = 1
 ",

@@ -166,9 +166,8 @@ ast! {
     /// `base[start:end]` in a place, which can't be set.
     struct SlicePlace {
         base: PlaceTarget,
-        /// The start and the end, each if written: [`start`](SlicePlace::start) and
-        /// [`end`](SlicePlace::end) tell them apart.
-        ends: Many<Required<Expr>>,
+        start: Option<Expr>,
+        end: Option<SliceEnd>,
     }
 
     /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a
@@ -595,9 +594,14 @@ ast! {
     /// `base[start:end]`, either end left out or not.
     struct SliceExpr {
         base: Expr,
-        /// The start and the end, each if written: [`start`](SliceExpr::start) and
-        /// [`end`](SliceExpr::end) tell them apart.
-        ends: Many<Required<Expr>>,
+        /// The start, if written: an expression, never `Missing`.
+        start: Option<Expr>,
+        end: Option<SliceEnd>,
+    }
+
+    /// A slice's end, after its `:`.
+    struct SliceEnd {
+        value: Required<Expr>,
     }
 
     /// `callee(args)`: a function call.

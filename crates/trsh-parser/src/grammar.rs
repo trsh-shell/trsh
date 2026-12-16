@@ -40,7 +40,8 @@
 //! then_branch  = 'then' expr
 //! else_branch  = 'else' expr
 //! map_entry    = map_key ':' expr
-//! subscript    = expr | expr? ':' expr?                (an `IndexExpr` or a `SliceExpr`)
+//! subscript    = expr | expr? ':' slice_end?           (an `IndexExpr` or a `SliceExpr`)
+//! slice_end    = expr                               (in a `SliceEnd`)
 //! ```
 //!
 //! **Children.** A node's pieces come in a fixed order, and each required one is there or has a
@@ -52,15 +53,16 @@
 //! `SlicePlace`) always has that operand first. Many pieces have a kind of their own as well,
 //! a node wrapping them if need be: an `if` expression's branches are a `ThenBranch` and an
 //! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a `Place`, a
-//! `cmd` name a `CmdName`, a named argument's name a `ParamRef`. A slice's ends are the one
-//! exception: either may be left out, and they are told apart by the `:` between them.
+//! `cmd` name a `CmdName`, a named argument's name a `ParamRef`, a slice's end a `SliceEnd`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
 //! an absent optional piece, with four exceptions told apart by kind: a `Command`'s head comes
 //! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
 //! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; a flag
 //! parameter's long flag follows its optional short one, a `ShortFlag` token; and an `extern`
-//! declaration's name follows its optional ABI, a `DqString` or `SqString`. Three required
+//! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
+//! end are both optional, and are told apart by kind too: the start is an expression, never
+//! `Missing`, and the end is in a `SliceEnd`. Three required
 //! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
 //! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
 //! stands for the token.
