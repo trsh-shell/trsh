@@ -445,7 +445,7 @@ pub enum Expr {
     },
     Binary {
         lhs: ExprId,
-        op: BinaryOpKind,
+        op: BinaryOp,
         rhs: ExprId,
     },
     /// `value || fallback`
@@ -467,6 +467,127 @@ pub enum Expr {
         callee: Result<DefId, ErrorEmitted>,
         args: Box<[CallArg]>,
     },
+}
+
+/// A binary operator other than `||`, grouped by what it does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum BinaryOp {
+    Arith(ArithOp),
+    Order(OrderOp),
+    Eq(EqOp),
+    In,
+    Logic(LogicOp),
+}
+
+/// `+ - * / // %`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArithOp {
+    Add,
+    Sub,
+    Mul,
+    Div,
+    FloorDiv,
+    Rem,
+}
+
+/// `< <= > >=`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OrderOp {
+    Lt,
+    LtEq,
+    Gt,
+    GtEq,
+}
+
+/// `==` and `!=`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EqOp {
+    Eq,
+    NotEq,
+}
+
+/// `and` and `or`, which short-circuit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LogicOp {
+    And,
+    Or,
+}
+
+impl From<BinaryOpKind> for BinaryOp {
+    fn from(kind: BinaryOpKind) -> BinaryOp {
+        match kind {
+            BinaryOpKind::Or => BinaryOp::Logic(LogicOp::Or),
+            BinaryOpKind::And => BinaryOp::Logic(LogicOp::And),
+            BinaryOpKind::Eq => BinaryOp::Eq(EqOp::Eq),
+            BinaryOpKind::NotEq => BinaryOp::Eq(EqOp::NotEq),
+            BinaryOpKind::Lt => BinaryOp::Order(OrderOp::Lt),
+            BinaryOpKind::LtEq => BinaryOp::Order(OrderOp::LtEq),
+            BinaryOpKind::Gt => BinaryOp::Order(OrderOp::Gt),
+            BinaryOpKind::GtEq => BinaryOp::Order(OrderOp::GtEq),
+            BinaryOpKind::In => BinaryOp::In,
+            BinaryOpKind::Add => BinaryOp::Arith(ArithOp::Add),
+            BinaryOpKind::Sub => BinaryOp::Arith(ArithOp::Sub),
+            BinaryOpKind::Mul => BinaryOp::Arith(ArithOp::Mul),
+            BinaryOpKind::Div => BinaryOp::Arith(ArithOp::Div),
+            BinaryOpKind::FloorDiv => BinaryOp::Arith(ArithOp::FloorDiv),
+            BinaryOpKind::Rem => BinaryOp::Arith(ArithOp::Rem),
+        }
+    }
+}
+
+impl BinaryOp {
+    /// The operator as written.
+    pub fn text(self) -> &'static str {
+        match self {
+            BinaryOp::Arith(op) => op.text(),
+            BinaryOp::Order(op) => op.text(),
+            BinaryOp::Eq(op) => op.text(),
+            BinaryOp::In => "in",
+            BinaryOp::Logic(op) => op.text(),
+        }
+    }
+}
+
+impl ArithOp {
+    pub fn text(self) -> &'static str {
+        match self {
+            ArithOp::Add => "+",
+            ArithOp::Sub => "-",
+            ArithOp::Mul => "*",
+            ArithOp::Div => "/",
+            ArithOp::FloorDiv => "//",
+            ArithOp::Rem => "%",
+        }
+    }
+}
+
+impl OrderOp {
+    pub fn text(self) -> &'static str {
+        match self {
+            OrderOp::Lt => "<",
+            OrderOp::LtEq => "<=",
+            OrderOp::Gt => ">",
+            OrderOp::GtEq => ">=",
+        }
+    }
+}
+
+impl EqOp {
+    pub fn text(self) -> &'static str {
+        match self {
+            EqOp::Eq => "==",
+            EqOp::NotEq => "!=",
+        }
+    }
+}
+
+impl LogicOp {
+    pub fn text(self) -> &'static str {
+        match self {
+            LogicOp::And => "and",
+            LogicOp::Or => "or",
+        }
+    }
 }
 
 /// A literal. An int is its value; a float is as written: how floats are represented is still

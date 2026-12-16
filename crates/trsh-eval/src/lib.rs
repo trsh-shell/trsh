@@ -10,6 +10,8 @@
 //! The interpreter is async, on a single-threaded runtime, so nothing it holds needs to be
 //! `Send`. Each call of a definition gets a frame for the variables declared in it.
 
+mod access;
+mod arith;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod builtin;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
@@ -19,6 +21,7 @@ mod error;
 mod expr;
 mod format;
 mod frame;
+mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
@@ -26,7 +29,7 @@ mod stmt;
 mod validate;
 mod value;
 
-pub use error::{RuntimeError, RuntimeErrorKind, Span};
+pub use error::{Operator, RuntimeError, RuntimeErrorKind, Span};
 pub use format::TextError;
 pub use run::{Io, run};
 pub use validate::{Invalid, UnknownBuiltin, Valid, validate};

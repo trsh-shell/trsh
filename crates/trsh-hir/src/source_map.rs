@@ -1,5 +1,7 @@
 //! Where each part of a script's HIR came from.
 
+use std::collections::HashMap;
+
 use index_vec::IndexVec;
 use trsh_syntax::SyntaxPtr;
 
@@ -22,6 +24,8 @@ pub struct BodySourceMap {
     pub stmts: IndexVec<StmtId, SyntaxPtr>,
     /// An expression's node, or for a `$name` in a word or string, its `Var` token.
     pub exprs: IndexVec<ExprId, SyntaxPtr>,
+    /// The operator token of each prefix and binary expression.
+    pub ops: HashMap<ExprId, SyntaxPtr>,
     pub commands: IndexVec<CommandId, SyntaxPtr>,
     pub args: IndexVec<ArgId, SyntaxPtr>,
     pub places: IndexVec<PlaceId, SyntaxPtr>,

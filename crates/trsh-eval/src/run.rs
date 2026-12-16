@@ -48,6 +48,11 @@ impl BodyCx<'_, '_> {
         self.span(self.source.commands[command])
     }
 
+    /// The operator of `expr`, a prefix or binary expression.
+    pub(crate) fn op_span(self, expr: ExprId) -> Span {
+        self.span(self.source.ops[&expr])
+    }
+
     fn span(self, ptr: SyntaxPtr) -> Span {
         Span {
             file: self.file,

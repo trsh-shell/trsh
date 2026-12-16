@@ -1,3 +1,4 @@
+use std::cmp::Ordering;
 use std::fmt;
 use std::rc::Rc;
 
@@ -73,19 +74,39 @@ pub enum Num {
 /// Numbers compare by value, an int and a float too, exactly: `1 == 1.0`.
 impl PartialEq for Num {
     fn eq(&self, other: &Num) -> bool {
+        self.partial_cmp(other) == Some(Ordering::Equal)
+    }
+}
+
+/// Numbers order by value, an int and a float exactly, without rounding either. NaN has no
+/// order.
+impl PartialOrd for Num {
+    fn partial_cmp(&self, other: &Num) -> Option<Ordering> {
         match (*self, *other) {
-            (Num::Int(a), Num::Int(b)) => a == b,
-            (Num::Float(a), Num::Float(b)) => a == b,
-            (Num::Int(int), Num::Float(float)) | (Num::Float(float), Num::Int(int)) => {
-                int_equals_float(int, float)
-            }
+            (Num::Int(a), Num::Int(b)) => Some(a.cmp(&b)),
+            (Num::Float(a), Num::Float(b)) => a.partial_cmp(&b),
+            (Num::Int(int), Num::Float(float)) => cmp_int_float(int, float),
+            (Num::Float(float), Num::Int(int)) => cmp_int_float(int, float).map(Ordering::reverse),
         }
     }
 }
 
-/// Whether `float` is exactly `int`, without rounding either.
-fn int_equals_float(int: i64, float: f64) -> bool {
+/// How `int` orders against `float`, exactly, without rounding either.
+fn cmp_int_float(int: i64, float: f64) -> Option<Ordering> {
     /// 2^63, which a float holds exactly, and the first float past `i64::MAX`.
     const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
-    float.fract() == 0.0 && (-TWO_POW_63..TWO_POW_63).contains(&float) && float as i64 == int
+    if float.is_nan() {
+        return None;
+    }
+    if float >= TWO_POW_63 {
+        return Some(Ordering::Less);
+    }
+    if float < -TWO_POW_63 {
+        return Some(Ordering::Greater);
+    }
+    let whole = float.trunc();
+    match int.cmp(&(whole as i64)) {
+        Ordering::Equal => 0.0.partial_cmp(&float.fract()),
+        unequal @ (Ordering::Less | Ordering::Greater) => Some(unequal),
+    }
 }

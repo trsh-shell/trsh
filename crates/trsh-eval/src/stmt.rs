@@ -1,10 +1,25 @@
-use trsh_hir::{BindingId, Block, ExprId, Place, PlaceId, PlaceRoot, Stmt, StmtId};
+use std::pin::Pin;
+
+use trsh_diag::ErrorEmitted;
+use trsh_hir::{BindingId, Block, Branch, ExprId, Place, PlaceId, PlaceRoot, Stmt, StmtId};
 
 use crate::error::RuntimeError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 
+/// The future of running a block, boxed so that blocks can nest.
+pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<(), RuntimeError>> + 'a>>;
+
 impl<'hir> Interp<'hir> {
-    pub(crate) async fn exec_block(
+    pub(crate) fn exec_block<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        block: &'hir Block,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a> {
+        Box::pin(self.exec_block_unboxed(cx, block, io))
+    }
+
+    async fn exec_block_unboxed(
         &self,
         cx: BodyCx<'_, 'hir>,
         block: &'hir Block,
@@ -30,12 +45,34 @@ impl<'hir> Interp<'hir> {
             Stmt::Command(line) => self.run_command_line(cx, line, io).await,
             Stmt::Def(_) => Ok(()),
             Stmt::Expr(_) => todo!("an expression statement"),
-            Stmt::If { .. } => todo!("an `if` statement"),
+            Stmt::If {
+                branches,
+                else_block,
+            } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
             Stmt::For { .. } => todo!("a `for` loop"),
             Stmt::While { .. } => todo!("a `while` loop"),
             Stmt::Return(_) => todo!("`return`"),
             Stmt::Jump(_) => todo!("`break` and `continue`"),
             Stmt::Default(_) => todo!("a `default` block"),
+        }
+    }
+
+    /// Runs the block of the first branch whose condition holds, else the `else` block.
+    async fn exec_if(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        branches: &'hir [Branch],
+        else_block: Option<&'hir Result<Block, ErrorEmitted>>,
+        io: &mut Io<'_>,
+    ) -> Result<(), RuntimeError> {
+        for Branch { condition, block } in branches {
+            if self.eval_condition(cx, *condition).await? {
+                return self.exec_block(cx, valid(block.as_ref()), io).await;
+            }
+        }
+        match else_block {
+            Some(block) => self.exec_block(cx, valid(block.as_ref()), io).await,
+            None => Ok(()),
         }
     }
 

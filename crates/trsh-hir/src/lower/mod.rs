@@ -36,7 +36,7 @@ use std::str::FromStr;
 use index_vec::{Idx, IndexVec};
 use trsh_diag::{Diagnostics, ErrorEmitted};
 use trsh_syntax::ast::{self, AstNode, Required};
-use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxTree};
+use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxToken, SyntaxTree};
 use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
@@ -377,6 +377,19 @@ impl<'t, 'p> Lowerer<'p> {
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
         let body = self.body();
         alloc(&mut body.exprs, &mut body.map.exprs, expr, from)
+    }
+
+    /// A prefix or binary expression, and its operator's token.
+    fn alloc_op_expr<'a>(
+        &mut self,
+        expr: Expr,
+        from: impl Into<SyntaxElement<'a>>,
+        op: SyntaxToken<'a>,
+    ) -> ExprId {
+        let id = self.alloc_expr(expr, from);
+        let earlier = self.body().map.ops.insert(id, SyntaxPtr::new(op));
+        assert!(earlier.is_none(), "an expression has one operator");
+        id
     }
 
     fn alloc_command<'a>(
