@@ -31,12 +31,13 @@ impl Frame {
         self.vars.borrow_mut().insert(binding, value);
     }
 
-    pub(crate) fn set(&self, binding: BindingId, value: Value) {
+    /// Gives `binding`'s value to `change` to change in place.
+    pub(crate) fn update<T>(&self, binding: BindingId, change: impl FnOnce(&mut Value) -> T) -> T {
         let mut vars = self.vars.borrow_mut();
         let var = vars
             .get_mut(&binding)
             .expect("a variable is set only after it is declared");
-        *var = value;
+        change(var)
     }
 
     pub(crate) fn get(&self, binding: BindingId) -> Value {

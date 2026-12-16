@@ -45,7 +45,9 @@ pub enum RuntimeErrorKind {
     DivisionByZero(ArithOp),
     /// An `if`, `elif` or `while` condition that is not a bool.
     ConditionNotBool(ValueKind),
-    /// A field read from a value that is not a map.
+    /// A `for` loop over a value that is neither a list nor a map.
+    NotIterable(ValueKind),
+    /// A field of a value that is not a map.
     NoFields(ValueKind),
     /// An index into a value that is neither a list nor a map.
     NotIndexable(ValueKind),
@@ -111,9 +113,10 @@ impl fmt::Display for RuntimeErrorKind {
                 write!(f, "`{op}` overflows: an int must fit in 64 bits")
             }
             RuntimeErrorKind::ConditionNotBool(found) => write_condition_not_bool(f, *found),
-            RuntimeErrorKind::NoFields(found) => {
-                write!(f, "a field must be read from a map, not {found}")
+            RuntimeErrorKind::NotIterable(found) => {
+                write!(f, "`for` must run over a list or a map, not {found}")
             }
+            RuntimeErrorKind::NoFields(found) => write!(f, "only a map has fields, not {found}"),
             RuntimeErrorKind::NotIndexable(found) => {
                 write!(f, "only a list or a map can be indexed, not {found}")
             }
@@ -224,6 +227,7 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::DivisionByZero(_)
             | RuntimeErrorKind::NeedleNotString { .. }
             | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
             | RuntimeErrorKind::NoFields(_)
             | RuntimeErrorKind::NotIndexable(_)
             | RuntimeErrorKind::ListIndexNotInt(_)
