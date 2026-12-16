@@ -12,6 +12,7 @@ mod logic;
 mod loops;
 mod places;
 mod scripts;
+mod slicing;
 mod validate;
 mod values;
 mod variables;

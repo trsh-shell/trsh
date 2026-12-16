@@ -6,7 +6,7 @@ use trsh_hir::{BinaryOp, Expr, ExprId, Literal, LogicOp, MapEntry, StringPart, V
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
-use crate::access::{self, AccessPart};
+use crate::access::{self, AccessPart, SlicePart};
 use crate::error::{Operator, RuntimeError, RuntimeErrorKind};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
@@ -56,7 +56,7 @@ impl<'hir> Interp<'hir> {
                     .await
             }
             Expr::Index { base, index } => self.eval_index(cx, *base, *index).await,
-            Expr::Slice { .. } => todo!("a slice"),
+            Expr::Slice { base, start, end } => self.eval_slice(cx, *base, *start, *end).await,
             Expr::Call { .. } => todo!("a `fn` call"),
         }
     }
@@ -193,6 +193,33 @@ impl<'hir> Interp<'hir> {
             .map_err(|error| access_error(cx, error, base, index))
     }
 
+    /// `base[start:end]`: the base, then the start, then the end.
+    async fn eval_slice(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        base: ExprId,
+        start: Option<ExprId>,
+        end: Option<ExprId>,
+    ) -> Result<Value, RuntimeError> {
+        let base_value = self.eval_expr(cx, base).await?;
+        let start_value = self.eval_optional(cx, start).await?;
+        let end_value = self.eval_optional(cx, end).await?;
+        access::slice(&base_value, start_value.as_ref(), end_value.as_ref())
+            .map_err(|error| slice_error(cx, error, base, start, end))
+    }
+
+    /// The value of `expr`, if there is one.
+    async fn eval_optional(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: Option<ExprId>,
+    ) -> Result<Option<Value>, RuntimeError> {
+        match expr {
+            Some(expr) => self.eval_expr(cx, expr).await.map(Some),
+            None => Ok(None),
+        }
+    }
+
     /// Pushes a string's parts onto `text`, each value formatted as text.
     pub(crate) async fn push_string(
         &self,
@@ -288,6 +315,22 @@ fn access_error(
         AccessPart::Key => cx.expr_span(key),
     };
     RuntimeError::new(kind, span)
+}
+
+fn slice_error(
+    cx: BodyCx<'_, '_>,
+    OpError { kind, blame }: OpError<SlicePart>,
+    base: ExprId,
+    start: Option<ExprId>,
+    end: Option<ExprId>,
+) -> RuntimeError {
+    let blamed = match blame {
+        SlicePart::Base => Some(base),
+        SlicePart::Start => start,
+        SlicePart::End => end,
+    };
+    let blamed = blamed.expect("an end left out is never to blame");
+    RuntimeError::new(kind, cx.expr_span(blamed))
 }
 
 fn eval_literal(literal: &Literal) -> Value {

@@ -1,12 +1,13 @@
-//! Reading a field, `m.k`, or an index, `xs[i]` or `m[k]`.
+//! Reading a field, `m.k`, an index, `xs[i]` or `m[k]`, or a slice, `xs[a:b]`.
 
+use std::ops::Range;
 use std::rc::Rc;
 
 use ustr::Ustr;
 
-use crate::error::RuntimeErrorKind;
+use crate::error::{RuntimeErrorKind, Sequence};
 use crate::op::OpError;
-use crate::value::{Map, Num, Value};
+use crate::value::{Map, Num, Value, ValueKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum AccessPart {
@@ -14,6 +15,14 @@ pub(crate) enum AccessPart {
     Base,
     /// An index, or for a field, the whole field expression.
     Key,
+}
+
+/// The part of a slice, `base[start:end]`, to blame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SlicePart {
+    Base,
+    Start,
+    End,
 }
 
 /// Where a part of a place is, in a `set`: the projection it is in, and the part of that
@@ -75,6 +84,79 @@ pub(crate) fn index(base: &Value, index: &Value) -> Result<Value, OpError<Access
             Err(not_indexable(base))
         }
     }
+}
+
+/// `base[start:end]`: a new list of a list's items, or a string of a string's characters, from
+/// `start` up to but not including `end`. A start left out is 0, and an end left out is the
+/// length.
+pub(crate) fn slice(
+    base: &Value,
+    start: Option<&Value>,
+    end: Option<&Value>,
+) -> Result<Value, OpError<SlicePart>> {
+    match base {
+        Value::List(items) => {
+            let range = slice_range(Sequence::List, items.len(), start, end)?;
+            Ok(Value::List(Rc::from(&items[range])))
+        }
+        Value::Str(text) => {
+            let range = slice_range(Sequence::Str, text.chars().count(), start, end)?;
+            let chars = text.chars().skip(range.start).take(range.len());
+            Ok(Value::Str(chars.collect::<String>().into()))
+        }
+        Value::Num(_) | Value::Bool(_) | Value::Null | Value::Map(_) | Value::Bytes(_) => Err(
+            error(RuntimeErrorKind::NotSliceable(base.kind()), SlicePart::Base),
+        ),
+    }
+}
+
+/// The positions a slice of a `sequence` of `len` items runs over. Each end is counted from
+/// the end if it is negative, and must then be in `0..=len`; the start must not be after the
+/// end.
+fn slice_range(
+    sequence: Sequence,
+    len: usize,
+    start: Option<&Value>,
+    end: Option<&Value>,
+) -> Result<Range<usize>, OpError<SlicePart>> {
+    let start = start.map_or(Ok(0), |start| {
+        slice_position(sequence, len, start, SlicePart::Start)
+    })?;
+    let end = end.map_or(Ok(len), |end| {
+        slice_position(sequence, len, end, SlicePart::End)
+    })?;
+    if start > end {
+        return Err(error(
+            RuntimeErrorKind::SliceBackwards { start, end },
+            SlicePart::Start,
+        ));
+    }
+    Ok(start..end)
+}
+
+/// Where `end`, the slice's `part`, is in a `sequence` of `len` items: counting from the end
+/// if it is negative. It must be an int in `0..=len`.
+fn slice_position(
+    sequence: Sequence,
+    len: usize,
+    end: &Value,
+    part: SlicePart,
+) -> Result<usize, OpError<SlicePart>> {
+    let end = int(end).map_err(|not_int| {
+        let kind = match not_int {
+            NotInt::Float => RuntimeErrorKind::SliceEndFloat,
+            NotInt::Kind(found) => RuntimeErrorKind::SliceEndNotInt(found),
+        };
+        error(kind, part)
+    })?;
+    from_end(end, len)
+        .filter(|&position| position <= len)
+        .ok_or_else(|| {
+            error(
+                RuntimeErrorKind::SliceEndOutOfRange { end, len, sequence },
+                part,
+            )
+        })
 }
 
 /// Sets the value at the end of `path`, projections from `target` outward, to `value`: a
@@ -165,27 +247,14 @@ fn map_slot<'v>(
 /// Where `index` is in `items`: counting from the end if it is negative. It must be an int in
 /// range.
 fn list_position(items: &[Value], index: &Value) -> Result<usize, OpError<AccessPart>> {
-    let index = match index {
-        Value::Num(Num::Int(index)) => *index,
-        Value::Num(Num::Float(_)) => {
-            return Err(error(RuntimeErrorKind::ListIndexFloat, AccessPart::Key));
-        }
-        Value::Str(_)
-        | Value::Bool(_)
-        | Value::Null
-        | Value::List(_)
-        | Value::Map(_)
-        | Value::Bytes(_) => {
-            return Err(error(
-                RuntimeErrorKind::ListIndexNotInt(index.kind()),
-                AccessPart::Key,
-            ));
-        }
-    };
-    let len = i64::try_from(items.len()).expect("a list's length fits in an i64");
-    let position = if index < 0 { index + len } else { index };
-    usize::try_from(position)
-        .ok()
+    let index = int(index).map_err(|not_int| {
+        let kind = match not_int {
+            NotInt::Float => RuntimeErrorKind::ListIndexFloat,
+            NotInt::Kind(found) => RuntimeErrorKind::ListIndexNotInt(found),
+        };
+        error(kind, AccessPart::Key)
+    })?;
+    from_end(index, items.len())
         .filter(|&position| position < items.len())
         .ok_or_else(|| {
             error(
@@ -196,6 +265,36 @@ fn list_position(items: &[Value], index: &Value) -> Result<usize, OpError<Access
                 AccessPart::Key,
             )
         })
+}
+
+/// Why a value isn't an int, where one must be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NotInt {
+    Float,
+    /// A value that isn't a number.
+    Kind(ValueKind),
+}
+
+/// `value`, a list's index or a slice's end, as an int.
+fn int(value: &Value) -> Result<i64, NotInt> {
+    match value {
+        Value::Num(Num::Int(int)) => Ok(*int),
+        Value::Num(Num::Float(_)) => Err(NotInt::Float),
+        Value::Str(_)
+        | Value::Bool(_)
+        | Value::Null
+        | Value::List(_)
+        | Value::Map(_)
+        | Value::Bytes(_) => Err(NotInt::Kind(value.kind())),
+    }
+}
+
+/// The position `index` stands for among `len` items, counting from the end if it is negative;
+/// `None` if that is before the start. It may be past the end.
+fn from_end(index: i64, len: usize) -> Option<usize> {
+    let len = i64::try_from(len).expect("a length fits in an i64");
+    let position = if index < 0 { index + len } else { index };
+    usize::try_from(position).ok()
 }
 
 /// `index` as a map's key, which must be a string.

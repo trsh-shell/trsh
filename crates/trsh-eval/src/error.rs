@@ -59,6 +59,21 @@ pub enum RuntimeErrorKind {
     MapKeyNotString(ValueKind),
     /// A list's index past either end.
     IndexOutOfRange { index: i64, len: usize },
+    /// A slice of a value that is neither a list nor a string.
+    NotSliceable(ValueKind),
+    /// A slice's end that is not a number.
+    SliceEndNotInt(ValueKind),
+    /// A slice's end that is a float.
+    SliceEndFloat,
+    /// A slice's end past either end of the `sequence` of `len` items it slices. An end may be
+    /// the length itself.
+    SliceEndOutOfRange {
+        end: i64,
+        len: usize,
+        sequence: Sequence,
+    },
+    /// A slice whose start, once counted from the end if negative, is after its end.
+    SliceBackwards { start: usize, end: usize },
     /// A map's key that it does not have.
     MissingKey(Rc<str>),
     /// `in` a string or a map, looking for something that is not a string.
@@ -66,6 +81,15 @@ pub enum RuntimeErrorKind {
         haystack: ValueKind,
         found: ValueKind,
     },
+}
+
+/// What a slice or an index is taken of, as a message names its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sequence {
+    /// A list, of items.
+    List,
+    /// A string, of characters: Unicode scalar values.
+    Str,
 }
 
 /// An operator that takes values of only some kinds, as an error names it. `==` and `!=` take
@@ -132,6 +156,22 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::IndexOutOfRange { index, len } => {
                 write_index_out_of_range(f, *index, *len)
             }
+            RuntimeErrorKind::NotSliceable(found) => {
+                write!(f, "only a list or a string can be sliced, not {found}")
+            }
+            RuntimeErrorKind::SliceEndNotInt(found) => {
+                write!(f, "a slice's end must be an int, not {found}")
+            }
+            RuntimeErrorKind::SliceEndFloat => {
+                f.write_str("a slice's end must be an int, not a float")
+            }
+            RuntimeErrorKind::SliceEndOutOfRange { end, len, sequence } => {
+                write_slice_end_out_of_range(f, *end, *len, *sequence)
+            }
+            RuntimeErrorKind::SliceBackwards { start, end } => write!(
+                f,
+                "a slice must not start after its end: this one starts at {start} and ends at {end}"
+            ),
             RuntimeErrorKind::MissingKey(key) => write!(f, "the map has no key {}", quote(key)),
             RuntimeErrorKind::NeedleNotString { haystack, found } => {
                 write!(f, "`in` {haystack} must look for a string, not {found}")
@@ -167,11 +207,33 @@ fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt
 }
 
 fn write_index_out_of_range(f: &mut fmt::Formatter<'_>, index: i64, len: usize) -> fmt::Result {
-    let items = if len == 1 { "item" } else { "items" };
-    write!(
-        f,
-        "index {index} is out of range: the list has {len} {items}"
-    )
+    write!(f, "index {index} is out of range: ")?;
+    write_length(f, Sequence::List, len)
+}
+
+fn write_slice_end_out_of_range(
+    f: &mut fmt::Formatter<'_>,
+    end: i64,
+    len: usize,
+    sequence: Sequence,
+) -> fmt::Result {
+    write!(f, "slice end {end} is out of range: ")?;
+    write_length(f, sequence, len)?;
+    if len == 0 {
+        f.write_str(", so an end must be 0")
+    } else {
+        write!(f, ", so an end must be from -{len} to {len}")
+    }
+}
+
+/// "the list has 3 items"
+fn write_length(f: &mut fmt::Formatter<'_>, sequence: Sequence, len: usize) -> fmt::Result {
+    let (what, one, many) = match sequence {
+        Sequence::List => ("list", "item", "items"),
+        Sequence::Str => ("string", "character", "characters"),
+    };
+    let unit = if len == 1 { one } else { many };
+    write!(f, "the {what} has {len} {unit}")
 }
 
 fn write_operand_kind(f: &mut fmt::Formatter<'_>, op: Operator, found: ValueKind) -> fmt::Result {
@@ -234,6 +296,11 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::ListIndexFloat
             | RuntimeErrorKind::MapKeyNotString(_)
             | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceEndNotInt(_)
+            | RuntimeErrorKind::SliceEndFloat
+            | RuntimeErrorKind::SliceEndOutOfRange { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_) => None,
         }
     }
