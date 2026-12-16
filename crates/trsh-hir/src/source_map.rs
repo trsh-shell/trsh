@@ -26,6 +26,8 @@ pub struct BodySourceMap {
     pub exprs: IndexVec<ExprId, SyntaxPtr>,
     /// The operator token of each prefix and binary expression.
     pub ops: HashMap<ExprId, SyntaxPtr>,
+    /// The `ParamRef` of each named argument of a call, by the id of its value.
+    pub named_args: HashMap<ExprId, SyntaxPtr>,
     pub commands: IndexVec<CommandId, SyntaxPtr>,
     pub args: IndexVec<ArgId, SyntaxPtr>,
     pub places: IndexVec<PlaceId, SyntaxPtr>,

@@ -179,14 +179,14 @@ fn an_extern_defined_twice() {
             fn f()
                 return 1
             cmd main
-                f()
+                f(1)
         "#},
         &expect![[r#"
             extern "builtin" fn f@d0(x#0)
             fn f@d1() <duplicate>
                 return 1
             cmd main@d2
-                f@d0()
+                f@d0(1)
             main.trsh: lower error 28..29: this file already defines a `fn` named `f`: names must be unique at the top level
             main.trsh:   related 20..21
         "#]],

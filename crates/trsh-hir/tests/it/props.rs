@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use proptest::prelude::*;
-use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, Expr, Lowered, Place, Stmt};
+use trsh_hir::{Arg, BinaryOp, Body, BodySourceMap, CallArg, Expr, ExprId, Lowered, Place, Stmt};
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
@@ -142,6 +142,7 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
         );
     }
     check_ops(src, tree, body, map);
+    check_named_args(src, tree, body, map);
     for &ptr in &map.commands {
         check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
     }
@@ -174,6 +175,37 @@ fn check_ops(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
         };
         assert!(is_its_op, "an operator points to {ptr:?} in {src:?}");
         check_ptr(src, tree, ptr, &[ptr.kind()], "an operator");
+    }
+}
+
+/// Each named argument's value, and only those, has the `ParamRef` of its name.
+fn check_named_args(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
+    let values: Vec<ExprId> = body
+        .exprs
+        .iter()
+        .filter_map(|expr| {
+            if let Expr::Call { args, .. } = expr {
+                Some(args)
+            } else {
+                None
+            }
+        })
+        .flatten()
+        .filter_map(|arg| match *arg {
+            CallArg::Named { value, .. } => Some(value),
+            CallArg::Positional(_) | CallArg::Err(_) => None,
+        })
+        .collect();
+    assert_eq!(map.named_args.len(), values.len(), "in {src:?}");
+    for value in values {
+        let ptr = map.named_args[&value];
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &[node(NodeKind::ParamRef)],
+            "a named argument",
+        );
     }
 }
 

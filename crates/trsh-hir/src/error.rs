@@ -1,4 +1,4 @@
-//! What lowering reports: the mistakes name resolution finds.
+//! What lowering reports: the mistakes name resolution finds, and those in calls' arguments.
 
 use std::fmt;
 use std::ops::Range;
@@ -18,8 +18,9 @@ pub struct LowerError {
     pub range: Range<u32>,
     pub kind: LowerErrorKind,
     /// Another span the error is about: the first definition of a name defined twice, the
-    /// definition of a name used above it, the declaration of a variable a `fn` sets, or the
-    /// parent's flag a subcommand redefines.
+    /// definition of a name used above it, the declaration of a variable a `fn` sets, the
+    /// parent's flag a subcommand redefines, the argument that already passes a parameter
+    /// passed twice, or the declaration of a parameter a call must pass.
     pub related: Option<Range<u32>>,
 }
 
@@ -85,6 +86,15 @@ pub enum LowerErrorKind {
     /// A `break` or `continue` with no loop around it in its `default` block, which is
     /// inside a loop.
     LoopAroundDefault(Jump),
+    /// Positional arguments past the last parameter of `callee`, which has `params`.
+    TooManyArgs { callee: Ustr, params: usize },
+    /// A named argument whose name no parameter of `callee` has.
+    UnknownParam { callee: Ustr, name: Ustr },
+    /// An argument for a parameter that an earlier argument, by position or by name, already
+    /// passes.
+    PassedTwice(Ustr),
+    /// A call that passes nothing for `param`, a parameter of `callee` with no default.
+    MissingArg { callee: Ustr, param: Ustr },
 }
 
 /// What a sourced name clashes with.
@@ -162,6 +172,10 @@ impl fmt::Display for LowerErrorKind {
             Self::MainInSourcedFile => main_in_sourced_file(),
             Self::OutsideLoop(jump) => outside_loop(jump),
             Self::LoopAroundDefault(jump) => loop_around_default(jump),
+            Self::TooManyArgs { callee, params } => too_many_args(callee, params),
+            Self::UnknownParam { callee, name } => unknown_param(callee, name),
+            Self::PassedTwice(name) => passed_twice(name),
+            Self::MissingArg { callee, param } => missing_arg(callee, param),
         };
         f.write_str(&message)
     }
@@ -300,6 +314,28 @@ fn loop_around_default(jump: Jump) -> String {
         "{}: a `default` block is a body of its own, so the loop around it doesn't count",
         outside_loop(jump)
     )
+}
+
+fn too_many_args(callee: Ustr, params: usize) -> String {
+    match params {
+        0 => format!("`{callee}` has no parameters: a call of it must pass no arguments"),
+        1 => format!("`{callee}` has 1 parameter: a call of it must pass at most 1 argument"),
+        n => format!("`{callee}` has {n} parameters: a call of it must pass at most {n} arguments"),
+    }
+}
+
+fn unknown_param(callee: Ustr, name: Ustr) -> String {
+    format!(
+        "`{callee}` has no parameter named `{name}`: a named argument must name a parameter of the `fn` called"
+    )
+}
+
+fn passed_twice(name: Ustr) -> String {
+    format!("`{name}` is already passed in this call: each parameter must be passed once")
+}
+
+fn missing_arg(callee: Ustr, param: Ustr) -> String {
+    format!("this call must pass `{param}`: it is a parameter of `{callee}` with no default")
 }
 
 fn def_what(what: DefWhat) -> &'static str {

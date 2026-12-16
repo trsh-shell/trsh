@@ -2,7 +2,7 @@
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxToken, unescape};
+use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
@@ -239,11 +239,24 @@ impl<'t> Lowerer<'_> {
             Required::Present(ast::CallArg::Positional(expr)) => {
                 CallArg::Positional(self.lower_expr(expr))
             }
-            Required::Present(ast::CallArg::Named(arg)) => CallArg::Named {
-                name: ustr(arg.name().name().text()),
-                value: self.lower_required_expr(arg.value()),
-            },
+            Required::Present(ast::CallArg::Named(arg)) => self.lower_named_arg(arg),
             Required::Missing(missing) => CallArg::Err(missing.emitted()),
+        }
+    }
+
+    /// `name = value`, its name mapped to its `ParamRef` by its value's id.
+    fn lower_named_arg(&mut self, arg: ast::NamedArg<'t>) -> CallArg {
+        let name = arg.name();
+        let value = self.lower_required_expr(arg.value());
+        let earlier = self
+            .body()
+            .map
+            .named_args
+            .insert(value, SyntaxPtr::new(name.syntax()));
+        assert!(earlier.is_none(), "an expression is one argument's value");
+        CallArg::Named {
+            name: ustr(name.name().text()),
+            value,
         }
     }
 
