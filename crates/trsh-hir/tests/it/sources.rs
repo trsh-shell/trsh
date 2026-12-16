@@ -182,9 +182,9 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
             cmd main@d2
                 deploy@d1
                 echo@prelude (f@d0())
-            lower error 7..17: the file sourced here defines a `fn` named `f`, and so does this file: names at a file's top level, sourced ones included, must be unique
+            lower error 7..17: the file sourced here defines a `fn` named `f`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
               related 21..22
-            lower error 7..17: the file sourced here defines a `cmd` named `deploy`, and so does this file: names at a file's top level, sourced ones included, must be unique
+            lower error 7..17: the file sourced here defines a `cmd` named `deploy`, and this file defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
               related 42..48
         "]],
     );
@@ -276,11 +276,47 @@ fn names_from_two_sources_must_not_clash() {
             cmd main@d0
                 greet@f1.d1
                 echo@prelude (f@f1.d0())
-            lower error 23..31: the file sourced here defines a `fn` named `f`, and so does a file sourced above: names at a file's top level, sourced ones included, must be unique
+            lower error 23..31: the file sourced here defines a `fn` named `f`, and a file sourced above defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
               related 7..15
-            lower error 23..31: the file sourced here defines a `cmd` named `greet`, and so does a file sourced above: names at a file's top level, sourced ones included, must be unique
+            lower error 23..31: the file sourced here defines a `cmd` named `greet`, and a file sourced above defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
               related 7..15
         "]],
+    );
+}
+
+/// A `fn` and a global share the value namespace, so they clash though their kinds differ.
+#[test]
+fn a_sourced_global_clashes_with_a_fn_of_its_name() {
+    check_files(
+        &[
+            (
+                ROOT,
+                indoc! {"
+                    source ./lib.trsh
+                    fn count()
+                        return 1
+                    cmd main
+                        echo (count())
+                "},
+            ),
+            (
+                "/script/lib.trsh",
+                indoc! {r#"
+                    extern "builtin" let count
+                "#},
+            ),
+        ],
+        &expect![[r#"
+            == f1 /script/lib.trsh
+            extern "builtin" let count@d0
+            == f2 /script/main.trsh
+            fn count@d0()
+                return 1
+            cmd main@d1
+                echo@prelude (count@d0())
+            lower error 7..17: the file sourced here defines a `let` global named `count`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
+              related 21..26
+        "#]],
     );
 }
 

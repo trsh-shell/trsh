@@ -68,10 +68,11 @@ pub enum LowerErrorKind {
     /// An `extern` without an ABI, which would declare a program on `PATH`.
     ExternWithoutAbi,
     /// A name a `source` line brings in, `what` it is, that the file or an earlier `source`
-    /// line already has in its namespace.
+    /// line, `with`, already has in its namespace, as `first`.
     SourcedClash {
         name: Ustr,
         what: DefWhat,
+        first: DefWhat,
         with: ClashWith,
     },
     /// A `cmd main` in a sourced file, which never runs.
@@ -143,7 +144,12 @@ impl fmt::Display for LowerErrorKind {
             Self::UnknownAbi(abi) => unknown_abi(abi),
             Self::AbiNotText => abi_not_text(),
             Self::ExternWithoutAbi => extern_without_abi(),
-            Self::SourcedClash { name, what, with } => sourced_clash(name, what, with),
+            Self::SourcedClash {
+                name,
+                what,
+                first,
+                with,
+            } => sourced_clash(name, what, first, with),
             Self::MainInSourcedFile => main_in_sourced_file(),
         };
         f.write_str(&message)
@@ -254,14 +260,15 @@ fn extern_without_abi() -> String {
     "`extern` without an ABI, a program on `PATH`, is not supported yet: run the program by its name".to_owned()
 }
 
-fn sourced_clash(name: Ustr, what: DefWhat, with: ClashWith) -> String {
+fn sourced_clash(name: Ustr, what: DefWhat, first: DefWhat, with: ClashWith) -> String {
     let other = match with {
         ClashWith::Own => "this file",
         ClashWith::Source => "a file sourced above",
     };
     format!(
-        "the file sourced here defines {} named `{name}`, and so does {other}: names at a file's top level, sourced ones included, must be unique",
-        def_what(what)
+        "the file sourced here defines {} named `{name}`, and {other} defines {} of that name: names at a file's top level, sourced ones included, must be unique",
+        def_what(what),
+        def_what(first)
     )
 }
 

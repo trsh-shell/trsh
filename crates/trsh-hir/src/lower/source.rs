@@ -27,6 +27,7 @@ pub(super) struct Export {
 pub(super) type Exports = IndexVec<FileId, Box<[Export]>>;
 
 /// A definition a `source` line brought in, and the line's path.
+#[derive(Clone)]
 struct Brought {
     def: DefId,
     line: Range<u32>,
@@ -84,17 +85,24 @@ impl<'t> Lowerer<'_> {
             def,
         } = export;
         let what = self.def_what(def);
-        let clash = |with| LowerErrorKind::SourcedClash { name, what, with };
+        let clash = |first, with| LowerErrorKind::SourcedClash {
+            name,
+            what,
+            first,
+            with,
+        };
         if let Some(mine) = own.top_level(namespace, name) {
             let related = self.defs[mine.local].name_range.clone();
-            self.report_rule(clash(ClashWith::Own), line, Some(related));
+            let kind = clash(self.def_what(mine), ClashWith::Own);
+            self.report_rule(kind, line, Some(related));
             return;
         }
         match brought.entry((namespace, name)) {
             Entry::Occupied(first) if first.get().def == def => {}
             Entry::Occupied(first) => {
-                let related = first.get().line.clone();
-                self.report_rule(clash(ClashWith::Source), line, Some(related));
+                let Brought { def, line: related } = first.get().clone();
+                let kind = clash(self.def_what(def), ClashWith::Source);
+                self.report_rule(kind, line, Some(related));
             }
             Entry::Vacant(entry) => {
                 entry.insert(Brought { def, line });
