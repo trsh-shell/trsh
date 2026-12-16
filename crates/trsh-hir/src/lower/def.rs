@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape};
+use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::stmt::name_text;
@@ -16,6 +16,7 @@ use crate::hir::{
     Abi, BindingKind, BodyKind, Code, DefKind, Namespace, Param, SigName, SigParam, Signature,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
+use crate::text::{StringText, dq_text, sq_text};
 
 /// The names a signature or parameter list has bound so far, and where.
 type Bound = HashMap<Ustr, Range<u32>>;
@@ -295,14 +296,18 @@ impl<'t> Lowerer<'_> {
         };
         let range = abi.syntax().range();
         let text = match abi_text(abi) {
-            AbiText::Text(text) => text,
-            AbiText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
-            AbiText::Invalid(error) => return Err(error),
+            StringText::Plain(text) => text,
+            StringText::Code => return Err(self.report(LowerErrorKind::AbiNotText, range, None)),
+            StringText::Invalid(error) => return Err(error),
         };
         let kind = match (abi_named(&text), self.role) {
             (Some(Abi::Builtin), Role::Prelude) => return Ok(Abi::Builtin),
-            (Some(Abi::Builtin), Role::Script { .. }) => LowerErrorKind::BuiltinOutsidePrelude,
-            (None, Role::Prelude | Role::Script { .. }) => LowerErrorKind::UnknownAbi(ustr(&text)),
+            (Some(Abi::Builtin), Role::Root | Role::Sourced) => {
+                LowerErrorKind::BuiltinOutsidePrelude
+            }
+            (None, Role::Prelude | Role::Root | Role::Sourced) => {
+                LowerErrorKind::UnknownAbi(ustr(&text))
+            }
         };
         Err(self.report(kind, range, None))
     }
@@ -519,33 +524,9 @@ fn abi_named(text: &str) -> Option<Abi> {
     }
 }
 
-/// What an ABI string holds.
-enum AbiText {
-    /// Plain text, its escapes decoded.
-    Text(String),
-    /// Code, as `$abi` or `${…}`, which an ABI must not be.
-    Code,
-    /// An invalid token, which this error reports.
-    Invalid(ErrorEmitted),
-}
-
-fn abi_text(abi: ast::Abi<'_>) -> AbiText {
-    let string = match abi {
-        ast::Abi::SqString(string) => {
-            return AbiText::Text(string.text().map_or("", |text| text.text()).to_owned());
-        }
-        ast::Abi::DqString(string) => string,
-    };
-    let mut text = String::new();
-    for part in string.parts() {
-        match part {
-            ast::StringPart::Text(part) => text.push_str(part.text()),
-            ast::StringPart::Escape(escape) => text.push_str(unescape(escape.text())),
-            ast::StringPart::Var(_) | ast::StringPart::Subst(_) | ast::StringPart::Interp(_) => {
-                return AbiText::Code;
-            }
-            ast::StringPart::Invalid(token) => return AbiText::Invalid(token.emitted()),
-        }
+fn abi_text(abi: ast::Abi<'_>) -> StringText {
+    match abi {
+        ast::Abi::SqString(string) => StringText::Plain(sq_text(string).to_owned()),
+        ast::Abi::DqString(string) => dq_text(string),
     }
-    AbiText::Text(text)
 }

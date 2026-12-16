@@ -7,11 +7,11 @@ use indoc::indoc;
 use trsh_hir::{Abi, BodyKind, Code, DefKind};
 use trsh_test_support::{DocExample, in_main};
 
-use crate::common::{lower, parse};
+use crate::common::{load, lower};
 
 #[test]
 fn definitions_record_their_parent_children_and_body() {
-    let lowered = lower(&parse(&DocExample::SUBCOMMANDS.script()));
+    let lowered = lower(&load(&DocExample::SUBCOMMANDS.script()));
     let mut out = String::new();
     for (local, def) in lowered.root().file.defs.iter_enumerated() {
         let name = def.name.expect("every definition is named");
@@ -53,7 +53,7 @@ fn definitions_record_their_parent_children_and_body() {
 
 #[test]
 fn a_script_is_tainted_by_any_phase_s_errors() {
-    let tainted = |src: &str| lower(&parse(&in_main(src))).tainted_by_errors.is_some();
+    let tainted = |src: &str| lower(&load(&in_main(src))).tainted_by_errors.is_some();
     assert!(!tainted("echo hi\n"));
     assert!(tainted("echo (1\n"), "a lexer error");
     assert!(tainted("let x = [1 2]\n"), "a parser error");
@@ -62,7 +62,7 @@ fn a_script_is_tainted_by_any_phase_s_errors() {
 
 #[test]
 fn a_duplicate_definition_keeps_its_error() {
-    let lowered = lower(&parse(indoc! {"
+    let lowered = lower(&load(indoc! {"
         cmd main
             echo hi
         fn f()
@@ -83,7 +83,7 @@ fn a_duplicate_definition_keeps_its_error() {
 #[test]
 fn every_id_maps_to_its_source() {
     let src = "let xs = [1]\nfor x in xs\n    echo $x (x) >f\nset xs[0] = 2\n";
-    let lowered = lower(&parse(&in_main(src)));
+    let lowered = lower(&load(&in_main(src)));
     let map = &lowered.root().source_map;
     let mut out = String::new();
     writeln!(out, "bindings: {:?}", map.bindings).unwrap();
@@ -109,7 +109,7 @@ fn every_id_maps_to_its_source() {
 
 #[test]
 fn the_prelude() {
-    let lowered = lower(&parse("cmd main\n"));
+    let lowered = lower(&load("cmd main\n"));
     let file = &lowered.files[lowered.prelude].file;
     let mut out = String::new();
     for def in &file.defs {

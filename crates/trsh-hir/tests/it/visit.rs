@@ -14,7 +14,7 @@ use trsh_hir::{
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
 
-use crate::common::{lower, parse};
+use crate::common::{load, lower};
 
 /// An entry of a body's arenas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -196,7 +196,7 @@ fn check_file(file: &File, what: &str) {
 
 /// [`check_file`] on `src`'s HIR, and an error only in a tainted script.
 fn check_walks(src: &str) {
-    let lowered: Lowered = lower(&parse(src));
+    let lowered: Lowered = lower(&load(src));
     check_file(&lowered.root().file, &format!("{src:?}"));
     if lowered.tainted_by_errors.is_none() {
         assert!(
@@ -222,7 +222,7 @@ fn a_walk_visits_in_source_order() {
                 echo "$x" (f(x)) >out
             set xs[0] = 2
     "#};
-    let lowered = lower(&parse(src));
+    let lowered = lower(&load(src));
     expect![[r"
         def 0
           binding 0
@@ -268,7 +268,7 @@ fn a_walk_visits_in_source_order() {
 
 #[test]
 fn a_walk_stops_at_the_first_break() {
-    let lowered = lower(&parse(indoc! {"
+    let lowered = lower(&load(indoc! {"
         cmd main
             echo $nope $nope
     "}));
@@ -281,7 +281,7 @@ fn a_walk_stops_at_the_first_break() {
 
 #[test]
 fn the_prelude_walks_cleanly() {
-    let lowered = lower(&parse("cmd main\n"));
+    let lowered = lower(&load("cmd main\n"));
     check_file(&lowered.files[lowered.prelude].file, "the prelude");
 }
 

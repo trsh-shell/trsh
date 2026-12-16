@@ -16,5 +16,4 @@ trsh-lexer.workspace = true
 [dev-dependencies]
 expect-test.workspace = true
 indoc.workspace = true
-trsh-syntax.workspace = true
 trsh-test-support.workspace = true

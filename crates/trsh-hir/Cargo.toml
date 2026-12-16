@@ -17,4 +17,5 @@ ustr.workspace = true
 expect-test.workspace = true
 indoc.workspace = true
 proptest.workspace = true
+tempfile.workspace = true
 trsh-test-support.workspace = true

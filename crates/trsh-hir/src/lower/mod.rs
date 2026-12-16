@@ -10,9 +10,9 @@
 //! block, which is reported and never enters scope. A use of a name whose definition is below
 //! reads the block's definitions not yet reached, to say so.
 //!
-//! The prelude is lowered the same way, in no scope and with no `cmd main`, as the first file
-//! of every script; it is the only file whose `extern "builtin"` declarations are builtins. An `extern` that can't be one is
-//! reported, and still defines its name, its ABI an error. An `extern`'s body holds only its
+//! A script's files are lowered in order, each on its own. The prelude, the first, is lowered
+//! the same way, in no scope and with no `cmd main`; it is the only file whose
+//! `extern "builtin"` declarations are builtins. An `extern` that can't be one is reported, and still defines its name, its ABI an error. An `extern`'s body holds only its
 //! defaults.
 
 mod command;
@@ -42,34 +42,43 @@ use crate::ids::{
     StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
-use crate::{Lowered, LoweredFile, prelude};
+use crate::{Loaded, Lowered, LoweredFile, prelude};
 
 use scope::Scope;
 
-/// Lowers the prelude, then the script `tree` holds, in scope of the prelude's definitions.
-/// Never fails: broken code lowers to error values, built from the syntax tree's own
-/// diagnostics.
-pub fn lower(tree: &SyntaxTree) -> Lowered {
-    let mut files = IndexVec::new();
-    let prelude_tree = prelude::parse();
-    let prelude = files.next_idx();
-    let prelude_file = lower_prelude_as(&files, prelude, &prelude_tree);
-    prelude::assert_clean(&prelude_tree, &prelude_file);
-    files.push(prelude_file);
-    let root = files.next_idx();
-    let mut lowerer = Lowerer::new(&files, root, Role::Script { prelude });
-    lowerer.lower_items(source_file(tree).items());
-    let main = lowerer.main();
-    let root_file = lowerer.finish();
-    let tainted_by_errors = tree
-        .tainted_by_errors()
-        .or(root_file.errors.tainted_by_errors());
-    files.push(root_file);
+/// Lowers each of a script's files, in order, each in scope of the prelude's definitions.
+/// Never fails: broken code lowers to error values, built from the diagnostics of the phases
+/// before.
+pub fn lower(loaded: &Loaded) -> Lowered {
+    let mut files: IndexVec<FileId, LoweredFile> = IndexVec::new();
+    let mut main = None;
+    for (id, file) in loaded.files.iter_enumerated() {
+        let role = Role::of(loaded, id);
+        let scopes = match role {
+            Role::Prelude => Vec::new(),
+            Role::Root | Role::Sourced => vec![Scope::file(&files[loaded.prelude].file)],
+        };
+        let mut lowerer = Lowerer::new(&files, id, role, scopes);
+        lowerer.lower_items(source_file(&file.tree).items());
+        if let Role::Root = role {
+            main = Some(lowerer.main());
+        }
+        let file_lowered = lowerer.finish();
+        if let Role::Prelude = role {
+            prelude::assert_clean(&file.tree, &file_lowered);
+        }
+        files.push(file_lowered);
+    }
+    let tainted_by_errors = loaded.tainted_by_errors.or_else(|| {
+        files
+            .iter()
+            .find_map(|file| file.errors.tainted_by_errors())
+    });
     Lowered {
         files,
-        prelude,
-        root,
-        main,
+        prelude: loaded.prelude,
+        root: loaded.root,
+        main: main.expect("the root is lowered"),
         tainted_by_errors,
     }
 }
@@ -80,15 +89,7 @@ pub fn lower(tree: &SyntaxTree) -> Lowered {
 pub fn lower_prelude(tree: &SyntaxTree) -> LoweredFile {
     let files = IndexVec::new();
     let id = files.next_idx();
-    lower_prelude_as(&files, id, tree)
-}
-
-fn lower_prelude_as(
-    files: &IndexVec<FileId, LoweredFile>,
-    id: FileId,
-    tree: &SyntaxTree,
-) -> LoweredFile {
-    let mut lowerer = Lowerer::new(files, id, Role::Prelude);
+    let mut lowerer = Lowerer::new(&files, id, Role::Prelude, Vec::new());
     lowerer.lower_items(source_file(tree).items());
     lowerer.finish()
 }
@@ -100,10 +101,24 @@ fn source_file(tree: &SyntaxTree) -> ast::SourceFile<'_> {
 /// What a file is lowered as.
 #[derive(Debug, Clone, Copy)]
 enum Role {
-    /// A script, in scope of the prelude's definitions.
-    Script { prelude: FileId },
     /// The prelude, in no scope: the only file whose `extern "builtin"`s are builtins.
     Prelude,
+    /// The script run, whose `cmd main` runs it.
+    Root,
+    /// A file a `source` line reads.
+    Sourced,
+}
+
+impl Role {
+    fn of(loaded: &Loaded, id: FileId) -> Role {
+        if id == loaded.prelude {
+            Role::Prelude
+        } else if id == loaded.root {
+            Role::Root
+        } else {
+            Role::Sourced
+        }
+    }
 }
 
 struct Lowerer<'p> {
@@ -191,12 +206,14 @@ struct OpenBody {
 }
 
 impl<'t, 'p> Lowerer<'p> {
-    fn new(files: &'p IndexVec<FileId, LoweredFile>, id: FileId, role: Role) -> Self {
+    /// A lowerer of the file `id`, in `scopes`, those around its own, the outermost first.
+    fn new(
+        files: &'p IndexVec<FileId, LoweredFile>,
+        id: FileId,
+        role: Role,
+        scopes: Vec<Scope>,
+    ) -> Self {
         assert_eq!(files.next_idx(), id, "files are lowered in order");
-        let scopes = match role {
-            Role::Script { prelude } => vec![Scope::file(&files[prelude].file)],
-            Role::Prelude => Vec::new(),
-        };
         Lowerer {
             id,
             role,

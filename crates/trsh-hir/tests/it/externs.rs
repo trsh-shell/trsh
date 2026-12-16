@@ -6,7 +6,7 @@ use expect_test::{Expect, expect};
 use indoc::indoc;
 use trsh_hir::{Abi, BodyKind, Code, lower_prelude};
 
-use crate::common::{check, check_file, lower, parse};
+use crate::common::{check, check_file, load, lower, parse};
 
 #[test]
 fn a_script_must_not_declare_builtins() {
@@ -482,7 +482,7 @@ fn an_unknown_abi_is_shown_as_a_string() {
 
 #[test]
 fn the_prelude_lowers_without_diagnostics() {
-    let lowered = lower(&parse("cmd main\n"));
+    let lowered = lower(&load("cmd main\n"));
     let prelude = &lowered.files[lowered.prelude];
     assert_eq!(prelude.errors.with_ids().count(), 0);
     assert_eq!(prelude.source_map.defs.len(), prelude.file.defs.len());

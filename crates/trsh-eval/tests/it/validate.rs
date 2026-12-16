@@ -1,14 +1,18 @@
 //! Only a script with no errors is valid.
 
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
 use indoc::indoc;
 use trsh_eval::validate;
 use trsh_hir::Lowered;
-use trsh_syntax::SyntaxTree;
 use trsh_test_support::DocExample;
 
 fn lower(src: &str) -> Lowered {
-    let tree = SyntaxTree::parse(src).expect("the source fits");
-    trsh_hir::lower(&tree)
+    let root = Path::new("/script/main.trsh");
+    let fs = HashMap::from([(PathBuf::from(root), src.to_owned())]);
+    let loaded = trsh_hir::load(&fs, root).expect("the script is there");
+    trsh_hir::lower(&loaded)
 }
 
 #[test]

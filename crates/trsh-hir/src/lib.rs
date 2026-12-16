@@ -1,9 +1,10 @@
-//! The HIR: a script with its names resolved, lowered from its syntax tree.
+//! The HIR: a script with its names resolved, lowered from its syntax trees.
 //!
-//! [`lower`] walks the typed AST views once, resolving each name as it goes (see the `lower`
-//! module), and gives the script's [`File`]: its definitions, its variables ([`Binding`]s),
-//! and its [`Body`]s, and its `cmd main`, which runs it. A script's top level holds only
-//! definitions. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
+//! [`load`] reads and parses a script and every file it sources (see the `load` module), doing
+//! all the I/O. Then [`lower`] walks each file's typed AST views once, resolving each name as
+//! it goes (see the `lower` module), and gives the file's [`File`]: its definitions, its
+//! variables ([`Binding`]s) and its [`Body`]s; and the script's `cmd main`, which runs it. A
+//! file's top level holds only definitions and `source` lines. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
 //! block, and holds its statements, expressions, commands, arguments and places in arenas of
 //! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
 //! to those of the bodies around it.
@@ -36,9 +37,11 @@ mod debug;
 mod error;
 mod hir;
 mod ids;
+mod load;
 mod lower;
 mod prelude;
 mod source_map;
+mod text;
 mod visit;
 
 use index_vec::IndexVec;
@@ -47,8 +50,11 @@ use trsh_diag::{Emitted, ErrorEmitted};
 pub use error::{DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, LowerErrorIdx, PlaceId,
-    StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
+    LowerErrorIdx, PlaceId, StmtId,
+};
+pub use load::{
+    Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
 };
 pub use lower::{lower, lower_prelude};
 pub use source_map::{BodySourceMap, SourceMap};

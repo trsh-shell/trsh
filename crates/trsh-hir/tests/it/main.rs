@@ -14,6 +14,7 @@ mod defs;
 mod docs;
 mod exprs;
 mod externs;
+mod load;
 mod props;
 mod resolve;
 mod scoping;

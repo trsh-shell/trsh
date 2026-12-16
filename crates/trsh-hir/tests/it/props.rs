@@ -10,7 +10,7 @@ use trsh_test_support::{
     syntax_heavy,
 };
 
-use crate::common::{lower, parse};
+use crate::common::{load, lower, parse};
 
 fn node(kind: NodeKind) -> SyntaxKind {
     SyntaxKind::Node(kind)
@@ -233,10 +233,11 @@ fn check_errors(src: &str, lowered: &Lowered) {
 }
 
 fn check_all(src: &str) {
-    let tree = parse(src);
-    let lowered = lower(&tree);
-    check_source_map(src, &tree, &lowered);
-    check_every_use_is_lowered(src, &tree, &lowered);
+    let loaded = load(src);
+    let tree = &loaded.files[loaded.root].tree;
+    let lowered = lower(&loaded);
+    check_source_map(src, tree, &lowered);
+    check_every_use_is_lowered(src, tree, &lowered);
     check_errors(src, &lowered);
     lowered.debug_text(lowered.root);
 }
