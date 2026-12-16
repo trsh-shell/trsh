@@ -73,6 +73,14 @@ pub enum RuntimeErrorKind {
         len: usize,
         sequence: Sequence,
     },
+    /// A string's slice whose start or end, `position`, or `resolved` once counted from the end,
+    /// is a byte offset inside the character `around`.
+    SliceInsideChar {
+        bound: SliceBound,
+        position: i64,
+        resolved: usize,
+        around: CharAround,
+    },
     /// A slice whose start, once counted from the end if negative, is after its end.
     SliceBackwards { start: usize, end: usize },
     /// A map's key that it does not have.
@@ -101,12 +109,19 @@ impl SliceBound {
     }
 }
 
+/// A character that a byte offset falls inside, and the byte it starts at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CharAround {
+    pub character: char,
+    pub start: usize,
+}
+
 /// What a slice or an index is taken of, as a message names its length.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sequence {
     /// A list, of items.
     List,
-    /// A string, of characters: Unicode scalar values.
+    /// A string, of bytes.
     Str,
 }
 
@@ -189,6 +204,12 @@ impl fmt::Display for RuntimeErrorKind {
                 len,
                 sequence,
             } => write_slice_bound_out_of_range(f, *bound, *position, *len, *sequence),
+            RuntimeErrorKind::SliceInsideChar {
+                bound,
+                position,
+                resolved,
+                around,
+            } => write_slice_inside_char(f, *bound, *position, *resolved, *around),
             RuntimeErrorKind::SliceBackwards { start, end } => write!(
                 f,
                 "a slice must not start after its end: this one starts at {start} and ends at {end}"
@@ -261,11 +282,30 @@ fn write_slice_bound_out_of_range(
     }
 }
 
+fn write_slice_inside_char(
+    f: &mut fmt::Formatter<'_>,
+    bound: SliceBound,
+    position: i64,
+    resolved: usize,
+    CharAround { character, start }: CharAround,
+) -> fmt::Result {
+    write!(f, "slice {} {position}", bound.name())?;
+    if position < 0 {
+        write!(f, ", byte {resolved},")?;
+    }
+    let last = start + character.len_utf8() - 1;
+    write!(
+        f,
+        " is inside the character `{}`, bytes {start} to {last}: a string's slice must start and end between characters",
+        character.escape_debug()
+    )
+}
+
 /// "the list has 3 items"
 fn write_length(f: &mut fmt::Formatter<'_>, sequence: Sequence, len: usize) -> fmt::Result {
     let (what, one, many) = match sequence {
         Sequence::List => ("list", "item", "items"),
-        Sequence::Str => ("string", "character", "characters"),
+        Sequence::Str => ("string", "byte", "bytes"),
     };
     let unit = if len == 1 { one } else { many };
     write!(f, "the {what} has {len} {unit}")
@@ -335,6 +375,7 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::SliceBoundNotInt { .. }
             | RuntimeErrorKind::SliceBoundFloat(_)
             | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_) => None,
         }

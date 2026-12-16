@@ -30,7 +30,7 @@ mod stmt;
 mod validate;
 mod value;
 
-pub use error::{Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span};
+pub use error::{CharAround, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span};
 pub use format::TextError;
 pub use run::{Io, run};
 pub use validate::{Invalid, UnknownBuiltin, Valid, validate};

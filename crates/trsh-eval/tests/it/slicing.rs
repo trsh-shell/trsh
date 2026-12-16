@@ -51,16 +51,78 @@ fn an_end_may_be_the_length_and_a_slice_may_be_empty() {
 }
 
 #[test]
-fn a_string_slice_counts_characters() {
+fn a_string_slice_counts_bytes() {
     check_each(
         &[indoc! {r#"
             let s = 'héllo'
-            echo "${s[1:3]}|${s[:-1]}|${s[4:]}|${s[5:]}|${''[:]}|${'日本語'[1:2]}|${'a🎉b'[1:]}"
+            echo "${s[1:3]}|${s[:-1]}|${s[3:]}|${s[6:]}|${''[:]}|${'日本語'[3:6]}|${'a🦀b'[1:5]}|${'€'[:]}"
         "#}],
         &expect![[r#"
             > let s = 'héllo'
-            > echo "${s[1:3]}|${s[:-1]}|${s[4:]}|${s[5:]}|${''[:]}|${'日本語'[1:2]}|${'a🎉b'[1:]}"
-            él|héll|o|||本|🎉b
+            > echo "${s[1:3]}|${s[:-1]}|${s[3:]}|${s[6:]}|${''[:]}|${'日本語'[3:6]}|${'a🦀b'[1:5]}|${'€'[:]}"
+            é|héll|llo|||本|🦀|€
+        "#]],
+    );
+}
+
+#[test]
+fn a_negative_end_counts_bytes_from_the_end_of_a_string() {
+    check_each(
+        &[indoc! {r#"
+            echo "${'héllo'[-3:]}|${'héllo'[-5:-3]}|${'x€'[-3:]}|${'🦀!'[:-1]}|${'a🦀'[-4:]}"
+        "#}],
+        &expect![[r#"
+            > echo "${'héllo'[-3:]}|${'héllo'[-5:-3]}|${'x€'[-3:]}|${'🦀!'[:-1]}|${'a🦀'[-4:]}"
+            llo|é|€|🦀|🦀
+        "#]],
+    );
+}
+
+#[test]
+fn an_ascii_string_slices_as_before() {
+    check_each(
+        &[indoc! {r#"
+            let s = 'hello'
+            echo "${s[1:3]}|${s[:-1]}|${s[-2:]}|${s[5:]}|${s[:]}"
+        "#}],
+        &expect![[r#"
+            > let s = 'hello'
+            > echo "${s[1:3]}|${s[:-1]}|${s[-2:]}|${s[5:]}|${s[:]}"
+            el|hell|lo||hello
+        "#]],
+    );
+}
+
+#[test]
+fn a_string_slice_must_not_start_or_end_inside_a_character() {
+    check_each(
+        &[
+            r#"echo "${'héllo'[2:]}""#,
+            r#"echo "${'héllo'[:2]}""#,
+            r#"echo "${'héllo'[-4:]}""#,
+            r#"echo "${'€uro'[1:]}""#,
+            r#"echo "${'€uro'[:2]}""#,
+            r#"echo "${'a🦀'[2:]}""#,
+            r#"echo "${'a🦀'[:4]}""#,
+            r#"echo "${'a🦀'[:-1]}""#,
+        ],
+        &expect![[r#"
+            > echo "${'héllo'[2:]}"
+            main.trsh: runtime error 30..31 `2`: slice start 2 is inside the character `é`, bytes 1 to 2: a string's slice must start and end between characters
+            > echo "${'héllo'[:2]}"
+            main.trsh: runtime error 31..32 `2`: slice end 2 is inside the character `é`, bytes 1 to 2: a string's slice must start and end between characters
+            > echo "${'héllo'[-4:]}"
+            main.trsh: runtime error 30..32 `-4`: slice start -4, byte 2, is inside the character `é`, bytes 1 to 2: a string's slice must start and end between characters
+            > echo "${'€uro'[1:]}"
+            main.trsh: runtime error 30..31 `1`: slice start 1 is inside the character `€`, bytes 0 to 2: a string's slice must start and end between characters
+            > echo "${'€uro'[:2]}"
+            main.trsh: runtime error 31..32 `2`: slice end 2 is inside the character `€`, bytes 0 to 2: a string's slice must start and end between characters
+            > echo "${'a🦀'[2:]}"
+            main.trsh: runtime error 29..30 `2`: slice start 2 is inside the character `🦀`, bytes 1 to 4: a string's slice must start and end between characters
+            > echo "${'a🦀'[:4]}"
+            main.trsh: runtime error 30..31 `4`: slice end 4 is inside the character `🦀`, bytes 1 to 4: a string's slice must start and end between characters
+            > echo "${'a🦀'[:-1]}"
+            main.trsh: runtime error 30..32 `-1`: slice end -1, byte 4, is inside the character `🦀`, bytes 1 to 4: a string's slice must start and end between characters
         "#]],
     );
 }
@@ -210,7 +272,7 @@ fn a_slice_start_or_end_must_be_in_range() {
             r#"echo "${[1, 2, 3][:-4]}""#,
             r#"echo "${[1][2:]}""#,
             r#"echo "${[][:1]}""#,
-            r#"echo "${'héllo'[:6]}""#,
+            r#"echo "${'héllo'[:7]}""#,
             r#"echo "${'a'[-2:]}""#,
             r#"echo "${[1][-9223372036854775807 - 1:]}""#,
             r#"echo "${[1][:9223372036854775807]}""#,
@@ -230,16 +292,16 @@ fn a_slice_start_or_end_must_be_in_range() {
             main.trsh: runtime error 25..26 `2`: slice start 2 is out of range: the list has 1 item, so a start must be from -1 to 1
             > echo "${[][:1]}"
             main.trsh: runtime error 25..26 `1`: slice end 1 is out of range: the list has 0 items, so an end must be 0
-            > echo "${'héllo'[:6]}"
-            main.trsh: runtime error 31..32 `6`: slice end 6 is out of range: the string has 5 characters, so an end must be from -5 to 5
+            > echo "${'héllo'[:7]}"
+            main.trsh: runtime error 31..32 `7`: slice end 7 is out of range: the string has 6 bytes, so an end must be from -6 to 6
             > echo "${'a'[-2:]}"
-            main.trsh: runtime error 25..27 `-2`: slice start -2 is out of range: the string has 1 character, so a start must be from -1 to 1
+            main.trsh: runtime error 25..27 `-2`: slice start -2 is out of range: the string has 1 byte, so a start must be from -1 to 1
             > echo "${[1][-9223372036854775807 - 1:]}"
             main.trsh: runtime error 25..49 `-9223372036854775807 - 1`: slice start -9223372036854775808 is out of range: the list has 1 item, so a start must be from -1 to 1
             > echo "${[1][:9223372036854775807]}"
             main.trsh: runtime error 26..45 `9223372036854775807`: slice end 9223372036854775807 is out of range: the list has 1 item, so an end must be from -1 to 1
             > echo "${'abc'[4:]}"
-            main.trsh: runtime error 27..28 `4`: slice start 4 is out of range: the string has 3 characters, so a start must be from -3 to 3
+            main.trsh: runtime error 27..28 `4`: slice start 4 is out of range: the string has 3 bytes, so a start must be from -3 to 3
             > echo "${[][1:]}"
             main.trsh: runtime error 24..25 `1`: slice start 1 is out of range: the list has 0 items, so a start must be 0
         "#]],
