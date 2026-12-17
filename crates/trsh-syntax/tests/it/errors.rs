@@ -40,7 +40,7 @@ fn let_missing_value() {
                     Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -194,7 +194,7 @@ fn trailing_junk_after_expression() {
                       Int "3"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -689,7 +689,7 @@ fn unclosed_call() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -786,7 +786,7 @@ fn unclosed_list() {
                       Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1013,7 +1013,7 @@ fn unexpected_token_in_expression() {
                     Missing -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1262,7 +1262,7 @@ fn var_in_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1296,7 +1296,7 @@ fn var_in_interpolation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1640,7 +1640,7 @@ fn not_in_in_an_if_condition() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1677,7 +1677,7 @@ fn not_in_in_an_expression_argument() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1741,7 +1741,7 @@ fn and_and_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1778,7 +1778,7 @@ fn fallback_missing_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1793,7 +1793,7 @@ fn fallback_missing_command() {
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2145,7 +2145,7 @@ fn field_name_is_a_number_then_a_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2202,7 +2202,7 @@ fn set_field_name_is_a_number_then_a_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2240,7 +2240,7 @@ fn block_under_a_line_ending_in_an_error_node() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation
@@ -2262,7 +2262,7 @@ fn block_under_a_line_ending_in_an_error_node() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2312,7 +2312,7 @@ fn block_under_a_line_ending_in_an_error_node() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2348,7 +2348,7 @@ fn wrong_field_name_in_a_cut_bracket_then_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2636,7 +2636,7 @@ fn orphan_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2657,7 +2657,7 @@ fn orphan_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -2707,7 +2707,7 @@ fn orphan_elif() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -2760,7 +2760,7 @@ fn else_after_else() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2777,7 +2777,7 @@ fn else_after_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -2795,7 +2795,7 @@ fn else_after_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -2842,7 +2842,7 @@ fn else_if_instead_of_elif() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2864,7 +2864,7 @@ fn else_if_instead_of_elif() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -2901,7 +2901,7 @@ fn unexpected_indent() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2918,7 +2918,7 @@ fn unexpected_indent() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -2933,7 +2933,7 @@ fn unexpected_indent() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2985,7 +2985,7 @@ fn line_break_in_a_header() {
                     Missing -> parse error 0
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation
@@ -2997,7 +2997,7 @@ fn line_break_in_a_header() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3012,7 +3012,7 @@ fn line_break_in_a_header() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3080,7 +3080,7 @@ fn line_break_in_a_subcommand_header() {
                         Missing -> parse error 0
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3093,7 +3093,7 @@ fn line_break_in_a_subcommand_header() {
                     Block
                       Indent ""
                       Whitespace "            "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3133,7 +3133,7 @@ fn line_break_in_a_subcommand_header() {
                         Block
                           Indent ""
                           Whitespace "                "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -3155,7 +3155,7 @@ fn line_break_in_a_subcommand_header() {
                     Block
                       Indent ""
                       Whitespace "            "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3232,7 +3232,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3291,7 +3291,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                         Missing -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3314,7 +3314,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3355,7 +3355,7 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   Whitespace "  "
                   TriviaNewline "\n"
                   Whitespace "  "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3378,7 +3378,7 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   LineContinuation "\\\n"
                   TriviaNewline "\n"
                   Whitespace "  "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3420,7 +3420,7 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3432,7 +3432,7 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                       Whitespace "    "
                       LineContinuation "\\\n"
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3443,7 +3443,7 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3489,7 +3489,7 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3501,7 +3501,7 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3520,7 +3520,7 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3570,7 +3570,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3582,7 +3582,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3592,7 +3592,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3602,7 +3602,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3626,7 +3626,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3684,7 +3684,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -3696,7 +3696,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                           CutBlock "" -> lex error 0
                           Dedent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3715,7 +3715,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                         Block
                           Indent ""
                           Whitespace "          "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -3769,7 +3769,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3781,7 +3781,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3800,7 +3800,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3811,7 +3811,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3839,7 +3839,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                         Block
                           Indent ""
                           Whitespace "        "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -3850,7 +3850,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                             Newline "\n"
                           Dedent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3897,7 +3897,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3909,7 +3909,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "        "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3920,7 +3920,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                     Newline "\n"
                   CutBlock "" -> lex error 1
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3967,7 +3967,7 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -3979,7 +3979,7 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -3992,7 +3992,7 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4041,7 +4041,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4062,7 +4062,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4074,7 +4074,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                       CutBlock "" -> lex error 1
                       Dedent ""
                   Whitespace "        "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4111,7 +4111,7 @@ fn block_under_a_line_with_an_unclosed_string() {
                   Indent ""
                   Whitespace "    "
                   Error -> lex error 0
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation
@@ -4126,7 +4126,7 @@ fn block_under_a_line_with_an_unclosed_string() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4159,7 +4159,7 @@ fn indented_first_line() {
                 Block
                   Indent ""
                   Whitespace "  "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4174,7 +4174,7 @@ fn indented_first_line() {
                     Newline "\n"
                   Dedent ""
               Error -> parse error 1
-                CommandStmt
+                RunStmt
                   FallbackChain
                     Pipeline
                       Invocation
@@ -4233,7 +4233,7 @@ fn short_flag_without_long() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4286,7 +4286,7 @@ fn short_flag_missing_long_after_slash() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4337,7 +4337,7 @@ fn rest_param_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4533,7 +4533,7 @@ fn expr_arg_not_whole() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4595,7 +4595,7 @@ fn env_without_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4608,7 +4608,7 @@ fn env_without_command() {
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4676,7 +4676,7 @@ fn if_missing_block() {
                     Newline "\n"
                     Missing -> parse error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -4722,7 +4722,7 @@ fn if_missing_condition() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4770,7 +4770,7 @@ fn for_missing_in() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4818,7 +4818,7 @@ fn for_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4862,7 +4862,7 @@ fn cmd_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -4908,7 +4908,7 @@ fn cmd_missing_body() {
                     Newline "\n"
                     Missing -> parse error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5107,7 +5107,7 @@ fn default_with_junk() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -5146,7 +5146,7 @@ fn pipe_missing_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5160,7 +5160,7 @@ fn pipe_missing_command() {
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5196,7 +5196,7 @@ fn redirect_missing_target() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5232,7 +5232,7 @@ fn spread_missing_operand() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5272,7 +5272,7 @@ fn empty_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5317,7 +5317,7 @@ fn unclosed_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5340,7 +5340,7 @@ fn unclosed_command_substitution() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5376,7 +5376,7 @@ fn unclosed_interpolation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5521,7 +5521,7 @@ fn cut_header_gets_no_missing_block_error() {
                     Newline "\n"
                     Missing -> lex error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5560,7 +5560,7 @@ fn unterminated_string() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5577,7 +5577,7 @@ fn unterminated_string() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5616,7 +5616,7 @@ fn close_paren_in_a_command_is_an_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5640,7 +5640,7 @@ fn close_paren_in_a_command_is_an_error() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5680,7 +5680,7 @@ fn operator_character_starts_a_command_word() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5694,7 +5694,7 @@ fn operator_character_starts_a_command_word() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5729,7 +5729,7 @@ fn rejected_operators_are_words() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5787,7 +5787,7 @@ fn lexer_error_inside_a_word_stays_in_it() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5832,7 +5832,7 @@ fn lexer_error_token() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5854,7 +5854,7 @@ fn lexer_error_token() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -5967,7 +5967,7 @@ echo ok
                         Missing -> lex error 0
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -6514,7 +6514,7 @@ fn match_statement_is_not_supported() {
                     Newline "\n"
                     Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -6610,7 +6610,7 @@ fn try_with_finally_is_one_error() {
                     Newline "\n"
                     Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -6716,7 +6716,7 @@ fn reserved_keyword_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -6764,7 +6764,7 @@ fn reserved_keyword_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -6878,7 +6878,7 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7215,7 +7215,7 @@ fn block_under_an_error_line() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -7230,7 +7230,7 @@ fn block_under_an_error_line() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7376,7 +7376,7 @@ fn redirect_before_head() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7397,7 +7397,7 @@ fn redirect_before_head() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7410,7 +7410,7 @@ fn redirect_before_head() {
                           Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7430,7 +7430,7 @@ fn redirect_before_head() {
                           Missing -> parse error 2
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7779,7 +7779,7 @@ fn cut_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7799,7 +7799,7 @@ fn cut_command_substitution() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -7891,7 +7891,7 @@ fn var_where_a_name_belongs() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -7996,7 +7996,7 @@ fn malformed_signature_words() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -8166,7 +8166,7 @@ fn block_under_a_redirect_only_line() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation
@@ -8181,7 +8181,7 @@ fn block_under_a_redirect_only_line() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -8311,7 +8311,7 @@ fn break_and_continue_take_nothing_after_them() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -8366,7 +8366,7 @@ fn break_and_continue_in_expressions_are_names() {
                       Ident "break"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation

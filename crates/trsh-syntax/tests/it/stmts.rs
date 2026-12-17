@@ -115,7 +115,7 @@ fn unset_is_a_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -251,7 +251,7 @@ else
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -275,7 +275,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -299,7 +299,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -320,7 +320,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunStmt
                           FallbackChain
                             Pipeline
                               Invocation
@@ -373,7 +373,7 @@ fn for_stmt() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -661,7 +661,7 @@ echo after
                               Dedent ""
                           Dedent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -676,7 +676,7 @@ echo after
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -712,7 +712,7 @@ fn command_in_expression_in_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -802,7 +802,7 @@ fn line_continuation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -892,7 +892,7 @@ fn comments_and_blank_lines() {
                       TriviaNewline "\n"
                       TriviaNewline "\n"
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -911,7 +911,7 @@ fn comments_and_blank_lines() {
                   Comment "# after"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -946,7 +946,7 @@ fn no_trailing_newline() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1013,7 +1013,7 @@ fn keyword_followed_by_an_expression_start() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1034,7 +1034,7 @@ fn keyword_followed_by_an_expression_start() {
                       Var "$x"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1103,7 +1103,7 @@ fn nested_blocks_end_at_their_dedents() {
                           Comment "# above"
                           TriviaNewline "\n"
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1118,7 +1118,7 @@ fn nested_blocks_end_at_their_dedents() {
                             Newline "\n"
                           Dedent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1133,7 +1133,7 @@ fn nested_blocks_end_at_their_dedents() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation

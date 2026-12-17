@@ -82,7 +82,7 @@ impl<'t> Lowerer<'_> {
                 ast::Stmt::Let(stmt) => l.lower_let(stmt),
                 ast::Stmt::Set(stmt) => l.lower_set(stmt),
                 ast::Stmt::Expr(stmt) => Stmt::Expr(l.lower_expr(stmt.expr())),
-                ast::Stmt::Command(stmt) => Stmt::Command(l.lower_fallback_chain(stmt.chain())),
+                ast::Stmt::Run(stmt) => Stmt::Run(l.lower_fallback_chain(stmt.chain())),
                 ast::Stmt::If(stmt) => l.lower_if(stmt),
                 ast::Stmt::For(stmt) => l.lower_for(stmt),
                 ast::Stmt::While(stmt) => l.lower_while(stmt),
@@ -335,7 +335,7 @@ fn stmt_definition(stmt: ast::Stmt<'_>) -> Option<ast::Definition<'_>> {
         ast::Stmt::Let(_)
         | ast::Stmt::Set(_)
         | ast::Stmt::Expr(_)
-        | ast::Stmt::Command(_)
+        | ast::Stmt::Run(_)
         | ast::Stmt::If(_)
         | ast::Stmt::For(_)
         | ast::Stmt::While(_)

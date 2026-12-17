@@ -36,7 +36,7 @@ pub enum NodeKind {
     LetStmt,
     SetStmt,
     ExprStmt,
-    CommandStmt,
+    RunStmt,
     IfStmt,
     ElifClause,
     ElseClause,

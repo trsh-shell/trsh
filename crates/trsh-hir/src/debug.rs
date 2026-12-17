@@ -120,7 +120,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
             Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
             Stmt::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
-            Stmt::Command(chain) => self.line(|v| v.fallback_chain(cx, chain)),
+            Stmt::Run(chain) => self.line(|v| v.fallback_chain(cx, chain)),
             Stmt::If {
                 branches,
                 else_block,

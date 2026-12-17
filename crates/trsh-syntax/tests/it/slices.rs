@@ -244,7 +244,7 @@ fn an_unclosed_slice_has_no_end() {
                       Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation

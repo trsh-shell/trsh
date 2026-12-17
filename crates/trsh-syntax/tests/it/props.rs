@@ -403,7 +403,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
         NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
-        NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
+        NodeKind::ExprStmt | NodeKind::RunStmt => &[T::Newline],
         NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
         NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],

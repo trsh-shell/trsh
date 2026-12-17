@@ -182,7 +182,7 @@ fn line_kind(p: &Parser) -> Line {
         Some(keyword) => keyword_line(keyword),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
-            Unkeyworded::Command | Unkeyworded::Expr => Line::Statement,
+            Unkeyworded::Run | Unkeyworded::Expr => Line::Statement,
             Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
         },
     }
@@ -281,7 +281,7 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
 /// A line not led by a statement keyword: a command or a call, by the line rule.
 fn other_stmt(p: &mut Parser) -> Stmt {
     match unkeyworded(p) {
-        Unkeyworded::Command => command_stmt(p),
+        Unkeyworded::Run => run_stmt(p),
         Unkeyworded::Expr => expr_stmt(p),
         Unkeyworded::Indent => unexpected_indent(p),
         Unkeyworded::Other => {
@@ -297,8 +297,8 @@ fn other_stmt(p: &mut Parser) -> Stmt {
 /// What a line no statement keyword leads is, by its first token.
 #[derive(Debug, Clone, Copy)]
 enum Unkeyworded {
-    /// A command line.
-    Command,
+    /// A fallback chain, run.
+    Run,
     /// An expression statement, led by a name.
     Expr,
     /// An indent that no block header opened.
@@ -309,7 +309,7 @@ enum Unkeyworded {
 
 fn unkeyworded(p: &Parser) -> Unkeyworded {
     if p.at_set(command::COMMAND_START) {
-        Unkeyworded::Command
+        Unkeyworded::Run
     } else if p.at(TokenKind::Ident) {
         Unkeyworded::Expr
     } else if p.at(TokenKind::Indent) {
@@ -354,10 +354,10 @@ fn expr_stmt(p: &mut Parser) -> Stmt {
     simple_stmt_end(p, m, NodeKind::ExprStmt)
 }
 
-fn command_stmt(p: &mut Parser) -> Stmt {
+fn run_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     command::fallback_chain(p);
-    simple_stmt_end(p, m, NodeKind::CommandStmt)
+    simple_stmt_end(p, m, NodeKind::RunStmt)
 }
 
 /// `if cond` block, then `elif` and `else` clauses.

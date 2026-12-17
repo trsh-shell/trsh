@@ -183,7 +183,7 @@ pub enum Stmt {
         value: ExprId,
     },
     Expr(ExprId),
-    Command(FallbackChain),
+    Run(FallbackChain),
     /// `if`, then `elif`s: one branch each, in order.
     If {
         branches: Box<[Branch]>,

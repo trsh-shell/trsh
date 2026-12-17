@@ -38,7 +38,7 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
         Stmt::Let { .. } => &[NodeKind::LetStmt],
         Stmt::Set { .. } => &[NodeKind::SetStmt],
         Stmt::Expr(_) => &[NodeKind::ExprStmt],
-        Stmt::Command(_) => &[NodeKind::CommandStmt],
+        Stmt::Run(_) => &[NodeKind::RunStmt],
         Stmt::If { .. } => &[NodeKind::IfStmt],
         Stmt::For { .. } => &[NodeKind::ForStmt],
         Stmt::While { .. } => &[NodeKind::WhileStmt],

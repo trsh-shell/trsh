@@ -83,7 +83,7 @@ fn cmd_signature_parts() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -129,7 +129,7 @@ fn cmd_without_signature() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -212,7 +212,7 @@ fn nested_subcommands_and_default() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              CommandStmt
+                              RunStmt
                                 FallbackChain
                                   Pipeline
                                     Invocation
@@ -234,7 +234,7 @@ fn nested_subcommands_and_default() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -425,7 +425,7 @@ fn option_with_an_empty_default() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -479,7 +479,7 @@ fn a_statement_at_the_top_level() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -503,7 +503,7 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation
@@ -519,7 +519,7 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    CommandStmt
+                    RunStmt
                       FallbackChain
                         Pipeline
                           Invocation

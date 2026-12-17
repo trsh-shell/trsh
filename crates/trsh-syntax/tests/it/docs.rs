@@ -145,7 +145,7 @@ fn overview() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -173,7 +173,7 @@ fn overview() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -332,7 +332,7 @@ fn values() {
                       Int "9090"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -373,7 +373,7 @@ fn environment() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -435,7 +435,7 @@ fn environment() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -512,7 +512,7 @@ fn scoping() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -632,7 +632,7 @@ fn cmd_scope() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -648,7 +648,7 @@ fn cmd_scope() {
                         Comment "# only for the duration of `build`"
                         Newline "\n"
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -668,7 +668,7 @@ fn cmd_scope() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -678,7 +678,7 @@ fn cmd_scope() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -756,7 +756,7 @@ fn expressions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -865,7 +865,7 @@ fn expressions() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1037,7 +1037,7 @@ fn pipes() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1079,7 +1079,7 @@ fn pipes() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1117,7 +1117,7 @@ fn strings() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1130,7 +1130,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1144,7 +1144,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1175,7 +1175,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1199,7 +1199,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1220,7 +1220,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1313,7 +1313,7 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1350,7 +1350,7 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1377,7 +1377,7 @@ fn cmd_deploy() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1403,7 +1403,7 @@ fn cmd_deploy() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1514,7 +1514,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1563,7 +1563,7 @@ fn subcommands() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              CommandStmt
+                              RunStmt
                                 FallbackChain
                                   Pipeline
                                     Invocation
@@ -1592,7 +1592,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunStmt
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1859,7 +1859,7 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunStmt
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1901,7 +1901,7 @@ fn script() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1978,7 +1978,7 @@ fn shorthands() {
                         DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1995,7 +1995,7 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2009,7 +2009,7 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation

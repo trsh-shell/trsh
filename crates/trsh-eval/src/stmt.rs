@@ -69,7 +69,7 @@ impl<'hir> Interp<'hir> {
                     .await?;
                 Ok(Flow::Next)
             }
-            Stmt::Command(chain) => {
+            Stmt::Run(chain) => {
                 self.run_fallback_chain(cx, chain, io).await?;
                 Ok(Flow::Next)
             }

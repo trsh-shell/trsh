@@ -365,7 +365,7 @@ impl<'hir> Visit<'hir> for Stmt {
                 value.visit_with(cx, v)
             }
             Stmt::Expr(expr) => expr.visit_with(cx, v),
-            Stmt::Command(chain) => chain.visit_with(cx, v),
+            Stmt::Run(chain) => chain.visit_with(cx, v),
             Stmt::If {
                 branches,
                 else_block,

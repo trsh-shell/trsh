@@ -106,7 +106,7 @@ impl<'t> Printer<'t> {
             NodeKind::LetStmt
             | NodeKind::SetStmt
             | NodeKind::ExprStmt
-            | NodeKind::CommandStmt
+            | NodeKind::RunStmt
             | NodeKind::IfStmt
             | NodeKind::ForStmt
             | NodeKind::WhileStmt
@@ -360,7 +360,7 @@ impl<'t> Printer<'t> {
             ast::Stmt::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
                 p.part("expr", stmt.expr(), Self::expr);
             }),
-            ast::Stmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
+            ast::Stmt::Run(stmt) => self.inline(stmt, "RunStmt", |p| {
                 p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
             ast::Stmt::If(stmt) => self.if_stmt(stmt),

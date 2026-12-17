@@ -42,7 +42,7 @@ ast! {
         Let(LetStmt),
         Set(SetStmt),
         Expr(ExprStmt),
-        Command(CommandStmt),
+        Run(RunStmt),
         If(IfStmt),
         For(ForStmt),
         While(WhileStmt),
@@ -82,8 +82,8 @@ ast! {
         expr: Expr,
     }
 
-    /// A line that is a command line.
-    struct CommandStmt {
+    /// A line that runs a fallback chain.
+    struct RunStmt {
         chain: FallbackChain,
     }
 

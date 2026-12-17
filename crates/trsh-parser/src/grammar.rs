@@ -6,7 +6,7 @@
 //! source         = 'source' word Newline           (a word written out, with no expansion)
 //! block          = Indent stmt* Dedent | CutBlock    (a block the lexer didn't open, and reported)
 //! stmt           = let | set | if | for | while | return | break | continue | cmd | fn
-//!                | default | extern | expr_stmt | command_stmt
+//!                | default | extern | expr_stmt | run_stmt
 //! let            = 'let' name '=' expr Newline
 //! name           = Ident                            (a binding, in a `Name`)
 //! set            = 'set' place '=' expr Newline
@@ -16,7 +16,7 @@
 //! break          = 'break' Newline
 //! continue       = 'continue' Newline
 //! expr_stmt      = expr Newline                     (a line starting with `name(`)
-//! command_stmt   = fallback_chain Newline
+//! run_stmt       = fallback_chain Newline
 //! fallback_chain = pipeline ('||' pipeline)*        (always in a `FallbackChain`)
 //! if             = 'if' expr Newline block elif* else?
 //! elif           = 'elif' expr Newline block

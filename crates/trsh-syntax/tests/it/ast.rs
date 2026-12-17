@@ -72,7 +72,7 @@ fn overview() {
                           op: Gt ">"
                           rhs: Literal Int "0"
                         block: Block
-                          CommandStmt chain: FallbackChain
+                          RunStmt chain: FallbackChain
                             Pipeline
                               Invocation
                                 head: InvocationHead arg: Word
@@ -84,7 +84,7 @@ fn overview() {
                                         base: NameRef "item"
                                         field: "name"
                                       Text " is in stock"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -145,7 +145,7 @@ fn values() {
                       base: NameRef "cfg"
                       field: "port"
                     value: Literal Int "9090"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -169,7 +169,7 @@ fn environment() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -193,7 +193,7 @@ fn environment() {
                       field: "RUST_LOG"
                     value: DqString
                       Text "debug"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         env_assigns:
@@ -230,7 +230,7 @@ fn scoping() {
                         name: Name "mode"
                         value: DqString
                           Text "quick"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -275,7 +275,7 @@ fn cmd_scope() {
                     name: CmdName "build"
                     signature: Signature
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -283,7 +283,7 @@ fn cmd_scope() {
                             args:
                               Word
                                 Text "./frontend"
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -293,12 +293,12 @@ fn cmd_scope() {
                                 Text "run"
                               Word
                                 Text "build"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
                           Text "build"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -335,7 +335,7 @@ fn expressions() {
                         op: Lt "<"
                         rhs: Literal Int "10"
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -382,7 +382,7 @@ fn expressions() {
                             field: "age"
                           op: GtEq ">="
                           rhs: Literal Int "18"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -466,7 +466,7 @@ fn pipes() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -487,7 +487,7 @@ fn pipes() {
                             Text "-n"
                           Word
                             Text "5"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -511,19 +511,19 @@ fn strings() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
                           SqString text: "no $interpolation here"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
                           DqString
                             Text "hello "
                             Var "$name"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -539,7 +539,7 @@ fn strings() {
                                       Text "branch"
                                     Word
                                       Text "--show-current"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -549,7 +549,7 @@ fn strings() {
                               lhs: NameRef "a"
                               op: Add "+"
                               rhs: NameRef "b"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -558,7 +558,7 @@ fn strings() {
                             Interp expr: FieldExpr
                               base: NameRef "user"
                               field: "name"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -601,7 +601,7 @@ fn cmd_deploy() {
                       IfStmt
                         condition: NameRef "dry"
                         block: Block
-                          CommandStmt chain: FallbackChain
+                          RunStmt chain: FallbackChain
                             Pipeline
                               Invocation
                                 head: InvocationHead arg: Word
@@ -616,7 +616,7 @@ fn cmd_deploy() {
                         name: Name "h"
                         iterable: NameRef "hosts"
                         block: Block
-                          CommandStmt chain: FallbackChain
+                          RunStmt chain: FallbackChain
                             Pipeline
                               Invocation
                                 head: InvocationHead arg: Word
@@ -630,7 +630,7 @@ fn cmd_deploy() {
                                     Var "$h"
                                     Text ":/srv/"
                                     Var "$stage"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -644,7 +644,7 @@ fn cmd_deploy() {
                             Text "web2"
                           Word
                             Text "--dry"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -697,7 +697,7 @@ fn subcommands() {
                           SwitchParam
                             long: "--dry"
                         block: Block
-                          CommandStmt chain: FallbackChain
+                          RunStmt chain: FallbackChain
                             Pipeline
                               Invocation
                                 head: InvocationHead arg: Word
@@ -718,7 +718,7 @@ fn subcommands() {
                           IfStmt
                             condition: NameRef "verbose"
                             block: Block
-                              CommandStmt chain: FallbackChain
+                              RunStmt chain: FallbackChain
                                 Pipeline
                                   Invocation
                                     head: InvocationHead arg: Word
@@ -731,7 +731,7 @@ fn subcommands() {
                                           Text " to "
                                           Var "$version"
                       DefaultBlock block: Block
-                        CommandStmt chain: FallbackChain
+                        RunStmt chain: FallbackChain
                           Pipeline
                             Invocation
                               head: InvocationHead arg: Word
@@ -836,7 +836,7 @@ fn script() {
                     signature: Signature
                       PositionalParam "version"
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -856,7 +856,7 @@ fn script() {
                   Param
                     name: Name "stage"
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -897,7 +897,7 @@ fn shorthands() {
                                 Text "describe"
                       fallback: DqString
                         Text "none"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -906,7 +906,7 @@ fn shorthands() {
                           Word
                             DqString
                               Text "msg"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -914,7 +914,7 @@ fn shorthands() {
                         args:
                           Word
                             Var "$e"
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -1306,7 +1306,7 @@ fn env_assigns_and_a_misplaced_redirect() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         env_assigns:
@@ -1350,7 +1350,7 @@ fn if_elif_else() {
                   IfStmt
                     condition: NameRef "a"
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -1361,7 +1361,7 @@ fn if_elif_else() {
                           op: Not "not"
                           operand: NameRef "c"
                         block: Block
-                          CommandStmt chain: FallbackChain
+                          RunStmt chain: FallbackChain
                             Pipeline
                               Invocation
                                 head: InvocationHead arg: Word
@@ -1370,7 +1370,7 @@ fn if_elif_else() {
                         condition: Missing <- error 61..61: expected an expression, found the end of the line
                         block: Missing <- error 62..62: expected an indented block, found `else`
                     else_clause: ElseClause block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -1460,7 +1460,7 @@ fn command_without_head() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         misplaced_redirects:
@@ -1483,7 +1483,7 @@ fn env_without_command() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         env_assigns:
@@ -1506,7 +1506,7 @@ fn redirect_without_target() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -1529,7 +1529,7 @@ fn redirects() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -1561,7 +1561,7 @@ fn args_of_every_kind() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         env_assigns:
@@ -1632,7 +1632,7 @@ fn interp_without_expr() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -1675,7 +1675,7 @@ fn signature_flags() {
                         default: WordParts
                           Text "1"
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -1701,7 +1701,7 @@ fn cmd_without_name() {
                     name: Missing <- error 16..16: expected a name, found the end of the line
                     signature: Signature
                     block: Block
-                      CommandStmt chain: FallbackChain
+                      RunStmt chain: FallbackChain
                         Pipeline
                           Invocation
                             head: InvocationHead arg: Word
@@ -1720,7 +1720,7 @@ fn invalid_word_part() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  CommandStmt chain: FallbackChain
+                  RunStmt chain: FallbackChain
                     Pipeline
                       Invocation
                         head: InvocationHead arg: Word
@@ -1785,7 +1785,7 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         Ok("x")
     );
 
-    let Some(ast::Stmt::Command(stmt)) = statements.next() else {
+    let Some(ast::Stmt::Run(stmt)) = statements.next() else {
         panic!("the second statement is a command");
     };
     let chain = stmt.chain();

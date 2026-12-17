@@ -57,7 +57,7 @@ fn source_lines() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -245,7 +245,7 @@ fn a_source_must_not_be_in_a_cmd() {
                         WordEnd ""
                       Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunStmt
                     FallbackChain
                       Pipeline
                         Invocation
@@ -361,7 +361,7 @@ fn a_source_ends_a_run_of_statements_at_the_top_level() {
         &expect![[r#"
             SourceFile
               Error -> parse error 0
-                CommandStmt
+                RunStmt
                   FallbackChain
                     Pipeline
                       Invocation

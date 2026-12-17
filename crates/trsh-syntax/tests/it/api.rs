@@ -88,7 +88,7 @@ fn parents_up_to_the_root() {
             "Invocation@0..7",
             "Pipeline@0..7",
             "FallbackChain@0..7",
-            "CommandStmt@0..8",
+            "RunStmt@0..8",
             "Error@0..8",
             "SourceFile@0..8",
         ]
