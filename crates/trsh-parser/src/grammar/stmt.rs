@@ -42,7 +42,7 @@ pub(super) fn statements(
     let mut progress = Progress::default();
     while !end(p) {
         progress.advanced(p);
-        before = match misplaced(body, line_kind(p)) {
+        before = match misplaced(body, line_kind(p), p.world()) {
             None => stmt_and_stray_block(p, before),
             Some(misplaced) => misplaced_run(p, body, misplaced, &end, before),
         };
@@ -80,7 +80,7 @@ fn misplaced_run(
         loop {
             progress.advanced(p);
             let outcome = stmt_and_moved_block(p, error);
-            if end(p) || ends_run(body, line_kind(p)) {
+            if end(p) || ends_run(body, line_kind(p), p.world()) {
                 break outcome;
             }
         }
@@ -224,9 +224,17 @@ fn keyword_line(keyword: StmtKeyword, world: World) -> Line {
     }
 }
 
-/// Why `body` doesn't allow a line, if it doesn't.
-fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
+/// Why `body`, a block in `world`, doesn't allow a line, if it doesn't. A block in error
+/// allows anything its world's statements can be, and a line a `fn` doesn't allow is part of
+/// its error.
+fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
     match (body, line) {
+        (Body::InError(cause), _) => match world {
+            World::Command => None,
+            World::Expression => {
+                misplaced(Body::Fn, line, world).map(|_| Misplaced::Reported(cause))
+            }
+        },
         (Body::File, Line::Let | Line::Plain | Line::Statement(_)) => {
             Some(Misplaced::New(ParseErrorKind::StatementAtTopLevel))
         }
@@ -248,7 +256,6 @@ fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
             | Line::Invalid(_)
             | Line::Reported,
         )
-        | (Body::InError(_), _)
         | (Body::Fn, Line::Let | Line::Plain | Line::Invalid(_) | Line::Reported) => None,
     }
 }
@@ -280,7 +287,7 @@ fn not_in_fn(keyword: StmtKeyword) -> Option<ParseErrorKind> {
 
 /// Whether a line ends a run of lines `body` doesn't allow: it is one `body` allows, and
 /// not one reported whatever block it is in, which the run takes in.
-fn ends_run(body: Body, line: Line) -> bool {
+fn ends_run(body: Body, line: Line, world: World) -> bool {
     match line {
         Line::Reported => false,
         Line::Definition
@@ -288,7 +295,7 @@ fn ends_run(body: Body, line: Line) -> bool {
         | Line::Let
         | Line::Plain
         | Line::Statement(_)
-        | Line::Invalid(_) => misplaced(body, line).is_none(),
+        | Line::Invalid(_) => misplaced(body, line, world).is_none(),
     }
 }
 

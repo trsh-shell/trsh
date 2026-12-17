@@ -949,12 +949,13 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                           Int "1"
                         Newline "\n"
                       Whitespace "        "
-                      ReturnStmt
-                        ReturnKw "return"
-                        Whitespace " "
-                        NameRef
-                          Ident "z"
-                        Newline "\n"
+                      Error -> lex error 0
+                        ReturnStmt
+                          ReturnKw "return"
+                          Whitespace " "
+                          NameRef
+                            Ident "z"
+                          Newline "\n"
                       Dedent ""
                   Whitespace "    "
                   ExprLine
@@ -1128,4 +1129,78 @@ fn an_assignment_without_let_or_set_in_a_fn() {
             xs[0] = 2
             x == 1
     "}));
+}
+
+/// A block under a `fn`'s line in error is part of that error, and a line in it a `fn`
+/// doesn't allow, as a `cmd`, is in an `Error` node for the same error.
+#[test]
+fn a_cmd_in_a_block_under_a_fn_line_in_error() {
+    check_file(
+        indoc! {"
+            fn f(x) = x y
+                cmd g
+                    echo hi
+                x
+        "},
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                NameRef
+                  Ident "x"
+                Whitespace " "
+                Error -> parse error 0
+                  Ident "y"
+                Newline "\n"
+                Error -> parse error 0
+                  BlockExpr
+                    ExprIndent ""
+                    Whitespace "    "
+                    Error -> parse error 0
+                      CmdDef
+                        CmdKw "cmd"
+                        Whitespace " "
+                        CmdName
+                          SigName "g"
+                          WordEnd ""
+                        Signature
+                        Newline "\n"
+                        Block
+                          Indent ""
+                          Whitespace "        "
+                          CommandStmt
+                            FallbackChain
+                              Pipeline
+                                Command
+                                  CommandHead
+                                    Word
+                                      WordText "echo"
+                                      WordEnd ""
+                                  Whitespace " "
+                                  Word
+                                    WordText "hi"
+                                    WordEnd ""
+                            Newline "\n"
+                          Dedent ""
+                    Whitespace "    "
+                    ExprLine
+                      NameRef
+                        Ident "x"
+                      Newline "\n"
+                    Dedent ""
+            error 12..13: expected the end of the line, found a name
+        "#]],
+    );
 }
