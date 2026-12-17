@@ -1,6 +1,6 @@
 use trsh_lexer::TokenKind;
 
-use super::stmt::RESERVED;
+use super::command::RESERVED;
 use super::{ListStep, comma_list, invocation, name, separator, var_in_expression};
 use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;

@@ -155,10 +155,10 @@
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.
 
+mod command;
 mod def;
 mod expr;
 mod invocation;
-mod stmt;
 
 use trsh_lexer::{LexErrorId, TokenKind};
 
@@ -166,7 +166,7 @@ use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
-pub(crate) use stmt::source_file;
+pub(crate) use command::source_file;
 
 /// How a statement ended, which decides what an indented block right after it is.
 #[derive(Debug, Clone, Copy)]
@@ -260,7 +260,7 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let lost = stmt::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        let lost = command::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"

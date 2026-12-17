@@ -6,7 +6,7 @@ use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
-use super::stmt::{ident, var_name};
+use super::command::{ident, var_name};
 use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::{DefId, ExprId};

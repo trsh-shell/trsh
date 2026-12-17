@@ -9,6 +9,7 @@
 mod api;
 mod call_args;
 mod calls;
+mod commands;
 mod common;
 mod defs;
 mod docs;
@@ -20,5 +21,4 @@ mod props;
 mod resolve;
 mod scoping;
 mod sources;
-mod stmts;
 mod visit;

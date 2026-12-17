@@ -25,12 +25,12 @@
 //! of the `fn` it calls (see the `call` module).
 
 mod call;
+mod command;
 mod def;
 mod expr;
 mod invocation;
 mod scope;
 mod source;
-mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};

@@ -6,9 +6,9 @@ use trsh_hir::{
 };
 use trsh_syntax::SyntaxPtr;
 
+use crate::command::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
-use crate::stmt::Flow;
 use crate::validate::Valid;
 use crate::value::Value;
 
