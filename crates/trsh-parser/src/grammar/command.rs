@@ -19,7 +19,7 @@ pub(super) const RESERVED: TokenSet = TokenSet::new(&[
 /// Lines that continue a reserved construct: the parts of `try … with … finally`.
 const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, TokenKind::FinallyKw]);
 
-/// Definitions: any other statement is parsed, and reported in an `Error` node. A `CutBlock`
+/// Definitions: any other command is parsed, and reported in an `Error` node. A `CutBlock`
 /// first stands for the block of a first line indented with a tab, which the lexer reported.
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
@@ -28,10 +28,10 @@ pub(crate) fn source_file(p: &mut Parser) {
     m.complete(p, NodeKind::SourceFile);
 }
 
-/// Statements up to `end`, as `body` allows, each with any stray block under it. The outcome
-/// of the statement before is kept here, in the block it belongs to, so a split header's block
-/// is only looked for under the next statement of the same block. Gives the error of a header
-/// reported without a block that the statements end in, directly or at the end of a block of
+/// Commands up to `end`, as `body` allows, each with any stray block under it. The outcome
+/// of the command before is kept here, in the block it belongs to, so a split header's block
+/// is only looked for under the next command of the same block. Gives the error of a header
+/// reported without a block that the commands end in, directly or at the end of a block of
 /// their last, which misplaced lines after them may be the lost block of.
 pub(super) fn commands(
     p: &mut Parser,
@@ -95,7 +95,7 @@ fn misplaced_run(
     outcome
 }
 
-/// A statement of a misplaced run, and an indented block under it, part of the run.
+/// A command of a misplaced run, and an indented block under it, part of the run.
 fn command_and_moved_block(p: &mut Parser) -> Outcome {
     let ParsedCommand { outcome, .. } = command(p);
     if p.at(TokenKind::Indent) {
@@ -106,13 +106,13 @@ fn command_and_moved_block(p: &mut Parser) -> Outcome {
     outcome
 }
 
-/// A statement, and an indented block under it that no header opened, if the block is part
-/// of an error: of the statement's line, if that ended in an error, or of the statement
+/// A command, and an indented block under it that no header opened, if the block is part
+/// of an error: of the command's line, if that ended in an error, or of the command
 /// `before`, a header reported without a block whose block comes one line late. The block is
-/// parsed as a block, and the statement and the block are wrapped in one `Error` node that
-/// stands for that error, reporting nothing new; or, if the statement is too deep to wrap
+/// parsed as a block, and the command and the block are wrapped in one `Error` node that
+/// stands for that error, reporting nothing new; or, if the command is too deep to wrap
 /// within the recursion budget, the block alone. Any other indented block is the next
-/// statement's, an unexpected indent. A `CutBlock` under a line that opens no block was
+/// command's, an unexpected indent. A `CutBlock` under a line that opens no block was
 /// reported by the lexer, and is consumed here.
 fn command_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
     let ParsedCommand { marker, outcome } = command(p);
@@ -159,10 +159,10 @@ enum Line {
     Source,
     /// Any other command.
     Command,
-    /// A statement led by an invalid token, which stands for this lexer error.
+    /// A command led by an invalid token, which stands for this lexer error.
     Invalid(ErrorCause),
     /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
-    /// reserved keyword, an unexpected indent, or a token that starts no statement.
+    /// reserved keyword, an unexpected indent, or a token that starts no command.
     Reported,
 }
 
@@ -238,7 +238,7 @@ fn ends_run(body: Body, line: Line) -> bool {
     }
 }
 
-/// One statement. Always consumes at least one token.
+/// One command. Always consumes at least one token.
 fn command(p: &mut Parser) -> ParsedCommand {
     assert!(
         !p.at(TokenKind::Dedent),
@@ -254,7 +254,7 @@ fn command(p: &mut Parser) -> ParsedCommand {
     }
 }
 
-/// A line led by a statement keyword.
+/// A line led by a command keyword.
 fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
     match keyword {
         CommandKeyword::Let => let_command(p),
@@ -279,7 +279,7 @@ fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
     }
 }
 
-/// A line not led by a statement keyword: a command or a call, by the line rule.
+/// A line not led by a command keyword: a fallback chain or a call, by the line rule.
 fn other_command(p: &mut Parser) -> ParsedCommand {
     match unkeyworded(p) {
         Unkeyworded::Run => run_command(p),
@@ -295,16 +295,16 @@ fn other_command(p: &mut Parser) -> ParsedCommand {
     }
 }
 
-/// What a line no statement keyword leads is, by its first token.
+/// What a line no command keyword leads is, by its first token.
 #[derive(Debug, Clone, Copy)]
 enum Unkeyworded {
     /// A fallback chain, run.
     Run,
-    /// An expression statement, led by a name.
+    /// An expression command, led by a name.
     Expr,
     /// An indent that no block header opened.
     Indent,
-    /// A token that starts no statement.
+    /// A token that starts no command.
     Other,
 }
 
@@ -362,7 +362,7 @@ fn run_command(p: &mut Parser) -> ParsedCommand {
 }
 
 /// `if cond` block, then `elif` and `else` clauses.
-/// The outcome of an `if` statement is its last clause's.
+/// The outcome of an `if` command is its last clause's.
 fn if_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
@@ -430,7 +430,7 @@ fn return_command(p: &mut Parser) -> ParsedCommand {
     simple_command_end(p, m, NodeKind::ReturnCommand)
 }
 
-/// `break` or `continue`, a statement of `kind` that is its keyword alone.
+/// `break` or `continue`, a command of `kind` that is its keyword alone.
 fn keyword_alone(p: &mut Parser, kind: NodeKind) -> ParsedCommand {
     let m = p.start();
     p.bump();

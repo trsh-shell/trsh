@@ -1,4 +1,4 @@
-//! Lowering blocks, statements and places.
+//! Lowering blocks, commands and places.
 
 use std::ops::Range;
 
@@ -54,7 +54,7 @@ impl<'t> Lowerer<'_> {
         assert_eq!(defs.next(), None, "every definition is lowered");
     }
 
-    /// A block's statements, in a scope of their own that its definitions enter as each is
+    /// A block's commands, in a scope of their own that its definitions enter as each is
     /// reached.
     pub(super) fn lower_commands(&mut self, commands: Many<'t, ast::Command<'t>>) -> Block {
         self.with_scope(|l| {
@@ -164,7 +164,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// `jump`, the statement `node`, which must be in a loop in its body.
+    /// `jump`, the command `node`, which must be in a loop in its body.
     fn lower_jump(&mut self, node: SyntaxNode<'t>, jump: Jump) -> Command {
         if self.body().loops.is_empty() {
             Command::Jump(Err(self.outside_loop(node, jump)))
@@ -173,7 +173,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// Reports `jump`, the statement `node`, with no loop around it in its body; if a body
+    /// Reports `jump`, the command `node`, with no loop around it in its body; if a body
     /// it is in has one, it is related.
     fn outside_loop(&mut self, node: SyntaxNode<'t>, jump: Jump) -> ErrorEmitted {
         let keyword = match jump {
@@ -326,7 +326,7 @@ fn item_source(item: ast::Item<'_>) -> Option<ast::SourceCommand<'_>> {
     }
 }
 
-/// The definition a statement is, if it is one.
+/// The definition a command is, if it is one.
 fn command_definition(command: ast::Command<'_>) -> Option<ast::Definition<'_>> {
     match command {
         ast::Command::Cmd(def) => Some(ast::Definition::Cmd(def)),

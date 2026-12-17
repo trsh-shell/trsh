@@ -1,4 +1,4 @@
-//! Statements, blocks and places.
+//! Commands, blocks and places.
 
 use expect_test::expect;
 use indoc::indoc;

@@ -1,5 +1,5 @@
 //! Keywords. Each position has its own set: a word is only a keyword where its set applies, so
-//! `if` in a command line is an ordinary word.
+//! `if` in a fallback chain is an ordinary word.
 //!
 //! Each set is declared once, as a list of variants with their text and token, so the list of
 //! all of them is built from the same declaration and can't leave one out.
@@ -47,7 +47,7 @@ macro_rules! keywords {
 }
 
 keywords! {
-    /// Keywords that lead a statement: a line led by one is that statement, by the line rule.
+    /// Keywords that lead a command: a line led by one is that command, by the line rule.
     pub enum CommandKeyword {
         Let = "let" => LetKw,
         Set = "set" => SetKw,
@@ -108,7 +108,7 @@ pub(crate) enum Rest {
     Signature,
     /// An `extern` declaration's prefix: an ABI string, then the keyword of what it declares.
     Extern,
-    /// Command arguments, as the path of `source`.
+    /// Invocation arguments, as the path of `source`.
     Args,
 }
 

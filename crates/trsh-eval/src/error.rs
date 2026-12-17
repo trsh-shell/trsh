@@ -24,9 +24,9 @@ pub struct Span {
 
 #[derive(Debug)]
 pub enum RuntimeErrorKind {
-    /// A command's argument that is only a `$` part, whose value is not a string.
+    /// An invocation's argument that is only a `$` part, whose value is not a string.
     ArgNotString(ValueKind),
-    /// Writing a command's output failed.
+    /// Writing an invocation's output failed.
     Write(io::Error),
     /// An operand of a kind its operator never takes, as in `-'a'` or `1 + true`.
     OperandKind { op: Operator, found: ValueKind },

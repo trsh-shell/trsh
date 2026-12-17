@@ -1,4 +1,4 @@
-//! Lowering command lines, their arguments and words.
+//! Lowering fallback chains, their pipelines and invocations, and their words.
 
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
 use ustr::ustr;
@@ -72,7 +72,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// A command's head. One of plain text names a command; any other is known only when it
+    /// An invocation's head. One of plain text names a command; any other is known only when it
     /// runs.
     fn lower_head(&mut self, arg: ast::HeadArg<'t>) -> Head {
         let (arg, target) = match arg {

@@ -46,7 +46,7 @@ const EXPANSION: TokenSet = TokenSet::new(&[
     TokenKind::DotDotDot,
 ]);
 
-/// The tokens that start a command.
+/// The tokens that start an invocation.
 pub(super) const INVOCATION_START: TokenSet = ARG_START.union(TokenSet::new(&[TokenKind::EnvName]));
 
 const STRING_PART: TokenSet = TokenSet::new(&[
@@ -56,7 +56,7 @@ const STRING_PART: TokenSet = TokenSet::new(&[
     TokenKind::Error,
 ]);
 
-/// A statement's or a capture's fallback chain: pipelines joined by `||`, always in a
+/// A command's or a capture's fallback chain: pipelines joined by `||`, always in a
 /// `FallbackChain`, as one invocation is always in a `Pipeline`.
 ///
 /// A recursion level: past the budget, the rest of it is skipped with one error.
@@ -108,7 +108,7 @@ fn invocation(p: &mut Parser) {
     m.complete(p, NodeKind::Invocation);
 }
 
-/// Redirects before a command's head, which is an error that [`invocation`] reports once it
+/// Redirects before an invocation's head, which is an error that [`invocation`] reports once it
 /// knows whether a head follows. Returns the first redirect's range, if there were any.
 fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     let start = p.position();
@@ -125,15 +125,15 @@ fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     Some(first)
 }
 
-/// Whether a command has its head.
+/// Whether an invocation has its head.
 enum Head {
     Present,
     /// Missing, as this error explains.
     Missing(ErrorCause),
 }
 
-/// The one error, if any, for what comes before a command's head: redirects before it, or
-/// no head at all. With no head, the error covers the whole command so far: its redirects
+/// The one error, if any, for what comes before an invocation's head: redirects before it, or
+/// no head at all. With no head, the error covers the whole invocation so far: its redirects
 /// and any assignments before them, or the assignments alone.
 fn report_misplaced(
     p: &mut Parser,
@@ -155,7 +155,7 @@ fn report_misplaced(
     Head::Missing(ErrorCause::Parse(error))
 }
 
-/// The first argument that isn't a redirect: what the command runs.
+/// The first argument that isn't a redirect: what the invocation runs.
 fn head(p: &mut Parser) {
     let m = p.start();
     whole_word(p);
@@ -312,7 +312,7 @@ fn redirect_target(p: &mut Parser) {
     }
 }
 
-/// `$(command line)`
+/// `$(fallback chain)`
 pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.in_bracket(TokenKind::RParen, |p| {

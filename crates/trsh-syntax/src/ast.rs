@@ -23,7 +23,7 @@
 //! - `Option<Required<T>>`: optional, but required once begun. `None` if it wasn't begun, as
 //!   the value of a bare `return`; `Some(Missing)` if it was begun and is broken, as the default
 //!   of `fn f(a = )` after its `=`; `Some(Present)` if it is there.
-//! - [`Many<T>`]: any number of them, in order, as a block's statements.
+//! - [`Many<T>`]: any number of them, in order, as a block's commands.
 //! - `Many<Required<T>>`: any number, each there or `Missing`, as a list's elements in
 //!   `[1, , 2]`.
 //!

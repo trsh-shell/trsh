@@ -1,4 +1,4 @@
-//! Command lines, arguments and words.
+//! Fallback chains, invocations, arguments and words.
 
 use expect_test::expect;
 use indoc::indoc;

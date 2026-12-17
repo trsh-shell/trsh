@@ -5124,7 +5124,7 @@ fn default_with_junk() {
     );
 }
 
-// Commands.
+// Invocations.
 
 #[test]
 fn pipe_missing_invocation() {
@@ -6255,7 +6255,7 @@ fn long_chains_past_the_budget_are_one_error() {
     }
 }
 
-/// A statement too deep to wrap in one more node, ending in an error, with a block under it:
+/// A command too deep to wrap in one more node, ending in an error, with a block under it:
 /// the block alone is wrapped in an `Error`.
 #[test]
 fn stray_block_under_a_command_too_tall_to_wrap() {
@@ -6280,7 +6280,7 @@ fn stray_block_under_a_command_too_tall_to_wrap() {
     );
 }
 
-/// A `let` in `cmd main`'s block is one level deep, the block's statements one more and its
+/// A `let` in `cmd main`'s block is one level deep, the block's commands one more and its
 /// expression one more, so a chain of `MAX_RECURSION - 3` operators after it, each one level
 /// deeper, uses up the budget. One more is one error.
 #[test]
@@ -7352,7 +7352,7 @@ fn place_must_start_with_a_name() {
     );
 }
 
-// Command heads.
+// Invocation heads.
 
 #[test]
 fn redirect_before_head() {

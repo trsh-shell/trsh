@@ -62,7 +62,7 @@ pub enum LexErrorKind {
     Background,
     /// `>&` not followed by a file descriptor number that ends the word: `>&file`, `2>&1x`.
     BadFdDup,
-    /// `&&`, in a command or an expression.
+    /// `&&`, in a fallback chain or an expression.
     AndAnd(LinePlace),
     Semicolon,
     /// `\` that isn't an escape in a string and doesn't end a line.

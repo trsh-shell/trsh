@@ -340,7 +340,7 @@ proptest! {
         check_all(&src);
     }
 
-    /// Text at the top level, where statements are reported and not lowered, and in `cmd
+    /// Text at the top level, where commands are reported and not lowered, and in `cmd
     /// main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {

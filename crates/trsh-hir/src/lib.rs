@@ -10,7 +10,7 @@
 //! to those of the bodies around it.
 //!
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
-//! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
+//! [`CommandRes`] for an invocation's head. Values and commands are separate namespaces. The
 //! prelude's definitions are in scope around the script's, in a file of their own, so a
 //! [`DefId`] names its [`FileId`]. The prelude is trsh source too, lowered the same way, but
 //! in no scope and with no `cmd main`; its `extern "builtin"` declarations are the builtins,

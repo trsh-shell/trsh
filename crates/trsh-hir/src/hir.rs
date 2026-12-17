@@ -1,5 +1,5 @@
-//! The HIR's types: definitions, bindings, and the bodies that hold statements, expressions
-//! and commands.
+//! The HIR's types: definitions, bindings, and the bodies that hold commands, expressions
+//! and invocations.
 
 use std::collections::HashMap;
 
@@ -34,7 +34,7 @@ impl File {
     }
 }
 
-/// The two namespaces names are looked up in. A command line's head is looked up among
+/// The two namespaces names are looked up in. An invocation's head is looked up among
 /// commands; a name in an expression, or a `$name`, among values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Namespace {
@@ -151,7 +151,7 @@ pub enum BodyKind {
 
 /// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
 /// it, or a `default` block. Its commands, expressions, invocations, arguments and places are
-/// indices into them, and only into them. An `extern`'s body has no statements.
+/// indices into them, and only into them. An `extern`'s body has no commands.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
@@ -207,7 +207,7 @@ pub enum Command {
     Default(BodyId),
 }
 
-/// A statement that jumps within a loop.
+/// A command that jumps within a loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Jump {
     /// Leaves the loop.
@@ -326,7 +326,7 @@ pub struct Invocation {
     pub redirects: Box<[Redirect]>,
 }
 
-/// `NAME=value` before a command.
+/// `NAME=value` before an invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvAssign {
     pub name: Ustr,
@@ -334,7 +334,7 @@ pub struct EnvAssign {
     pub value: Option<Word>,
 }
 
-/// A command's head: the argument, and what it names.
+/// An invocation's head: the argument, and what it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Head {
     pub arg: ArgId,
@@ -366,7 +366,7 @@ pub enum ValueRes {
     Def(DefId),
 }
 
-/// A command's argument.
+/// An invocation's argument.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arg {
     Word(Word),

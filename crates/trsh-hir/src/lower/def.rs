@@ -267,7 +267,7 @@ impl<'t> Lowerer<'_> {
         assert_eq!(
             self.source_map.defs[local],
             SyntaxPtr::new(node),
-            "a definition is lowered from the statement it was allocated from"
+            "a definition is lowered from the command it was allocated from"
         );
         let def = self.def_id(local);
         let (kind, body) = self.with_def(def, |l| {

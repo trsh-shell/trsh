@@ -312,7 +312,7 @@ impl<'t> Printer<'t> {
         ));
     }
 
-    // Files, blocks and statements.
+    // Files, blocks and commands.
 
     fn source_file(&mut self, file: ast::SourceFile<'t>) {
         self.node(file, "SourceFile", |p| {
@@ -544,7 +544,7 @@ impl<'t> Printer<'t> {
         }
     }
 
-    // Commands.
+    // Fallback chains and invocations.
 
     fn fallback_chain(&mut self, chain: ast::FallbackChain<'t>) {
         self.node(chain, "FallbackChain", |p| {

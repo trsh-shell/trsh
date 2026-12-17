@@ -417,7 +417,7 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
     );
 }
 
-/// With nothing of its name in scope, a command head above a local `cmd` of its name is an
+/// With nothing of its name in scope, an invocation head above a local `cmd` of its name is an
 /// error, not the program on `PATH`.
 #[test]
 fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {

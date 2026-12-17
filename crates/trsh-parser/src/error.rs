@@ -37,7 +37,7 @@ pub enum ParseErrorKind {
     InvalidAssignTarget,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
     SliceStep,
-    /// `elif`/`else` with no statement to attach to.
+    /// `elif`/`else` with no command to attach to.
     OrphanClause { clause: Clause },
     /// An indented line that no block header opens.
     UnexpectedIndent,
@@ -54,16 +54,16 @@ pub enum ParseErrorKind {
     TooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,
-    /// `FOO=bar` with no command after it.
+    /// `FOO=bar` with no invocation head after it.
     EnvWithoutHead,
-    /// A redirect before the command's head, as in `> out echo hi`.
+    /// A redirect before the invocation's head, as in `> out echo hi`.
     RedirectBeforeHead,
-    /// Redirects, possibly after environment assignments, with no command to run: `> out`,
+    /// Redirects, possibly after environment assignments, with no invocation head: `> out`,
     /// `FOO=1 > out`.
     NoHead,
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
-    /// A statement other than a definition at the top level.
+    /// A command other than a definition at the top level.
     CommandAtTopLevel,
     /// A `cmd`, `fn` or `extern` in a block other than a `cmd`'s.
     DefinitionInBlock,
@@ -116,7 +116,7 @@ pub enum Found {
     EndOfFile,
 }
 
-/// A clause that continues a compound statement.
+/// A clause that continues a compound command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clause {
     Elif,
@@ -133,8 +133,8 @@ pub enum Reserved {
 }
 
 impl Reserved {
-    /// The reserved keyword a token is, if any. Each is a statement keyword, so this is an
-    /// exhaustive match over those: a new statement keyword must say whether it is reserved.
+    /// The reserved keyword a token is, if any. Each is a command keyword, so this is an
+    /// exhaustive match over those: a new command keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
         match kind.command_keyword()? {
             CommandKeyword::Match => Some(Reserved::Match),

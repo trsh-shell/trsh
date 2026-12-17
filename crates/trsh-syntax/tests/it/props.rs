@@ -740,7 +740,7 @@ fn shapes() {
     }
 }
 
-/// `$(…)` past the recursion budget, where its command line is missing.
+/// `$(…)` past the recursion budget, where its fallback chain is missing.
 fn deep_command_subst() -> String {
     format!("let x = {}$(a)\n", "- ".repeat(254))
 }

@@ -1,4 +1,4 @@
-//! Each statement form, and nesting across modes.
+//! Each command form, and nesting across modes.
 
 use expect_test::expect;
 use indoc::indoc;

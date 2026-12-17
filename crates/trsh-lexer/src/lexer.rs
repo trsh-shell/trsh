@@ -13,7 +13,7 @@ use crate::frames::{
 use crate::nesting::MAX_NESTING;
 use crate::{LexError, LexErrorId, LexErrorKind, Lexer, ReportedToken, Token, TokenKind};
 
-/// Whether the line after a line break inside a frame continues the statement.
+/// Whether the line after a line break inside a frame continues the command.
 enum NextLine {
     Continues,
     Offside,
@@ -278,7 +278,7 @@ impl Lexer<'_> {
     }
 
     /// A line break ends the line, and ends any string unclosed. Inside brackets and `$(` it
-    /// is trivia if the next line with content continues the statement, and otherwise ends the
+    /// is trivia if the next line with content continues the command, and otherwise ends the
     /// line, cutting every frame. The strings it ends and the frames the offside rule cuts are
     /// one cut. After a cut, the next step sees the line break again, with fewer frames open.
     fn line_break(&mut self, len: u32) {
@@ -315,8 +315,8 @@ impl Lexer<'_> {
         }
     }
 
-    /// The offside rule. The next line with content continues the statement if it is indented
-    /// more than the line the statement starts on, or if it starts with `closer`, the
+    /// The offside rule. The next line with content continues the command if it is indented
+    /// more than the line the command starts on, or if it starts with `closer`, the
     /// innermost frame's closer, as a `]` or `)` on its own line does. Blank and comment-only
     /// lines don't count. The end of input doesn't continue anything.
     fn next_line_after(&self, newline: u32, closer: Option<u8>) -> NextLine {

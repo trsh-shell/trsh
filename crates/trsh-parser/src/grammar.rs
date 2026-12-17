@@ -67,12 +67,12 @@
 //! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
 //! stands for the token.
 //!
-//! **Where a statement ends.** A simple statement ends with its `Newline`. A compound
-//! statement's header line ends with its `Newline`, and the statement ends with its last
+//! **Where a command ends.** A simple command ends with its `Newline`. A compound
+//! command's header line ends with its `Newline`, and the command ends with its last
 //! block's `Dedent`, which the lexer emits right after the `Newline` of the block's last
-//! line. So every statement ends at a token it owns, and nothing looks back.
+//! line. So every command ends at a token it owns, and nothing looks back.
 //!
-//! **Words.** In commands and signatures, the lexer ends every blank-separated word with a
+//! **Words.** In invocations and signatures, the lexer ends every blank-separated word with a
 //! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
 //! `CmdName`, a signature parameter); parts nested inside one of those are in a `WordParts`,
 //! and an `(expr)` in a `ParenExpr`.
@@ -93,7 +93,7 @@
 //! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
 //! block of `fn`; the name and block of `cmd`; the name of what an `extern` declares, and its
-//! `fn`'s parameter list; a command's head and a redirect's target; every expression the
+//! `fn`'s parameter list; an invocation's head and a redirect's target; every expression the
 //! grammar asks for, as an operand, an index, a condition, a value or a list element; a field
 //! name, a parameter's and a comprehension's name, a map entry's key and value, an `if`
 //! expression's `else` branch, the name of a rest parameter, and the long flag of a flag
@@ -106,11 +106,11 @@
 //! the bracket's node where the closer would be. Nothing missing at a `Cut` or right after it
 //! is reported, since the lexer reported the cut; tokens skipped after it still are.
 //!
-//! **A block under an error.** Each statement returns how it ended, and the statement loop of
+//! **A block under an error.** Each command returns how it ended, and the command loop of
 //! each block keeps the previous one's. An indented block that no header opens is an unexpected
 //! indent, unless the line above it ended in an error, in a recovery node, or is the line right
 //! after a header reported without a block in the same block (a header split from its block by
-//! a line break): then the block is part of that error, and the statement and the block, parsed
+//! a line break): then the block is part of that error, and the command and the block, parsed
 //! as a block, are wrapped in one `Error` node. A header's missing block is reported even after
 //! an error on its line, unless the lexer cut a bracket or string at the line's end, which may
 //! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
@@ -119,12 +119,12 @@
 //! into its own node, in an `Error` node: part of the error its line ended in, or else reported
 //! as a body it must not have.
 //!
-//! **Depth.** The grammar recurses through [`Parser::recurse`] at each command line and
+//! **Depth.** The grammar recurses through [`Parser::recurse`] at each fallback chain and
 //! expression, so at each operand of an operator, prefix operators and `else if` included,
 //! and through [`Parser::in_block`] at each block. Each is one level, and there are at most
 //! [`MAX_RECURSION`](crate::MAX_RECURSION). An operator that wraps an operand already parsed,
 //! as `+` wraps `a` in `a + b`, makes a node one level past the deepest one in the operand,
-//! so a chain of them counts one level per operator. An expression or command line past the
+//! so a chain of them counts one level per operator. An expression or fallback chain past the
 //! budget, and an operator whose node would be, skips the rest of its line or bracket in an
 //! `Error` node with one error; nothing around it reports anything more at that spot. An
 //! operand too deep to wrap because the budget ran out inside it extends that error rather
@@ -141,8 +141,8 @@
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
-//! definitions and `source` lines, a `cmd`'s block holds definitions and statements, and any
-//! other block statements. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! definitions and `source` lines, a `cmd`'s block holds definitions and commands, and any
+//! other block commands. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
@@ -168,7 +168,7 @@ use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
 pub(crate) use command::source_file;
 
-/// How a statement ended, which decides what an indented block right after it is.
+/// How a command ended, which decides what an indented block right after it is.
 #[derive(Debug, Clone, Copy)]
 enum Outcome {
     Clean,
@@ -176,13 +176,13 @@ enum Outcome {
     LineError(ErrorCause),
     /// It is a header whose block is missing, reported as this error. A header split from its
     /// block by a line break, as when `cmd prod --dry` becomes `cmd prod`, a line break and
-    /// `--dry`, has its block under the next line: a block under the next statement is part of
+    /// `--dry`, has its block under the next line: a block under the next command is part of
     /// this error.
     MissingBlock(ParseErrorId),
     /// It is a header whose block ends in a header reported without a block, as this error,
     /// directly or in a block of its own. If the lines right after it are misplaced, they are
     /// that lost block, pushed out of its block: they are part of this error. Any other line
-    /// after it, and a block under it, are as after a clean statement.
+    /// after it, and a block under it, are as after a clean command.
     LostBlock(ParseErrorId),
 }
 
@@ -191,16 +191,16 @@ enum Outcome {
 enum Body {
     /// The file: definitions only.
     File,
-    /// A `cmd`'s block: definitions and statements.
+    /// A `cmd`'s block: definitions and commands.
     Cmd,
-    /// The block of any other header: statements only.
+    /// The block of any other header: commands only.
     Other,
     /// A block that is part of an error, under an orphan clause or a line that ended in one:
     /// anything, as nothing more is reported there.
     InError,
 }
 
-/// A parsed statement: its node, and how it ended.
+/// A parsed command: its node, and how it ended.
 struct ParsedCommand {
     marker: CompletedMarker,
     outcome: Outcome,
@@ -254,7 +254,7 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     }
 }
 
-/// `Indent` statements `Dedent`, the statements as `body` allows. Gives the error of a header
+/// `Indent` commands `Dedent`, the commands as `body` allows. Gives the error of a header
 /// reported without a block that the block ends in, if it does.
 fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
@@ -281,7 +281,7 @@ enum LineEnd {
     Cut(LexErrorId),
 }
 
-/// Ends a simple statement or a header line: consumes its `Newline`, after skipping and
+/// Ends a simple command or a header line: consumes its `Newline`, after skipping and
 /// reporting anything left on the line.
 fn line_end(p: &mut Parser) -> LineEnd {
     let skipped = if p.at_line_end() {
@@ -300,14 +300,14 @@ fn line_end(p: &mut Parser) -> LineEnd {
     end
 }
 
-/// Ends a simple statement with its line, completing its node.
+/// Ends a simple command with its line, completing its node.
 fn simple_command_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedCommand {
     let outcome = line_end(p).outcome();
     ParsedCommand::new(p, m, kind, outcome)
 }
 
 impl LineEnd {
-    /// How a statement that ends with the line ended.
+    /// How a command that ends with the line ended.
     fn outcome(self) -> Outcome {
         match self {
             LineEnd::Clean => Outcome::Clean,

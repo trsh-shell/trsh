@@ -16,15 +16,15 @@ use crate::value::Value;
 /// The future of running a block, boxed so that blocks can nest.
 pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<Flow, RuntimeError>> + 'a>>;
 
-/// Where running goes after a statement or a block.
+/// Where running goes after a command or a block.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Flow {
-    /// On to the next statement.
+    /// On to the next command.
     Next,
-    /// Out of the statements around, up to the innermost loop, which the jump leaves or
+    /// Out of the commands around, up to the innermost loop, which the jump leaves or
     /// restarts.
     Jump(Jump),
-    /// Out of the statements and loops around, up to the call that runs them, which gives the
+    /// Out of the commands and loops around, up to the call that runs them, which gives the
     /// value.
     Return(Value),
 }
@@ -270,7 +270,7 @@ impl<'hir> Interp<'hir> {
 }
 
 /// What a loop does after its block ran a pass with `flow`: go on with the next pass, or stop
-/// with the flow of the whole loop statement.
+/// with the flow of the whole loop command.
 fn after_pass(flow: Flow) -> ControlFlow<Flow> {
     match flow {
         Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),

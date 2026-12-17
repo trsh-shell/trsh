@@ -3,7 +3,7 @@
 //! Scopes are lexical, so names are resolved in one walk over a file's tree with a stack of
 //! scopes: the prelude's at the bottom, then the definitions the file's `source` lines bring
 //! in, then the file's own. Entering a block pushes a scope and allocates the block's
-//! definitions, then lowers its statements in order. A file's top-level definitions are
+//! definitions, then lowers its commands in order. A file's top-level definitions are
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
 //! `let`, a loop variable, a parameter, and a definition in a `cmd`'s block, which is in
 //! scope in its own body too. So a definition sees what is declared above it, and a name
@@ -157,7 +157,7 @@ struct Lowerer<'p> {
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
-/// A definition, from when its block is entered until its statement is reached and lowered.
+/// A definition, from when its block is entered until its command is reached and lowered.
 struct DefSlot {
     name: Result<Ustr, ErrorEmitted>,
     /// Its name's range, or its missing name's.
@@ -540,7 +540,7 @@ impl DefSlot {
     fn finish(self, children: Vec<DefId>) -> Def {
         let (kind, body) = self
             .lowered
-            .expect("a definition is lowered when its statement is reached");
+            .expect("a definition is lowered when its command is reached");
         Def {
             name: self.name,
             kind,
@@ -563,7 +563,7 @@ impl OpenBody {
         {
             assert!(
                 self.commands.is_empty(),
-                "an `extern`'s body has no statements"
+                "an `extern`'s body has no commands"
             );
         }
         let body = Body {

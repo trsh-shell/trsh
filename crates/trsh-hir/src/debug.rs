@@ -32,7 +32,7 @@ use crate::ids::{
 use crate::visit::{Cx, Visit, Visitor};
 
 impl Lowered {
-    /// The file `id`, one statement per line, each block indented four spaces deeper.
+    /// The file `id`, one command per line, each block indented four spaces deeper.
     pub fn debug_text(&self, id: FileId) -> String {
         DebugText { lowered: self, id }.to_string()
     }
@@ -93,7 +93,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
 
     /// The definition's header line, then its block.
     fn visit_def(&mut self, file: &'hir File, id: DefId) -> Flow {
-        assert_eq!(id.file, file.id, "a file's statement defines in the file");
+        assert_eq!(id.file, file.id, "a file's command defines in the file");
         let def = &file.defs[id.local];
         let cx = Cx::new(file, def.body);
         self.line(|v| v.header(cx, id, def))?;
@@ -267,7 +267,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         ControlFlow::Continue(())
     }
 
-    /// A block's statements, one level deeper, or `<error>` for a missing block.
+    /// A block's commands, one level deeper, or `<error>` for a missing block.
     fn block(&mut self, cx: Cx<'hir>, block: &'hir Result<Block, ErrorEmitted>) -> Flow {
         self.indent += 1;
         let flow = match block {
@@ -447,7 +447,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         }
     }
 
-    // Statements.
+    // Commands.
 
     fn let_command(
         &mut self,
@@ -538,7 +538,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn default_command(&mut self, cx: Cx<'hir>, body: BodyId) -> Flow {
         assert!(
             matches!(cx.file().bodies[body].kind, BodyKind::Default { .. }),
-            "a `default` statement's body is a `default` block"
+            "a `default` command's body is a `default` block"
         );
         self.line(|v| v.write(format_args!("default")))?;
         self.visit_body(cx.file(), body)
@@ -569,9 +569,9 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.bracketed(cx, index)
     }
 
-    // Commands.
+    // Fallback chains and invocations.
 
-    /// Its pipelines separated by `||`, each pipeline's commands by `|`.
+    /// Its pipelines separated by `||`, each pipeline's invocations by `|`.
     fn fallback_chain(&mut self, cx: Cx<'hir>, chain: &'hir FallbackChain) -> Flow {
         self.separated(&chain.pipelines, " || ", |v, pipeline: &'hir Pipeline| {
             v.separated(&pipeline.invocations, " | ", |v, &invocation| {

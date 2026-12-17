@@ -10,7 +10,7 @@ use super::{Arity, AstNode, InvalidToken, Many, Part, Piece, PieceKinds, Require
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 ast! {
-    // Files, blocks and statements.
+    // Files, blocks and commands.
 
     /// A script: its definitions and `source` lines.
     struct SourceFile {
@@ -170,7 +170,7 @@ ast! {
         end: Option<SliceEnd>,
     }
 
-    /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a
+    /// A name a command or parameter binds: of `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
     struct Name {
         /// An `Ident`, or a `Var` such as `$x`, which is reported: a binding takes a bare name.
@@ -290,9 +290,9 @@ ast! {
         default: Option<Required<Expr>> begun by Eq,
     }
 
-    // Commands.
+    // Invocations.
 
-    /// A command line: pipelines joined by `||`, each run if the one before it fails. It is
+    /// A fallback chain: pipelines joined by `||`, each run if the one before it fails. It is
     /// always there around a single pipeline too.
     struct FallbackChain {
         /// One or more.
@@ -335,14 +335,14 @@ ast! {
         Redirect(Redirect),
     }
 
-    /// `NAME=value` before a command, which sets an environment variable for it.
+    /// `NAME=value` before an invocation, which sets an environment variable for it.
     struct EnvAssign {
         name: token(EnvName),
         /// The value's parts; `None` for `NAME=`, the empty string.
         value: Option<WordParts>,
     }
 
-    /// A whole blank-separated word of a command, as its parts: plain text, variables,
+    /// A whole blank-separated word of an invocation, as its parts: plain text, variables,
     /// strings and interpolations.
     struct Word {
         /// One or more.
@@ -403,7 +403,7 @@ ast! {
         Expr(ExprArg),
     }
 
-    /// `$(command line)`: runs it and yields its stdout, one trailing newline removed.
+    /// `$(fallback chain)`: runs it and yields its stdout, one trailing newline removed.
     struct CommandSubst {
         chain: Required<FallbackChain>,
     }

@@ -440,8 +440,8 @@ fn option_with_an_empty_default() {
     );
 }
 
-/// A statement at the top level is parsed, in an `Error` node reported at its first token,
-/// with the statements right after it.
+/// A command at the top level is parsed, in an `Error` node reported at its first token,
+/// with the commands right after it.
 #[test]
 fn a_command_at_the_top_level() {
     check_file(
@@ -535,7 +535,7 @@ fn a_command_at_the_top_level() {
     );
 }
 
-/// A run of top-level statements is one error, at its first: a mistake that moves a whole
+/// A run of top-level commands is one error, at its first: a mistake that moves a whole
 /// body out of its `cmd` is one error. Lines that are errors anyway, as an orphan `else` or a
 /// line led by an invalid token, keep their own errors, and continue the run with no
 /// top-level report of their own: `echo c` after the `else` is in the run too.
@@ -739,7 +739,7 @@ fn a_misplaced_run_after_a_block_ending_in_a_header_without_its_block_is_that_er
 }
 
 /// Only misplaced lines are taken for a lost block from outside its block: a block under the
-/// next allowed statement is an unexpected indent.
+/// next allowed command is an unexpected indent.
 #[test]
 fn a_stray_block_after_a_block_ending_in_a_header_without_its_block_is_not_that_error() {
     expect![[r#"

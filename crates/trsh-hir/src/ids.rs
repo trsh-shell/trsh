@@ -25,7 +25,7 @@ ids! {
     ExprId,
     /// An invocation's place in its [`Body::invocations`](crate::Body::invocations).
     InvocationId,
-    /// A command argument's place in its [`Body::args`](crate::Body::args).
+    /// An invocation argument's place in its [`Body::args`](crate::Body::args).
     ArgId,
     /// A place's place in its [`Body::places`](crate::Body::places).
     PlaceId,

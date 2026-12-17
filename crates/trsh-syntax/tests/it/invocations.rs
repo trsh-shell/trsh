@@ -1,4 +1,4 @@
-//! Command lines: words, arguments, redirects and pipelines.
+//! Invocations: words, arguments and redirects, in pipelines and fallback chains.
 
 use expect_test::expect;
 use indoc::indoc;
