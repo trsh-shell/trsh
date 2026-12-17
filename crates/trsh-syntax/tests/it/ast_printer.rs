@@ -118,7 +118,12 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.command(view(node)),
-            NodeKind::ForStmt | NodeKind::WhileStmt | NodeKind::AssignStmt => {
+            NodeKind::LetStmt
+            | NodeKind::AssignStmt
+            | NodeKind::ForStmt
+            | NodeKind::WhileStmt
+            | NodeKind::BreakStmt
+            | NodeKind::ContinueStmt => {
                 self.stmt(view(node));
             }
             NodeKind::ExprLine => self.expr_line(view(node)),
@@ -746,7 +751,10 @@ impl<'t> Printer<'t> {
 
     fn stmt(&mut self, stmt: ast::Stmt<'t>) {
         match stmt {
-            ast::Stmt::Let(stmt) => self.command(ast::Command::Let(stmt)),
+            ast::Stmt::Let(stmt) => self.node(stmt, "LetStmt", |p| {
+                p.required("name", stmt.name(), Self::name);
+                p.required("value", stmt.value(), Self::expr);
+            }),
             ast::Stmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
                 p.part("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
@@ -760,8 +768,8 @@ impl<'t> Printer<'t> {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
-            ast::Stmt::Break(stmt) => self.command(ast::Command::Break(stmt)),
-            ast::Stmt::Continue(stmt) => self.command(ast::Command::Continue(stmt)),
+            ast::Stmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
+            ast::Stmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
             ast::Stmt::Expr(line) => self.expr_line(line),
         }
     }

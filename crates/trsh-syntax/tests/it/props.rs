@@ -403,7 +403,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Block | NodeKind::BlockExpr => {
             &[T::Indent, T::ExprIndent, T::Dedent, T::CutBlock]
         }
-        NodeKind::LetCommand => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::LetCommand | NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetCommand => &[T::SetKw, T::Eq, T::Newline],
         NodeKind::AssignStmt => &[T::Eq, T::Newline],
         NodeKind::RunCommand | NodeKind::ExprLine => &[T::Newline],
@@ -413,8 +413,8 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ForCommand | NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
         NodeKind::WhileCommand | NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
         NodeKind::ReturnCommand => &[T::ReturnKw, T::Newline],
-        NodeKind::BreakCommand => &[T::BreakKw, T::Newline],
-        NodeKind::ContinueCommand => &[T::ContinueKw, T::Newline],
+        NodeKind::BreakCommand | NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
+        NodeKind::ContinueCommand | NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
         NodeKind::SourceCommand => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Eq, T::Newline, T::CutBlock],

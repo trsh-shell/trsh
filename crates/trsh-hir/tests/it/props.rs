@@ -38,12 +38,12 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
 
 fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
     match stmt {
-        Stmt::Let { .. } => &[NodeKind::LetCommand],
+        Stmt::Let { .. } => &[NodeKind::LetStmt],
         Stmt::Assign { .. } => &[NodeKind::AssignStmt],
         Stmt::If { .. } | Stmt::Expr(_) => &[NodeKind::ExprLine],
         Stmt::For { .. } => &[NodeKind::ForStmt],
         Stmt::While { .. } => &[NodeKind::WhileStmt],
-        Stmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
+        Stmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
     }
 }
 

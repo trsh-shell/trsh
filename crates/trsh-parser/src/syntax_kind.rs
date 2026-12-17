@@ -49,6 +49,8 @@ pub enum NodeKind {
     // line ends with its `Newline`, and the command ends with its last block's `Dedent`.
     LetCommand,
     SetCommand,
+    /// `let name = expr`, in a `fn`.
+    LetStmt,
     /// `place = expr`, in a `fn`: an assignment, with no `set`.
     AssignStmt,
     RunCommand,
@@ -64,6 +66,10 @@ pub enum NodeKind {
     ReturnCommand,
     BreakCommand,
     ContinueCommand,
+    /// `break`, in a `fn`.
+    BreakStmt,
+    /// `continue`, in a `fn`.
+    ContinueStmt,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
     SourceCommand,
 

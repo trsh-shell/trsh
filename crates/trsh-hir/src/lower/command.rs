@@ -138,17 +138,18 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_let(&mut self, command: ast::LetCommand<'t>) -> Command {
-        let (binding, value) = self.lower_let_parts(command);
+        let (binding, value) = self.lower_let_parts(command.name(), command.value());
         Command::Let { binding, value }
     }
 
     /// A `let`'s variable and value. The value is lowered first: the name isn't in scope there.
     pub(super) fn lower_let_parts(
         &mut self,
-        command: ast::LetCommand<'t>,
+        name: Required<'t, ast::Name<'t>>,
+        value: Required<'t, ast::Expr<'t>>,
     ) -> (Result<BindingId, ErrorEmitted>, ExprId) {
-        let value = self.lower_required_expr(command.value());
-        let binding = self.bind(command.name(), BindingKind::Let);
+        let value = self.lower_required_expr(value);
+        let binding = self.bind(name, BindingKind::Let);
         (binding, value)
     }
 

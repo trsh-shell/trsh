@@ -33,7 +33,7 @@ fn a_block_of_lets_and_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -51,7 +51,7 @@ fn a_block_of_lets_and_a_value() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -182,7 +182,7 @@ fn an_indented_if_elif_else() {
                         BlockExpr
                           ExprIndent ""
                           Whitespace "        "
-                          LetCommand
+                          LetStmt
                             LetKw "let"
                             Whitespace " "
                             Name
@@ -245,7 +245,7 @@ fn a_one_line_if_in_a_block() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -537,7 +537,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                           BlockExpr
                             ExprIndent ""
                             Whitespace "            "
-                            BreakCommand
+                            BreakStmt
                               BreakKw "break"
                               Newline "\n"
                             Dedent ""
@@ -563,7 +563,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      ContinueCommand
+                      ContinueStmt
                         ContinueKw "continue"
                         Newline "\n"
                       Dedent ""
@@ -630,7 +630,7 @@ fn a_block_without_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -691,7 +691,7 @@ fn lines_after_the_value() {
                       Ident "x"
                     Newline "\n"
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -819,7 +819,7 @@ fn an_orphan_clause_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetCommand
+                  LetStmt
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -838,7 +838,7 @@ fn an_orphan_clause_in_a_fn() {
                       BlockExpr
                         ExprIndent ""
                         Whitespace "        "
-                        LetCommand
+                        LetStmt
                           LetKw "let"
                           Whitespace " "
                           Name
@@ -922,7 +922,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                   ExprIndent ""
                   Whitespace "    "
                   Error -> lex error 0
-                    LetCommand
+                    LetStmt
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -937,7 +937,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetCommand
+                      LetStmt
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -1094,7 +1094,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetCommand
+                      LetStmt
                         LetKw "let"
                         Whitespace " "
                         Name

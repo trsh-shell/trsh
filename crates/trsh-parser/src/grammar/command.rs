@@ -331,8 +331,13 @@ fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
         CommandKeyword::Cmd => def::cmd_def(p),
         CommandKeyword::Fn => def::fn_def(p),
         CommandKeyword::Return => return_command(p),
-        CommandKeyword::Break => keyword_alone(p, NodeKind::BreakCommand),
-        CommandKeyword::Continue => keyword_alone(p, NodeKind::ContinueCommand),
+        CommandKeyword::Break => {
+            keyword_alone(p, by_world(p, NodeKind::BreakCommand, NodeKind::BreakStmt))
+        }
+        CommandKeyword::Continue => keyword_alone(
+            p,
+            by_world(p, NodeKind::ContinueCommand, NodeKind::ContinueStmt),
+        ),
         CommandKeyword::Default => def::default_block(p),
         CommandKeyword::Extern => def::extern_decl(p),
         CommandKeyword::Source => source_command(p),
@@ -395,14 +400,24 @@ fn unkeyworded(p: &Parser) -> Unkeyworded {
     }
 }
 
-/// `let name = expr`
+/// `let name = expr`, a `LetStmt` in expression world.
 fn let_line(p: &mut Parser) -> ParsedCommand {
+    let kind = by_world(p, NodeKind::LetCommand, NodeKind::LetStmt);
     let m = p.start();
     p.bump();
     name(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_command_end(p, m, NodeKind::LetCommand)
+    simple_command_end(p, m, kind)
+}
+
+/// The kind of the node a line in the block being parsed is: `command` in command world,
+/// `stmt` in expression world.
+fn by_world(p: &Parser, command: NodeKind, stmt: NodeKind) -> NodeKind {
+    match p.world() {
+        World::Command => command,
+        World::Expression => stmt,
+    }
 }
 
 /// `set target = expr`: the target is an expression, as an assignment's in a `fn` is.

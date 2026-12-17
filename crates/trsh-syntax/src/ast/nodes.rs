@@ -77,6 +77,13 @@ ast! {
         value: Required<Expr>,
     }
 
+    /// `let name = value`, in a `fn`: declares a variable.
+    struct LetStmt {
+        /// The variable it declares.
+        name: Required<Name>,
+        value: Required<Expr>,
+    }
+
     /// `target = value`, in a `fn`: changes a variable, or a field or element of one. The
     /// target is an expression; lowering checks it is one of those.
     struct AssignStmt {
@@ -133,6 +140,12 @@ ast! {
 
     /// `continue`: goes on with the innermost loop's next pass.
     struct ContinueCommand {}
+
+    /// `break`, in a `fn`: leaves the innermost loop, a `for` or `while`.
+    struct BreakStmt {}
+
+    /// `continue`, in a `fn`: goes on with the innermost loop's next pass.
+    struct ContinueStmt {}
 
     /// A name a command or parameter binds: of `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
@@ -416,12 +429,12 @@ ast! {
 
     /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
     enum Stmt {
-        Let(LetCommand),
+        Let(LetStmt),
         Assign(AssignStmt),
         For(ForStmt),
         While(WhileStmt),
-        Break(BreakCommand),
-        Continue(ContinueCommand),
+        Break(BreakStmt),
+        Continue(ContinueStmt),
         /// An expression, or an indented `if`: the block's value if it is the last line, else
         /// a statement whose value is dropped.
         Expr(ExprLine),

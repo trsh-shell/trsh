@@ -109,7 +109,7 @@ impl<'t> Lowerer<'_> {
         self.nested(|l| {
             let lowered = match stmt {
                 ast::Stmt::Let(stmt) => {
-                    let (binding, value) = l.lower_let_parts(stmt);
+                    let (binding, value) = l.lower_let_parts(stmt.name(), stmt.value());
                     Stmt::Let { binding, value }
                 }
                 ast::Stmt::Assign(stmt) => {
