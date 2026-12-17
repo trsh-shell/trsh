@@ -71,15 +71,17 @@ ast! {
         value: Required<Expr>,
     }
 
-    /// `set place = value`: changes a variable, or a field or element of one.
+    /// `set target = value`: changes a variable, or a field or element of one. The target is
+    /// an expression; lowering checks it is one of those.
     struct SetStmt {
-        place: Required<Place>,
+        target: Required<Expr>,
         value: Required<Expr>,
     }
 
-    /// `place = value`, in a `fn`: changes a variable, or a field or element of one.
+    /// `target = value`, in a `fn`: changes a variable, or a field or element of one. The
+    /// target is an expression; lowering checks it is one of those.
     struct AssignStmt {
-        place: Required<Place>,
+        target: Expr,
         value: Required<Expr>,
     }
 
@@ -132,44 +134,6 @@ ast! {
 
     /// `continue`: goes on with the innermost loop's next pass.
     struct ContinueStmt {}
-
-    /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
-    /// holds a target of that shape: an invalid one is an `Error` node, and the place is
-    /// `Missing`. A `[start:end]` step has the shape too, but can't be set, which lowering
-    /// reports.
-    struct Place {
-        target: PlaceTarget,
-    }
-
-    /// A place: a variable, or a field or element of a place.
-    enum PlaceTarget {
-        Name(NameRef),
-        /// `$name`, which is reported: a place starts with a bare name.
-        Var(VarRef),
-        Field(FieldPlace),
-        Index(IndexPlace),
-        /// `base[start:end]`, which can't be set.
-        Slice(SlicePlace),
-    }
-
-    /// `base.field` in a place.
-    struct FieldPlace {
-        base: PlaceTarget,
-        field: Required<token(Ident)>,
-    }
-
-    /// `base[index]` in a place.
-    struct IndexPlace {
-        base: PlaceTarget,
-        index: Required<Expr>,
-    }
-
-    /// `base[start:end]` in a place, which can't be set.
-    struct SlicePlace {
-        base: PlaceTarget,
-        start: Option<Expr>,
-        end: Option<SliceEnd>,
-    }
 
     /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.

@@ -213,7 +213,7 @@ fn missing_pieces() {
                     <error>
                 return <error>
             main.trsh: error 16..16: expected a name, found the end of the line
-            main.trsh: error 24..24: expected a name, found the end of the line
+            main.trsh: error 24..24: expected an expression, found the end of the line
             main.trsh: error 31..31: expected an expression, found the end of the line
             main.trsh: error 32..32: expected an indented block, found `for`
             main.trsh: error 39..39: expected a name, found `in`
@@ -269,12 +269,14 @@ fn error_nodes_in_places() {
         &expect![[r"
             cmd main@d0
                 let a#0 = 1
-                set <error> = 1
+                set <error>() = 1
                 set a#0.b.<error> = 1
                 set a#0[<error>] = 1
-            main.trsh: error 31..34: the target must be a name, a field or an index
             main.trsh: error 51..51: expected a field name, found `=`
             main.trsh: error 66..66: expected an expression, found `]`
+            main.trsh: lower error 31..32: `a` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 17..18
+            main.trsh: lower error 31..34: an assignment must change a variable, a field or an index, not `a()`
         "]],
     );
 }

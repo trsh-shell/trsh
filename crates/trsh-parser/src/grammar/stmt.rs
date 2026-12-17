@@ -193,7 +193,7 @@ fn line_kind(p: &Parser) -> Line {
         Some(keyword) => keyword_line(keyword, p.world()),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
-            Unkeyworded::Command | Unkeyworded::Value | Unkeyworded::Assign => Line::Plain,
+            Unkeyworded::Command | Unkeyworded::Value => Line::Plain,
             Unkeyworded::Call | Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
         },
     }
@@ -350,7 +350,6 @@ fn other_stmt(p: &mut Parser) -> Stmt {
         Unkeyworded::Command => command_stmt(p),
         Unkeyworded::Call => call_line(p),
         Unkeyworded::Value => value_line(p),
-        Unkeyworded::Assign => assign_stmt(p),
         Unkeyworded::Indent => unexpected_indent(p),
         Unkeyworded::Other => {
             let expected = match p.world() {
@@ -375,8 +374,6 @@ enum Unkeyworded {
     Call,
     /// In expression world, an expression.
     Value,
-    /// In expression world, a line with `=` outside its brackets: an assignment.
-    Assign,
     /// An indent that no block header opened.
     Indent,
     /// A token that starts no statement.
@@ -389,11 +386,6 @@ fn unkeyworded(p: &Parser) -> Unkeyworded {
         Unkeyworded::Command
     } else if world == World::Command && p.at(TokenKind::Ident) {
         Unkeyworded::Call
-    } else if world == World::Expression
-        && p.at_set(expr::EXPR_START)
-        && p.line_holds_outside_brackets(TokenKind::Eq)
-    {
-        Unkeyworded::Assign
     } else if world == World::Expression && p.at_set(expr::EXPR_START) {
         Unkeyworded::Value
     } else if p.at_block() {
@@ -413,27 +405,18 @@ fn let_line(p: &mut Parser) -> Stmt {
     simple_stmt_end(p, m, NodeKind::LetStmt)
 }
 
-/// `set place = expr`
+/// `set target = expr`: the target is an expression, as an assignment's in a `fn` is.
 fn set_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    place_and_value(p);
+    expr::expr_before(p, ASSIGN);
+    p.expect(TokenKind::Eq, Expected::Eq);
+    expr::expr(p);
     simple_stmt_end(p, m, NodeKind::SetStmt)
 }
 
-/// `place = expr`, in expression world.
-fn assign_stmt(p: &mut Parser) -> Stmt {
-    let m = p.start();
-    place_and_value(p);
-    simple_stmt_end(p, m, NodeKind::AssignStmt)
-}
-
-/// The `place = expr` of an assignment, with `set` or without.
-fn place_and_value(p: &mut Parser) {
-    expr::place(p, TokenSet::new(&[TokenKind::Eq]));
-    p.expect(TokenKind::Eq, Expected::Eq);
-    expr::expr(p);
-}
+/// What ends an assignment's target, with `set` or without: its `=`.
+const ASSIGN: TokenSet = TokenSet::new(&[TokenKind::Eq]);
 
 /// `source path`
 fn source_stmt(p: &mut Parser) -> Stmt {
@@ -459,11 +442,19 @@ fn call_line(p: &mut Parser) -> Stmt {
     }
 }
 
-/// A line that gives a value, in expression world, in an `ExprLine`.
+/// A line led by an expression, in expression world: an `ExprLine`, or, if `=` follows the
+/// expression, an `AssignStmt` whose target it is. Whether the target can be assigned to is
+/// lowering's to check, as for `set`.
 fn value_line(p: &mut Parser) -> Stmt {
     let m = p.start();
-    expr::expr(p);
-    simple_stmt_end(p, m, NodeKind::ExprLine)
+    expr::expr_before(p, ASSIGN);
+    let kind = if p.eat(TokenKind::Eq) {
+        expr::expr(p);
+        NodeKind::AssignStmt
+    } else {
+        NodeKind::ExprLine
+    };
+    simple_stmt_end(p, m, kind)
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an

@@ -300,9 +300,8 @@ fn values() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      NameRef
-                        Ident "count"
+                    NameRef
+                      Ident "count"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -319,12 +318,11 @@ fn values() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "cfg"
-                        Dot "."
-                        Ident "port"
+                    FieldExpr
+                      NameRef
+                        Ident "cfg"
+                      Dot "."
+                      Ident "port"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -420,12 +418,11 @@ fn environment() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "env"
-                        Dot "."
-                        Ident "RUST_LOG"
+                    FieldExpr
+                      NameRef
+                        Ident "env"
+                      Dot "."
+                      Ident "RUST_LOG"
                     Whitespace " "
                     Eq "="
                     Whitespace " "

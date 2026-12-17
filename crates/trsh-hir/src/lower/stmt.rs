@@ -153,18 +153,18 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> CmdStmt {
-        let (place, value) = self.lower_assign_parts(stmt.place(), stmt.value());
+        let (place, value) = self.lower_assign_parts(stmt.target(), stmt.value());
         CmdStmt::Set { place, value }
     }
 
     /// An assignment's place and value, with `set` or without, the value lowered first.
     pub(super) fn lower_assign_parts(
         &mut self,
-        place: Required<'t, ast::Place<'t>>,
+        target: Required<'t, ast::Expr<'t>>,
         value: Required<'t, ast::Expr<'t>>,
     ) -> (Result<PlaceId, ErrorEmitted>, ExprId) {
         let value = self.lower_required_expr(value);
-        let place = self.lower_place(place);
+        let place = self.lower_place(target);
         (place, value)
     }
 
@@ -305,25 +305,28 @@ impl<'t> Lowerer<'_> {
 
     // Places.
 
+    /// What an assignment's `target` changes, with `set` or without.
     fn lower_place(
         &mut self,
-        place: Required<'t, ast::Place<'t>>,
+        target: Required<'t, ast::Expr<'t>>,
     ) -> Result<PlaceId, ErrorEmitted> {
-        let place = place.into_result().map_err(MissingPiece::emitted)?;
-        Ok(self.lower_place_target(place.target()))
+        let target = target.into_result().map_err(MissingPiece::emitted)?;
+        Ok(self.lower_place_target(target))
     }
 
-    fn lower_place_target(&mut self, target: ast::PlaceTarget<'t>) -> PlaceId {
+    /// A target that is a variable, or a field, an index or a slice of a target, as a place.
+    /// Any other expression is an invalid place.
+    fn lower_place_target(&mut self, target: ast::Expr<'t>) -> PlaceId {
         self.nested(|l| match target {
-            ast::PlaceTarget::Name(name) => {
+            ast::Expr::Name(name) => {
                 let text = ustr(name.name().text());
                 l.lower_place_root(text, name.syntax(), None)
             }
-            ast::PlaceTarget::Var(var) => {
+            ast::Expr::Var(var) => {
                 let reported = Some(var.emitted());
                 l.lower_place_root(var_name(var.name()), var.syntax(), reported)
             }
-            ast::PlaceTarget::Field(field) => {
+            ast::Expr::Field(field) => {
                 let base = l.lower_place_target(field.base());
                 let place = Place::Field {
                     base,
@@ -331,7 +334,7 @@ impl<'t> Lowerer<'_> {
                 };
                 l.alloc_place(place, field.syntax())
             }
-            ast::PlaceTarget::Index(index) => {
+            ast::Expr::Index(index) => {
                 let base = l.lower_place_target(index.base());
                 let place = Place::Index {
                     base,
@@ -339,13 +342,28 @@ impl<'t> Lowerer<'_> {
                 };
                 l.alloc_place(place, index.syntax())
             }
-            ast::PlaceTarget::Slice(slice) => l.lower_slice_place(slice),
+            ast::Expr::Slice(slice) => l.lower_slice_place(slice),
+            ast::Expr::Literal(_)
+            | ast::Expr::DqString(_)
+            | ast::Expr::SqString(_)
+            | ast::Expr::Subst(_)
+            | ast::Expr::Paren(_)
+            | ast::Expr::List(_)
+            | ast::Expr::ListComp(_)
+            | ast::Expr::Map(_)
+            | ast::Expr::If(_)
+            | ast::Expr::Block(_)
+            | ast::Expr::IfBlock(_)
+            | ast::Expr::Prefix(_)
+            | ast::Expr::Binary(_)
+            | ast::Expr::Fallback(_)
+            | ast::Expr::Call(_) => l.lower_invalid_place(target),
         })
     }
 
-    /// A slice in a place, which `set` can't change. Its parts are lowered in order, so names in
-    /// them resolve and report, then the slice itself is reported.
-    fn lower_slice_place(&mut self, slice: ast::SlicePlace<'t>) -> PlaceId {
+    /// A slice in a place, which can't be assigned to. Its parts are lowered in order, so
+    /// names in them resolve and report, then the slice itself is reported.
+    fn lower_slice_place(&mut self, slice: ast::SliceExpr<'t>) -> PlaceId {
         let base = self.lower_place_target(slice.base());
         let start = slice.start().map(|start| self.lower_expr(start));
         let end = slice.end().map(|end| self.lower_required_expr(end.value()));
@@ -357,6 +375,22 @@ impl<'t> Lowerer<'_> {
             error,
         };
         self.alloc_place(place, slice.syntax())
+    }
+
+    /// A target that is no place, lowered as the expression it is, so that the names in it
+    /// resolve, then reported, unless the syntax there is in error already.
+    fn lower_invalid_place(&mut self, target: ast::Expr<'t>) -> PlaceId {
+        let expr = self.lower_expr(target);
+        let node = target.syntax();
+        let error = match node.first_error() {
+            Some(cause) => cause.emitted(),
+            None => self.report(
+                LowerErrorKind::NotAPlace(node.text().into()),
+                node.range(),
+                None,
+            ),
+        };
+        self.alloc_place(Place::Invalid { expr, error }, node)
     }
 
     /// The variable a place changes. `reported` is the error already in place there, if there

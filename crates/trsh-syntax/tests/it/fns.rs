@@ -1141,9 +1141,8 @@ fn an_assignment_in_a_fn() {
                   ExprIndent ""
                   Whitespace "    "
                   AssignStmt
-                    Place
-                      NameRef
-                        Ident "x"
+                    NameRef
+                      Ident "x"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1152,12 +1151,11 @@ fn an_assignment_in_a_fn() {
                     Newline "\n"
                   Whitespace "    "
                   AssignStmt
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "x"
-                        Dot "."
-                        Ident "a"
+                    FieldExpr
+                      NameRef
+                        Ident "x"
+                      Dot "."
+                      Ident "a"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1166,14 +1164,13 @@ fn an_assignment_in_a_fn() {
                     Newline "\n"
                   Whitespace "    "
                   AssignStmt
-                    Place
-                      IndexPlace
-                        NameRef
-                          Ident "x"
-                        LBracket "["
-                        Literal
-                          Int "0"
-                        RBracket "]"
+                    IndexExpr
+                      NameRef
+                        Ident "x"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1212,14 +1209,12 @@ fn an_eq_in_brackets_is_not_an_assignment() {
     "}));
 }
 
-/// An assignment's place must be a variable, a field or an index; its value is one
-/// expression, and `=` must not be in an expression.
+/// An assignment's value is one expression, and `=` must not be in an expression. Whether
+/// the target can be assigned to is lowering's to check.
 #[test]
 fn a_misused_assignment_in_a_fn() {
     expect![[r#"
         [
-            "error 12..16: the target must be a name, a field or an index",
-            "error 26..34: expected `=`, found `+`",
             "error 42..42: expected an expression, found the end of the line",
             "error 47..50: expected an expression, found `=`",
             "error 61..64: expected the end of the line, found `=`",
@@ -1273,9 +1268,8 @@ fn set_in_a_fn() {
                     SetStmt
                       SetKw "set"
                       Whitespace " "
-                      Place
-                        NameRef
-                          Ident "x"
+                      NameRef
+                        Ident "x"
                       Whitespace " "
                       Eq "="
                       Whitespace " "
@@ -1297,12 +1291,11 @@ fn set_in_a_fn() {
                           SetStmt
                             SetKw "set"
                             Whitespace " "
-                            Place
-                              FieldPlace
-                                NameRef
-                                  Ident "x"
-                                Dot "."
-                                Ident "a"
+                            FieldExpr
+                              NameRef
+                                Ident "x"
+                              Dot "."
+                              Ident "a"
                             Whitespace " "
                             Eq "="
                             Whitespace " "

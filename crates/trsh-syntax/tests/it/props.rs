@@ -439,19 +439,16 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::SqString => &[T::SingleQuote, T::Cut],
         NodeKind::ParenExpr => &[T::LParen, T::RParen, T::Cut],
         NodeKind::ListExpr => &[T::LBracket, T::Comma, T::RBracket, T::Cut],
-        NodeKind::ListComp | NodeKind::IndexExpr | NodeKind::IndexPlace => {
-            &[T::LBracket, T::RBracket, T::Cut]
-        }
-        NodeKind::SliceExpr | NodeKind::SlicePlace => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
+        NodeKind::ListComp | NodeKind::IndexExpr => &[T::LBracket, T::RBracket, T::Cut],
+        NodeKind::SliceExpr => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
         NodeKind::CompFor => &[T::ForKw, T::InKw],
         NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
         NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
         NodeKind::MapEntry => &[T::Colon],
-        NodeKind::FieldExpr | NodeKind::FieldPlace => &[T::Dot],
+        NodeKind::FieldExpr => &[T::Dot],
         NodeKind::ThenBranch => &[T::ThenKw],
         NodeKind::ElseBranch => &[T::ElseKw],
-        NodeKind::Place
-        | NodeKind::Name
+        NodeKind::Name
         | NodeKind::Signature
         | NodeKind::Command
         | NodeKind::CommandHead

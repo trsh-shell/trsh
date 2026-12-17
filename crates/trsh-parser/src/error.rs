@@ -33,8 +33,6 @@ pub enum ParseErrorKind {
     ChainedComparison,
     /// A bool as the left operand of `||`, as in `a == b || c`.
     BooleanFallback,
-    /// `set` of something other than a name, field or index.
-    InvalidAssignTarget,
     /// A line in command world led by a call, as `f(x)`: a call must be part of an expression.
     CallStatement,
     /// `set` in a `fn`, which assigns without it.
@@ -199,9 +197,6 @@ impl fmt::Display for ParseErrorKind {
             }
             ParseErrorKind::BooleanFallback => {
                 f.write_str("`||` is a failure fallback: use `or` for booleans")
-            }
-            ParseErrorKind::InvalidAssignTarget => {
-                f.write_str("the target must be a name, a field or an index")
             }
             ParseErrorKind::CallStatement => f.write_str(
                 "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",

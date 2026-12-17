@@ -361,6 +361,52 @@ fn a_fn_must_assign_to_a_declared_variable() {
     );
 }
 
+/// An assignment's target, with `set` or without, is an expression, which must be a variable, a
+/// field or an index. Any other is one error, with its names resolved, unless its syntax is
+/// in error already.
+#[test]
+fn an_assignment_must_change_a_variable_a_field_or_an_index() {
+    check(
+        indoc! {"
+            let m = {a: 1}
+            set m + 1 = 2
+            set len(m) = 2
+            fn f(x)
+                x + 1 = 2
+                len(x) = 2
+                x.a.b() = 2
+                (x) = 2
+                [x] = 2
+                -x = 2
+                \"x\" = 2
+                y + 1 = 2
+                x + = 2
+                x
+        "},
+        &expect![[r#"
+            cmd main@d0
+                let m#0 = {"a": 1}
+                set (m#0 + 1) = 2
+                set len@prelude(m#0) = 2
+                fn f@d1(x#1)
+                    { (x#1 + 1) = 2; len@prelude(x#1) = 2; <error>() = 2; x#1 = 2; [x#1] = 2; (-x#1) = 2; "x" = 2; (<error> + 1) = 2; (x#1 + <error>) = 2; x#1 }
+            main.trsh: error 226..226: expected an expression, found `=`
+            main.trsh: lower error 36..41: an assignment must change a variable, a field or an index, not `m + 1`
+            main.trsh: lower error 54..60: an assignment must change a variable, a field or an index, not `len(m)`
+            main.trsh: lower error 85..90: an assignment must change a variable, a field or an index, not `x + 1`
+            main.trsh: lower error 103..109: an assignment must change a variable, a field or an index, not `len(x)`
+            main.trsh: lower error 122..127: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 122..129: an assignment must change a variable, a field or an index, not `x.a.b()`
+            main.trsh: lower error 142..145: an assignment must change a variable, a field or an index, not `(x)`
+            main.trsh: lower error 158..161: an assignment must change a variable, a field or an index, not `[x]`
+            main.trsh: lower error 174..176: an assignment must change a variable, a field or an index, not `-x`
+            main.trsh: lower error 189..192: an assignment must change a variable, a field or an index, not `"x"`
+            main.trsh: lower error 205..206: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 205..210: an assignment must change a variable, a field or an index, not `y + 1`
+        "#]],
+    );
+}
+
 #[test]
 fn a_fn_must_not_assign_to_an_outer_variable() {
     check(

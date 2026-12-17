@@ -126,10 +126,6 @@ impl<'t> Printer<'t> {
             NodeKind::ElseBlock => self.else_block(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
-            NodeKind::Place => self.place(view(node)),
-            NodeKind::FieldPlace | NodeKind::IndexPlace | NodeKind::SlicePlace => {
-                self.place_target(view(node));
-            }
             NodeKind::Name => self.name(view(node)),
             NodeKind::CmdName => self.cmd_name(view(node)),
             NodeKind::Signature => self.signature(view(node)),
@@ -361,7 +357,7 @@ impl<'t> Printer<'t> {
                 p.required("value", stmt.value(), Self::expr);
             }),
             ast::CmdStmt::Set(stmt) => self.node(stmt, "SetStmt", |p| {
-                p.required("place", stmt.place(), Self::place);
+                p.required("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
             }),
             ast::CmdStmt::Command(stmt) => self.inline(stmt, "CommandStmt", |p| {
@@ -412,44 +408,6 @@ impl<'t> Printer<'t> {
     fn else_clause(&mut self, clause: ast::ElseClause<'t>) {
         self.inline(clause, "ElseClause", |p| {
             p.required("block", clause.block(), Self::block);
-        });
-    }
-
-    fn place(&mut self, place: ast::Place<'t>) {
-        self.inline(place, "Place", |p| {
-            p.part("target", place.target(), Self::place_target);
-        });
-    }
-
-    fn place_target(&mut self, target: ast::PlaceTarget<'t>) {
-        match target {
-            ast::PlaceTarget::Name(name) => self.name_ref(name),
-            ast::PlaceTarget::Var(var) => self.var_ref(var),
-            ast::PlaceTarget::Field(field) => self.field_place(field),
-            ast::PlaceTarget::Index(index) => self.index_place(index),
-            ast::PlaceTarget::Slice(slice) => self.slice_place(slice),
-        }
-    }
-
-    fn field_place(&mut self, place: ast::FieldPlace<'t>) {
-        self.node(place, "FieldPlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.required("field", place.field(), Self::token);
-        });
-    }
-
-    fn index_place(&mut self, place: ast::IndexPlace<'t>) {
-        self.node(place, "IndexPlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.required("index", place.index(), Self::expr);
-        });
-    }
-
-    fn slice_place(&mut self, place: ast::SlicePlace<'t>) {
-        self.node(place, "SlicePlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.optional("start", place.start(), Self::expr);
-            p.optional("end", place.end(), Self::slice_end);
         });
     }
 
@@ -790,7 +748,7 @@ impl<'t> Printer<'t> {
         match stmt {
             ast::FnStmt::Let(stmt) => self.stmt(ast::CmdStmt::Let(stmt)),
             ast::FnStmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
-                p.required("place", stmt.place(), Self::place);
+                p.part("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
             }),
             ast::FnStmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {

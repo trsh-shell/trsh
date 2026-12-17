@@ -55,6 +55,8 @@ pub enum LowerErrorKind {
     NotAVariable(Ustr),
     /// An assignment to a slice, or to a place inside one, as `set xs[1:3] = ys`.
     AssignToSlice,
+    /// An assignment to this expression, which isn't a variable, a field or an index.
+    NotAPlace(Box<str>),
     /// An assignment in a `fn` to a variable declared outside it.
     AssignOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
@@ -159,6 +161,7 @@ impl fmt::Display for LowerErrorKind {
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
             Self::AssignToSlice => assign_to_slice(),
+            Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
@@ -253,6 +256,10 @@ fn not_a_variable(name: Ustr) -> String {
 
 fn assign_to_slice() -> String {
     "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`".to_owned()
+}
+
+fn not_a_place(target: &str) -> String {
+    format!("an assignment must change a variable, a field or an index, not `{target}`")
 }
 
 fn assign_outside_fn(name: Ustr) -> String {

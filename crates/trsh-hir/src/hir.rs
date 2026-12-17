@@ -348,7 +348,7 @@ pub struct Param {
     pub default: Option<ExprId>,
 }
 
-/// What `set` changes.
+/// What an assignment changes, with `set` or without.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// A variable, or a settable global of the prelude.
@@ -367,6 +367,12 @@ pub enum Place {
         base: PlaceId,
         start: Option<ExprId>,
         end: Option<ExprId>,
+        error: ErrorEmitted,
+    },
+    /// An expression that isn't a variable, a field or an index, which can't be assigned to:
+    /// `error` says so. It is lowered all the same, so that the names in it resolve.
+    Invalid {
+        expr: ExprId,
         error: ErrorEmitted,
     },
 }

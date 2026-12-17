@@ -502,6 +502,10 @@ impl<'hir> Visit<'hir> for Place {
                 end.visit_with(cx, v)?;
                 error.visit_with(cx, v)
             }
+            Place::Invalid { expr, error } => {
+                expr.visit_with(cx, v)?;
+                error.visit_with(cx, v)
+            }
         }
     }
 }

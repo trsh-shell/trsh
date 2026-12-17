@@ -66,17 +66,6 @@ pub enum NodeKind {
     ContinueStmt,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
     SourceStmt,
-    /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace`, `IndexPlace` or `SlicePlace`.
-    Place,
-    /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
-    /// `IndexPlace` or `SlicePlace`.
-    FieldPlace,
-    /// `base[index]` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
-    /// `IndexPlace` or `SlicePlace`.
-    IndexPlace,
-    /// `base[start:end]` in a place, which lowering reports: its base as an `IndexPlace`'s,
-    /// then `[`, the start if written, `:`, a `SliceEnd` if the end is written, and `]`.
-    SlicePlace,
 
     /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.

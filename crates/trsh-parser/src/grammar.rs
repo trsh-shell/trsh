@@ -10,9 +10,7 @@
 //!              | default | extern | command_stmt
 //! let          = 'let' name '=' expr Newline
 //! name         = Ident                              (a binding, in a `Name`)
-//! set          = 'set' place '=' expr Newline
-//! place        = name_ref ('.' Ident | '[' subscript ']')*  (in `FieldPlace`, `IndexPlace`
-//!                                                  and `SlicePlace`)
+//! set          = 'set' expr '=' expr Newline   (lowering checks the target is a place)
 //! return       = 'return' expr? Newline
 //! break        = 'break' Newline
 //! continue     = 'continue' Newline
@@ -28,7 +26,7 @@
 //! fn           = 'fn' name param_list ('=' expr Newline | Newline block_expr)
 //! block_expr   = ExprIndent fn_stmt* Dedent | CutBlock   (in expression world)
 //! fn_stmt      = let | assign | fn_for | fn_while | break | continue | expr_line
-//! assign       = place '=' expr Newline   (a line with `=` outside its brackets)
+//! assign       = expr '=' expr Newline   (an expr_line whose expression `=` follows)
 //! fn_for       = 'for' name 'in' expr Newline block_expr
 //! fn_while     = 'while' expr Newline block_expr
 //! expr_line    = expr Newline | if_block_expr
@@ -58,10 +56,9 @@
 //! tokens, may come between them. So each piece is found by its position among the node's
 //! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
-//! `SliceExpr`, `FieldExpr`, `CallExpr`, and a place's `FieldPlace`, `IndexPlace` and
-//! `SlicePlace`) always has that operand first. Many pieces have a kind of their own as well,
+//! `SliceExpr`, `FieldExpr`, `CallExpr`) always has that operand first. Many pieces have a kind of their own as well,
 //! a node wrapping them if need be: an `if` expression's branches are a `ThenBranch` and an
-//! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a `Place`, a
+//! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
 //! `cmd` name a `CmdName`, a named argument's name a `ParamRef`, a slice's end a `SliceEnd`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
@@ -72,7 +69,7 @@
 //! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
 //! end are both optional, and are told apart by kind too: the start is an expression, never
 //! `Missing`, and the end is in a `SliceEnd`. Three required
-//! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
+//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, a `RestParam`'s
 //! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
 //! stands for the token.
 //!
@@ -98,7 +95,7 @@
 //!
 //! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
 //! place, after any tokens skipped where it should be, standing for the error that says it is
-//! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
+//! missing, as in `let x =`. The required pieces are the name and value of `let`, the target and
 //! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
 //! body of `fn`, a block expression or an expression after `=`; the name and block of `cmd`; the name of what an `extern` declares, and its
@@ -154,8 +151,8 @@
 //! parses each block in the world its opening token says ([`Parser::in_block`]), so it makes no
 //! decision of its own about worlds. In command world, a line a name followed by `(`
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
-//! expression. In expression world, a line no statement keyword leads is an assignment if it has
-//! `=` outside its brackets, else an expression, and `if` starts one. A block in expression world is a block expression, the statements a
+//! expression. In expression world, a line no statement keyword leads is an expression, and
+//! `if` starts one; if `=` follows the expression, the line is an assignment to it. A block in expression world is a block expression, the statements a
 //! `fn` allows and expression lines; its value is its last line's. That the last line is an
 //! expression, and that an `if` there has an `else`, depends on where the block is, so
 //! lowering checks it.

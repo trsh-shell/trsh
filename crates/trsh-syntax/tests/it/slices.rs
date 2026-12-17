@@ -374,22 +374,22 @@ fn a_slice_in_a_place_parses_as_one() {
                 signature: Signature
                 block: Block
                   SetStmt
-                    place: Place target: SlicePlace
+                    target: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
                       end: SliceEnd value: Literal Int "3"
                     value: NameRef "ys"
                   SetStmt
-                    place: Place target: IndexPlace
-                      base: SlicePlace
+                    target: IndexExpr
+                      base: SliceExpr
                         base: NameRef "xs"
                         end: SliceEnd value: Literal Int "1"
                       index: Literal Int "0"
                     value: NameRef "v"
                   SetStmt
-                    place: Place target: FieldPlace
-                      base: SlicePlace
-                        base: FieldPlace
+                    target: FieldExpr
+                      base: SliceExpr
+                        base: FieldExpr
                           base: NameRef "m"
                           field: "a"
                         start: Literal Int "2"
@@ -419,16 +419,15 @@ fn a_slice_place_in_the_tree() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      SlicePlace
-                        NameRef
-                          Ident "xs"
-                        LBracket "["
-                        Colon ":"
-                        SliceEnd
-                          Literal
-                            Int "2"
-                        RBracket "]"
+                    SliceExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Colon ":"
+                      SliceEnd
+                        Literal
+                          Int "2"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "

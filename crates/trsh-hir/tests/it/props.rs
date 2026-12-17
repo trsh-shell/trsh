@@ -147,9 +147,26 @@ fn arg_kind(arg: &Arg) -> NodeKind {
 fn place_kinds(place: &Place) -> &'static [NodeKind] {
     match place {
         Place::Root(_) => &[NodeKind::NameRef, NodeKind::VarRef],
-        Place::Field { .. } => &[NodeKind::FieldPlace],
-        Place::Index { .. } => &[NodeKind::IndexPlace],
-        Place::Slice { .. } => &[NodeKind::SlicePlace],
+        Place::Field { .. } => &[NodeKind::FieldExpr],
+        Place::Index { .. } => &[NodeKind::IndexExpr],
+        Place::Slice { .. } => &[NodeKind::SliceExpr],
+        Place::Invalid { .. } => &[
+            NodeKind::Literal,
+            NodeKind::DqString,
+            NodeKind::SqString,
+            NodeKind::CommandSubst,
+            NodeKind::ParenExpr,
+            NodeKind::ListExpr,
+            NodeKind::ListComp,
+            NodeKind::MapExpr,
+            NodeKind::IfExpr,
+            NodeKind::BlockExpr,
+            NodeKind::IfBlockExpr,
+            NodeKind::PrefixExpr,
+            NodeKind::BinaryExpr,
+            NodeKind::FallbackExpr,
+            NodeKind::CallExpr,
+        ],
     }
 }
 

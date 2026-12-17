@@ -102,7 +102,7 @@ fn every_id_maps_to_its_source() {
           exprs: [Literal@23..24, ListExpr@22..25, NameRef@39..41, Var@55..57, NameRef@59..60, Literal@81..82, Literal@76..77]
           commands: [Command@50..64]
           args: [Word@50..54, Word@55..57, ExprArg@58..61, Word@63..64]
-          places: [NameRef@73..75, IndexPlace@73..78]
+          places: [NameRef@73..75, IndexExpr@73..78]
     "]]
     .assert_eq(&out);
 }

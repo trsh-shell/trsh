@@ -116,7 +116,8 @@ impl<'t> Lowerer<'_> {
                     FnStmt::Let { binding, value }
                 }
                 ast::FnStmt::Assign(stmt) => {
-                    let (place, value) = l.lower_assign_parts(stmt.place(), stmt.value());
+                    let (place, value) =
+                        l.lower_assign_parts(Required::Present(stmt.target()), stmt.value());
                     FnStmt::Assign { place, value }
                 }
                 ast::FnStmt::For(stmt) => l.lower_fn_for(stmt),

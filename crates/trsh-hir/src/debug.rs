@@ -264,6 +264,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
                 self.visit_place(cx, base)?;
                 self.slice_ends(cx, start, end)
             }
+            Place::Invalid { expr, error: _ } => self.visit_expr(cx, expr),
         }
     }
 

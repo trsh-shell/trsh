@@ -135,13 +135,13 @@ fn values() {
                         key: MapKey kind: Bare "port"
                         value: Literal Int "8080"
                   SetStmt
-                    place: Place target: NameRef "count"
+                    target: NameRef "count"
                     value: BinaryExpr
                       lhs: NameRef "count"
                       op: Add "+"
                       rhs: Literal Int "1"
                   SetStmt
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "cfg"
                       field: "port"
                     value: Literal Int "9090"
@@ -188,7 +188,7 @@ fn environment() {
                       fallback: DqString
                         Text "vi"
                   SetStmt
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "env"
                       field: "RUST_LOG"
                     value: DqString
@@ -974,7 +974,10 @@ fn set_invalid_place() {
                 signature: Signature
                 block: Block
                   SetStmt
-                    place: Missing <- error 17..21: the target must be a name, a field or an index
+                    target: CallExpr
+                      callee: NameRef "f"
+                      args: ArgList
+                        NameRef "x"
                     value: Literal Int "1"
         "#]],
     );
@@ -994,9 +997,9 @@ set a[] = 2
                 signature: Signature
                 block: Block
                   SetStmt
-                    place: Place target: FieldPlace
-                      base: IndexPlace
-                        base: FieldPlace
+                    target: FieldExpr
+                      base: IndexExpr
+                        base: FieldExpr
                           base: NameRef "a"
                           field: "b"
                         index: BinaryExpr
@@ -1006,12 +1009,12 @@ set a[] = 2
                       field: "d"
                     value: Literal Int "1"
                   SetStmt
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "a"
                       field: Missing <- error 44..44: expected a field name, found `=`
                     value: Literal Int "1"
                   SetStmt
-                    place: Place target: IndexPlace
+                    target: IndexExpr
                       base: NameRef "a"
                       index: Missing <- error 59..59: expected an expression, found `]`
                     value: Literal Int "2"

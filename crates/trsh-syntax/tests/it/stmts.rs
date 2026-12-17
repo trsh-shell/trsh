@@ -63,12 +63,11 @@ fn set_field_and_index() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "cfg"
-                        Dot "."
-                        Ident "port"
+                    FieldExpr
+                      NameRef
+                        Ident "cfg"
+                      Dot "."
+                      Ident "port"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -79,14 +78,13 @@ fn set_field_and_index() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      IndexPlace
-                        NameRef
-                          Ident "xs"
-                        LBracket "["
-                        Literal
-                          Int "0"
-                        RBracket "]"
+                    IndexExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -435,9 +433,8 @@ fn while_stmt() {
                       SetStmt
                         SetKw "set"
                         Whitespace " "
-                        Place
-                          NameRef
-                            Ident "n"
+                        NameRef
+                          Ident "n"
                         Whitespace " "
                         Eq "="
                         Whitespace " "
@@ -646,9 +643,8 @@ echo after
                               SetStmt
                                 SetKw "set"
                                 Whitespace " "
-                                Place
-                                  NameRef
-                                    Ident "x"
+                                NameRef
+                                  Ident "x"
                                 Whitespace " "
                                 Eq "="
                                 Whitespace " "
@@ -1177,26 +1173,25 @@ fn places() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        IndexPlace
-                          FieldPlace
-                            NameRef
-                              Ident "a"
-                            Dot "."
-                            Ident "b"
-                          LBracket "["
-                          BinaryExpr
-                            NameRef
-                              Ident "c"
-                            Whitespace " "
-                            Plus "+"
-                            Whitespace " "
-                            Literal
-                              Int "1"
-                          RBracket "]"
-                        Dot "."
-                        Ident "d"
+                    FieldExpr
+                      IndexExpr
+                        FieldExpr
+                          NameRef
+                            Ident "a"
+                          Dot "."
+                          Ident "b"
+                        LBracket "["
+                        BinaryExpr
+                          NameRef
+                            Ident "c"
+                          Whitespace " "
+                          Plus "+"
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                        RBracket "]"
+                      Dot "."
+                      Ident "d"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1207,14 +1202,13 @@ fn places() {
                   SetStmt
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      IndexPlace
-                        NameRef
-                          Ident "xs"
-                        LBracket "["
-                        Literal
-                          Int "0"
-                        RBracket "]"
+                    IndexExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
