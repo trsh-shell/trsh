@@ -1,4 +1,4 @@
-use trsh_lexer::{StmtKeyword, TokenKind};
+use trsh_lexer::{CommandKeyword, TokenKind};
 
 use super::{
     Body, Outcome, Stmt, block, block_after_header, def, expr, invocation, name, simple_stmt_end,
@@ -178,7 +178,7 @@ fn line_kind(p: &Parser) -> Line {
     let Some(first) = p.current() else {
         return Line::Reported;
     };
-    match first.stmt_keyword() {
+    match first.command_keyword() {
         Some(keyword) => keyword_line(keyword),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
@@ -188,25 +188,25 @@ fn line_kind(p: &Parser) -> Line {
     }
 }
 
-fn keyword_line(keyword: StmtKeyword) -> Line {
+fn keyword_line(keyword: CommandKeyword) -> Line {
     match keyword {
-        StmtKeyword::Cmd | StmtKeyword::Fn | StmtKeyword::Extern => Line::Definition,
-        StmtKeyword::Source => Line::Source,
-        StmtKeyword::Let
-        | StmtKeyword::Set
-        | StmtKeyword::If
-        | StmtKeyword::For
-        | StmtKeyword::While
-        | StmtKeyword::Return
-        | StmtKeyword::Break
-        | StmtKeyword::Continue
-        | StmtKeyword::Default => Line::Statement,
-        StmtKeyword::Elif
-        | StmtKeyword::Else
-        | StmtKeyword::Match
-        | StmtKeyword::Try
-        | StmtKeyword::With
-        | StmtKeyword::Finally => Line::Reported,
+        CommandKeyword::Cmd | CommandKeyword::Fn | CommandKeyword::Extern => Line::Definition,
+        CommandKeyword::Source => Line::Source,
+        CommandKeyword::Let
+        | CommandKeyword::Set
+        | CommandKeyword::If
+        | CommandKeyword::For
+        | CommandKeyword::While
+        | CommandKeyword::Return
+        | CommandKeyword::Break
+        | CommandKeyword::Continue
+        | CommandKeyword::Default => Line::Statement,
+        CommandKeyword::Elif
+        | CommandKeyword::Else
+        | CommandKeyword::Match
+        | CommandKeyword::Try
+        | CommandKeyword::With
+        | CommandKeyword::Finally => Line::Reported,
     }
 }
 
@@ -247,34 +247,34 @@ fn stmt(p: &mut Parser) -> Stmt {
         !p.at(TokenKind::CutBlock),
         "a CutBlock follows the line before it"
     );
-    match p.current().and_then(TokenKind::stmt_keyword) {
+    match p.current().and_then(TokenKind::command_keyword) {
         Some(keyword) => keyword_stmt(p, keyword),
         None => other_stmt(p),
     }
 }
 
 /// A line led by a statement keyword.
-fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
+fn keyword_stmt(p: &mut Parser, keyword: CommandKeyword) -> Stmt {
     match keyword {
-        StmtKeyword::Let => let_stmt(p),
-        StmtKeyword::Set => set_stmt(p),
-        StmtKeyword::If => if_stmt(p),
-        StmtKeyword::Elif => orphan(p, Clause::Elif),
-        StmtKeyword::Else => orphan(p, Clause::Else),
-        StmtKeyword::For => for_stmt(p),
-        StmtKeyword::While => while_stmt(p),
-        StmtKeyword::Cmd => def::cmd_def(p),
-        StmtKeyword::Fn => def::fn_def(p),
-        StmtKeyword::Return => return_stmt(p),
-        StmtKeyword::Break => keyword_alone(p, NodeKind::BreakCommand),
-        StmtKeyword::Continue => keyword_alone(p, NodeKind::ContinueCommand),
-        StmtKeyword::Default => def::default_block(p),
-        StmtKeyword::Extern => def::extern_decl(p),
-        StmtKeyword::Source => source_stmt(p),
-        StmtKeyword::Match => reserved_stmt(p, Reserved::Match),
-        StmtKeyword::Try => reserved_stmt(p, Reserved::Try),
-        StmtKeyword::With => reserved_stmt(p, Reserved::With),
-        StmtKeyword::Finally => reserved_stmt(p, Reserved::Finally),
+        CommandKeyword::Let => let_stmt(p),
+        CommandKeyword::Set => set_stmt(p),
+        CommandKeyword::If => if_stmt(p),
+        CommandKeyword::Elif => orphan(p, Clause::Elif),
+        CommandKeyword::Else => orphan(p, Clause::Else),
+        CommandKeyword::For => for_stmt(p),
+        CommandKeyword::While => while_stmt(p),
+        CommandKeyword::Cmd => def::cmd_def(p),
+        CommandKeyword::Fn => def::fn_def(p),
+        CommandKeyword::Return => return_stmt(p),
+        CommandKeyword::Break => keyword_alone(p, NodeKind::BreakCommand),
+        CommandKeyword::Continue => keyword_alone(p, NodeKind::ContinueCommand),
+        CommandKeyword::Default => def::default_block(p),
+        CommandKeyword::Extern => def::extern_decl(p),
+        CommandKeyword::Source => source_stmt(p),
+        CommandKeyword::Match => reserved_stmt(p, Reserved::Match),
+        CommandKeyword::Try => reserved_stmt(p, Reserved::Try),
+        CommandKeyword::With => reserved_stmt(p, Reserved::With),
+        CommandKeyword::Finally => reserved_stmt(p, Reserved::Finally),
     }
 }
 

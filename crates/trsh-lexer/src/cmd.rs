@@ -100,7 +100,7 @@ impl Lexer<'_> {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
-            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Command));
+            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Run));
         } else {
             self.bump_operator_error(1, LexErrorKind::Background);
         }

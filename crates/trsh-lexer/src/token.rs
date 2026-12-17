@@ -135,7 +135,7 @@
 //! of the line is in that keyword's mode, so a `cmd`'s signature is lexed as one. Anything else
 //! there starts an expression, which the rest of the line is.
 
-use crate::StmtKeyword;
+use crate::CommandKeyword;
 
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
@@ -296,8 +296,8 @@ pub enum TokenKind {
 impl TokenKind {
     /// The statement keyword this token is, if it is one. At the start of a line, such a token
     /// leads the statement.
-    pub fn stmt_keyword(self) -> Option<StmtKeyword> {
-        StmtKeyword::from_kind(self)
+    pub fn command_keyword(self) -> Option<CommandKeyword> {
+        CommandKeyword::from_kind(self)
     }
 
     /// Whether a token of this kind stands for a lexer error, which

@@ -1502,7 +1502,7 @@ fn every_keyword_lexes_as_its_token() {
             "{text} leading a line"
         );
         assert_eq!(
-            kind.stmt_keyword().map(trsh_lexer::StmtKeyword::kind),
+            kind.command_keyword().map(trsh_lexer::CommandKeyword::kind),
             Some(kind),
             "{text} is a statement keyword"
         );
@@ -1538,7 +1538,7 @@ fn every_keyword_lexes_as_its_token() {
         );
         let leads_a_statement = statement.iter().any(|&(_, statement)| statement == kind);
         assert_eq!(
-            kind.stmt_keyword().is_some(),
+            kind.command_keyword().is_some(),
             leads_a_statement,
             "{text} is a statement keyword only if it leads a statement"
         );

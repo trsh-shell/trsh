@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
-use trsh_lexer::{StmtKeyword, TokenKind};
+use trsh_lexer::{CommandKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
 
@@ -136,26 +136,26 @@ impl Reserved {
     /// The reserved keyword a token is, if any. Each is a statement keyword, so this is an
     /// exhaustive match over those: a new statement keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
-        match kind.stmt_keyword()? {
-            StmtKeyword::Match => Some(Reserved::Match),
-            StmtKeyword::Try => Some(Reserved::Try),
-            StmtKeyword::With => Some(Reserved::With),
-            StmtKeyword::Finally => Some(Reserved::Finally),
-            StmtKeyword::Let
-            | StmtKeyword::Set
-            | StmtKeyword::If
-            | StmtKeyword::Elif
-            | StmtKeyword::Else
-            | StmtKeyword::For
-            | StmtKeyword::While
-            | StmtKeyword::Cmd
-            | StmtKeyword::Fn
-            | StmtKeyword::Return
-            | StmtKeyword::Break
-            | StmtKeyword::Continue
-            | StmtKeyword::Default
-            | StmtKeyword::Extern
-            | StmtKeyword::Source => None,
+        match kind.command_keyword()? {
+            CommandKeyword::Match => Some(Reserved::Match),
+            CommandKeyword::Try => Some(Reserved::Try),
+            CommandKeyword::With => Some(Reserved::With),
+            CommandKeyword::Finally => Some(Reserved::Finally),
+            CommandKeyword::Let
+            | CommandKeyword::Set
+            | CommandKeyword::If
+            | CommandKeyword::Elif
+            | CommandKeyword::Else
+            | CommandKeyword::For
+            | CommandKeyword::While
+            | CommandKeyword::Cmd
+            | CommandKeyword::Fn
+            | CommandKeyword::Return
+            | CommandKeyword::Break
+            | CommandKeyword::Continue
+            | CommandKeyword::Default
+            | CommandKeyword::Extern
+            | CommandKeyword::Source => None,
         }
     }
 

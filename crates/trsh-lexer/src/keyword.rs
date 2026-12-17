@@ -48,7 +48,7 @@ macro_rules! keywords {
 
 keywords! {
     /// Keywords that lead a statement: a line led by one is that statement, by the line rule.
-    pub enum StmtKeyword {
+    pub enum CommandKeyword {
         Let = "let" => LetKw,
         Set = "set" => SetKw,
         If = "if" => IfKw,
@@ -112,7 +112,7 @@ pub(crate) enum Rest {
     Args,
 }
 
-impl StmtKeyword {
+impl CommandKeyword {
     pub(crate) fn from_kind(kind: TokenKind) -> Option<Self> {
         Self::ALL
             .iter()
@@ -158,9 +158,9 @@ mod tests {
     /// Each keyword's text and token lead back to it alone, so the lookups are unambiguous.
     #[test]
     fn lookups_round_trip() {
-        for &keyword in StmtKeyword::ALL {
-            assert_eq!(StmtKeyword::from_text(keyword.text()), Some(keyword));
-            assert_eq!(StmtKeyword::from_kind(keyword.kind()), Some(keyword));
+        for &keyword in CommandKeyword::ALL {
+            assert_eq!(CommandKeyword::from_text(keyword.text()), Some(keyword));
+            assert_eq!(CommandKeyword::from_kind(keyword.kind()), Some(keyword));
         }
         for &keyword in ExprKeyword::ALL {
             assert_eq!(ExprKeyword::from_text(keyword.text()), Some(keyword));
