@@ -198,7 +198,7 @@ impl<'a> ArgError<'a> {
 /// The last line of a block in a `fn`, which gives the block's value if it is an expression.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LastLine<'a> {
-    Stmt(FnStmt<'a>),
+    Stmt(Stmt<'a>),
     /// A line in error: an `Error` node.
     Error(SyntaxNode<'a>),
     /// Where the lexer cut the block's lines, after its last statement: a `CutBlock` token,
@@ -241,7 +241,7 @@ impl<'a> BlockExpr<'a> {
                     Some(LastLine::Error(node))
                 }
                 SyntaxElement::Node(node) => {
-                    <FnStmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
+                    <Stmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
                 }
             })
             .expect("a block has a line")

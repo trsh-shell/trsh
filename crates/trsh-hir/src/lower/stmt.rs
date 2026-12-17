@@ -7,8 +7,8 @@ use trsh_syntax::ast::{self, AstNode, Required};
 use super::Lowerer;
 use super::command::{ForParts, IfParts, LowerBlock};
 use crate::error::LowerErrorKind;
-use crate::hir::{Expr, FnBlock, FnStmt, Jump};
-use crate::ids::{ExprId, FnStmtId};
+use crate::hir::{Expr, Jump, Stmt, StmtBlock};
+use crate::ids::{ExprId, StmtId};
 
 /// A branch of an indented `if` that gives a value, lowered: its node, its condition and its
 /// block.
@@ -19,16 +19,13 @@ struct ValueBranch<'t> {
 }
 
 impl<'t> LowerBlock<'t> for ast::BlockExpr<'t> {
-    type Lowered = FnBlock;
+    type Lowered = StmtBlock;
 
     /// A block in a `fn` whose value is dropped, a scope of its own: all its lines are
     /// statements.
-    fn lower_with(self, l: &mut Lowerer<'_>) -> FnBlock {
-        l.with_scope(|l| FnBlock {
-            stmts: self
-                .statements()
-                .map(|stmt| l.lower_fn_stmt(stmt))
-                .collect(),
+    fn lower_with(self, l: &mut Lowerer<'_>) -> StmtBlock {
+        l.with_scope(|l| StmtBlock {
+            stmts: self.statements().map(|stmt| l.lower_stmt(stmt)).collect(),
         })
     }
 }
@@ -46,7 +43,7 @@ impl<'t> Lowerer<'_> {
     /// a statement, reported once, unless it is in error already.
     fn lower_block_lines(&mut self, block: ast::BlockExpr<'t>) -> Expr {
         let last = block.last_line();
-        let mut lines: Vec<ast::FnStmt<'t>> = block.statements().collect();
+        let mut lines: Vec<ast::Stmt<'t>> = block.statements().collect();
         if let ast::LastLine::Stmt(stmt) = last {
             assert_eq!(
                 lines.pop(),
@@ -54,16 +51,16 @@ impl<'t> Lowerer<'_> {
                 "the last line is the last statement"
             );
         }
-        let mut stmts: Vec<FnStmtId> = lines
+        let mut stmts: Vec<StmtId> = lines
             .into_iter()
-            .map(|line| self.lower_fn_stmt(line))
+            .map(|line| self.lower_stmt(line))
             .collect();
         let tail = match last {
-            ast::LastLine::Stmt(ast::FnStmt::Expr(line)) if gives_value(line) => {
+            ast::LastLine::Stmt(ast::Stmt::Expr(line)) if gives_value(line) => {
                 self.lower_expr(line.expr())
             }
             ast::LastLine::Stmt(stmt) => {
-                let id = self.lower_fn_stmt(stmt);
+                let id = self.lower_stmt(stmt);
                 stmts.push(id);
                 let error = self.block_without_value(stmt, id);
                 self.alloc_expr(Expr::Err(error), block.syntax())
@@ -88,19 +85,19 @@ impl<'t> Lowerer<'_> {
     /// The error for a block whose last line, `stmt`, lowered to `id`, is a statement, which
     /// gives no value: the line's own error if it is in error, as the value may be what it
     /// lost, else one reported over it.
-    fn block_without_value(&mut self, stmt: ast::FnStmt<'t>, id: FnStmtId) -> ErrorEmitted {
+    fn block_without_value(&mut self, stmt: ast::Stmt<'t>, id: StmtId) -> ErrorEmitted {
         if let Some(cause) = stmt.syntax().first_error() {
             return cause.emitted();
         }
-        match &self.body().fn_stmts[id] {
-            FnStmt::Jump(Err(error)) => *error,
-            FnStmt::Let { .. }
-            | FnStmt::Assign { .. }
-            | FnStmt::If { .. }
-            | FnStmt::For { .. }
-            | FnStmt::While { .. }
-            | FnStmt::Jump(Ok(_))
-            | FnStmt::Expr(_) => self.report(
+        match &self.body().stmts[id] {
+            Stmt::Jump(Err(error)) => *error,
+            Stmt::Let { .. }
+            | Stmt::Assign { .. }
+            | Stmt::If { .. }
+            | Stmt::For { .. }
+            | Stmt::While { .. }
+            | Stmt::Jump(Ok(_))
+            | Stmt::Expr(_) => self.report(
                 LowerErrorKind::BlockWithoutValue,
                 stmt.syntax().first_line(),
                 None,
@@ -108,42 +105,42 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_fn_stmt(&mut self, stmt: ast::FnStmt<'t>) -> FnStmtId {
+    fn lower_stmt(&mut self, stmt: ast::Stmt<'t>) -> StmtId {
         self.nested(|l| {
             let lowered = match stmt {
-                ast::FnStmt::Let(stmt) => {
+                ast::Stmt::Let(stmt) => {
                     let (binding, value) = l.lower_let_parts(stmt);
-                    FnStmt::Let { binding, value }
+                    Stmt::Let { binding, value }
                 }
-                ast::FnStmt::Assign(stmt) => {
+                ast::Stmt::Assign(stmt) => {
                     let (place, value) =
                         l.lower_assign_parts(Required::Present(stmt.target()), stmt.value());
-                    FnStmt::Assign { place, value }
+                    Stmt::Assign { place, value }
                 }
-                ast::FnStmt::For(stmt) => l.lower_fn_for(stmt),
-                ast::FnStmt::While(stmt) => FnStmt::While {
+                ast::Stmt::For(stmt) => l.lower_for_stmt(stmt),
+                ast::Stmt::While(stmt) => Stmt::While {
                     condition: l.lower_required_expr(stmt.condition()),
                     block: l.lower_loop_block(stmt.syntax(), stmt.block()),
                 },
-                ast::FnStmt::Break(stmt) => {
-                    FnStmt::Jump(l.lower_jump_target(stmt.syntax(), Jump::Break))
+                ast::Stmt::Break(stmt) => {
+                    Stmt::Jump(l.lower_jump_target(stmt.syntax(), Jump::Break))
                 }
-                ast::FnStmt::Continue(stmt) => {
-                    FnStmt::Jump(l.lower_jump_target(stmt.syntax(), Jump::Continue))
+                ast::Stmt::Continue(stmt) => {
+                    Stmt::Jump(l.lower_jump_target(stmt.syntax(), Jump::Continue))
                 }
-                ast::FnStmt::Expr(line) => l.lower_expr_line(line),
+                ast::Stmt::Expr(line) => l.lower_expr_line(line),
             };
-            l.alloc_fn_stmt(lowered, stmt.syntax())
+            l.alloc_stmt(lowered, stmt.syntax())
         })
     }
 
-    fn lower_fn_for(&mut self, stmt: ast::FnForStmt<'t>) -> FnStmt {
+    fn lower_for_stmt(&mut self, stmt: ast::FnForStmt<'t>) -> Stmt {
         let ForParts {
             binding,
             iterable,
             block,
         } = self.lower_for_parts(stmt.syntax(), stmt.name(), stmt.iterable(), stmt.block());
-        FnStmt::For {
+        Stmt::For {
             binding,
             iterable,
             block,
@@ -152,18 +149,18 @@ impl<'t> Lowerer<'_> {
 
     /// A line that is an expression, not the last of its block: an indented `if` is an `if`
     /// statement, and any other expression's value is dropped.
-    fn lower_expr_line(&mut self, line: ast::ExprLine<'t>) -> FnStmt {
+    fn lower_expr_line(&mut self, line: ast::ExprLine<'t>) -> Stmt {
         let expr = line.expr();
         if let ast::Expr::IfBlock(stmt) = expr {
-            self.lower_fn_if(stmt)
+            self.lower_if_stmt(stmt)
         } else {
-            FnStmt::Expr(self.lower_expr(expr))
+            Stmt::Expr(self.lower_expr(expr))
         }
     }
 
     /// An indented `if` as a statement: its branches' values are dropped, and it may have no
     /// `else`.
-    fn lower_fn_if(&mut self, stmt: ast::IfBlockExpr<'t>) -> FnStmt {
+    fn lower_if_stmt(&mut self, stmt: ast::IfBlockExpr<'t>) -> Stmt {
         let elifs = stmt
             .elif_blocks()
             .map(|elif| (elif.condition(), elif.block()));
@@ -173,7 +170,7 @@ impl<'t> Lowerer<'_> {
             branches,
             else_block,
         } = self.lower_if_parts(branches, else_block);
-        FnStmt::If {
+        Stmt::If {
             branches,
             else_block,
         }
@@ -278,14 +275,14 @@ fn gives_value(line: ast::ExprLine<'_>) -> bool {
         .any(|block| match block {
             Required::Missing(_) => true,
             Required::Present(block) => match block.last_line() {
-                ast::LastLine::Stmt(ast::FnStmt::Expr(line)) => gives_value(line),
+                ast::LastLine::Stmt(ast::Stmt::Expr(line)) => gives_value(line),
                 ast::LastLine::Stmt(
-                    ast::FnStmt::Let(_)
-                    | ast::FnStmt::Assign(_)
-                    | ast::FnStmt::For(_)
-                    | ast::FnStmt::While(_)
-                    | ast::FnStmt::Break(_)
-                    | ast::FnStmt::Continue(_),
+                    ast::Stmt::Let(_)
+                    | ast::Stmt::Assign(_)
+                    | ast::Stmt::For(_)
+                    | ast::Stmt::While(_)
+                    | ast::Stmt::Break(_)
+                    | ast::Stmt::Continue(_),
                 ) => false,
                 ast::LastLine::Error(_) | ast::LastLine::Cut(_) => true,
             },

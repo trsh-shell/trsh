@@ -2,9 +2,7 @@ use std::pin::Pin;
 use std::rc::Rc;
 
 use indexmap::IndexMap;
-use trsh_hir::{
-    BinaryOp, Expr, ExprId, FnStmtId, Literal, LogicOp, MapEntry, StringPart, ValueRes,
-};
+use trsh_hir::{BinaryOp, Expr, ExprId, Literal, LogicOp, MapEntry, StmtId, StringPart, ValueRes};
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
@@ -98,11 +96,11 @@ impl<'hir> Interp<'hir> {
     async fn eval_block(
         &self,
         cx: BodyCx<'_, 'hir>,
-        stmts: &'hir [FnStmtId],
+        stmts: &'hir [StmtId],
         tail: ExprId,
         io: &mut Io<'_>,
     ) -> Result<Value, RuntimeError> {
-        match Box::pin(self.exec_fn_stmts(cx, stmts, io)).await? {
+        match Box::pin(self.exec_stmts(cx, stmts, io)).await? {
             Flow::Next => self.eval_expr(cx, tail, io).await,
             Flow::Jump(_) | Flow::Return(_) => {
                 panic!("a jump in a block that gives a value is inside a loop in it")

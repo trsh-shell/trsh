@@ -28,10 +28,10 @@ mod call;
 mod command;
 mod def;
 mod expr;
-mod fn_stmt;
 mod invocation;
 mod scope;
 mod source;
+mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};
@@ -46,12 +46,12 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File, FnStmt,
-    Invocation, Namespace, Place,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File,
+    Invocation, Namespace, Place, Stmt,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
-    LowerErrorIdx, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId,
+    LowerErrorIdx, PlaceId, StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -212,7 +212,7 @@ impl SlotKind {
 #[derive(Default)]
 struct OpenBody {
     commands: IndexVec<CommandId, Command>,
-    fn_stmts: IndexVec<FnStmtId, FnStmt>,
+    stmts: IndexVec<StmtId, Stmt>,
     exprs: IndexVec<ExprId, Expr>,
     invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
@@ -385,9 +385,9 @@ impl<'t, 'p> Lowerer<'p> {
         alloc(&mut body.commands, &mut body.map.commands, command, from)
     }
 
-    fn alloc_fn_stmt<'a>(&mut self, stmt: FnStmt, from: impl Into<SyntaxElement<'a>>) -> FnStmtId {
+    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
         let body = self.body();
-        alloc(&mut body.fn_stmts, &mut body.map.fn_stmts, stmt, from)
+        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -566,7 +566,7 @@ impl OpenBody {
         let body = Body {
             kind,
             commands: self.commands,
-            fn_stmts: self.fn_stmts,
+            stmts: self.stmts,
             exprs: self.exprs,
             invocations: self.invocations,
             args: self.args,

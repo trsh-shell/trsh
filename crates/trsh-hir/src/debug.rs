@@ -22,12 +22,12 @@ use ustr::Ustr;
 use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnBlock, FnCode, FnStmt,
-    Head, HeadTarget, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
-    SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
+    CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget,
+    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId,
 };
 use crate::visit::{Cx, Visit, Visitor};
 
@@ -153,15 +153,15 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
     }
 
     /// A statement in a `fn`, on one line, as part of its block's.
-    fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> Flow {
-        match &cx.body().fn_stmts[id] {
-            FnStmt::Let { binding, value } => self.let_command(cx, *binding, *value),
-            FnStmt::Assign { place, value } => self.assign_stmt(cx, *place, *value),
-            FnStmt::If {
+    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> Flow {
+        match &cx.body().stmts[id] {
+            Stmt::Let { binding, value } => self.let_command(cx, *binding, *value),
+            Stmt::Assign { place, value } => self.assign_stmt(cx, *place, *value),
+            Stmt::If {
                 branches,
                 else_block,
             } => self.fn_if(cx, branches, else_block.as_ref()),
-            FnStmt::For {
+            Stmt::For {
                 binding,
                 iterable,
                 block,
@@ -171,17 +171,17 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
                 out!(self, " in ");
                 self.visit_expr(cx, *iterable)?;
                 out!(self, " ");
-                self.fn_block(cx, block)
+                self.stmt_block(cx, block)
             }
-            FnStmt::While { condition, block } => {
+            Stmt::While { condition, block } => {
                 out!(self, "while ");
                 self.visit_expr(cx, *condition)?;
                 out!(self, " ");
-                self.fn_block(cx, block)
+                self.stmt_block(cx, block)
             }
-            FnStmt::Jump(Ok(jump)) => self.write(format_args!("{}", jump.keyword())),
-            FnStmt::Jump(Err(error)) => self.visit_error(cx, *error),
-            FnStmt::Expr(expr) => self.visit_expr(cx, *expr),
+            Stmt::Jump(Ok(jump)) => self.write(format_args!("{}", jump.keyword())),
+            Stmt::Jump(Err(error)) => self.visit_error(cx, *error),
+            Stmt::Expr(expr) => self.visit_expr(cx, *expr),
         }
     }
 
@@ -832,10 +832,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     }
 
     /// `{ let a = …; set b = …; tail }`, on one line.
-    fn block_expr(&mut self, cx: Cx<'hir>, stmts: &'hir [FnStmtId], tail: ExprId) -> Flow {
+    fn block_expr(&mut self, cx: Cx<'hir>, stmts: &'hir [StmtId], tail: ExprId) -> Flow {
         out!(self, "{{ ");
         for &stmt in stmts {
-            self.visit_fn_stmt(cx, stmt)?;
+            self.visit_stmt(cx, stmt)?;
             out!(self, "; ");
         }
         self.visit_expr(cx, tail)?;
@@ -843,7 +843,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     }
 
     /// A block in a `fn` that gives no value, `{ a; b }`, on one line.
-    fn fn_block(&mut self, cx: Cx<'hir>, block: &'hir Result<FnBlock, ErrorEmitted>) -> Flow {
+    fn stmt_block(&mut self, cx: Cx<'hir>, block: &'hir Result<StmtBlock, ErrorEmitted>) -> Flow {
         let block = match block {
             Ok(block) => block,
             Err(error) => return self.visit_error(cx, *error),
@@ -852,9 +852,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             return self.write(format_args!("{{ }}"));
         }
         out!(self, "{{ ");
-        self.separated(block.stmts.iter(), "; ", |v, &stmt| {
-            v.visit_fn_stmt(cx, stmt)
-        })?;
+        self.separated(block.stmts.iter(), "; ", |v, &stmt| v.visit_stmt(cx, stmt))?;
         self.write(format_args!(" }}"))
     }
 
@@ -862,20 +860,20 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn fn_if(
         &mut self,
         cx: Cx<'hir>,
-        branches: &'hir [Branch<FnBlock>],
-        else_block: Option<&'hir Result<FnBlock, ErrorEmitted>>,
+        branches: &'hir [Branch<StmtBlock>],
+        else_block: Option<&'hir Result<StmtBlock, ErrorEmitted>>,
     ) -> Flow {
         for (index, branch) in branches.iter().enumerate() {
             let keyword = if index == 0 { "if" } else { " elif" };
             out!(self, "{keyword} ");
             self.visit_expr(cx, branch.condition)?;
             out!(self, " ");
-            self.fn_block(cx, &branch.block)?;
+            self.stmt_block(cx, &branch.block)?;
         }
         match else_block {
             Some(block) => {
                 out!(self, " else ");
-                self.fn_block(cx, block)
+                self.stmt_block(cx, block)
             }
             None => ControlFlow::Continue(()),
         }

@@ -6,7 +6,7 @@ use index_vec::IndexVec;
 use trsh_syntax::SyntaxPtr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, ExprId, FnStmtId, InvocationId, LocalDefId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, ExprId, InvocationId, LocalDefId, PlaceId, StmtId,
 };
 
 /// For each id of a script's HIR, the node or token it was lowered from.
@@ -24,7 +24,7 @@ pub struct SourceMap {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BodySourceMap {
     pub commands: IndexVec<CommandId, SyntaxPtr>,
-    pub fn_stmts: IndexVec<FnStmtId, SyntaxPtr>,
+    pub stmts: IndexVec<StmtId, SyntaxPtr>,
     /// An expression's node, or for a `$name` in a word or string, its `Var` token.
     pub exprs: IndexVec<ExprId, SyntaxPtr>,
     /// The operator token of each prefix and binary expression.

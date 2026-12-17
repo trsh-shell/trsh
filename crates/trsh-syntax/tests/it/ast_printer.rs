@@ -119,7 +119,7 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.command(view(node)),
             NodeKind::FnForStmt | NodeKind::FnWhileStmt | NodeKind::AssignStmt => {
-                self.fn_stmt(view(node));
+                self.stmt(view(node));
             }
             NodeKind::ExprLine => self.expr_line(view(node)),
             NodeKind::ElifBlock => self.elif_block(view(node)),
@@ -740,29 +740,29 @@ impl<'t> Printer<'t> {
 
     fn block_expr(&mut self, block: ast::BlockExpr<'t>) {
         self.node(block, "BlockExpr", |p| {
-            p.many("statements", block.statements(), Self::fn_stmt);
+            p.many("statements", block.statements(), Self::stmt);
         });
     }
 
-    fn fn_stmt(&mut self, stmt: ast::FnStmt<'t>) {
+    fn stmt(&mut self, stmt: ast::Stmt<'t>) {
         match stmt {
-            ast::FnStmt::Let(stmt) => self.command(ast::Command::Let(stmt)),
-            ast::FnStmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
+            ast::Stmt::Let(stmt) => self.command(ast::Command::Let(stmt)),
+            ast::Stmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
                 p.part("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::FnStmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {
+            ast::Stmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
-            ast::FnStmt::While(stmt) => self.node(stmt, "FnWhileStmt", |p| {
+            ast::Stmt::While(stmt) => self.node(stmt, "FnWhileStmt", |p| {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
-            ast::FnStmt::Break(stmt) => self.command(ast::Command::Break(stmt)),
-            ast::FnStmt::Continue(stmt) => self.command(ast::Command::Continue(stmt)),
-            ast::FnStmt::Expr(line) => self.expr_line(line),
+            ast::Stmt::Break(stmt) => self.command(ast::Command::Break(stmt)),
+            ast::Stmt::Continue(stmt) => self.command(ast::Command::Continue(stmt)),
+            ast::Stmt::Expr(line) => self.expr_line(line),
         }
     }
 

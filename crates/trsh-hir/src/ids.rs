@@ -21,8 +21,8 @@ ids! {
     BodyId,
     /// A command's place in its [`Body::commands`](crate::Body::commands).
     CommandId,
-    /// A `fn`'s statement's place in its [`Body::fn_stmts`](crate::Body::fn_stmts).
-    FnStmtId,
+    /// A `fn`'s statement's place in its [`Body::stmts`](crate::Body::stmts).
+    StmtId,
     /// An expression's place in its [`Body::exprs`](crate::Body::exprs).
     ExprId,
     /// An invocation's place in its [`Body::invocations`](crate::Body::invocations).

@@ -411,11 +411,11 @@ ast! {
     /// An indented block in a `fn`, a scope: its statements and expression lines. Its value is
     /// its last line's, which must be an expression.
     struct BlockExpr {
-        statements: Many<FnStmt>,
+        statements: Many<Stmt>,
     }
 
     /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
-    enum FnStmt {
+    enum Stmt {
         Let(LetCommand),
         Assign(AssignStmt),
         For(FnForStmt),

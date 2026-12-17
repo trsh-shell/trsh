@@ -276,7 +276,7 @@ impl<'t> Lowerer<'_> {
         if kind.abi().is_some() {
             let body = &self.bodies[body];
             assert!(
-                body.commands.is_empty() && body.fn_stmts.is_empty(),
+                body.commands.is_empty() && body.stmts.is_empty(),
                 "an `extern`'s body has no statements"
             );
         }

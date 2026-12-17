@@ -9,8 +9,8 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
-    ParamIdx, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx,
+    PlaceId, StmtId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -192,7 +192,7 @@ pub enum BodyKind {
 pub struct Body {
     pub kind: BodyKind,
     pub commands: IndexVec<CommandId, Command>,
-    pub fn_stmts: IndexVec<FnStmtId, FnStmt>,
+    pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
@@ -270,13 +270,13 @@ pub struct Branch<B> {
 /// The statements of a block in a `fn` that gives no value: a branch of an `if` statement,
 /// or a loop's block.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FnBlock {
-    pub stmts: Box<[FnStmtId]>,
+pub struct StmtBlock {
+    pub stmts: Box<[StmtId]>,
 }
 
 /// A statement in a `fn`. It changes only the `fn`'s own variables.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FnStmt {
+pub enum Stmt {
     Let {
         binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,
@@ -288,17 +288,17 @@ pub enum FnStmt {
     },
     /// `if`, then `elif`s: one branch each, in order. Its value, if it has one, is dropped.
     If {
-        branches: Box<[Branch<FnBlock>]>,
-        else_block: Option<Result<FnBlock, ErrorEmitted>>,
+        branches: Box<[Branch<StmtBlock>]>,
+        else_block: Option<Result<StmtBlock, ErrorEmitted>>,
     },
     For {
         binding: Result<BindingId, ErrorEmitted>,
         iterable: ExprId,
-        block: Result<FnBlock, ErrorEmitted>,
+        block: Result<StmtBlock, ErrorEmitted>,
     },
     While {
         condition: ExprId,
-        block: Result<FnBlock, ErrorEmitted>,
+        block: Result<StmtBlock, ErrorEmitted>,
     },
     /// `break` or `continue`, which jumps in the innermost `for` or `while` loop around it.
     Jump(Result<Jump, ErrorEmitted>),
@@ -540,7 +540,7 @@ pub enum Expr {
     /// An indented block in a `fn`: its statements, each `let` in scope in the lines after it,
     /// then the tail, its last line, whose value the block gives.
     Block {
-        stmts: Box<[FnStmtId]>,
+        stmts: Box<[StmtId]>,
         tail: ExprId,
     },
     Prefix {

@@ -3,8 +3,8 @@ use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    BindingId, Block, Branch, Command, CommandId, ExprId, FnBlock, FnStmt, FnStmtId, Jump, Place,
-    PlaceId, PlaceRoot,
+    BindingId, Block, Branch, Command, CommandId, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt,
+    StmtBlock, StmtId,
 };
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
@@ -50,14 +50,14 @@ impl<'hir> RunBlock<'hir> for Block {
     }
 }
 
-impl<'hir> RunBlock<'hir> for FnBlock {
+impl<'hir> RunBlock<'hir> for StmtBlock {
     fn run<'a>(
         &'hir self,
         interp: &'a Interp<'hir>,
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
     ) -> BlockFuture<'a> {
-        Box::pin(interp.exec_fn_stmts(cx, &self.stmts, io))
+        Box::pin(interp.exec_stmts(cx, &self.stmts, io))
     }
 }
 
@@ -132,14 +132,14 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Runs `stmts`, statements of a `fn`, in order, up to a jump.
-    pub(crate) async fn exec_fn_stmts(
+    pub(crate) async fn exec_stmts(
         &self,
         cx: BodyCx<'_, 'hir>,
-        stmts: &'hir [FnStmtId],
+        stmts: &'hir [StmtId],
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
         for &stmt in stmts {
-            match self.exec_fn_stmt(cx, stmt, io).await? {
+            match self.exec_stmt(cx, stmt, io).await? {
                 Flow::Next => {}
                 flow @ Flow::Jump(_) => return Ok(flow),
                 Flow::Return(_) => panic!("a `fn` has no `return`"),
@@ -148,28 +148,28 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
-    async fn exec_fn_stmt(
+    async fn exec_stmt(
         &self,
         cx: BodyCx<'_, 'hir>,
-        stmt: FnStmtId,
+        stmt: StmtId,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        match &cx.body.fn_stmts[stmt] {
-            FnStmt::Let { binding, value } => {
+        match &cx.body.stmts[stmt] {
+            Stmt::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            FnStmt::Assign { place, value } => {
+            Stmt::Assign { place, value } => {
                 self.exec_set(cx, *valid(place.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            FnStmt::If {
+            Stmt::If {
                 branches,
                 else_block,
             } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
-            FnStmt::For {
+            Stmt::For {
                 binding,
                 iterable,
                 block,
@@ -178,12 +178,12 @@ impl<'hir> Interp<'hir> {
                 self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
                     .await
             }
-            FnStmt::While { condition, block } => {
+            Stmt::While { condition, block } => {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            FnStmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
-            FnStmt::Expr(expr) => {
+            Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            Stmt::Expr(expr) => {
                 self.eval_expr(cx, *expr, io).await?;
                 Ok(Flow::Next)
             }

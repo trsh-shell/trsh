@@ -24,8 +24,8 @@
 //! cmd            = 'cmd' cmd_name signature Newline block
 //! cmd_name       = SigName WordEnd
 //! fn             = 'fn' name param_list ('=' expr Newline | Newline block_expr)
-//! block_expr     = ExprIndent fn_stmt* Dedent | CutBlock   (in expression world)
-//! fn_stmt        = let | assign | fn_for | fn_while | break | continue | expr_line
+//! block_expr     = ExprIndent stmt* Dedent | CutBlock   (in expression world)
+//! stmt        = let | assign | fn_for | fn_while | break | continue | expr_line
 //! assign         = expr '=' expr Newline            (an expr_line whose expression `=` follows)
 //! fn_for         = 'for' name 'in' expr Newline block_expr
 //! fn_while       = 'while' expr Newline block_expr

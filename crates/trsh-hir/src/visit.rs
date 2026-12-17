@@ -20,12 +20,12 @@ use ustr::Ustr;
 
 use crate::hir::{
     Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnBlock, FnCode, FnStmt, Head,
-    HeadTarget, Invocation, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect,
-    RedirectOp, SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
+    Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget, Invocation,
+    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FnStmtId, InvocationId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, InvocationId, PlaceId, StmtId,
 };
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
@@ -81,8 +81,8 @@ pub trait Visitor<'hir>: Sized {
         walk_command(self, cx, id)
     }
 
-    fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> ControlFlow<Self::Break> {
-        walk_fn_stmt(self, cx, id)
+    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<Self::Break> {
+        walk_stmt(self, cx, id)
     }
 
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<Self::Break> {
@@ -178,12 +178,12 @@ pub fn walk_command<'hir, V: Visitor<'hir>>(
     cx.body.commands[id].visit_with(cx, v)
 }
 
-pub fn walk_fn_stmt<'hir, V: Visitor<'hir>>(
+pub fn walk_stmt<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: FnStmtId,
+    id: StmtId,
 ) -> ControlFlow<V::Break> {
-    cx.body.fn_stmts[id].visit_with(cx, v)
+    cx.body.stmts[id].visit_with(cx, v)
 }
 
 pub fn walk_expr<'hir, V: Visitor<'hir>>(
@@ -274,7 +274,7 @@ macro_rules! visit_id {
 
 visit_id! {
     CommandId => visit_command,
-    FnStmtId => visit_fn_stmt,
+    StmtId => visit_stmt,
     ExprId => visit_expr,
     InvocationId => visit_invocation,
     ArgId => visit_arg,
@@ -385,32 +385,32 @@ impl<'hir> Visit<'hir> for Block {
     }
 }
 
-impl<'hir> Visit<'hir> for FnBlock {
+impl<'hir> Visit<'hir> for StmtBlock {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let FnBlock { stmts } = self;
+        let StmtBlock { stmts } = self;
         stmts.visit_with(cx, v)
     }
 }
 
-impl<'hir> Visit<'hir> for FnStmt {
+impl<'hir> Visit<'hir> for Stmt {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            FnStmt::Let { binding, value } => {
+            Stmt::Let { binding, value } => {
                 binding.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            FnStmt::Assign { place, value } => {
+            Stmt::Assign { place, value } => {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            FnStmt::If {
+            Stmt::If {
                 branches,
                 else_block,
             } => {
                 branches.visit_with(cx, v)?;
                 else_block.visit_with(cx, v)
             }
-            FnStmt::For {
+            Stmt::For {
                 binding,
                 iterable,
                 block,
@@ -419,13 +419,13 @@ impl<'hir> Visit<'hir> for FnStmt {
                 iterable.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            FnStmt::While { condition, block } => {
+            Stmt::While { condition, block } => {
                 condition.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            FnStmt::Jump(Err(error)) => v.visit_error(cx, *error),
-            FnStmt::Jump(Ok(_)) => ControlFlow::Continue(()),
-            FnStmt::Expr(expr) => expr.visit_with(cx, v),
+            Stmt::Jump(Err(error)) => v.visit_error(cx, *error),
+            Stmt::Jump(Ok(_)) => ControlFlow::Continue(()),
+            Stmt::Expr(expr) => expr.visit_with(cx, v),
         }
     }
 }

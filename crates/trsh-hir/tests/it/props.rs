@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    Arg, BinaryOp, Body, BodySourceMap, CallArg, Command, Expr, ExprId, FnStmt, Lowered, Place,
+    Arg, BinaryOp, Body, BodySourceMap, CallArg, Command, Expr, ExprId, Lowered, Place, Stmt,
 };
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
@@ -36,14 +36,14 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
     assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
 }
 
-fn fn_stmt_kinds(stmt: &FnStmt) -> &'static [NodeKind] {
+fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
     match stmt {
-        FnStmt::Let { .. } => &[NodeKind::LetCommand],
-        FnStmt::Assign { .. } => &[NodeKind::AssignStmt],
-        FnStmt::If { .. } | FnStmt::Expr(_) => &[NodeKind::ExprLine],
-        FnStmt::For { .. } => &[NodeKind::FnForStmt],
-        FnStmt::While { .. } => &[NodeKind::FnWhileStmt],
-        FnStmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
+        Stmt::Let { .. } => &[NodeKind::LetCommand],
+        Stmt::Assign { .. } => &[NodeKind::AssignStmt],
+        Stmt::If { .. } | Stmt::Expr(_) => &[NodeKind::ExprLine],
+        Stmt::For { .. } => &[NodeKind::FnForStmt],
+        Stmt::While { .. } => &[NodeKind::FnWhileStmt],
+        Stmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
     }
 }
 
@@ -177,7 +177,7 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 /// Each entry of `body` points to an element of a kind it can be lowered from.
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.commands.len(), map.commands.len());
-    assert_eq!(body.fn_stmts.len(), map.fn_stmts.len());
+    assert_eq!(body.stmts.len(), map.stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.invocations.len(), map.invocations.len());
     assert_eq!(body.args.len(), map.args.len());
@@ -185,12 +185,12 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     for (command, &ptr) in body.commands.iter().zip(&map.commands) {
         check_ptr(src, tree, ptr, &nodes(command_kinds(command)), "a command");
     }
-    for (stmt, &ptr) in body.fn_stmts.iter().zip(&map.fn_stmts) {
+    for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
         check_ptr(
             src,
             tree,
             ptr,
-            &nodes(fn_stmt_kinds(stmt)),
+            &nodes(stmt_kinds(stmt)),
             "a `fn`'s statement",
         );
     }

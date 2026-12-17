@@ -7,9 +7,9 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, FnStmtId, InvocationId, Lowered,
-    PlaceId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
-    walk_fn_stmt, walk_invocation, walk_place,
+    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, InvocationId, Lowered, PlaceId,
+    StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    walk_invocation, walk_place, walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
@@ -20,7 +20,7 @@ use crate::common::{load, lower};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     Command(CommandId),
-    FnStmt(FnStmtId),
+    Stmt(StmtId),
     Expr(ExprId),
     Invocation(InvocationId),
     Arg(ArgId),
@@ -87,8 +87,8 @@ impl<'hir> Visitor<'hir> for Recorder {
         self.node(cx, Node::Command(id), |v| walk_command(v, cx, id))
     }
 
-    fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> ControlFlow<!> {
-        self.node(cx, Node::FnStmt(id), |v| walk_fn_stmt(v, cx, id))
+    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<!> {
+        self.node(cx, Node::Stmt(id), |v| walk_stmt(v, cx, id))
     }
 
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<!> {
@@ -149,7 +149,7 @@ fn every_node(file: &File) -> Vec<(BodyId, Node)> {
                 .indices()
                 .map(|command| (id, Node::Command(command))),
         );
-        nodes.extend(body.fn_stmts.indices().map(|stmt| (id, Node::FnStmt(stmt))));
+        nodes.extend(body.stmts.indices().map(|stmt| (id, Node::Stmt(stmt))));
         nodes.extend(body.exprs.indices().map(|expr| (id, Node::Expr(expr))));
         nodes.extend(
             body.invocations
@@ -242,7 +242,7 @@ fn a_walk_visits_in_source_order() {
           Expr(0)
         body 0
           Expr(3)
-            FnStmt(0)
+            Stmt(0)
               binding 3
               Expr(1)
                 binding 2
