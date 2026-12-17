@@ -8,13 +8,13 @@
 mod api;
 mod ast;
 mod ast_printer;
-mod commands;
 mod common;
 mod defs;
 mod docs;
 mod errors;
 mod exprs;
 mod externs;
+mod invocations;
 mod props;
 mod slices;
 mod sources;

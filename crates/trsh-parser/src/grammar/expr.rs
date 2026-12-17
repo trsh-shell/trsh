@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
 use super::stmt::RESERVED;
-use super::{ListStep, comma_list, command, name, separator, var_in_expression};
+use super::{ListStep, comma_list, invocation, name, separator, var_in_expression};
 use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind, Reserved};
@@ -601,11 +601,11 @@ fn atom(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     } else if p.at(TokenKind::Var) {
         var_ref(p)
     } else if p.at(TokenKind::DoubleQuote) {
-        command::dq_string(p)
+        invocation::dq_string(p)
     } else if p.at(TokenKind::SingleQuote) {
-        command::sq_string(p)
+        invocation::sq_string(p)
     } else if p.at(TokenKind::DollarParen) {
-        command::command_subst(p)
+        invocation::command_subst(p)
     } else {
         bracket_or_keyword(p, stop)
     }
@@ -772,9 +772,9 @@ fn map_key(p: &mut Parser) {
     }
     let m = p.start();
     if p.at(TokenKind::DoubleQuote) {
-        command::dq_string(p);
+        invocation::dq_string(p);
     } else if p.at(TokenKind::SingleQuote) {
-        command::sq_string(p);
+        invocation::sq_string(p);
     } else {
         p.bump();
     }

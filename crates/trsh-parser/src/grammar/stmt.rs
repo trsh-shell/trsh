@@ -1,7 +1,7 @@
 use trsh_lexer::{StmtKeyword, TokenKind};
 
 use super::{
-    Body, Outcome, Stmt, block, block_after_header, command, def, expr, name, simple_stmt_end,
+    Body, Outcome, Stmt, block, block_after_header, def, expr, invocation, name, simple_stmt_end,
 };
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
@@ -308,7 +308,7 @@ enum Unkeyworded {
 }
 
 fn unkeyworded(p: &Parser) -> Unkeyworded {
-    if p.at_set(command::COMMAND_START) {
+    if p.at_set(invocation::COMMAND_START) {
         Unkeyworded::Run
     } else if p.at(TokenKind::Ident) {
         Unkeyworded::Expr
@@ -343,7 +343,7 @@ fn set_stmt(p: &mut Parser) -> Stmt {
 fn source_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
-    command::source_path(p);
+    invocation::source_path(p);
     simple_stmt_end(p, m, NodeKind::SourceStmt)
 }
 
@@ -356,7 +356,7 @@ fn expr_stmt(p: &mut Parser) -> Stmt {
 
 fn run_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
-    command::fallback_chain(p);
+    invocation::fallback_chain(p);
     simple_stmt_end(p, m, NodeKind::RunStmt)
 }
 

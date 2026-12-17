@@ -1,6 +1,6 @@
 use trsh_lexer::TokenKind;
 
-use super::command::{self, WORD_PART};
+use super::invocation::{self, WORD_PART};
 use super::{
     Body, LineEnd, Outcome, Stmt, block, block_after_header, comma_list, expr, line_end, name,
 };
@@ -81,9 +81,9 @@ pub(super) fn extern_decl(p: &mut Parser) -> Stmt {
 /// An `extern`'s ABI, a string, if there is one.
 fn abi(p: &mut Parser) -> Option<CompletedMarker> {
     if p.at(TokenKind::DoubleQuote) {
-        Some(command::dq_string(p))
+        Some(invocation::dq_string(p))
     } else if p.at(TokenKind::SingleQuote) {
-        Some(command::sq_string(p))
+        Some(invocation::sq_string(p))
     } else {
         None
     }
@@ -225,7 +225,7 @@ fn flag_names(p: &mut Parser) {
 /// the empty string.
 fn default_value(p: &mut Parser) {
     if p.at_set(WORD_PART) {
-        command::parts(p);
+        invocation::parts(p);
     }
 }
 

@@ -155,9 +155,9 @@
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.
 
-mod command;
 mod def;
 mod expr;
+mod invocation;
 mod stmt;
 
 use trsh_lexer::{LexErrorId, TokenKind};
