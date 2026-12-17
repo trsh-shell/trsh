@@ -746,7 +746,7 @@ fn deep_command_subst() -> String {
 }
 
 #[test]
-fn a_command_subst_past_the_budget_is_missing_its_command_line() {
+fn a_command_subst_past_the_budget_is_missing_its_fallback_chain() {
     let src = deep_command_subst();
     check_all(&src);
     let tree = common::parse(&src);

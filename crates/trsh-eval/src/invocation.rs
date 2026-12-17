@@ -20,7 +20,7 @@ impl<'hir> Interp<'hir> {
             todo!("`||` between pipelines");
         };
         let [invocation] = &*pipeline.invocations else {
-            todo!("a pipeline of more than one command");
+            todo!("a pipeline of more than one invocation");
         };
         self.run_invocation(cx, *invocation, io).await
     }
@@ -38,7 +38,7 @@ impl<'hir> Interp<'hir> {
             redirects,
         } = &cx.body.invocations[id];
         if !env_assigns.is_empty() {
-            todo!("`NAME=value` before a command");
+            todo!("`NAME=value` before an invocation");
         }
         if !redirects.is_empty() {
             todo!("a redirect");
@@ -47,7 +47,7 @@ impl<'hir> Interp<'hir> {
             HeadTarget::Named(CommandRes::Def(def)) => def,
             HeadTarget::Named(CommandRes::External(_)) => todo!("an external program"),
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
-            HeadTarget::Dynamic => todo!("a command whose head is known only when it runs"),
+            HeadTarget::Dynamic => todo!("an invocation whose head is known only when it runs"),
         };
         let words = self.eval_args(cx, args, io).await?;
         match self.code(def) {

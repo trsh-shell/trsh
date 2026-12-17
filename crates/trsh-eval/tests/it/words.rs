@@ -200,7 +200,7 @@ fn a_value_inside_a_longer_word_formats_as_text() {
 }
 
 #[test]
-fn a_failed_write_is_an_error_at_the_command() {
+fn a_failed_write_is_an_error_at_the_invocation() {
     let src = in_main("echo hi\n");
     let (mut stdout, reader) = duplex(64);
     drop(reader);

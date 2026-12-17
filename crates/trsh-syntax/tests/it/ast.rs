@@ -1451,7 +1451,7 @@ fn var_ref_is_reported_in_an_expression() {
 }
 
 #[test]
-fn command_without_head() {
+fn invocation_without_head() {
     check(
         "> out\n",
         &expect![[r#"
@@ -1474,7 +1474,7 @@ fn command_without_head() {
 }
 
 #[test]
-fn env_without_command() {
+fn env_without_head() {
     check(
         "A=1\n",
         &expect![[r#"
@@ -1603,7 +1603,7 @@ fn args_of_every_kind() {
 }
 
 #[test]
-fn subst_without_command() {
+fn subst_without_invocation() {
     check(
         "let x = $()\n",
         &expect![[r#"

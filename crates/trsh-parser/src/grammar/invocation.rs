@@ -47,7 +47,7 @@ const EXPANSION: TokenSet = TokenSet::new(&[
 ]);
 
 /// The tokens that start a command.
-pub(super) const COMMAND_START: TokenSet = ARG_START.union(TokenSet::new(&[TokenKind::EnvName]));
+pub(super) const INVOCATION_START: TokenSet = ARG_START.union(TokenSet::new(&[TokenKind::EnvName]));
 
 const STRING_PART: TokenSet = TokenSet::new(&[
     TokenKind::StrText,
@@ -148,8 +148,8 @@ fn report_misplaced(
             return Head::Present;
         }
         (None, _, true) => return Head::Present,
-        (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoCommand),
-        (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutCommand),
+        (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoHead),
+        (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutHead),
         (None, None, false) => return Head::Missing(p.error_missing(Expected::Invocation)),
     };
     Head::Missing(ErrorCause::Parse(error))

@@ -55,12 +55,12 @@ pub enum ParseErrorKind {
     /// `else if` instead of `elif`.
     ElseIf,
     /// `FOO=bar` with no command after it.
-    EnvWithoutCommand,
+    EnvWithoutHead,
     /// A redirect before the command's head, as in `> out echo hi`.
     RedirectBeforeHead,
     /// Redirects, possibly after environment assignments, with no command to run: `> out`,
     /// `FOO=1 > out`.
-    NoCommand,
+    NoHead,
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
     /// A statement other than a definition at the top level.
@@ -219,13 +219,13 @@ impl fmt::Display for ParseErrorKind {
                 "this nests too deeply: blocks, brackets and operators together must not nest more than {MAX_RECURSION} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
-            ParseErrorKind::EnvWithoutCommand => f.write_str(
+            ParseErrorKind::EnvWithoutHead => f.write_str(
                 "an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment",
             ),
             ParseErrorKind::RedirectBeforeHead => f.write_str(
                 "a command must start with its name: put redirects after it, as in `echo hi > out`",
             ),
-            ParseErrorKind::NoCommand => f.write_str(
+            ParseErrorKind::NoHead => f.write_str(
                 "there is no command to run: redirects must follow one, as in `echo hi > out`",
             ),
             ParseErrorKind::NotSupportedYet { keyword } => {

@@ -1758,7 +1758,7 @@ fn and_and_in_an_expression() {
 }
 
 #[test]
-fn fallback_missing_command() {
+fn fallback_missing_invocation() {
     check(
         indoc! {"
             a ||
@@ -4576,7 +4576,7 @@ fn expr_arg_not_whole() {
 }
 
 #[test]
-fn env_without_command() {
+fn env_without_head() {
     check(
         indoc! {"
             FOO=bar
@@ -5127,7 +5127,7 @@ fn default_with_junk() {
 // Commands.
 
 #[test]
-fn pipe_missing_command() {
+fn pipe_missing_invocation() {
     check(
         indoc! {"
             a |
@@ -8126,7 +8126,7 @@ fn one_error_for_a_call_in_a_place() {
 }
 
 #[test]
-fn redirects_without_a_command() {
+fn redirects_without_a_head() {
     expect![[r#"
         [
             "error 23..33: there is no command to run: redirects must follow one, as in `echo hi > out`",

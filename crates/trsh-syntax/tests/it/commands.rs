@@ -695,7 +695,7 @@ echo after
 }
 
 #[test]
-fn command_in_expression_in_command() {
+fn invocation_in_expression_in_invocation() {
     check(
         r#"echo "${len($(ls "${dir}/sub"))}" (f($(pwd)))
 "#,

@@ -309,7 +309,7 @@ enum Unkeyworded {
 }
 
 fn unkeyworded(p: &Parser) -> Unkeyworded {
-    if p.at_set(invocation::COMMAND_START) {
+    if p.at_set(invocation::INVOCATION_START) {
         Unkeyworded::Run
     } else if p.at(TokenKind::Ident) {
         Unkeyworded::Expr

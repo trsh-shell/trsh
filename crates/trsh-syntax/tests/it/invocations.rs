@@ -8,7 +8,7 @@ use crate::common;
 use common::check;
 
 #[test]
-fn simple_command() {
+fn simple_invocation() {
     check(
         "git push origin main\n",
         &expect![[r#"
@@ -632,7 +632,7 @@ fn glob_and_tilde() {
 }
 
 #[test]
-fn var_at_command_head() {
+fn var_at_invocation_head() {
     check(
         "$tool --version\n",
         &expect![[r#"
@@ -667,7 +667,7 @@ fn var_at_command_head() {
 }
 
 #[test]
-fn quoted_command_head() {
+fn quoted_invocation_head() {
     check(
         "\"my tool\" arg\n",
         &expect![[r#"
@@ -872,7 +872,7 @@ fn multiline_string() {
 }
 
 #[test]
-fn command_heads() {
+fn invocation_heads() {
     check(
         indoc! {r#"
             $cmd a
