@@ -154,8 +154,7 @@
 //! decision of its own about worlds. In command world, a line a name followed by `(`
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
 //! expression. In expression world, a line no statement keyword leads is an expression, and
-//! `if` starts one; a line led by a name with something left after the expression is a
-//! command, reported. A block in expression world is a block expression, the statements a
+//! `if` starts one. A block in expression world is a block expression, the statements a
 //! `fn` allows and expression lines; its value is its last line's. That the last line is an
 //! expression, and that an `if` there has an `else`, depends on where the block is, so
 //! lowering checks it.

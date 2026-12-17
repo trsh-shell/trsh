@@ -60,7 +60,7 @@ impl<'t> Lowerer<'_> {
             .collect();
         let tail = match last {
             ast::LastLine::Stmt(ast::FnStmt::Expr(line)) if gives_value(line) => {
-                self.lower_line_expr(line)
+                self.lower_expr(line.expr())
             }
             ast::LastLine::Stmt(stmt) => {
                 let id = self.lower_fn_stmt(stmt);
@@ -156,7 +156,7 @@ impl<'t> Lowerer<'_> {
         if let ast::Expr::IfBlock(stmt) = expr {
             self.lower_fn_if(stmt)
         } else {
-            FnStmt::Expr(self.lower_line_expr(line))
+            FnStmt::Expr(self.lower_expr(expr))
         }
     }
 

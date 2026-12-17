@@ -129,7 +129,7 @@ fn a_nested_fn_reads_its_cmd_s_variables() {
 }
 
 #[test]
-fn a_command_in_a_fn_is_one_error() {
+fn a_command_in_a_fn() {
     check(
         indoc! {"
             fn f(x)
@@ -139,13 +139,14 @@ fn a_command_in_a_fn_is_one_error() {
             cmd main@d0
                 fn f@d1(x#0)
                     { <error> }
-            main.trsh: error 29..36: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+            main.trsh: error 34..36: expected the end of the line, found a name
+            main.trsh: lower error 29..33: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
         "]],
     );
 }
 
 #[test]
-fn a_command_before_the_value_is_one_error() {
+fn a_command_before_the_value() {
     check(
         indoc! {"
             fn f(x)
@@ -155,14 +156,15 @@ fn a_command_before_the_value_is_one_error() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { x#0 }
-            main.trsh: error 29..47: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+                    { <error>; x#0 }
+            main.trsh: error 33..47: expected the end of the line, found a name
+            main.trsh: lower error 29..32: `git` is not defined here: a name must be declared before it is used
         "]],
     );
 }
 
 #[test]
-fn a_command_after_the_value_is_one_error() {
+fn a_command_after_the_value() {
     check(
         indoc! {"
             fn f(x)
@@ -173,13 +175,14 @@ fn a_command_after_the_value_is_one_error() {
             cmd main@d0
                 fn f@d1(x#0)
                     { x#0; <error> }
-            main.trsh: error 39..46: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+            main.trsh: error 44..46: expected the end of the line, found a name
+            main.trsh: lower error 39..43: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
         "]],
     );
 }
 
 #[test]
-fn a_command_that_parses_as_an_expression_says_how_to_run_a_command() {
+fn a_command_that_parses_as_an_expression() {
     check(
         indoc! {"
             fn f(x)
@@ -201,10 +204,16 @@ fn a_command_that_parses_as_an_expression_says_how_to_run_a_command() {
                     { (x#2 > <error>.txt) }
                 fn i@d4(x#3)
                     { ((<error> / <error>) / <error>) }
-            main.trsh: lower error 29..31: `rm` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
-            main.trsh: lower error 65..67: `ls` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
+            main.trsh: lower error 29..31: `rm` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 33..35: `rf` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 37..40: `tmp` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 41..44: `foo` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 65..67: `ls` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 69..71: `la` is not defined here: a name must be declared before it is used
             main.trsh: lower error 96..99: `out` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 124..127: `cat` is not defined here: a name must be declared before it is used; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`
+            main.trsh: lower error 124..127: `cat` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 129..132: `etc` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 133..138: `hosts` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -253,6 +262,7 @@ fn a_command_in_a_block_under_a_one_line_fn_is_part_of_its_error() {
                 fn f@d1(x#0)
                     x#0
             main.trsh: error 25..33: unexpected indent: only a block header like `if` or `for` opens a block
+            main.trsh: error 38..40: expected the end of the line, found a name
         "]],
     );
 }
@@ -530,8 +540,9 @@ fn a_command_in_a_fn_s_loop() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(xs#0)
-                    { for x#1 in xs#0 { }; xs#0 }
-            main.trsh: error 54..61: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+                    { for x#1 in xs#0 { <error> }; xs#0 }
+            main.trsh: error 59..61: expected the end of the line, found a `$` variable
+            main.trsh: lower error 54..58: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
         "]],
     );
 }
@@ -658,8 +669,7 @@ fn a_last_if_one_of_whose_blocks_gives_a_value() {
     );
 }
 
-/// A line led by an undefined name that doesn't read as a command, with no flag or path after
-/// the name, gets the error for any undefined name, once for each.
+/// A line led by an undefined name gets the error for any undefined name, once for each.
 #[test]
 fn an_undefined_name_leading_an_expression_line() {
     check(

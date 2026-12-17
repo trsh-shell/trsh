@@ -25,18 +25,6 @@ impl Unresolved {
             related: None,
         }
     }
-
-    /// The same, for a name that leads a line of a `fn`'s block: one that isn't defined may be
-    /// a command, and the error says how to run one.
-    pub(super) fn leading_line(self) -> Unresolved {
-        let LowerErrorKind::Undefined(name) = self.kind else {
-            return self;
-        };
-        Unresolved {
-            kind: LowerErrorKind::UndefinedLeadingLine(name),
-            ..self
-        }
-    }
 }
 
 /// The definition `value`, in a file's scope, is.

@@ -407,14 +407,15 @@ fn a_command_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  Error -> parse error 0
+                  ExprLine
                     NameRef
                       Ident "echo"
                     Whitespace " "
-                    Var "$x"
+                    Error -> parse error 0
+                      Var "$x"
                     Newline "\n"
                   Dedent ""
-            error 12..19: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions
+            error 17..19: expected the end of the line, found a `$` variable
         "#]],
     );
 }
@@ -881,9 +882,10 @@ fn an_orphan_clause_in_a_fn() {
 fn a_command_in_a_loop_in_a_fn() {
     expect![[r#"
         [
-            "error 33..40: a command in a `fn` must be run with `$(…)`, as in `let out = $(git status)`: a `fn`'s lines are expressions",
+            "error 38..40: expected the end of the line, found a `$` variable",
         ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(xs)
             for x in xs
                 echo $x
@@ -1114,9 +1116,9 @@ fn a_value_line_in_error_with_a_stray_block() {
 fn an_assignment_without_let_or_set_in_a_fn() {
     expect![[r#"
         [
-            "error 12..17: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
-            "error 22..29: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
-            "error 34..43: a `fn` must assign with `let` or `set`, as in `let x = 5` or `set x = 5`",
+            "error 14..17: expected the end of the line, found `=`",
+            "error 26..29: expected the end of the line, found `=`",
+            "error 40..43: expected the end of the line, found `=`",
         ]
     "#]]
     .assert_debug_eq(&file_diagnostics(indoc! {"

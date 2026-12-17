@@ -4,7 +4,7 @@ use super::{
     Body, Outcome, Stmt, block, block_after_header, command, def, expr, line_end, name,
     simple_stmt_end,
 };
-use crate::parser::{Parser, Placement, Progress};
+use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
@@ -432,40 +432,11 @@ fn call_line(p: &mut Parser) -> Stmt {
     }
 }
 
-/// A line that gives a value, in expression world, in an `ExprLine`. A line led by a name that
-/// has more after the expression reads as an assignment, if `=` follows, else as a command,
-/// which a `fn` must run with `$(…)`: the whole line is in an `Error` node, reported unless
-/// the line is misplaced, so already in error.
+/// A line that gives a value, in expression world, in an `ExprLine`.
 fn value_line(p: &mut Parser) -> Stmt {
     let m = p.start();
-    let led_by_name = p.at(TokenKind::Ident);
-    let start = p.position();
     expr::expr(p);
-    if !led_by_name
-        || p.at_line_end()
-        || p.current().is_some_and(TokenKind::stands_for_error)
-        || p.marked().is_some()
-    {
-        return simple_stmt_end(p, m, NodeKind::ExprLine);
-    }
-    let kind = if p.at(TokenKind::Eq) {
-        ParseErrorKind::AssignInFn
-    } else {
-        ParseErrorKind::CommandInFn
-    };
-    p.skip_rest_of_line();
-    let error = match p.placement() {
-        Placement::Allowed => {
-            let range = p.range_since(start);
-            ErrorCause::Parse(p.error(range, kind))
-        }
-        Placement::Misplaced(cause) => cause,
-    };
-    line_end(p);
-    Stmt {
-        marker: m.complete_error(p, error),
-        outcome: Outcome::LineError(error),
-    }
+    simple_stmt_end(p, m, NodeKind::ExprLine)
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an

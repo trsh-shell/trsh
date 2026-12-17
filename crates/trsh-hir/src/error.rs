@@ -32,9 +32,6 @@ pub enum LowerErrorKind {
     BlockWithoutValue,
     /// An indented `if` that gives its block's value, without an `else` block.
     IfWithoutElse,
-    /// A name leading a line of a `fn`'s block, with more after it, that no variable or
-    /// function in scope has: often a command, which a `fn` must run with `$(…)`.
-    UndefinedLeadingLine(Ustr),
     /// A `fn`'s name used as a value, not called: a function is not a value.
     FnNotCalled(Ustr),
     /// A call of a name that is a variable or a global, not a `fn`.
@@ -153,7 +150,6 @@ impl fmt::Display for LowerErrorKind {
             Self::Undefined(name) => undefined(name),
             Self::BlockWithoutValue => block_without_value(),
             Self::IfWithoutElse => if_without_else(),
-            Self::UndefinedLeadingLine(name) => undefined_leading_line(name),
             Self::FnNotCalled(name) => fn_not_called(name),
             Self::NotAFn(name, what) => not_a_fn(name, what),
             Self::CmdInExpr(name) => cmd_in_expr(name),
@@ -201,13 +197,6 @@ fn block_without_value() -> String {
 
 fn if_without_else() -> String {
     "an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes".to_owned()
-}
-
-fn undefined_leading_line(name: Ustr) -> String {
-    format!(
-        "{}; to run a command in a `fn`, use `$(…)`, as in `let out = $(ls -la)`",
-        undefined(name)
-    )
 }
 
 fn fn_not_called(name: Ustr) -> String {

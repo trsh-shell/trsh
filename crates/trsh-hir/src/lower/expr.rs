@@ -2,13 +2,10 @@
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{
-    NodeKind, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, unescape,
-};
+use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
-use super::scope::Unresolved;
 use super::stmt::{ident, var_name};
 use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
@@ -59,37 +56,9 @@ impl<'t> Lowerer<'_> {
         let from = from.into();
         let expr = match self.resolve_value(name) {
             Ok(res) => Expr::Name(res),
-            Err(unresolved) => Expr::Err(self.unresolved_name(unresolved, from, reported)),
+            Err(unresolved) => Expr::Err(self.unresolved(unresolved, from.range(), reported)),
         };
         self.alloc_expr(expr, from)
-    }
-
-    /// The error for a name that couldn't be resolved, `from`. In a line of a `fn` that reads
-    /// as a command it is the line's one error: reported at its leading name, saying how to run
-    /// a command, and the same for the line's other names.
-    fn unresolved_name(
-        &mut self,
-        unresolved: Unresolved,
-        from: SyntaxElement<'_>,
-        reported: Option<ErrorEmitted>,
-    ) -> ErrorEmitted {
-        if let (None, Some(line)) = (reported, self.command_line) {
-            return line;
-        }
-        if !reads_as_command(from) {
-            return self.unresolved(unresolved, from.range(), reported);
-        }
-        let error = self.unresolved(unresolved.leading_line(), from.range(), reported);
-        self.command_line = Some(error);
-        error
-    }
-
-    /// The expression of `line`, a line of a `fn`'s block, which may read as a command.
-    pub(super) fn lower_line_expr(&mut self, line: ast::ExprLine<'t>) -> ExprId {
-        let outer = self.command_line.take();
-        let expr = self.lower_expr(line.expr());
-        self.command_line = outer;
-        expr
     }
 
     /// `$name` in a word or a string.
@@ -409,37 +378,4 @@ impl StringParts {
         self.flush();
         self.parts
     }
-}
-
-/// Whether `from` is a bare name that leads a line of a `fn`'s block, an `ExprLine`, and is
-/// followed by a flag or a path, as a command's name is: the line reads as a command.
-fn reads_as_command(from: SyntaxElement<'_>) -> bool {
-    let SyntaxElement::Node(node) = from else {
-        return false;
-    };
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    node.kind() == NodeKind::NameRef
-        && parent
-            .ancestors()
-            .find(|ancestor| ancestor.kind() == NodeKind::ExprLine)
-            .is_some_and(|line| line.range().start == node.range().start)
-        && followed_by_flag_or_path(node)
-}
-
-/// Whether `node` is followed by a space, then `-` or `/` with no space after it, as in
-/// `ls -la` or `cat /etc/hosts`, where an operator would have spaces on both sides or none.
-fn followed_by_flag_or_path(node: SyntaxNode<'_>) -> bool {
-    let is_token = |element: Option<SyntaxElement<'_>>, kinds: &[TokenKind]| match element {
-        Some(SyntaxElement::Token(token)) => kinds.contains(&token.kind()),
-        Some(SyntaxElement::Node(_)) | None => false,
-    };
-    let space = node.next_sibling();
-    let operator = space.and_then(SyntaxElement::next_sibling);
-    let after = operator.and_then(SyntaxElement::next_sibling);
-    is_token(space, &[TokenKind::Whitespace])
-        && is_token(operator, &[TokenKind::Minus, TokenKind::Slash])
-        && after.is_some()
-        && !is_token(after, &[TokenKind::Whitespace])
 }

@@ -155,9 +155,6 @@ struct Lowerer<'p> {
     def: Option<DefId>,
     /// How many nodes deep the lowering recursion is.
     depth: usize,
-    /// In a line of a `fn`'s block that reads as a command, the one error it was reported with
-    /// once its leading name was found undefined; `None` elsewhere.
-    command_line: Option<ErrorEmitted>,
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
@@ -241,7 +238,6 @@ impl<'t, 'p> Lowerer<'p> {
             scopes,
             def: None,
             depth: 0,
-            command_line: None,
             errors: Diagnostics::new(),
         }
     }
