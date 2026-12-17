@@ -326,8 +326,8 @@ fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
         },
         CommandKeyword::Elif => orphan(p, Clause::Elif),
         CommandKeyword::Else => orphan(p, Clause::Else),
-        CommandKeyword::For => for_command(p),
-        CommandKeyword::While => while_command(p),
+        CommandKeyword::For => for_line(p),
+        CommandKeyword::While => while_line(p),
         CommandKeyword::Cmd => def::cmd_def(p),
         CommandKeyword::Fn => def::fn_def(p),
         CommandKeyword::Return => return_command(p),
@@ -555,7 +555,7 @@ fn else_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedCommand {
 }
 
 /// `for name in expr` block, a `ForStmt` in expression world.
-fn for_command(p: &mut Parser) -> ParsedCommand {
+fn for_line(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
     name(p, TokenSet::new(&[TokenKind::InKw]));
@@ -570,7 +570,7 @@ fn for_command(p: &mut Parser) -> ParsedCommand {
 }
 
 /// `while expr` block, a `WhileStmt` in expression world.
-fn while_command(p: &mut Parser) -> ParsedCommand {
+fn while_line(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
     expr::expr(p);

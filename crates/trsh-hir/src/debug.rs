@@ -160,7 +160,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Stmt::If {
                 branches,
                 else_block,
-            } => self.fn_if(cx, branches, else_block.as_ref()),
+            } => self.if_stmt(cx, branches, else_block.as_ref()),
             Stmt::For {
                 binding,
                 iterable,
@@ -857,7 +857,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     }
 
     /// `if c { … } elif d { … } else { … }`, on one line.
-    fn fn_if(
+    fn if_stmt(
         &mut self,
         cx: Cx<'hir>,
         branches: &'hir [Branch<StmtBlock>],

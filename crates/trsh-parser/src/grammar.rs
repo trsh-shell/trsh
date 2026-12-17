@@ -25,10 +25,10 @@
 //! cmd_name       = SigName WordEnd
 //! fn             = 'fn' name param_list ('=' expr Newline | Newline block_expr)
 //! block_expr     = ExprIndent stmt* Dedent | CutBlock   (in expression world)
-//! stmt        = let | assign | fn_for | fn_while | break | continue | expr_line
+//! stmt           = let | assign | for_stmt | while_stmt | break | continue | expr_line
 //! assign         = expr '=' expr Newline            (an expr_line whose expression `=` follows)
-//! fn_for         = 'for' name 'in' expr Newline block_expr
-//! fn_while       = 'while' expr Newline block_expr
+//! for_stmt       = 'for' name 'in' expr Newline block_expr
+//! while_stmt     = 'while' expr Newline block_expr
 //! expr_line      = expr Newline | if_block_expr
 //! if_block_expr  = 'if' expr Newline block_expr elif_block* else_block?
 //! elif_block     = 'elif' expr Newline block_expr
