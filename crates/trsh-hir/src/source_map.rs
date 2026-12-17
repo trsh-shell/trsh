@@ -6,7 +6,7 @@ use index_vec::IndexVec;
 use trsh_syntax::SyntaxPtr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, ExprId, FnStmtId, InvocationId, LocalDefId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, ExprId, FnStmtId, InvocationId, LocalDefId, PlaceId,
 };
 
 /// For each id of a script's HIR, the node or token it was lowered from.
@@ -23,7 +23,7 @@ pub struct SourceMap {
 /// what is missing, and a parenthesized expression is its inner one.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct BodySourceMap {
-    pub cmd_stmts: IndexVec<CmdStmtId, SyntaxPtr>,
+    pub commands: IndexVec<CommandId, SyntaxPtr>,
     pub fn_stmts: IndexVec<FnStmtId, SyntaxPtr>,
     /// An expression's node, or for a `$name` in a word or string, its `Var` token.
     pub exprs: IndexVec<ExprId, SyntaxPtr>,

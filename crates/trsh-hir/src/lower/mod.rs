@@ -46,11 +46,11 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Def, DefKind, Expr, File, FnStmt,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File, FnStmt,
     Invocation, Namespace, Place,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
     LowerErrorIdx, PlaceId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
@@ -211,7 +211,7 @@ impl SlotKind {
 /// A body being lowered: its arenas, and where each entry came from.
 #[derive(Default)]
 struct OpenBody {
-    cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
+    commands: IndexVec<CommandId, Command>,
     fn_stmts: IndexVec<FnStmtId, FnStmt>,
     exprs: IndexVec<ExprId, Expr>,
     invocations: IndexVec<InvocationId, Invocation>,
@@ -376,13 +376,13 @@ impl<'t, 'p> Lowerer<'p> {
         self.open.last_mut().expect("lowering is inside a body")
     }
 
-    fn alloc_cmd_stmt<'a>(
+    fn alloc_command<'a>(
         &mut self,
-        command: CmdStmt,
+        command: Command,
         from: impl Into<SyntaxElement<'a>>,
-    ) -> CmdStmtId {
+    ) -> CommandId {
         let body = self.body();
-        alloc(&mut body.cmd_stmts, &mut body.map.cmd_stmts, command, from)
+        alloc(&mut body.commands, &mut body.map.commands, command, from)
     }
 
     fn alloc_fn_stmt<'a>(&mut self, stmt: FnStmt, from: impl Into<SyntaxElement<'a>>) -> FnStmtId {
@@ -565,7 +565,7 @@ impl OpenBody {
         assert!(self.loops.is_empty(), "every loop is left");
         let body = Body {
             kind,
-            cmd_stmts: self.cmd_stmts,
+            commands: self.commands,
             fn_stmts: self.fn_stmts,
             exprs: self.exprs,
             invocations: self.invocations,

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    Arg, BinaryOp, Body, BodySourceMap, CallArg, CmdStmt, Expr, ExprId, FnStmt, Lowered, Place,
+    Arg, BinaryOp, Body, BodySourceMap, CallArg, Command, Expr, ExprId, FnStmt, Lowered, Place,
 };
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
@@ -56,18 +56,18 @@ const DEF_KINDS: &[NodeKind] = &[
     NodeKind::ExternLet,
 ];
 
-fn command_kinds(command: &CmdStmt) -> &'static [NodeKind] {
+fn command_kinds(command: &Command) -> &'static [NodeKind] {
     match command {
-        CmdStmt::Let { .. } => &[NodeKind::LetCommand],
-        CmdStmt::Set { .. } => &[NodeKind::SetCommand],
-        CmdStmt::Run(_) => &[NodeKind::RunCommand],
-        CmdStmt::If { .. } => &[NodeKind::IfCommand],
-        CmdStmt::For { .. } => &[NodeKind::ForCommand],
-        CmdStmt::While { .. } => &[NodeKind::WhileCommand],
-        CmdStmt::Return(_) => &[NodeKind::ReturnCommand],
-        CmdStmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
-        CmdStmt::Def(_) => DEF_KINDS,
-        CmdStmt::Default(_) => &[NodeKind::DefaultBlock],
+        Command::Let { .. } => &[NodeKind::LetCommand],
+        Command::Set { .. } => &[NodeKind::SetCommand],
+        Command::Run(_) => &[NodeKind::RunCommand],
+        Command::If { .. } => &[NodeKind::IfCommand],
+        Command::For { .. } => &[NodeKind::ForCommand],
+        Command::While { .. } => &[NodeKind::WhileCommand],
+        Command::Return(_) => &[NodeKind::ReturnCommand],
+        Command::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
+        Command::Def(_) => DEF_KINDS,
+        Command::Default(_) => &[NodeKind::DefaultBlock],
     }
 }
 
@@ -176,13 +176,13 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 
 /// Each entry of `body` points to an element of a kind it can be lowered from.
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
-    assert_eq!(body.cmd_stmts.len(), map.cmd_stmts.len());
+    assert_eq!(body.commands.len(), map.commands.len());
     assert_eq!(body.fn_stmts.len(), map.fn_stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.invocations.len(), map.invocations.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
-    for (command, &ptr) in body.cmd_stmts.iter().zip(&map.cmd_stmts) {
+    for (command, &ptr) in body.commands.iter().zip(&map.commands) {
         check_ptr(src, tree, ptr, &nodes(command_kinds(command)), "a command");
     }
     for (stmt, &ptr) in body.fn_stmts.iter().zip(&map.fn_stmts) {

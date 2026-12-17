@@ -19,13 +19,13 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdCode, CmdStmt, CommandRes, CompClause,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes, CompClause,
     Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnBlock, FnCode, FnStmt, Head,
     HeadTarget, Invocation, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect,
     RedirectOp, SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FnStmtId, InvocationId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FnStmtId, InvocationId, PlaceId,
 };
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
@@ -77,8 +77,8 @@ pub trait Visitor<'hir>: Sized {
         walk_body(self, file, id)
     }
 
-    fn visit_cmd_stmt(&mut self, cx: Cx<'hir>, id: CmdStmtId) -> ControlFlow<Self::Break> {
-        walk_cmd_stmt(self, cx, id)
+    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<Self::Break> {
+        walk_command(self, cx, id)
     }
 
     fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> ControlFlow<Self::Break> {
@@ -170,12 +170,12 @@ pub fn walk_body<'hir, V: Visitor<'hir>>(
     }
 }
 
-pub fn walk_cmd_stmt<'hir, V: Visitor<'hir>>(
+pub fn walk_command<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: CmdStmtId,
+    id: CommandId,
 ) -> ControlFlow<V::Break> {
-    cx.body.cmd_stmts[id].visit_with(cx, v)
+    cx.body.commands[id].visit_with(cx, v)
 }
 
 pub fn walk_fn_stmt<'hir, V: Visitor<'hir>>(
@@ -273,7 +273,7 @@ macro_rules! visit_id {
 }
 
 visit_id! {
-    CmdStmtId => visit_cmd_stmt,
+    CommandId => visit_command,
     FnStmtId => visit_fn_stmt,
     ExprId => visit_expr,
     InvocationId => visit_invocation,
@@ -430,26 +430,26 @@ impl<'hir> Visit<'hir> for FnStmt {
     }
 }
 
-impl<'hir> Visit<'hir> for CmdStmt {
+impl<'hir> Visit<'hir> for Command {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            CmdStmt::Let { binding, value } => {
+            Command::Let { binding, value } => {
                 binding.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            CmdStmt::Set { place, value } => {
+            Command::Set { place, value } => {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            CmdStmt::Run(line) => line.visit_with(cx, v),
-            CmdStmt::If {
+            Command::Run(line) => line.visit_with(cx, v),
+            Command::If {
                 branches,
                 else_block,
             } => {
                 branches.visit_with(cx, v)?;
                 else_block.visit_with(cx, v)
             }
-            CmdStmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
@@ -458,13 +458,13 @@ impl<'hir> Visit<'hir> for CmdStmt {
                 iterable.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            CmdStmt::While { condition, block } => {
+            Command::While { condition, block } => {
                 condition.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            CmdStmt::Return(value) => value.visit_with(cx, v),
-            CmdStmt::Jump(Err(error)) => v.visit_error(cx, *error),
-            CmdStmt::Jump(Ok(_)) | CmdStmt::Def(_) | CmdStmt::Default(_) => {
+            Command::Return(value) => value.visit_with(cx, v),
+            Command::Jump(Err(error)) => v.visit_error(cx, *error),
+            Command::Jump(Ok(_)) | Command::Def(_) | Command::Default(_) => {
                 ControlFlow::Continue(())
             }
         }

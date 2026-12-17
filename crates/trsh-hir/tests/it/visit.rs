@@ -7,8 +7,8 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CmdStmtId, Cx, DefId, ExprId, File, FnStmtId, InvocationId, Lowered,
-    PlaceId, Visitor, walk_arg, walk_body, walk_cmd_stmt, walk_def, walk_expr, walk_file,
+    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, FnStmtId, InvocationId, Lowered,
+    PlaceId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
     walk_fn_stmt, walk_invocation, walk_place,
 };
 use trsh_syntax::ErrorEmitted;
@@ -19,7 +19,7 @@ use crate::common::{load, lower};
 /// An entry of a body's arenas.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
-    CmdStmt(CmdStmtId),
+    Command(CommandId),
     FnStmt(FnStmtId),
     Expr(ExprId),
     Invocation(InvocationId),
@@ -83,8 +83,8 @@ impl<'hir> Visitor<'hir> for Recorder {
         self.logged(&format!("body {}", id.index()), |v| walk_body(v, file, id))
     }
 
-    fn visit_cmd_stmt(&mut self, cx: Cx<'hir>, id: CmdStmtId) -> ControlFlow<!> {
-        self.node(cx, Node::CmdStmt(id), |v| walk_cmd_stmt(v, cx, id))
+    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<!> {
+        self.node(cx, Node::Command(id), |v| walk_command(v, cx, id))
     }
 
     fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> ControlFlow<!> {
@@ -145,9 +145,9 @@ fn every_node(file: &File) -> Vec<(BodyId, Node)> {
     let mut nodes = Vec::new();
     for (id, body) in file.bodies.iter_enumerated() {
         nodes.extend(
-            body.cmd_stmts
+            body.commands
                 .indices()
-                .map(|command| (id, Node::CmdStmt(command))),
+                .map(|command| (id, Node::Command(command))),
         );
         nodes.extend(body.fn_stmts.indices().map(|stmt| (id, Node::FnStmt(stmt))));
         nodes.extend(body.exprs.indices().map(|expr| (id, Node::Expr(expr))));
@@ -249,18 +249,18 @@ fn a_walk_visits_in_source_order() {
             Expr(2)
               binding 3
         body 1
-          CmdStmt(0)
+          Command(0)
             binding 1
             Expr(2)
               Expr(0)
               Expr(1)
                 error
-          CmdStmt(1)
-          CmdStmt(3)
+          Command(1)
+          Command(3)
             binding 4
             Expr(3)
               binding 1
-            CmdStmt(2)
+            Command(2)
               Invocation(0)
                 Arg(0)
                 Arg(1)
@@ -271,7 +271,7 @@ fn a_walk_visits_in_source_order() {
                     Expr(5)
                       binding 4
                 Arg(3)
-          CmdStmt(4)
+          Command(4)
             Place(1)
               Place(0)
                 binding 1

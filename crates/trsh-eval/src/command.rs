@@ -3,7 +3,7 @@ use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    BindingId, Block, Branch, CmdStmt, CmdStmtId, ExprId, FnBlock, FnStmt, FnStmtId, Jump, Place,
+    BindingId, Block, Branch, Command, CommandId, ExprId, FnBlock, FnStmt, FnStmtId, Jump, Place,
     PlaceId, PlaceRoot,
 };
 
@@ -89,30 +89,30 @@ impl<'hir> Interp<'hir> {
     async fn exec_command(
         &self,
         cx: BodyCx<'_, 'hir>,
-        command: CmdStmtId,
+        command: CommandId,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        match &cx.body.cmd_stmts[command] {
-            CmdStmt::Let { binding, value } => {
+        match &cx.body.commands[command] {
+            Command::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            CmdStmt::Set { place, value } => {
+            Command::Set { place, value } => {
                 self.exec_set(cx, *valid(place.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            CmdStmt::Run(line) => {
+            Command::Run(line) => {
                 self.run_fallback_chain(cx, line, io).await?;
                 Ok(Flow::Next)
             }
-            CmdStmt::Def(_) => Ok(Flow::Next),
-            CmdStmt::If {
+            Command::Def(_) => Ok(Flow::Next),
+            Command::If {
                 branches,
                 else_block,
             } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
-            CmdStmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
@@ -121,13 +121,13 @@ impl<'hir> Interp<'hir> {
                 self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
                     .await
             }
-            CmdStmt::While { condition, block } => {
+            Command::While { condition, block } => {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            CmdStmt::Return(value) => self.exec_return(cx, *value, io).await,
-            CmdStmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
-            CmdStmt::Default(_) => todo!("a `default` block"),
+            Command::Return(value) => self.exec_return(cx, *value, io).await,
+            Command::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            Command::Default(_) => todo!("a `default` block"),
         }
     }
 

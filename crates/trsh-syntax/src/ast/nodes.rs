@@ -34,11 +34,11 @@ ast! {
 
     /// An indented block in command world, a scope: its commands.
     struct Block {
-        commands: Many<CmdStmt>,
+        commands: Many<Command>,
     }
 
     /// A command: a line, or a compound command's header line and its blocks.
-    enum CmdStmt {
+    enum Command {
         Let(LetCommand),
         Set(SetCommand),
         Run(RunCommand),

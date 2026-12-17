@@ -21,13 +21,13 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, CmdStmt, CommandRes,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
     CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnBlock, FnCode, FnStmt,
     Head, HeadTarget, Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
     SigName, SigParam, Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FileId, FnStmtId, InvocationId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, PlaceId,
 };
 use crate::visit::{Cx, Visit, Visitor};
 
@@ -129,26 +129,26 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         }
     }
 
-    fn visit_cmd_stmt(&mut self, cx: Cx<'hir>, id: CmdStmtId) -> Flow {
-        match &cx.body().cmd_stmts[id] {
-            CmdStmt::Let { binding, value } => self.line(|v| v.let_command(cx, *binding, *value)),
-            CmdStmt::Set { place, value } => self.line(|v| v.set_command(cx, *place, *value)),
-            CmdStmt::Run(line) => self.line(|v| v.fallback_chain(cx, line)),
-            CmdStmt::If {
+    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> Flow {
+        match &cx.body().commands[id] {
+            Command::Let { binding, value } => self.line(|v| v.let_command(cx, *binding, *value)),
+            Command::Set { place, value } => self.line(|v| v.set_command(cx, *place, *value)),
+            Command::Run(line) => self.line(|v| v.fallback_chain(cx, line)),
+            Command::If {
                 branches,
                 else_block,
             } => self.if_command(cx, branches, else_block.as_ref()),
-            CmdStmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
             } => self.for_command(cx, *binding, *iterable, block),
-            CmdStmt::While { condition, block } => self.while_command(cx, *condition, block),
-            CmdStmt::Return(value) => self.line(|v| v.return_command(cx, *value)),
-            CmdStmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
-            CmdStmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
-            CmdStmt::Def(def) => self.visit_def(cx.file(), *def),
-            CmdStmt::Default(body) => self.default_command(cx, *body),
+            Command::While { condition, block } => self.while_command(cx, *condition, block),
+            Command::Return(value) => self.line(|v| v.return_command(cx, *value)),
+            Command::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
+            Command::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
+            Command::Def(def) => self.visit_def(cx.file(), *def),
+            Command::Default(body) => self.default_command(cx, *body),
         }
     }
 

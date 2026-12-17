@@ -19,8 +19,8 @@ ids! {
     BindingId,
     /// A body's place in its [`File::bodies`](crate::File::bodies).
     BodyId,
-    /// A command's place in its [`Body::cmd_stmts`](crate::Body::cmd_stmts).
-    CmdStmtId,
+    /// A command's place in its [`Body::commands`](crate::Body::commands).
+    CommandId,
     /// A `fn`'s statement's place in its [`Body::fn_stmts`](crate::Body::fn_stmts).
     FnStmtId,
     /// An expression's place in its [`Body::exprs`](crate::Body::exprs).

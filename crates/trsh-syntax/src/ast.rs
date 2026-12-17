@@ -2,7 +2,7 @@
 //!
 //! A view is a [`SyntaxNode`] known to be of one kind, such as a [`LetCommand`], with an accessor
 //! for each of its pieces: [`LetCommand::name`] and [`LetCommand::value`]. An enum view, such as
-//! [`Expr`] or [`CmdStmt`], is one of several alternatives. Views are `Copy` and cost a node
+//! [`Expr`] or [`Command`], is one of several alternatives. Views are `Copy` and cost a node
 //! handle; they hold nothing else, and every accessor walks the node's children.
 //!
 //! # Pieces

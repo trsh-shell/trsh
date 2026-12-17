@@ -89,7 +89,7 @@ fn every_id_maps_to_its_source() {
     writeln!(out, "bindings: {:?}", map.bindings).unwrap();
     for (id, body) in map.bodies.iter_enumerated() {
         writeln!(out, "body {}", id.index()).unwrap();
-        writeln!(out, "  commands: {:?}", body.cmd_stmts).unwrap();
+        writeln!(out, "  commands: {:?}", body.commands).unwrap();
         writeln!(out, "  exprs: {:?}", body.exprs).unwrap();
         writeln!(out, "  invocations: {:?}", body.invocations).unwrap();
         writeln!(out, "  args: {:?}", body.args).unwrap();

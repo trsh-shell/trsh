@@ -350,42 +350,42 @@ impl<'t> Printer<'t> {
         self.node(block, "Block", |p| p.items(block.commands(), Self::command));
     }
 
-    fn command(&mut self, command: ast::CmdStmt<'t>) {
+    fn command(&mut self, command: ast::Command<'t>) {
         match command {
-            ast::CmdStmt::Let(command) => self.node(command, "LetCommand", |p| {
+            ast::Command::Let(command) => self.node(command, "LetCommand", |p| {
                 p.required("name", command.name(), Self::name);
                 p.required("value", command.value(), Self::expr);
             }),
-            ast::CmdStmt::Set(command) => self.node(command, "SetCommand", |p| {
+            ast::Command::Set(command) => self.node(command, "SetCommand", |p| {
                 p.required("target", command.target(), Self::expr);
                 p.required("value", command.value(), Self::expr);
             }),
-            ast::CmdStmt::Run(command) => self.inline(command, "RunCommand", |p| {
+            ast::Command::Run(command) => self.inline(command, "RunCommand", |p| {
                 p.part("chain", command.chain(), Self::fallback_chain);
             }),
-            ast::CmdStmt::If(command) => self.if_command(command),
-            ast::CmdStmt::For(command) => self.node(command, "ForCommand", |p| {
+            ast::Command::If(command) => self.if_command(command),
+            ast::Command::For(command) => self.node(command, "ForCommand", |p| {
                 p.required("name", command.name(), Self::name);
                 p.required("iterable", command.iterable(), Self::expr);
                 p.required("block", command.block(), Self::block);
             }),
-            ast::CmdStmt::While(command) => self.node(command, "WhileCommand", |p| {
+            ast::Command::While(command) => self.node(command, "WhileCommand", |p| {
                 p.required("condition", command.condition(), Self::expr);
                 p.required("block", command.block(), Self::block);
             }),
-            ast::CmdStmt::Return(command) => self.inline(command, "ReturnCommand", |p| {
+            ast::Command::Return(command) => self.inline(command, "ReturnCommand", |p| {
                 p.optional_required("value", command.value(), Self::expr);
             }),
-            ast::CmdStmt::Break(command) => self.inline(command, "BreakCommand", |_| {}),
-            ast::CmdStmt::Continue(command) => self.inline(command, "ContinueCommand", |_| {}),
-            ast::CmdStmt::Cmd(def) => self.cmd_def(def),
-            ast::CmdStmt::Fn(def) => self.fn_def(def),
-            ast::CmdStmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
+            ast::Command::Break(command) => self.inline(command, "BreakCommand", |_| {}),
+            ast::Command::Continue(command) => self.inline(command, "ContinueCommand", |_| {}),
+            ast::Command::Cmd(def) => self.cmd_def(def),
+            ast::Command::Fn(def) => self.fn_def(def),
+            ast::Command::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),
-            ast::CmdStmt::ExternCmd(decl) => self.extern_cmd(decl),
-            ast::CmdStmt::ExternFn(decl) => self.extern_fn(decl),
-            ast::CmdStmt::ExternLet(decl) => self.extern_let(decl),
+            ast::Command::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::Command::ExternFn(decl) => self.extern_fn(decl),
+            ast::Command::ExternLet(decl) => self.extern_let(decl),
         }
     }
 
@@ -746,7 +746,7 @@ impl<'t> Printer<'t> {
 
     fn fn_stmt(&mut self, stmt: ast::FnStmt<'t>) {
         match stmt {
-            ast::FnStmt::Let(stmt) => self.command(ast::CmdStmt::Let(stmt)),
+            ast::FnStmt::Let(stmt) => self.command(ast::Command::Let(stmt)),
             ast::FnStmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
                 p.part("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
@@ -760,8 +760,8 @@ impl<'t> Printer<'t> {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
-            ast::FnStmt::Break(stmt) => self.command(ast::CmdStmt::Break(stmt)),
-            ast::FnStmt::Continue(stmt) => self.command(ast::CmdStmt::Continue(stmt)),
+            ast::FnStmt::Break(stmt) => self.command(ast::Command::Break(stmt)),
+            ast::FnStmt::Continue(stmt) => self.command(ast::Command::Continue(stmt)),
             ast::FnStmt::Expr(line) => self.expr_line(line),
         }
     }

@@ -9,7 +9,7 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
     ParamIdx, PlaceId,
 };
 
@@ -191,7 +191,7 @@ pub enum BodyKind {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
-    pub cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
+    pub commands: IndexVec<CommandId, Command>,
     pub fn_stmts: IndexVec<FnStmtId, FnStmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub invocations: IndexVec<InvocationId, Invocation>,
@@ -206,11 +206,11 @@ pub struct Body {
 /// An indented block's commands, or the script's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    pub commands: Box<[CmdStmtId]>,
+    pub commands: Box<[CommandId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CmdStmt {
+pub enum Command {
     Let {
         binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,
