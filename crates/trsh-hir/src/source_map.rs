@@ -6,7 +6,7 @@ use index_vec::IndexVec;
 use trsh_syntax::SyntaxPtr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, ExprId, FnStmtId, LocalDefId, PlaceId,
+    ArgId, BindingId, BodyId, CmdStmtId, ExprId, FnStmtId, InvocationId, LocalDefId, PlaceId,
 };
 
 /// For each id of a script's HIR, the node or token it was lowered from.
@@ -31,7 +31,7 @@ pub struct BodySourceMap {
     pub ops: HashMap<ExprId, SyntaxPtr>,
     /// The `ParamRef` of each named argument of a call, by the id of its value.
     pub named_args: HashMap<ExprId, SyntaxPtr>,
-    pub commands: IndexVec<CommandId, SyntaxPtr>,
+    pub invocations: IndexVec<InvocationId, SyntaxPtr>,
     pub args: IndexVec<ArgId, SyntaxPtr>,
     pub places: IndexVec<PlaceId, SyntaxPtr>,
 }

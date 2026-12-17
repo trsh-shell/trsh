@@ -19,15 +19,15 @@ ids! {
     BindingId,
     /// A body's place in its [`File::bodies`](crate::File::bodies).
     BodyId,
-    /// A command-world statement's place in its [`Body::cmd_stmts`](crate::Body::cmd_stmts).
+    /// A command's place in its [`Body::cmd_stmts`](crate::Body::cmd_stmts).
     CmdStmtId,
     /// A `fn`'s statement's place in its [`Body::fn_stmts`](crate::Body::fn_stmts).
     FnStmtId,
     /// An expression's place in its [`Body::exprs`](crate::Body::exprs).
     ExprId,
-    /// A command's place in its [`Body::commands`](crate::Body::commands).
-    CommandId,
-    /// A command argument's place in its [`Body::args`](crate::Body::args).
+    /// An invocation's place in its [`Body::invocations`](crate::Body::invocations).
+    InvocationId,
+    /// An invocation argument's place in its [`Body::args`](crate::Body::args).
     ArgId,
     /// A place's place in its [`Body::places`](crate::Body::places).
     PlaceId,

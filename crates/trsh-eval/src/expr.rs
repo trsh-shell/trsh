@@ -9,12 +9,12 @@ use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
 use crate::access::{self, AccessPart, SlicePart};
+use crate::command::Flow;
 use crate::error::{Operator, RuntimeError, RuntimeErrorKind, SliceBound};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::stack::GrowStack;
-use crate::stmt::Flow;
 use crate::value::{Num, Value};
 
 /// The future of an expression's value, boxed so that expressions can nest, and polled with

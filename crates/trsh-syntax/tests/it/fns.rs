@@ -33,7 +33,7 @@ fn a_block_of_lets_and_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -51,7 +51,7 @@ fn a_block_of_lets_and_a_value() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -182,7 +182,7 @@ fn an_indented_if_elif_else() {
                         BlockExpr
                           ExprIndent ""
                           Whitespace "        "
-                          LetStmt
+                          LetCommand
                             LetKw "let"
                             Whitespace " "
                             Name
@@ -245,7 +245,7 @@ fn a_one_line_if_in_a_block() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -456,7 +456,7 @@ fn return_in_a_fn() {
                   ExprIndent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    ReturnStmt
+                    ReturnCommand
                       ReturnKw "return"
                       Whitespace " "
                       NameRef
@@ -537,7 +537,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                           BlockExpr
                             ExprIndent ""
                             Whitespace "            "
-                            BreakStmt
+                            BreakCommand
                               BreakKw "break"
                               Newline "\n"
                             Dedent ""
@@ -563,7 +563,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      ContinueStmt
+                      ContinueCommand
                         ContinueKw "continue"
                         Newline "\n"
                       Dedent ""
@@ -630,7 +630,7 @@ fn a_block_without_a_value() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -691,7 +691,7 @@ fn lines_after_the_value() {
                       Ident "x"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -819,7 +819,7 @@ fn an_orphan_clause_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -838,7 +838,7 @@ fn an_orphan_clause_in_a_fn() {
                       BlockExpr
                         ExprIndent ""
                         Whitespace "        "
-                        LetStmt
+                        LetCommand
                           LetKw "let"
                           Whitespace " "
                           Name
@@ -922,7 +922,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                   ExprIndent ""
                   Whitespace "    "
                   Error -> lex error 0
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -937,7 +937,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -950,7 +950,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                         Newline "\n"
                       Whitespace "        "
                       Error -> lex error 0
-                        ReturnStmt
+                        ReturnCommand
                           ReturnKw "return"
                           Whitespace " "
                           NameRef
@@ -989,7 +989,7 @@ fn a_nested_fn_in_a_cmd() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1025,11 +1025,11 @@ fn a_nested_fn_in_a_cmd() {
                         Ident "base"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1094,7 +1094,7 @@ fn a_value_line_in_error_with_a_stray_block() {
                     BlockExpr
                       ExprIndent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -1265,7 +1265,7 @@ fn set_in_a_fn() {
                   ExprIndent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    SetStmt
+                    SetCommand
                       SetKw "set"
                       Whitespace " "
                       NameRef
@@ -1288,7 +1288,7 @@ fn set_in_a_fn() {
                         ExprIndent ""
                         Whitespace "        "
                         Error -> parse error 1
-                          SetStmt
+                          SetCommand
                             SetKw "set"
                             Whitespace " "
                             FieldExpr
@@ -1378,11 +1378,11 @@ fn a_cmd_in_a_block_under_a_fn_line_in_error() {
                         Block
                           Indent ""
                           Whitespace "        "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""

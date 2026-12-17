@@ -38,12 +38,12 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
 
 fn fn_stmt_kinds(stmt: &FnStmt) -> &'static [NodeKind] {
     match stmt {
-        FnStmt::Let { .. } => &[NodeKind::LetStmt],
+        FnStmt::Let { .. } => &[NodeKind::LetCommand],
         FnStmt::Assign { .. } => &[NodeKind::AssignStmt],
         FnStmt::If { .. } | FnStmt::Expr(_) => &[NodeKind::ExprLine],
         FnStmt::For { .. } => &[NodeKind::FnForStmt],
         FnStmt::While { .. } => &[NodeKind::FnWhileStmt],
-        FnStmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+        FnStmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
     }
 }
 
@@ -56,16 +56,16 @@ const DEF_KINDS: &[NodeKind] = &[
     NodeKind::ExternLet,
 ];
 
-fn stmt_kinds(stmt: &CmdStmt) -> &'static [NodeKind] {
-    match stmt {
-        CmdStmt::Let { .. } => &[NodeKind::LetStmt],
-        CmdStmt::Set { .. } => &[NodeKind::SetStmt],
-        CmdStmt::Command(_) => &[NodeKind::CommandStmt],
-        CmdStmt::If { .. } => &[NodeKind::IfStmt],
-        CmdStmt::For { .. } => &[NodeKind::ForStmt],
-        CmdStmt::While { .. } => &[NodeKind::WhileStmt],
-        CmdStmt::Return(_) => &[NodeKind::ReturnStmt],
-        CmdStmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+fn command_kinds(command: &CmdStmt) -> &'static [NodeKind] {
+    match command {
+        CmdStmt::Let { .. } => &[NodeKind::LetCommand],
+        CmdStmt::Set { .. } => &[NodeKind::SetCommand],
+        CmdStmt::Run(_) => &[NodeKind::RunCommand],
+        CmdStmt::If { .. } => &[NodeKind::IfCommand],
+        CmdStmt::For { .. } => &[NodeKind::ForCommand],
+        CmdStmt::While { .. } => &[NodeKind::WhileCommand],
+        CmdStmt::Return(_) => &[NodeKind::ReturnCommand],
+        CmdStmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
         CmdStmt::Def(_) => DEF_KINDS,
         CmdStmt::Default(_) => &[NodeKind::DefaultBlock],
     }
@@ -179,11 +179,11 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.cmd_stmts.len(), map.cmd_stmts.len());
     assert_eq!(body.fn_stmts.len(), map.fn_stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
-    assert_eq!(body.commands.len(), map.commands.len());
+    assert_eq!(body.invocations.len(), map.invocations.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
-    for (stmt, &ptr) in body.cmd_stmts.iter().zip(&map.cmd_stmts) {
-        check_ptr(src, tree, ptr, &nodes(stmt_kinds(stmt)), "a statement");
+    for (command, &ptr) in body.cmd_stmts.iter().zip(&map.cmd_stmts) {
+        check_ptr(src, tree, ptr, &nodes(command_kinds(command)), "a command");
     }
     for (stmt, &ptr) in body.fn_stmts.iter().zip(&map.fn_stmts) {
         check_ptr(
@@ -205,8 +205,14 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     }
     check_ops(src, tree, body, map);
     check_named_args(src, tree, body, map);
-    for &ptr in &map.commands {
-        check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
+    for &ptr in &map.invocations {
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &[node(NodeKind::Invocation)],
+            "an invocation",
+        );
     }
     for (arg, &ptr) in body.args.iter().zip(&map.args) {
         check_ptr(src, tree, ptr, &[node(arg_kind(arg))], "an argument");
@@ -393,7 +399,7 @@ proptest! {
         check_all(&src);
     }
 
-    /// Text at the top level, where statements are reported and not lowered, and in `cmd
+    /// Text at the top level, where commands are reported and not lowered, and in `cmd
     /// main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {

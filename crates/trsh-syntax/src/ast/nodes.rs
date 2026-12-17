@@ -10,7 +10,7 @@ use super::{Arity, AstNode, InvalidToken, Many, Part, Piece, PieceKinds, Require
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 ast! {
-    // Files, blocks and statements.
+    // Files, blocks and commands.
 
     /// A script: its definitions and `source` lines.
     struct SourceFile {
@@ -19,7 +19,7 @@ ast! {
 
     /// A line at the top level: a `source`, or a definition.
     enum Item {
-        Source(SourceStmt),
+        Source(SourceCommand),
         Definition(Definition),
     }
 
@@ -32,23 +32,22 @@ ast! {
         ExternLet(ExternLet),
     }
 
-    /// An indented block in command world, a scope: its statements.
+    /// An indented block in command world, a scope: its commands.
     struct Block {
-        statements: Many<CmdStmt>,
+        commands: Many<CmdStmt>,
     }
 
-    /// A statement in command world: a line, or a compound statement's header line and its
-    /// blocks.
+    /// A command: a line, or a compound command's header line and its blocks.
     enum CmdStmt {
-        Let(LetStmt),
-        Set(SetStmt),
-        Command(CommandStmt),
-        If(IfStmt),
-        For(ForStmt),
-        While(WhileStmt),
-        Return(ReturnStmt),
-        Break(BreakStmt),
-        Continue(ContinueStmt),
+        Let(LetCommand),
+        Set(SetCommand),
+        Run(RunCommand),
+        If(IfCommand),
+        For(ForCommand),
+        While(WhileCommand),
+        Return(ReturnCommand),
+        Break(BreakCommand),
+        Continue(ContinueCommand),
         Cmd(CmdDef),
         Fn(FnDef),
         Default(DefaultBlock),
@@ -59,13 +58,13 @@ ast! {
 
     /// `source path`: brings the top-level definitions of the file at `path`, relative to this
     /// file's directory, into scope.
-    struct SourceStmt {
+    struct SourceCommand {
         /// A word written out: plain text and strings, with no expansion.
         path: Required<Word>,
     }
 
     /// `let name = value`: declares a variable.
-    struct LetStmt {
+    struct LetCommand {
         /// The variable it declares.
         name: Required<Name>,
         value: Required<Expr>,
@@ -73,7 +72,7 @@ ast! {
 
     /// `set target = value`: changes a variable, or a field or element of one. The target is
     /// an expression; lowering checks it is one of those.
-    struct SetStmt {
+    struct SetCommand {
         target: Required<Expr>,
         value: Required<Expr>,
     }
@@ -85,13 +84,13 @@ ast! {
         value: Required<Expr>,
     }
 
-    /// A line that is a command line.
-    struct CommandStmt {
+    /// A line that runs a fallback chain.
+    struct RunCommand {
         chain: FallbackChain,
     }
 
     /// `if condition` and its block, then `elif` clauses and an `else` clause.
-    struct IfStmt {
+    struct IfCommand {
         condition: Required<Expr>,
         block: Required<Block>,
         elif_clauses: Many<ElifClause>,
@@ -110,7 +109,7 @@ ast! {
     }
 
     /// `for name in iterable` and its block. The loop variable is local to the loop.
-    struct ForStmt {
+    struct ForCommand {
         /// The loop variable.
         name: Required<Name>,
         iterable: Required<Expr>,
@@ -118,24 +117,24 @@ ast! {
     }
 
     /// `while condition` and its block.
-    struct WhileStmt {
+    struct WhileCommand {
         condition: Required<Expr>,
         block: Required<Block>,
     }
 
     /// `return`, or `return value`.
-    struct ReturnStmt {
+    struct ReturnCommand {
         /// The value, if the line goes on after `return`.
         value: Option<Required<Expr>>,
     }
 
     /// `break`: leaves the innermost loop, a `for` or `while`.
-    struct BreakStmt {}
+    struct BreakCommand {}
 
     /// `continue`: goes on with the innermost loop's next pass.
-    struct ContinueStmt {}
+    struct ContinueCommand {}
 
-    /// A name a statement or parameter binds: of `let`, `for`, `fn`, a parameter, a
+    /// A name a command or parameter binds: of `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
     struct Name {
         /// An `Ident`, or a `Var` such as `$x`, which is reported: a binding takes a bare name.
@@ -256,59 +255,59 @@ ast! {
         default: Option<Required<Expr>> begun by Eq,
     }
 
-    // Commands.
+    // Invocations.
 
-    /// A command line: pipelines joined by `||`, each run if the one before it fails. It is
+    /// A fallback chain: pipelines joined by `||`, each run if the one before it fails. It is
     /// always there around a single pipeline too.
     struct FallbackChain {
         /// One or more.
         pipelines: Many<Pipeline>,
     }
 
-    /// Commands joined by `|`, each stage's stdout piped to the next's stdin.
+    /// Invocations joined by `|`, each stage's stdout piped to the next's stdin.
     struct Pipeline {
         /// One or more.
-        commands: Many<Command>,
+        invocations: Many<Invocation>,
     }
 
-    /// A command: environment assignments, its head, then its arguments.
-    struct Command {
-        /// `NAME=value` before the head, for this command only.
+    /// One program run: environment assignments, its head, then its arguments.
+    struct Invocation {
+        /// `NAME=value` before the head, for this invocation only.
         env_assigns: Many<EnvAssign>,
         /// Redirects before the head, which are reported: redirects belong after it.
         misplaced_redirects: Many<Redirect>,
-        head: Required<CommandHead>,
-        args: Many<CommandArg>,
+        head: Required<InvocationHead>,
+        args: Many<InvocationArg>,
     }
 
-    /// A command's head: what it runs, its first argument that isn't a redirect.
-    struct CommandHead {
+    /// An invocation's head: what it runs, its first argument that isn't a redirect.
+    struct InvocationHead {
         arg: HeadArg,
     }
 
-    /// What a command's head can be: any argument but a redirect.
+    /// What an invocation's head can be: any argument but a redirect.
     enum HeadArg {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),
     }
 
-    /// A command's argument after its head.
-    enum CommandArg {
+    /// An invocation's argument after its head.
+    enum InvocationArg {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),
         Redirect(Redirect),
     }
 
-    /// `NAME=value` before a command, which sets an environment variable for it.
+    /// `NAME=value` before an invocation, which sets an environment variable for it.
     struct EnvAssign {
         name: token(EnvName),
         /// The value's parts; `None` for `NAME=`, the empty string.
         value: Option<WordParts>,
     }
 
-    /// A whole blank-separated word of a command, as its parts: plain text, variables,
+    /// A whole blank-separated word of an invocation, as its parts: plain text, variables,
     /// strings and interpolations.
     struct Word {
         /// One or more.
@@ -369,7 +368,7 @@ ast! {
         Expr(ExprArg),
     }
 
-    /// `$(command line)`: runs it and yields its stdout, one trailing newline removed.
+    /// `$(fallback chain)`: runs it and yields its stdout, one trailing newline removed.
     struct CommandSubst {
         chain: Required<FallbackChain>,
     }
@@ -417,12 +416,12 @@ ast! {
 
     /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
     enum FnStmt {
-        Let(LetStmt),
+        Let(LetCommand),
         Assign(AssignStmt),
         For(FnForStmt),
         While(FnWhileStmt),
-        Break(BreakStmt),
-        Continue(ContinueStmt),
+        Break(BreakCommand),
+        Continue(ContinueCommand),
         /// An expression, or an indented `if`: the block's value if it is the last line, else
         /// a statement whose value is dropped.
         Expr(ExprLine),

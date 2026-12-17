@@ -24,7 +24,7 @@ fn literals() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -92,7 +92,7 @@ fn empty_list_and_map() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -105,7 +105,7 @@ fn empty_list_and_map() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -139,7 +139,7 @@ fn map_keys() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -205,7 +205,7 @@ fn postfix_chain() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -255,7 +255,7 @@ fn call_named_args() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -330,7 +330,7 @@ fn comprehension_multiple_clauses() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -418,7 +418,7 @@ fn paren_expr() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -466,7 +466,7 @@ fn if_expr() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -514,7 +514,7 @@ fn if_expr_nested_in_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -577,7 +577,7 @@ fn if_expr_in_then_branch_takes_the_first_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -640,7 +640,7 @@ fn if_expr_then_branch_holds_a_fallback() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -694,7 +694,7 @@ fn precedence_fallback_lowest() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -745,7 +745,7 @@ fn precedence_fallback_left_assoc() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -790,7 +790,7 @@ fn precedence_or_and() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -835,7 +835,7 @@ fn precedence_not_over_and() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -877,7 +877,7 @@ fn precedence_not_under_comparison() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -919,7 +919,7 @@ fn precedence_comparison_over_additive() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -970,7 +970,7 @@ fn precedence_in_and_not() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1024,7 +1024,7 @@ fn precedence_additive_left_assoc() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1069,7 +1069,7 @@ fn precedence_multiplicative() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1132,7 +1132,7 @@ fn precedence_unary_minus() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1181,7 +1181,7 @@ fn precedence_double_negation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1198,7 +1198,7 @@ fn precedence_double_negation() {
                           Ident "a"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1237,7 +1237,7 @@ fn command_subst_fallback() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1250,8 +1250,8 @@ fn command_subst_fallback() {
                         DollarParen "$("
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "git"
                                   WordEnd ""
@@ -1297,7 +1297,7 @@ fn multiline_brackets() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name

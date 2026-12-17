@@ -6,7 +6,7 @@ use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
-use super::stmt::{ident, var_name};
+use super::command::{ident, var_name};
 use crate::error::LowerErrorKind;
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::{DefId, ExprId};
@@ -280,12 +280,12 @@ impl<'t> Lowerer<'_> {
     // Strings.
 
     pub(super) fn lower_subst(&mut self, subst: ast::CommandSubst<'t>) -> ExprId {
-        let line = subst
+        let chain = subst
             .chain()
             .into_result()
-            .map(|chain| self.lower_command_line(chain))
+            .map(|chain| self.lower_fallback_chain(chain))
             .map_err(MissingPiece::emitted);
-        self.alloc_expr(Expr::Subst(line), subst.syntax())
+        self.alloc_expr(Expr::Subst(chain), subst.syntax())
     }
 
     fn lower_dq_string(&mut self, string: ast::DqString<'t>) -> ExprId {

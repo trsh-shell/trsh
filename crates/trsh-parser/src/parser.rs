@@ -91,7 +91,7 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Whether the lines being parsed are ones their block doesn't allow.
     placement: Placement,
-    /// The world of the block being parsed, which decides what a line no statement keyword
+    /// The world of the block being parsed, which decides what a line no command keyword
     /// leads is: the one its opening token says, as the lexer decided.
     world: World,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
@@ -159,7 +159,7 @@ struct ErrorNodeEnd {
 }
 
 /// The recursion budget: the most levels the grammar nests, the top level included. A level
-/// is entered where the grammar recurses: at each block, command line and expression, so at
+/// is entered where the grammar recurses: at each block, fallback chain and expression, so at
 /// each operand of an operator, prefix operators and `else if` included. Wrapping a node
 /// already parsed, as `a` in `a + b`, takes the wrapper one level past the deepest one in the
 /// node, so a left-nested chain counts one level per operator, as a right-nested one does.
@@ -174,8 +174,8 @@ const _: () = assert!(
     "a block, at most MAX_NESTING deep under the top level, always has a level"
 );
 
-/// The most nodes the grammar starts one inside another in one level, as from a command line
-/// through its pipeline, command, head, spread, parts, string and `${`, to the next level or
+/// The most nodes the grammar starts one inside another in one level, as from a fallback chain
+/// through its pipeline, invocation, head, spread, parts, string and `${`, to the next level or
 /// to an `Error` skipped before the `}`. The parser asserts it at every node it starts,
 /// whatever the depth.
 pub const MAX_NODES_PER_LEVEL: usize = 9;
@@ -459,7 +459,7 @@ impl Parser {
         parsed
     }
 
-    /// Parses a construct the grammar recurses into, one level deeper: a command line or an
+    /// Parses a construct the grammar recurses into, one level deeper: a fallback chain or an
     /// expression. Past [`MAX_RECURSION`], skips the rest of it instead, with one error.
     pub(crate) fn recurse(&mut self, parse: impl FnOnce(&mut Parser)) {
         if self.level.depth < MAX_RECURSION {
@@ -1266,10 +1266,10 @@ mod tests {
     #[test]
     fn the_widest_levels_reach_max_nodes_per_level() {
         for src in [
-            // A command line, a leading redirect, a spread head, its parts, a string, a `${`
+            // A fallback chain, a leading redirect, a spread head, its parts, a string, a `${`
             // and the `Error` its close skips.
             "<...\"==b${x=1+",
-            // A command line, an `(expr)` head, the parts left after it, a string, a `${` and
+            // A fallback chain, an `(expr)` head, the parts left after it, a string, a `${` and
             // the `Error` its close skips. As an argument, without the head's node, it is one
             // fewer.
             "(a)\"${x=1+",

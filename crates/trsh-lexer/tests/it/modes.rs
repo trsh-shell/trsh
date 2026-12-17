@@ -5,7 +5,7 @@ use expect_test::expect;
 use trsh_lexer::TokenKind;
 
 #[test]
-fn statement_start_classification() {
+fn command_start_classification() {
     check(
         r"let x = 1
 f(x)
@@ -1476,7 +1476,7 @@ fn significant_kinds(src: &str) -> Vec<TokenKind> {
 
 #[test]
 fn every_keyword_lexes_as_its_token() {
-    let statement = [
+    let command = [
         ("let", TokenKind::LetKw),
         ("set", TokenKind::SetKw),
         ("if", TokenKind::IfKw),
@@ -1495,16 +1495,16 @@ fn every_keyword_lexes_as_its_token() {
         ("finally", TokenKind::FinallyKw),
         ("default", TokenKind::DefaultKw),
     ];
-    for (text, kind) in statement {
+    for (text, kind) in command {
         assert_eq!(
             significant_kinds(text),
             [kind, TokenKind::Newline],
             "{text} leading a line"
         );
         assert_eq!(
-            kind.stmt_keyword().map(trsh_lexer::StmtKeyword::kind),
+            kind.command_keyword().map(trsh_lexer::CommandKeyword::kind),
             Some(kind),
-            "{text} is a statement keyword"
+            "{text} is a command keyword"
         );
     }
     let expression = [
@@ -1536,11 +1536,11 @@ fn every_keyword_lexes_as_its_token() {
             ],
             "{text} in an expression"
         );
-        let leads_a_statement = statement.iter().any(|&(_, statement)| statement == kind);
+        let leads_a_command = command.iter().any(|&(_, command)| command == kind);
         assert_eq!(
-            kind.stmt_keyword().is_some(),
-            leads_a_statement,
-            "{text} is a statement keyword only if it leads a statement"
+            kind.command_keyword().is_some(),
+            leads_a_command,
+            "{text} is a command keyword only if it leads a command"
         );
     }
 }

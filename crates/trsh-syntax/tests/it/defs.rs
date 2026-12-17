@@ -83,11 +83,11 @@ fn cmd_signature_parts() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -129,11 +129,11 @@ fn cmd_without_signature() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -212,11 +212,11 @@ fn nested_subcommands_and_default() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              CommandStmt
+                              RunCommand
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "echo"
                                           WordEnd ""
@@ -234,11 +234,11 @@ fn nested_subcommands_and_default() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -421,11 +421,11 @@ fn option_with_an_empty_default() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -436,10 +436,10 @@ fn option_with_an_empty_default() {
     );
 }
 
-/// A statement at the top level is parsed, in an `Error` node reported at its first token,
-/// with the statements right after it.
+/// A command at the top level is parsed, in an `Error` node reported at its first token,
+/// with the commands right after it.
 #[test]
-fn a_statement_at_the_top_level() {
+fn a_command_at_the_top_level() {
     check_file(
         indoc! {"
             let x = 1
@@ -453,7 +453,7 @@ fn a_statement_at_the_top_level() {
         &expect![[r#"
             SourceFile
               Error -> parse error 0
-                LetStmt
+                LetCommand
                   LetKw "let"
                   Whitespace " "
                   Name
@@ -475,11 +475,11 @@ fn a_statement_at_the_top_level() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -490,7 +490,7 @@ fn a_statement_at_the_top_level() {
                     Newline "\n"
                   Dedent ""
               Error -> parse error 1
-                IfStmt
+                IfCommand
                   IfKw "if"
                   Whitespace " "
                   NameRef
@@ -499,11 +499,11 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -515,11 +515,11 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -531,12 +531,12 @@ fn a_statement_at_the_top_level() {
     );
 }
 
-/// A run of top-level statements is one error, at its first: a mistake that moves a whole
+/// A run of top-level commands is one error, at its first: a mistake that moves a whole
 /// body out of its `cmd` is one error. Lines that are errors anyway, as an orphan `else` or a
 /// line led by an invalid token, keep their own errors, and continue the run with no
 /// top-level report of their own: `echo c` after the `else` is in the run too.
 #[test]
-fn a_run_of_top_level_statements_is_one_error() {
+fn a_run_of_top_level_commands_is_one_error() {
     expect![[r#"
         [
             "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
@@ -579,7 +579,7 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -733,7 +733,7 @@ fn a_misplaced_run_after_a_block_ending_in_a_header_without_its_block_is_that_er
 }
 
 /// Only misplaced lines are taken for a lost block from outside its block: a block under the
-/// next allowed statement is an unexpected indent.
+/// next allowed command is an unexpected indent.
 #[test]
 fn a_stray_block_after_a_block_ending_in_a_header_without_its_block_is_not_that_error() {
     expect![[r#"

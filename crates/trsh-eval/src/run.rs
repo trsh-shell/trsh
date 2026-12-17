@@ -1,14 +1,14 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, CommandId, Def, DefId, DefKind,
-    ExprId, File, FileId, PlaceId, SourceMap,
+    Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId, File,
+    FileId, InvocationId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
+use crate::command::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
-use crate::stmt::Flow;
 use crate::validate::Valid;
 
 /// Where a script's output goes.
@@ -49,8 +49,8 @@ impl BodyCx<'_, '_> {
         self.span(self.source.places[place])
     }
 
-    pub(crate) fn command_span(self, command: CommandId) -> Span {
-        self.span(self.source.commands[command])
+    pub(crate) fn invocation_span(self, invocation: InvocationId) -> Span {
+        self.span(self.source.invocations[invocation])
     }
 
     /// The operator of `expr`, a prefix or binary expression.

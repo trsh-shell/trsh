@@ -1,0 +1,211 @@
+//! Lowering fallback chains, their pipelines and invocations, and their words.
+
+use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
+use ustr::ustr;
+
+use super::Lowerer;
+use super::expr::sq_string_parts;
+use crate::error::LowerErrorKind;
+use crate::hir::{
+    Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipeline,
+    Redirect, RedirectOp, Spread, Word, WordPart,
+};
+use crate::ids::{ArgId, InvocationId};
+
+impl<'t> Lowerer<'_> {
+    pub(super) fn lower_fallback_chain(&mut self, chain: ast::FallbackChain<'t>) -> FallbackChain {
+        self.nested(|l| {
+            let pipelines = chain
+                .pipelines()
+                .map(|pipeline| l.lower_pipeline(pipeline))
+                .collect();
+            FallbackChain { pipelines }
+        })
+    }
+
+    fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>) -> Pipeline {
+        let invocations = pipeline
+            .invocations()
+            .map(|invocation| self.lower_invocation(invocation))
+            .collect();
+        Pipeline { invocations }
+    }
+
+    fn lower_invocation(&mut self, invocation: ast::Invocation<'t>) -> InvocationId {
+        let env_assigns = invocation
+            .env_assigns()
+            .map(|assign| self.lower_env_assign(assign))
+            .collect();
+        let mut redirects: Vec<Redirect> = invocation
+            .misplaced_redirects()
+            .map(|redirect| self.lower_redirect(redirect))
+            .collect();
+        let head = invocation
+            .head()
+            .into_result()
+            .map(|head| self.lower_head(head.arg()))
+            .map_err(MissingPiece::emitted);
+        let mut args = Vec::new();
+        for arg in invocation.args() {
+            match arg {
+                ast::InvocationArg::Word(word) => args.push(self.lower_word_arg(word)),
+                ast::InvocationArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
+                ast::InvocationArg::Spread(spread) => args.push(self.lower_spread(spread)),
+                ast::InvocationArg::Redirect(redirect) => {
+                    redirects.push(self.lower_redirect(redirect));
+                }
+            }
+        }
+        let lowered = Invocation {
+            env_assigns,
+            head,
+            args: args.into(),
+            redirects: redirects.into(),
+        };
+        self.alloc_invocation(lowered, invocation.syntax())
+    }
+
+    fn lower_env_assign(&mut self, assign: ast::EnvAssign<'t>) -> EnvAssign {
+        EnvAssign {
+            name: ustr(assign.name().text()),
+            value: assign.value().map(|value| self.lower_word(value.parts())),
+        }
+    }
+
+    /// An invocation's head. One of plain text names a command; any other is known only when it
+    /// runs.
+    fn lower_head(&mut self, arg: ast::HeadArg<'t>) -> Head {
+        let (arg, target) = match arg {
+            ast::HeadArg::Word(word) => {
+                let target = self.head_target(word);
+                (self.lower_word_arg(word), target)
+            }
+            ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), HeadTarget::Dynamic),
+            ast::HeadArg::Spread(spread) => (self.lower_spread(spread), HeadTarget::Dynamic),
+        };
+        Head { arg, target }
+    }
+
+    fn head_target(&mut self, word: ast::Word<'t>) -> HeadTarget {
+        let mut parts = word.parts();
+        if let (Some(ast::WordPart::Text(text)), None) = (parts.next(), parts.next()) {
+            let res = self
+                .resolve_command(ustr(text.text()))
+                .unwrap_or_else(|unresolved| {
+                    CommandRes::Err(self.unresolved(unresolved, text.range(), None))
+                });
+            HeadTarget::Named(res)
+        } else {
+            HeadTarget::Dynamic
+        }
+    }
+
+    fn lower_word_arg(&mut self, word: ast::Word<'t>) -> ArgId {
+        let lowered = self.lower_word(word.parts());
+        self.alloc_arg(Arg::Word(lowered), word.syntax())
+    }
+
+    fn lower_expr_arg(&mut self, arg: ast::ExprArg<'t>) -> ArgId {
+        let expr = self.lower_required_expr(arg.paren().expr());
+        self.alloc_arg(Arg::Expr(expr), arg.syntax())
+    }
+
+    fn lower_spread(&mut self, spread: ast::Spread<'t>) -> ArgId {
+        let operand = match spread.operand() {
+            ast::SpreadOperand::Parts(parts) => Spread::Word(self.lower_word(parts.parts())),
+            ast::SpreadOperand::Paren(paren) => {
+                Spread::Expr(self.lower_required_expr(paren.expr()))
+            }
+        };
+        self.alloc_arg(Arg::Spread(operand), spread.syntax())
+    }
+
+    fn lower_redirect(&mut self, redirect: ast::Redirect<'t>) -> Redirect {
+        let op = self.lower_redirect_op(redirect.op());
+        let target = redirect.target().map(|target| {
+            target
+                .into_result()
+                .map(|target| match target {
+                    ast::RedirectTarget::Word(word) => self.lower_word_arg(word),
+                    ast::RedirectTarget::Expr(expr) => self.lower_expr_arg(expr),
+                })
+                .map_err(MissingPiece::emitted)
+        });
+        Redirect { op, target }
+    }
+
+    /// A redirect's operator. `>` and `>>` redirect stdout, file descriptor 1, as `>&2` does.
+    fn lower_redirect_op(&mut self, op: ast::RedirectOp<'t>) -> RedirectOp {
+        let text = op.text();
+        let start = op.range().start;
+        match op.kind() {
+            RedirectKind::Out => RedirectOp::Out(Fd::Number(1)),
+            RedirectKind::Append => RedirectOp::Append(Fd::Number(1)),
+            RedirectKind::In => RedirectOp::In,
+            RedirectKind::HereString => RedirectOp::HereString,
+            RedirectKind::All => RedirectOp::All,
+            RedirectKind::FdOut => RedirectOp::Out(self.fd(digits_before(text, ">"), start)),
+            RedirectKind::FdAppend => RedirectOp::Append(self.fd(digits_before(text, ">>"), start)),
+            RedirectKind::FdDup => self.lower_fd_dup(text, start),
+        }
+    }
+
+    /// `N>&M` at `start`, or `>&M`, which duplicates onto stdout.
+    fn lower_fd_dup(&mut self, text: &str, start: u32) -> RedirectOp {
+        let (from, to) = text
+            .split_once(">&")
+            .expect("a file descriptor duplication has `>&`");
+        let to_start = start + (from.len() + ">&".len()) as u32;
+        let from = if from.is_empty() {
+            Fd::Number(1)
+        } else {
+            self.fd(from, start)
+        };
+        RedirectOp::Dup {
+            from,
+            to: self.fd(to, to_start),
+        }
+    }
+
+    /// The file descriptor `digits`, at `start`, names; reported if it is too large.
+    fn fd(&mut self, digits: &str, start: u32) -> Fd {
+        match self.lower_digits(digits, start, LowerErrorKind::FdTooLarge) {
+            Ok(fd) => Fd::Number(fd),
+            Err(error) => Fd::Err(error),
+        }
+    }
+
+    /// A word's parts. A string's parts are the word's, its text quoted.
+    pub(super) fn lower_word(&mut self, parts: Many<'t, ast::WordPart<'t>>) -> Word {
+        let mut lowered = Vec::new();
+        for part in parts {
+            match part {
+                ast::WordPart::Text(text) => lowered.push(WordPart::Bare(text.text().into())),
+                ast::WordPart::Var(var) => lowered.push(WordPart::Expr(self.lower_var(var))),
+                ast::WordPart::DqString(string) => {
+                    let parts = self.lower_string_parts(string.parts());
+                    lowered.push(WordPart::String(parts.into()));
+                }
+                ast::WordPart::SqString(string) => {
+                    lowered.push(WordPart::String(sq_string_parts(string)));
+                }
+                ast::WordPart::Subst(subst) => {
+                    lowered.push(WordPart::Expr(self.lower_subst(subst)));
+                }
+                ast::WordPart::Interp(interp) => {
+                    lowered.push(WordPart::Expr(self.lower_required_expr(interp.expr())));
+                }
+                ast::WordPart::Invalid(token) => lowered.push(WordPart::Err(token.emitted())),
+            }
+        }
+        Word {
+            parts: lowered.into(),
+        }
+    }
+}
+
+/// The digits of a redirect operator `N` followed by `op`.
+fn digits_before<'a>(text: &'a str, op: &str) -> &'a str {
+    text.strip_suffix(op)
+        .expect("a redirect of a file descriptor ends with its operator")
+}

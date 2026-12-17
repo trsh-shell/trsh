@@ -28,7 +28,7 @@ pub enum NodeKind {
     /// Empty, in place of a required piece that isn't there, standing for the error that says
     /// so. See the grammar's module docs for how a slot is found.
     Missing,
-    /// `Indent` statements `Dedent`.
+    /// `Indent` commands `Dedent`.
     Block,
 
     // Expression world, a `fn`'s block. Its lines end as statements do.
@@ -45,29 +45,29 @@ pub enum NodeKind {
     /// `else`, its `Newline` and a `BlockExpr`.
     ElseBlock,
 
-    // Statements. A simple statement ends with its `Newline`. A compound statement's header
-    // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
-    LetStmt,
-    SetStmt,
+    // Commands. A simple command ends with its `Newline`. A compound command's header
+    // line ends with its `Newline`, and the command ends with its last block's `Dedent`.
+    LetCommand,
+    SetCommand,
     /// `place = expr`, in a `fn`: an assignment, with no `set`.
     AssignStmt,
-    CommandStmt,
-    IfStmt,
+    RunCommand,
+    IfCommand,
     ElifClause,
     ElseClause,
-    ForStmt,
-    WhileStmt,
+    ForCommand,
+    WhileCommand,
     /// `for name in expr` and a `BlockExpr`, in a `fn`.
     FnForStmt,
     /// `while expr` and a `BlockExpr`, in a `fn`.
     FnWhileStmt,
-    ReturnStmt,
-    BreakStmt,
-    ContinueStmt,
+    ReturnCommand,
+    BreakCommand,
+    ContinueCommand,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
-    SourceStmt,
+    SourceCommand,
 
-    /// A name a statement or parameter binds: `let`, `for`, `fn`, a parameter, a
+    /// A name a command or parameter binds: `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
     Name,
 
@@ -98,17 +98,17 @@ pub enum NodeKind {
     /// `extern "abi" let name`: an `extern`, its ABI string if it has one, then a `Name`.
     ExternLet,
 
-    // Commands. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
+    // Invocations. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
     // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
     /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
     /// one pipeline too.
     FallbackChain,
-    /// Commands joined by `|`, or one command.
+    /// Invocations joined by `|`, or one invocation.
     Pipeline,
-    Command,
-    /// The command's first argument that isn't a redirect: what it runs.
-    CommandHead,
-    /// `NAME=value` before a command.
+    Invocation,
+    /// The invocation's first argument that isn't a redirect: what it runs.
+    InvocationHead,
+    /// `NAME=value` before an invocation.
     EnvAssign,
     /// A whole word of parts.
     Word,

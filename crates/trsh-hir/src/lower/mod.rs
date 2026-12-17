@@ -3,7 +3,7 @@
 //! Scopes are lexical, so names are resolved in one walk over a file's tree with a stack of
 //! scopes: the prelude's at the bottom, then the definitions the file's `source` lines bring
 //! in, then the file's own. Entering a block pushes a scope and allocates the block's
-//! definitions, then lowers its statements in order. A file's top-level definitions are
+//! definitions, then lowers its commands in order. A file's top-level definitions are
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
 //! `let`, a loop variable, a parameter, and a definition in a `cmd`'s block, which is in
 //! scope in its own body too. So a definition sees what is declared above it, and a name
@@ -29,9 +29,9 @@ mod command;
 mod def;
 mod expr;
 mod fn_stmt;
+mod invocation;
 mod scope;
 mod source;
-mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};
@@ -46,11 +46,11 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Command, Def, DefKind, Expr, File,
-    FnStmt, Namespace, Place,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, CmdStmt, Def, DefKind, Expr, File, FnStmt,
+    Invocation, Namespace, Place,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, FnStmtId, LocalDefId,
+    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
     LowerErrorIdx, PlaceId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
@@ -158,7 +158,7 @@ struct Lowerer<'p> {
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
-/// A definition, from when its block is entered until its statement is reached and lowered.
+/// A definition, from when its block is entered until its command is reached and lowered.
 struct DefSlot {
     name: Result<Ustr, ErrorEmitted>,
     /// Its name's range, or its missing name's.
@@ -214,7 +214,7 @@ struct OpenBody {
     cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
     fn_stmts: IndexVec<FnStmtId, FnStmt>,
     exprs: IndexVec<ExprId, Expr>,
-    commands: IndexVec<CommandId, Command>,
+    invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
     map: BodySourceMap,
@@ -378,11 +378,11 @@ impl<'t, 'p> Lowerer<'p> {
 
     fn alloc_cmd_stmt<'a>(
         &mut self,
-        stmt: CmdStmt,
+        command: CmdStmt,
         from: impl Into<SyntaxElement<'a>>,
     ) -> CmdStmtId {
         let body = self.body();
-        alloc(&mut body.cmd_stmts, &mut body.map.cmd_stmts, stmt, from)
+        alloc(&mut body.cmd_stmts, &mut body.map.cmd_stmts, command, from)
     }
 
     fn alloc_fn_stmt<'a>(&mut self, stmt: FnStmt, from: impl Into<SyntaxElement<'a>>) -> FnStmtId {
@@ -408,13 +408,18 @@ impl<'t, 'p> Lowerer<'p> {
         id
     }
 
-    fn alloc_command<'a>(
+    fn alloc_invocation<'a>(
         &mut self,
-        command: Command,
+        invocation: Invocation,
         from: impl Into<SyntaxElement<'a>>,
-    ) -> CommandId {
+    ) -> InvocationId {
         let body = self.body();
-        alloc(&mut body.commands, &mut body.map.commands, command, from)
+        alloc(
+            &mut body.invocations,
+            &mut body.map.invocations,
+            invocation,
+            from,
+        )
     }
 
     fn alloc_arg<'a>(&mut self, arg: Arg, from: impl Into<SyntaxElement<'a>>) -> ArgId {
@@ -542,7 +547,7 @@ impl DefSlot {
     fn finish(self, children: Vec<DefId>) -> Def {
         let (kind, body) = self
             .lowered
-            .expect("a definition is lowered when its statement is reached");
+            .expect("a definition is lowered when its command is reached");
         Def {
             name: self.name,
             kind,
@@ -563,7 +568,7 @@ impl OpenBody {
             cmd_stmts: self.cmd_stmts,
             fn_stmts: self.fn_stmts,
             exprs: self.exprs,
-            commands: self.commands,
+            invocations: self.invocations,
             args: self.args,
             places: self.places,
             call_params: HashMap::new(),

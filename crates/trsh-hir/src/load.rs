@@ -173,7 +173,7 @@ impl<F: FileSystem> Loader<'_, F> {
     /// The file a `source` line in `dir` reads, loaded if it isn't yet.
     fn load_source(
         &mut self,
-        line: ast::SourceStmt<'_>,
+        line: ast::SourceCommand<'_>,
         dir: &Path,
         errors: &mut Diagnostics<LoadErrorIdx, LoadError>,
     ) -> Result<FileId, ErrorEmitted> {
@@ -208,7 +208,7 @@ fn cant_read(path: PathBuf, error: ReadError) -> LoadErrorKind {
 }
 
 /// The `source` lines of a file, in order.
-fn source_lines(tree: &SyntaxTree) -> impl Iterator<Item = ast::SourceStmt<'_>> {
+fn source_lines(tree: &SyntaxTree) -> impl Iterator<Item = ast::SourceCommand<'_>> {
     ast::SourceFile::cast(tree.root())
         .expect("the root is a SourceFile")
         .items()

@@ -125,8 +125,8 @@ enum Misaligned {
 impl Lexer<'_> {
     /// Lexes the layout tokens for the next logical line, then the blank and comment-only
     /// lines before it, then the line itself. The layout tokens come first so that the lines
-    /// between two statements belong to the level of the second, as a comment above a
-    /// statement belongs with it. At end of input, closes every block.
+    /// between two commands belong to the level of the second, as a comment above a
+    /// command belongs with it. At end of input, closes every block.
     ///
     /// A frame's `Unclosed` error is only known when the frame closes, after the errors inside
     /// it, so errors aren't found in source order: see

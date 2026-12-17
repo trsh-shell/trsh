@@ -403,19 +403,19 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Block | NodeKind::BlockExpr => {
             &[T::Indent, T::ExprIndent, T::Dedent, T::CutBlock]
         }
-        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
-        NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
+        NodeKind::LetCommand => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::SetCommand => &[T::SetKw, T::Eq, T::Newline],
         NodeKind::AssignStmt => &[T::Eq, T::Newline],
-        NodeKind::CommandStmt | NodeKind::ExprLine => &[T::Newline],
-        NodeKind::IfStmt | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::RunCommand | NodeKind::ExprLine => &[T::Newline],
+        NodeKind::IfCommand | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause | NodeKind::ElifBlock => &[T::ElifKw, T::Newline, T::CutBlock],
         NodeKind::ElseClause | NodeKind::ElseBlock => &[T::ElseKw, T::Newline, T::CutBlock],
-        NodeKind::ForStmt | NodeKind::FnForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
-        NodeKind::WhileStmt | NodeKind::FnWhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
-        NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
-        NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
-        NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
-        NodeKind::SourceStmt => &[T::SourceKw, T::Newline],
+        NodeKind::ForCommand | NodeKind::FnForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileCommand | NodeKind::FnWhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::ReturnCommand => &[T::ReturnKw, T::Newline],
+        NodeKind::BreakCommand => &[T::BreakKw, T::Newline],
+        NodeKind::ContinueCommand => &[T::ContinueKw, T::Newline],
+        NodeKind::SourceCommand => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Eq, T::Newline, T::CutBlock],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
@@ -450,8 +450,8 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ElseBranch => &[T::ElseKw],
         NodeKind::Name
         | NodeKind::Signature
-        | NodeKind::Command
-        | NodeKind::CommandHead
+        | NodeKind::Invocation
+        | NodeKind::InvocationHead
         | NodeKind::WordParts
         | NodeKind::Redirect
         | NodeKind::Literal
@@ -781,13 +781,13 @@ fn shapes() {
     }
 }
 
-/// `$(…)` past the recursion budget, where its command line is missing.
+/// `$(…)` past the recursion budget, where its fallback chain is missing.
 fn deep_command_subst() -> String {
     format!("let x = {}$(a)\n", "- ".repeat(254))
 }
 
 #[test]
-fn a_command_subst_past_the_budget_is_missing_its_command_line() {
+fn a_command_subst_past_the_budget_is_missing_its_fallback_chain() {
     let src = deep_command_subst();
     check_all(&src);
     let tree = common::parse(&src);

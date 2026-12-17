@@ -1,4 +1,4 @@
-//! The `if` statement, with `elif` and `else`, and the `if` expression.
+//! The `if` command, with `elif` and `else`, and the `if` expression.
 
 use std::fmt::Write as _;
 

@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
-use trsh_lexer::{StmtKeyword, TokenKind};
+use trsh_lexer::{CommandKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
 
@@ -43,7 +43,7 @@ pub enum ParseErrorKind {
     DefaultInFn,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
     SliceStep,
-    /// `elif`/`else` with no statement to attach to.
+    /// `elif`/`else` with no command to attach to.
     OrphanClause { clause: Clause },
     /// An indented line that no block header opens.
     UnexpectedIndent,
@@ -60,17 +60,17 @@ pub enum ParseErrorKind {
     TooDeeplyNested,
     /// `else if` instead of `elif`.
     ElseIf,
-    /// `FOO=bar` with no command after it.
-    EnvWithoutCommand,
-    /// A redirect before the command's head, as in `> out echo hi`.
+    /// `FOO=bar` with no invocation head after it.
+    EnvWithoutHead,
+    /// A redirect before the invocation's head, as in `> out echo hi`.
     RedirectBeforeHead,
-    /// Redirects, possibly after environment assignments, with no command to run: `> out`,
+    /// Redirects, possibly after environment assignments, with no invocation head: `> out`,
     /// `FOO=1 > out`.
-    NoCommand,
+    NoHead,
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
-    /// A statement other than a definition at the top level.
-    StatementAtTopLevel,
+    /// A command other than a definition at the top level.
+    CommandAtTopLevel,
     /// A `cmd`, `fn` or `extern` in a block other than a `cmd`'s.
     DefinitionInBlock,
     /// An indented block under an `extern` declaration.
@@ -86,7 +86,7 @@ pub enum ParseErrorKind {
 /// What the parser was looking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expected {
-    Statement,
+    Command,
     Expression,
     Name,
     FieldName,
@@ -94,7 +94,7 @@ pub enum Expected {
     Block,
     LineEnd,
     WordEnd,
-    Command,
+    Invocation,
     RedirectTarget,
     LongFlag,
     ParamList,
@@ -122,7 +122,7 @@ pub enum Found {
     EndOfFile,
 }
 
-/// A clause that continues a compound statement.
+/// A clause that continues a compound command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Clause {
     Elif,
@@ -139,29 +139,29 @@ pub enum Reserved {
 }
 
 impl Reserved {
-    /// The reserved keyword a token is, if any. Each is a statement keyword, so this is an
-    /// exhaustive match over those: a new statement keyword must say whether it is reserved.
+    /// The reserved keyword a token is, if any. Each is a command keyword, so this is an
+    /// exhaustive match over those: a new command keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
-        match kind.stmt_keyword()? {
-            StmtKeyword::Match => Some(Reserved::Match),
-            StmtKeyword::Try => Some(Reserved::Try),
-            StmtKeyword::With => Some(Reserved::With),
-            StmtKeyword::Finally => Some(Reserved::Finally),
-            StmtKeyword::Let
-            | StmtKeyword::Set
-            | StmtKeyword::If
-            | StmtKeyword::Elif
-            | StmtKeyword::Else
-            | StmtKeyword::For
-            | StmtKeyword::While
-            | StmtKeyword::Cmd
-            | StmtKeyword::Fn
-            | StmtKeyword::Return
-            | StmtKeyword::Break
-            | StmtKeyword::Continue
-            | StmtKeyword::Default
-            | StmtKeyword::Extern
-            | StmtKeyword::Source => None,
+        match kind.command_keyword()? {
+            CommandKeyword::Match => Some(Reserved::Match),
+            CommandKeyword::Try => Some(Reserved::Try),
+            CommandKeyword::With => Some(Reserved::With),
+            CommandKeyword::Finally => Some(Reserved::Finally),
+            CommandKeyword::Let
+            | CommandKeyword::Set
+            | CommandKeyword::If
+            | CommandKeyword::Elif
+            | CommandKeyword::Else
+            | CommandKeyword::For
+            | CommandKeyword::While
+            | CommandKeyword::Cmd
+            | CommandKeyword::Fn
+            | CommandKeyword::Return
+            | CommandKeyword::Break
+            | CommandKeyword::Continue
+            | CommandKeyword::Default
+            | CommandKeyword::Extern
+            | CommandKeyword::Source => None,
         }
     }
 
@@ -234,19 +234,19 @@ impl fmt::Display for ParseErrorKind {
                 "this nests too deeply: blocks, brackets and operators together must not nest more than {MAX_RECURSION} deep"
             ),
             ParseErrorKind::ElseIf => f.write_str("use `elif` here, not `else if`"),
-            ParseErrorKind::EnvWithoutCommand => f.write_str(
+            ParseErrorKind::EnvWithoutHead => f.write_str(
                 "an environment assignment must be followed by a command: use `set env.NAME = …` to change the environment",
             ),
             ParseErrorKind::RedirectBeforeHead => f.write_str(
                 "a command must start with its name: put redirects after it, as in `echo hi > out`",
             ),
-            ParseErrorKind::NoCommand => f.write_str(
+            ParseErrorKind::NoHead => f.write_str(
                 "there is no command to run: redirects must follow one, as in `echo hi > out`",
             ),
             ParseErrorKind::NotSupportedYet { keyword } => {
                 write!(f, "`{}` is not supported yet", keyword.text())
             }
-            ParseErrorKind::StatementAtTopLevel => f.write_str(
+            ParseErrorKind::CommandAtTopLevel => f.write_str(
                 "only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             ),
             ParseErrorKind::DefinitionInBlock => f.write_str(
@@ -278,7 +278,7 @@ fn write_orphan(f: &mut fmt::Formatter<'_>, clause: Clause) -> fmt::Result {
 impl fmt::Display for Expected {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Expected::Statement => "a statement",
+            Expected::Command => "a statement",
             Expected::Expression => "an expression",
             Expected::Name => "a name",
             Expected::FieldName => "a field name",
@@ -286,7 +286,7 @@ impl fmt::Display for Expected {
             Expected::Block => "an indented block",
             Expected::LineEnd => "the end of the line",
             Expected::WordEnd => "the end of the word",
-            Expected::Command => "a command",
+            Expected::Invocation => "a command",
             Expected::RedirectTarget => "a redirect target",
             Expected::LongFlag => "a long flag like `--verbose`",
             Expected::ParamList => "a parameter list `(…)`",

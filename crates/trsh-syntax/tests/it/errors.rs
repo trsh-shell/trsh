@@ -30,7 +30,7 @@ fn let_missing_value() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -40,11 +40,11 @@ fn let_missing_value() {
                     Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -76,7 +76,7 @@ fn let_missing_name() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Missing -> parse error 0
                     Whitespace " "
@@ -108,7 +108,7 @@ fn let_missing_eq() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -140,7 +140,7 @@ fn let_dollar_name() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -177,7 +177,7 @@ fn trailing_junk_after_expression() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -194,11 +194,11 @@ fn trailing_junk_after_expression() {
                       Int "3"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -230,7 +230,7 @@ fn binary_missing_rhs() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -268,7 +268,7 @@ fn unary_missing_operand() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -303,7 +303,7 @@ fn field_missing_name() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -340,7 +340,7 @@ fn field_name_is_a_number() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -379,7 +379,7 @@ fn field_name_is_a_number_then_more() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -414,7 +414,7 @@ fn field_name_is_a_number_then_more() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -462,7 +462,7 @@ fn field_name_is_a_number_in_brackets() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -503,7 +503,7 @@ fn field_name_is_a_number_in_brackets() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -545,7 +545,7 @@ fn field_name_is_a_keyword_or_string() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -580,7 +580,7 @@ fn field_name_is_a_keyword_or_string() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -621,7 +621,7 @@ fn field_name_is_a_paren() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -667,7 +667,7 @@ fn unclosed_call() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -689,11 +689,11 @@ fn unclosed_call() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -725,7 +725,7 @@ fn unclosed_index() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -767,7 +767,7 @@ fn unclosed_list() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -786,11 +786,11 @@ fn unclosed_list() {
                       Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -822,7 +822,7 @@ fn unclosed_map() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -864,7 +864,7 @@ fn map_missing_colon() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -906,7 +906,7 @@ fn map_bad_key() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -949,7 +949,7 @@ fn missing_expression_in_list() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -996,7 +996,7 @@ fn unexpected_token_in_expression() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1013,11 +1013,11 @@ fn unexpected_token_in_expression() {
                     Missing -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1049,7 +1049,7 @@ fn if_expr_missing_then() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1096,7 +1096,7 @@ fn if_expr_missing_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1140,7 +1140,7 @@ fn comprehension_missing_in() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1186,7 +1186,7 @@ fn unclosed_paren_expr() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1235,7 +1235,7 @@ fn var_in_expression() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1253,7 +1253,7 @@ fn var_in_expression() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     VarRef -> parse error 1
@@ -1262,11 +1262,11 @@ fn var_in_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1296,11 +1296,11 @@ fn var_in_interpolation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1344,7 +1344,7 @@ fn boolean_left_of_a_fallback() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1368,7 +1368,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "z"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1389,7 +1389,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "y"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1413,7 +1413,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "z"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1437,7 +1437,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "z"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1461,7 +1461,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "y"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1488,7 +1488,7 @@ fn boolean_left_of_a_fallback() {
                         Ident "z"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1538,7 +1538,7 @@ fn not_in_after_an_operand() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1579,7 +1579,7 @@ fn not_before_a_membership_test() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1624,7 +1624,7 @@ fn not_in_in_an_if_condition() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -1640,11 +1640,11 @@ fn not_in_in_an_if_condition() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1677,11 +1677,11 @@ fn not_in_in_an_expression_argument() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1727,7 +1727,7 @@ fn and_and_in_an_expression() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -1741,11 +1741,11 @@ fn and_and_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1758,7 +1758,7 @@ fn and_and_in_an_expression() {
 }
 
 #[test]
-fn fallback_missing_command() {
+fn fallback_missing_invocation() {
     check(
         indoc! {"
             a ||
@@ -1778,39 +1778,39 @@ fn fallback_missing_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                       Whitespace " "
                       PipePipe "||"
                       Pipeline
-                        Command
+                        Invocation
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                       Whitespace " "
                       PipePipe "||"
                       Pipeline
-                        Command
+                        Invocation
                           Missing -> parse error 1
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "b"
                               WordEnd ""
@@ -1847,7 +1847,7 @@ fn fallback_missing_operand() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1888,7 +1888,7 @@ fn chained_comparison() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1912,7 +1912,7 @@ fn chained_comparison() {
                         Ident "c"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1962,7 +1962,7 @@ fn set_missing_eq() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     NameRef
@@ -1972,7 +1972,7 @@ fn set_missing_eq() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2008,7 +2008,7 @@ fn set_field_name_is_a_number() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2047,7 +2047,7 @@ fn set_field_name_is_a_number_and_missing_eq() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2081,7 +2081,7 @@ fn set_field_name_is_a_number_and_missing_eq() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2121,7 +2121,7 @@ fn field_name_is_a_number_then_a_block() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -2140,11 +2140,11 @@ fn field_name_is_a_number_then_a_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "b"
                                   WordEnd ""
@@ -2176,7 +2176,7 @@ fn set_field_name_is_a_number_then_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2196,11 +2196,11 @@ fn set_field_name_is_a_number_then_a_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "b"
                                   WordEnd ""
@@ -2234,11 +2234,11 @@ fn block_under_a_line_ending_in_an_error_node() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -2256,11 +2256,11 @@ fn block_under_a_line_ending_in_an_error_node() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2293,7 +2293,7 @@ fn block_under_a_line_ending_in_an_error_node() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -2306,11 +2306,11 @@ fn block_under_a_line_ending_in_an_error_node() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2342,11 +2342,11 @@ fn wrong_field_name_in_a_cut_bracket_then_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2432,7 +2432,7 @@ fn field_name_is_a_number_then_separate_mistakes() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -2479,7 +2479,7 @@ fn field_name_is_a_number_then_separate_mistakes() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -2522,7 +2522,7 @@ fn invalid_assign_target() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     CallExpr
@@ -2540,7 +2540,7 @@ fn invalid_assign_target() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     BinaryExpr
@@ -2558,7 +2558,7 @@ fn invalid_assign_target() {
                       Int "2"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Literal
@@ -2592,11 +2592,11 @@ fn orphan_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2613,11 +2613,11 @@ fn orphan_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2663,11 +2663,11 @@ fn orphan_elif() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2707,7 +2707,7 @@ fn else_after_else() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -2716,11 +2716,11 @@ fn else_after_else() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2733,11 +2733,11 @@ fn else_after_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2751,11 +2751,11 @@ fn else_after_else() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2789,7 +2789,7 @@ fn else_if_instead_of_elif() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -2798,11 +2798,11 @@ fn else_if_instead_of_elif() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2820,11 +2820,11 @@ fn else_if_instead_of_elif() {
                       Block
                         Indent ""
                         Whitespace "        "
-                        CommandStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2857,11 +2857,11 @@ fn unexpected_indent() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2874,11 +2874,11 @@ fn unexpected_indent() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2889,11 +2889,11 @@ fn unexpected_indent() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2941,11 +2941,11 @@ fn line_break_in_a_header() {
                     Missing -> parse error 0
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "--dry"
                                 WordEnd ""
@@ -2953,11 +2953,11 @@ fn line_break_in_a_header() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "rsync"
                                   WordEnd ""
@@ -2968,11 +2968,11 @@ fn line_break_in_a_header() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3036,11 +3036,11 @@ fn line_break_in_a_subcommand_header() {
                         Missing -> parse error 0
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "--dry"
                               WordEnd ""
@@ -3049,11 +3049,11 @@ fn line_break_in_a_subcommand_header() {
                     Block
                       Indent ""
                       Whitespace "            "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "rsync"
                                   WordEnd ""
@@ -3080,7 +3080,7 @@ fn line_break_in_a_subcommand_header() {
                     Block
                       Indent ""
                       Whitespace "            "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3089,11 +3089,11 @@ fn line_break_in_a_subcommand_header() {
                         Block
                           Indent ""
                           Whitespace "                "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -3111,11 +3111,11 @@ fn line_break_in_a_subcommand_header() {
                     Block
                       Indent ""
                       Whitespace "            "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -3155,7 +3155,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  WhileStmt
+                  WhileCommand
                     WhileKw "while"
                     Whitespace " "
                     NameRef
@@ -3164,7 +3164,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3173,7 +3173,7 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                         Missing -> parse error 0
                       Dedent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -3188,11 +3188,11 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3228,7 +3228,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3237,7 +3237,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3247,11 +3247,11 @@ fn misaligned_header_gets_no_missing_block_error() {
                         Missing -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3261,7 +3261,7 @@ fn misaligned_header_gets_no_missing_block_error() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "      "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3270,11 +3270,11 @@ fn misaligned_header_gets_no_missing_block_error() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -3311,11 +3311,11 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   Whitespace "  "
                   TriviaNewline "\n"
                   Whitespace "  "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText ":"
                               WordEnd ""
@@ -3334,11 +3334,11 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   LineContinuation "\\\n"
                   TriviaNewline "\n"
                   Whitespace "  "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               Error ";" -> lex error 0
                               WordEnd ""
@@ -3367,7 +3367,7 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3376,11 +3376,11 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3388,22 +3388,22 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                       Whitespace "    "
                       LineContinuation "\\\n"
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "y"
                                   WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "z"
                               WordEnd ""
@@ -3436,7 +3436,7 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3445,11 +3445,11 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3457,17 +3457,17 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3476,11 +3476,11 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
@@ -3517,7 +3517,7 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3526,11 +3526,11 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3538,37 +3538,37 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -3582,11 +3582,11 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
@@ -3622,7 +3622,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3631,7 +3631,7 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3640,11 +3640,11 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "x"
                                       WordEnd ""
@@ -3652,17 +3652,17 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                           CutBlock "" -> lex error 0
                           Dedent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "y"
                                   WordEnd ""
                         Newline "\n"
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3671,11 +3671,11 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                         Block
                           Indent ""
                           Whitespace "          "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "z"
                                       WordEnd ""
@@ -3716,7 +3716,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3725,11 +3725,11 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3737,17 +3737,17 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "      "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3756,28 +3756,28 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "w"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3786,7 +3786,7 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -3795,22 +3795,22 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                         Block
                           Indent ""
                           Whitespace "        "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "v"
                                       WordEnd ""
                             Newline "\n"
                           Dedent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "u"
                                   WordEnd ""
@@ -3844,7 +3844,7 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3853,11 +3853,11 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3865,22 +3865,22 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "        "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
                     Newline "\n"
                   CutBlock "" -> lex error 1
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "z"
                               WordEnd ""
@@ -3914,7 +3914,7 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3923,11 +3923,11 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3935,11 +3935,11 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3948,11 +3948,11 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "w"
                                   WordEnd ""
@@ -3988,7 +3988,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -3997,11 +3997,11 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -4009,7 +4009,7 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                       CutBlock "" -> lex error 0
                       Dedent ""
                   Whitespace "      "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -4018,11 +4018,11 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                     Block
                       Indent ""
                       Whitespace "          "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "w"
                                   WordEnd ""
@@ -4030,11 +4030,11 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                       CutBlock "" -> lex error 1
                       Dedent ""
                   Whitespace "        "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "v"
                               WordEnd ""
@@ -4067,11 +4067,11 @@ fn block_under_a_line_with_an_unclosed_string() {
                   Indent ""
                   Whitespace "    "
                   Error -> lex error 0
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 DqString
                                   DoubleQuote "\""
@@ -4082,11 +4082,11 @@ fn block_under_a_line_with_an_unclosed_string() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4115,11 +4115,11 @@ fn indented_first_line() {
                 Block
                   Indent ""
                   Whitespace "  "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4130,11 +4130,11 @@ fn indented_first_line() {
                     Newline "\n"
                   Dedent ""
               Error -> parse error 1
-                CommandStmt
+                RunCommand
                   FallbackChain
                     Pipeline
-                      Command
-                        CommandHead
+                      Invocation
+                        InvocationHead
                           Word
                             WordText "echo"
                             WordEnd ""
@@ -4189,11 +4189,11 @@ fn short_flag_without_long() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4242,11 +4242,11 @@ fn short_flag_missing_long_after_slash() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4293,11 +4293,11 @@ fn rest_param_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4326,7 +4326,7 @@ fn positional_after_named() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -4387,7 +4387,7 @@ fn call_with_two_args_without_a_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -4430,7 +4430,7 @@ fn call_with_a_named_arg_and_no_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -4479,7 +4479,7 @@ fn call_never_closed() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -4517,11 +4517,11 @@ fn expr_arg_not_whole() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4560,7 +4560,7 @@ fn expr_arg_not_whole() {
 }
 
 #[test]
-fn env_without_command() {
+fn env_without_head() {
     check(
         indoc! {"
             FOO=bar
@@ -4579,10 +4579,10 @@ fn env_without_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -4592,10 +4592,10 @@ fn env_without_command() {
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "A"
                             Eq "="
@@ -4613,8 +4613,8 @@ fn env_without_command() {
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "grep"
                               WordEnd ""
@@ -4652,7 +4652,7 @@ fn if_missing_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -4660,11 +4660,11 @@ fn if_missing_block() {
                     Newline "\n"
                     Missing -> parse error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4699,18 +4699,18 @@ fn if_missing_condition() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Missing -> parse error 0
                     Newline "\n"
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4742,7 +4742,7 @@ fn for_missing_in() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -4754,11 +4754,11 @@ fn for_missing_in() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4790,7 +4790,7 @@ fn for_missing_name() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Missing -> parse error 0
                     Whitespace " "
@@ -4802,11 +4802,11 @@ fn for_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4846,11 +4846,11 @@ fn cmd_missing_name() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4892,11 +4892,11 @@ fn cmd_missing_body() {
                     Newline "\n"
                     Missing -> parse error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5085,11 +5085,11 @@ fn default_with_junk() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -5102,10 +5102,10 @@ fn default_with_junk() {
     );
 }
 
-// Commands.
+// Invocations.
 
 #[test]
-fn pipe_missing_command() {
+fn pipe_missing_invocation() {
     check(
         indoc! {"
             a |
@@ -5124,25 +5124,25 @@ fn pipe_missing_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
-                        Command
+                        Invocation
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5174,11 +5174,11 @@ fn redirect_missing_target() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5210,11 +5210,11 @@ fn spread_missing_operand() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5250,11 +5250,11 @@ fn empty_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5264,7 +5264,7 @@ fn empty_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
+                                  Invocation
                                     Missing -> parse error 0
                               RParen ")"
                             WordEnd ""
@@ -5295,11 +5295,11 @@ fn unclosed_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5309,8 +5309,8 @@ fn unclosed_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "ls"
                                         WordEnd ""
@@ -5318,11 +5318,11 @@ fn unclosed_command_substitution() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5354,11 +5354,11 @@ fn unclosed_interpolation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5397,7 +5397,7 @@ fn text_after_a_cut_string_is_not_string_text() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -5444,7 +5444,7 @@ fn cut_bracket_inside_a_skipped_run() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -5492,7 +5492,7 @@ fn cut_header_gets_no_missing_block_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     CallExpr
@@ -5506,11 +5506,11 @@ fn cut_header_gets_no_missing_block_error() {
                     Newline "\n"
                     Missing -> lex error 0
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5545,11 +5545,11 @@ fn unterminated_string() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5562,11 +5562,11 @@ fn unterminated_string() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5601,11 +5601,11 @@ fn close_paren_in_a_command_is_an_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5625,11 +5625,11 @@ fn close_paren_in_a_command_is_an_error() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5665,11 +5665,11 @@ fn operator_character_starts_a_command_word() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "+"
                               WordEnd ""
@@ -5679,11 +5679,11 @@ fn operator_character_starts_a_command_word() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5714,11 +5714,11 @@ fn rejected_operators_are_words() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5772,11 +5772,11 @@ fn lexer_error_inside_a_word_stays_in_it() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5817,11 +5817,11 @@ fn lexer_error_token() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5839,11 +5839,11 @@ fn lexer_error_token() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5891,7 +5891,7 @@ echo ok
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Missing -> parse error 0
                     Whitespace " "
@@ -5899,13 +5899,13 @@ echo ok
                     Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Missing -> parse error 2
                     Newline "\n"
                     Missing -> parse error 3
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -5915,7 +5915,7 @@ echo ok
                     Block
                       Indent ""
                       Whitespace "        "
-                      SetStmt
+                      SetCommand
                         SetKw "set"
                         Missing -> parse error 5
                         Whitespace " "
@@ -5952,11 +5952,11 @@ echo ok
                         Missing -> lex error 0
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6006,7 +6006,7 @@ fn misplaced_not() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6027,7 +6027,7 @@ fn misplaced_not() {
                           Ident "y"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6048,7 +6048,7 @@ fn misplaced_not() {
                           Ident "y"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6065,7 +6065,7 @@ fn misplaced_not() {
                           Ident "y"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6095,7 +6095,7 @@ fn misplaced_not() {
                           Ident "z"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6119,7 +6119,7 @@ fn misplaced_not() {
                         RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6240,10 +6240,10 @@ fn long_chains_past_the_budget_are_one_error() {
     }
 }
 
-/// A statement too deep to wrap in one more node, ending in an error, with a block under it:
+/// A command too deep to wrap in one more node, ending in an error, with a block under it:
 /// the block alone is wrapped in an `Error`.
 #[test]
-fn stray_block_under_a_statement_too_tall_to_wrap() {
+fn stray_block_under_a_command_too_tall_to_wrap() {
     let src = formatdoc! {"
         let x = a{}
             echo 1
@@ -6265,7 +6265,7 @@ fn stray_block_under_a_statement_too_tall_to_wrap() {
     );
 }
 
-/// A `let` in `cmd main`'s block is one level deep, the block's statements one more and its
+/// A `let` in `cmd main`'s block is one level deep, the block's commands one more and its
 /// expression one more, so a chain of `MAX_RECURSION - 3` operators after it, each one level
 /// deeper, uses up the budget. One more is one error.
 #[test]
@@ -6378,7 +6378,7 @@ fn a_long_else_if_chain_is_one_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6427,7 +6427,7 @@ fn a_long_else_if_chain_is_one_error() {
 // Reserved keywords: one error per construct, which is skipped with its block.
 
 #[test]
-fn match_statement_is_not_supported() {
+fn match_command_is_not_supported() {
     check(
         indoc! {"
             match $(grep -q TODO main.rs)
@@ -6499,11 +6499,11 @@ fn match_statement_is_not_supported() {
                     Newline "\n"
                     Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6595,11 +6595,11 @@ fn try_with_finally_is_one_error() {
                     Newline "\n"
                     Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6678,7 +6678,7 @@ fn reserved_keyword_in_an_expression() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -6701,11 +6701,11 @@ fn reserved_keyword_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "ok"
                                   WordEnd ""
@@ -6727,7 +6727,7 @@ fn reserved_keyword_in_an_expression() {
                       Dedent ""
                   Whitespace "    "
                   Error -> parse error 1
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -6749,11 +6749,11 @@ fn reserved_keyword_in_an_expression() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "error"
                                   WordEnd ""
@@ -6774,7 +6774,7 @@ fn reserved_keyword_in_an_expression() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6798,7 +6798,7 @@ fn reserved_keyword_in_an_expression() {
                         RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6843,7 +6843,7 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -6863,11 +6863,11 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7045,7 +7045,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7070,7 +7070,7 @@ fn a_missing_piece_does_not_shift_the_others() {
                           Ident "b"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7125,7 +7125,7 @@ fn finally_is_reserved_in_expressions() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Error -> parse error 0
@@ -7138,7 +7138,7 @@ fn finally_is_reserved_in_expressions() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7183,7 +7183,7 @@ fn block_under_an_error_line() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    LetStmt
+                    LetCommand
                       LetKw "let"
                       Whitespace " "
                       Name
@@ -7200,11 +7200,11 @@ fn block_under_an_error_line() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -7215,11 +7215,11 @@ fn block_under_an_error_line() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7259,7 +7259,7 @@ fn place_must_start_with_a_name() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     IndexExpr
@@ -7279,7 +7279,7 @@ fn place_must_start_with_a_name() {
                       Int "2"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -7300,7 +7300,7 @@ fn place_must_start_with_a_name() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Missing -> parse error 0
                     Whitespace " "
@@ -7310,13 +7310,13 @@ fn place_must_start_with_a_name() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Missing -> parse error 1
                     Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     FieldExpr
@@ -7338,7 +7338,7 @@ fn place_must_start_with_a_name() {
     );
 }
 
-// Command heads.
+// Invocation heads.
 
 #[test]
 fn redirect_before_head() {
@@ -7362,10 +7362,10 @@ fn redirect_before_head() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           Redirect
                             RedirectOut ">"
                             Whitespace " "
@@ -7373,7 +7373,7 @@ fn redirect_before_head() {
                               WordText "out"
                               WordEnd ""
                           Whitespace " "
-                          CommandHead
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7383,10 +7383,10 @@ fn redirect_before_head() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           Redirect
                             RedirectOut ">"
                             Whitespace " "
@@ -7396,10 +7396,10 @@ fn redirect_before_head() {
                           Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -7416,10 +7416,10 @@ fn redirect_before_head() {
                           Missing -> parse error 2
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -7461,7 +7461,7 @@ fn bad_list_elements() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7482,7 +7482,7 @@ fn bad_list_elements() {
                         RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7508,7 +7508,7 @@ fn bad_list_elements() {
                       RBrace "}"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7530,7 +7530,7 @@ fn bad_list_elements() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7590,7 +7590,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7618,7 +7618,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7646,7 +7646,7 @@ fn one_mistake_in_a_list_element_is_skipped_once() {
                         RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7777,11 +7777,11 @@ fn cut_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7791,17 +7791,17 @@ fn cut_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
+                                  Invocation
                                     Missing -> lex error 0
                               Cut "" -> lex error 0
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7814,7 +7814,7 @@ fn cut_command_substitution() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7863,7 +7863,7 @@ fn var_where_a_name_belongs() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7875,7 +7875,7 @@ fn var_where_a_name_belongs() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -7889,18 +7889,18 @@ fn var_where_a_name_belongs() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -7912,7 +7912,7 @@ fn var_where_a_name_belongs() {
                       Var "$z"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     VarRef -> parse error 3
@@ -7993,11 +7993,11 @@ fn malformed_signature_words() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -8013,7 +8013,7 @@ fn malformed_signature_words() {
 }
 
 #[test]
-fn reserved_keywords_are_statement_keywords() {
+fn reserved_keywords_are_command_keywords() {
     use trsh_lexer::TokenKind;
     use trsh_parser::Reserved;
     let reserved = [
@@ -8122,7 +8122,7 @@ fn one_error_for_a_call_in_a_place() {
 }
 
 #[test]
-fn redirects_without_a_command() {
+fn redirects_without_a_head() {
     expect![[r#"
         [
             "error 23..33: there is no command to run: redirects must follow one, as in `echo hi > out`",
@@ -8162,10 +8162,10 @@ fn block_under_a_redirect_only_line() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    CommandStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
-                          Command
+                          Invocation
                             Redirect
                               RedirectOut ">"
                               Whitespace " "
@@ -8177,11 +8177,11 @@ fn block_under_a_redirect_only_line() {
                     Block
                       Indent ""
                       Whitespace "      "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -8272,7 +8272,7 @@ fn break_and_continue_take_nothing_after_them() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -8286,32 +8286,32 @@ fn break_and_continue_take_nothing_after_them() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      BreakStmt
+                      BreakCommand
                         BreakKw "break"
                         Whitespace " "
                         Error -> parse error 0
                           Int "1"
                         Newline "\n"
                       Whitespace "        "
-                      ContinueStmt
+                      ContinueCommand
                         ContinueKw "continue"
                         Whitespace " "
                         Error -> parse error 1
                           Ident "x"
                         Newline "\n"
                       Whitespace "        "
-                      BreakStmt
+                      BreakCommand
                         BreakKw "break"
                         Newline "\n"
                       Error -> parse error 2
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -8350,7 +8350,7 @@ fn break_and_continue_in_expressions_are_names() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -8362,11 +8362,11 @@ fn break_and_continue_in_expressions_are_names() {
                       Ident "break"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -8394,10 +8394,10 @@ fn break_and_continue_at_the_top_level() {
         &expect![[r#"
             SourceFile
               Error -> parse error 0
-                BreakStmt
+                BreakCommand
                   BreakKw "break"
                   Newline "\n"
-                ContinueStmt
+                ContinueCommand
                   ContinueKw "continue"
                   Newline "\n"
             error 0..5: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`

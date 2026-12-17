@@ -1,5 +1,5 @@
-//! The HIR's types: definitions, bindings, and the bodies that hold statements, expressions
-//! and commands.
+//! The HIR's types: definitions, bindings, and the bodies that hold commands, expressions
+//! and invocations.
 
 use std::collections::HashMap;
 
@@ -9,7 +9,7 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CmdStmtId, CommandId, DefId, ExprId, FileId, FnStmtId, LocalDefId,
+    ArgId, BindingId, BodyId, CmdStmtId, DefId, ExprId, FileId, FnStmtId, InvocationId, LocalDefId,
     ParamIdx, PlaceId,
 };
 
@@ -34,7 +34,7 @@ impl File {
     }
 }
 
-/// The two namespaces names are looked up in. A command line's head is looked up among
+/// The two namespaces names are looked up in. An invocation's head is looked up among
 /// commands; a name in an expression, or a `$name`, among values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Namespace {
@@ -186,15 +186,15 @@ pub enum BodyKind {
 }
 
 /// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
-/// it, or a `default` block. Its statements, expressions, commands, arguments and places are
-/// indices into them, and only into them. An `extern`'s body has no statements.
+/// it, or a `default` block. Its commands, expressions, invocations, arguments and places are
+/// indices into them, and only into them. An `extern`'s body has no commands.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
     pub cmd_stmts: IndexVec<CmdStmtId, CmdStmt>,
     pub fn_stmts: IndexVec<FnStmtId, FnStmt>,
     pub exprs: IndexVec<ExprId, Expr>,
-    pub commands: IndexVec<CommandId, Command>,
+    pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
     pub places: IndexVec<PlaceId, Place>,
     /// For each call whose arguments match its `fn`'s parameters, the parameter each argument
@@ -203,10 +203,10 @@ pub struct Body {
     pub call_params: HashMap<ExprId, Box<[ParamIdx]>>,
 }
 
-/// An indented block's statements in command world.
+/// An indented block's commands, or the script's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    pub stmts: Box<[CmdStmtId]>,
+    pub commands: Box<[CmdStmtId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -219,7 +219,7 @@ pub enum CmdStmt {
         place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
     },
-    Command(CommandLine),
+    Run(FallbackChain),
     /// `if`, then `elif`s: one branch each, in order.
     If {
         branches: Box<[Branch<Block>]>,
@@ -243,7 +243,7 @@ pub enum CmdStmt {
     Default(BodyId),
 }
 
-/// A statement that jumps within a loop.
+/// A command that jumps within a loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Jump {
     /// Leaves the loop.
@@ -384,9 +384,9 @@ pub enum PlaceRoot {
     Err(ErrorEmitted),
 }
 
-/// A command line: pipelines joined by `||`.
+/// Pipelines joined by `||`: each runs if the one before it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommandLine {
+pub struct FallbackChain {
     /// One or more.
     pub pipelines: Box<[Pipeline]>,
 }
@@ -394,11 +394,11 @@ pub struct CommandLine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pipeline {
     /// One or more.
-    pub commands: Box<[CommandId]>,
+    pub invocations: Box<[InvocationId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Command {
+pub struct Invocation {
     pub env_assigns: Box<[EnvAssign]>,
     pub head: Result<Head, ErrorEmitted>,
     /// The arguments after the head, redirects aside.
@@ -407,7 +407,7 @@ pub struct Command {
     pub redirects: Box<[Redirect]>,
 }
 
-/// `NAME=value` before a command.
+/// `NAME=value` before an invocation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnvAssign {
     pub name: Ustr,
@@ -415,7 +415,7 @@ pub struct EnvAssign {
     pub value: Option<Word>,
 }
 
-/// A command's head: the argument, and what it names.
+/// An invocation's head: the argument, and what it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Head {
     pub arg: ArgId,
@@ -447,7 +447,7 @@ pub enum ValueRes {
     Def(DefId),
 }
 
-/// A command's argument.
+/// An invocation's argument.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Arg {
     Word(Word),
@@ -522,7 +522,7 @@ pub enum Expr {
     /// A string, `"…"` or `'…'`.
     String(Box<[StringPart]>),
     /// `$(…)`
-    Subst(Result<CommandLine, ErrorEmitted>),
+    Subst(Result<FallbackChain, ErrorEmitted>),
     List(Box<[ExprId]>),
     ListComp {
         element: ExprId,

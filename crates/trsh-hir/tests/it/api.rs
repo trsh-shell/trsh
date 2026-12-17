@@ -89,18 +89,18 @@ fn every_id_maps_to_its_source() {
     writeln!(out, "bindings: {:?}", map.bindings).unwrap();
     for (id, body) in map.bodies.iter_enumerated() {
         writeln!(out, "body {}", id.index()).unwrap();
-        writeln!(out, "  stmts: {:?}", body.cmd_stmts).unwrap();
+        writeln!(out, "  commands: {:?}", body.cmd_stmts).unwrap();
         writeln!(out, "  exprs: {:?}", body.exprs).unwrap();
-        writeln!(out, "  commands: {:?}", body.commands).unwrap();
+        writeln!(out, "  invocations: {:?}", body.invocations).unwrap();
         writeln!(out, "  args: {:?}", body.args).unwrap();
         writeln!(out, "  places: {:?}", body.places).unwrap();
     }
     expect![[r"
         bindings: [Name@17..19, Name@34..35]
         body 0
-          stmts: [LetStmt@13..26, CommandStmt@50..65, ForStmt@30..65, SetStmt@69..83]
+          commands: [LetCommand@13..26, RunCommand@50..65, ForCommand@30..65, SetCommand@69..83]
           exprs: [Literal@23..24, ListExpr@22..25, NameRef@39..41, Var@55..57, NameRef@59..60, Literal@81..82, Literal@76..77]
-          commands: [Command@50..64]
+          invocations: [Invocation@50..64]
           args: [Word@50..54, Word@55..57, ExprArg@58..61, Word@63..64]
           places: [NameRef@73..75, IndexExpr@73..78]
     "]]

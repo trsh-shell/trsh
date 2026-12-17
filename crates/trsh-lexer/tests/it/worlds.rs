@@ -1,4 +1,4 @@
-//! Worlds: a `fn`'s block is in expression world, where a line no statement keyword leads is an
+//! Worlds: a `fn`'s block is in expression world, where a line no command keyword leads is an
 //! expression; a `cmd`'s block, a loop's or `default`'s, and the file are in command world,
 //! where it is a command.
 
