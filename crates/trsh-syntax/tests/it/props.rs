@@ -450,8 +450,8 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Place
         | NodeKind::Name
         | NodeKind::Signature
-        | NodeKind::Command
-        | NodeKind::CommandHead
+        | NodeKind::Invocation
+        | NodeKind::InvocationHead
         | NodeKind::WordParts
         | NodeKind::Redirect
         | NodeKind::Literal

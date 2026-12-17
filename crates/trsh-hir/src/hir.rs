@@ -9,7 +9,7 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, ParamIdx, PlaceId,
+    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx, PlaceId,
     StmtId,
 };
 
@@ -157,7 +157,7 @@ pub struct Body {
     pub kind: BodyKind,
     pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
-    pub commands: IndexVec<CommandId, Command>,
+    pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
     pub places: IndexVec<PlaceId, Place>,
     /// For each call whose arguments match its `fn`'s parameters, the parameter each argument
@@ -313,11 +313,11 @@ pub struct CommandLine {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pipeline {
     /// One or more.
-    pub commands: Box<[CommandId]>,
+    pub invocations: Box<[InvocationId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Command {
+pub struct Invocation {
     pub env_assigns: Box<[EnvAssign]>,
     pub head: Result<Head, ErrorEmitted>,
     /// The arguments after the head, redirects aside.

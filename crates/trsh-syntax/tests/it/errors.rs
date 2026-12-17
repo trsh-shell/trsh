@@ -43,8 +43,8 @@ fn let_missing_value() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -197,8 +197,8 @@ fn trailing_junk_after_expression() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -692,8 +692,8 @@ fn unclosed_call() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -789,8 +789,8 @@ fn unclosed_list() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1016,8 +1016,8 @@ fn unexpected_token_in_expression() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1265,8 +1265,8 @@ fn var_in_expression() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1299,8 +1299,8 @@ fn var_in_interpolation() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1643,8 +1643,8 @@ fn not_in_in_an_if_condition() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1680,8 +1680,8 @@ fn not_in_in_an_expression_argument() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1744,8 +1744,8 @@ fn and_and_in_an_expression() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1781,36 +1781,36 @@ fn fallback_missing_command() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                       Whitespace " "
                       PipePipe "||"
                       Pipeline
-                        Command
+                        Invocation
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                       Whitespace " "
                       PipePipe "||"
                       Pipeline
-                        Command
+                        Invocation
                           Missing -> parse error 1
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "b"
                               WordEnd ""
@@ -2148,8 +2148,8 @@ fn field_name_is_a_number_then_a_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "b"
                                   WordEnd ""
@@ -2205,8 +2205,8 @@ fn set_field_name_is_a_number_then_a_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "b"
                                   WordEnd ""
@@ -2243,8 +2243,8 @@ fn block_under_a_line_ending_in_an_error_node() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -2265,8 +2265,8 @@ fn block_under_a_line_ending_in_an_error_node() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2315,8 +2315,8 @@ fn block_under_a_line_ending_in_an_error_node() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2351,8 +2351,8 @@ fn wrong_field_name_in_a_cut_bracket_then_a_block() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2639,8 +2639,8 @@ fn orphan_else() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2660,8 +2660,8 @@ fn orphan_else() {
                         CommandStmt
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2710,8 +2710,8 @@ fn orphan_elif() {
                         CommandStmt
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2763,8 +2763,8 @@ fn else_after_else() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2780,8 +2780,8 @@ fn else_after_else() {
                         CommandStmt
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2798,8 +2798,8 @@ fn else_after_else() {
                         CommandStmt
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2845,8 +2845,8 @@ fn else_if_instead_of_elif() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2867,8 +2867,8 @@ fn else_if_instead_of_elif() {
                         CommandStmt
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "echo"
                                     WordEnd ""
@@ -2904,8 +2904,8 @@ fn unexpected_indent() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2921,8 +2921,8 @@ fn unexpected_indent() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -2936,8 +2936,8 @@ fn unexpected_indent() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -2988,8 +2988,8 @@ fn line_break_in_a_header() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "--dry"
                                 WordEnd ""
@@ -3000,8 +3000,8 @@ fn line_break_in_a_header() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "rsync"
                                   WordEnd ""
@@ -3015,8 +3015,8 @@ fn line_break_in_a_header() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3083,8 +3083,8 @@ fn line_break_in_a_subcommand_header() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "--dry"
                               WordEnd ""
@@ -3096,8 +3096,8 @@ fn line_break_in_a_subcommand_header() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "rsync"
                                   WordEnd ""
@@ -3136,8 +3136,8 @@ fn line_break_in_a_subcommand_header() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -3158,8 +3158,8 @@ fn line_break_in_a_subcommand_header() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -3235,8 +3235,8 @@ fn a_split_header_looks_for_its_block_only_in_its_own_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3294,8 +3294,8 @@ fn misaligned_header_gets_no_missing_block_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3317,8 +3317,8 @@ fn misaligned_header_gets_no_missing_block_error() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -3358,8 +3358,8 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText ":"
                               WordEnd ""
@@ -3381,8 +3381,8 @@ fn a_line_continuation_on_an_empty_line_is_trivia() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               Error ";" -> lex error 0
                               WordEnd ""
@@ -3423,8 +3423,8 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3435,8 +3435,8 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "y"
                                   WordEnd ""
@@ -3446,8 +3446,8 @@ fn a_line_continuation_on_an_empty_line_keeps_the_next_line_in_its_block() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "z"
                               WordEnd ""
@@ -3492,8 +3492,8 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3504,8 +3504,8 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3523,8 +3523,8 @@ fn a_misaligned_line_ends_at_its_blocks_column() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
@@ -3573,8 +3573,8 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3585,8 +3585,8 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3595,8 +3595,8 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3605,8 +3605,8 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -3629,8 +3629,8 @@ fn a_misaligned_line_ends_at_its_blocks_column_however_far_after() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
@@ -3687,8 +3687,8 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "x"
                                       WordEnd ""
@@ -3699,8 +3699,8 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "y"
                                   WordEnd ""
@@ -3718,8 +3718,8 @@ fn a_nested_misaligned_line_ends_at_its_blocks_column() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "z"
                                       WordEnd ""
@@ -3772,8 +3772,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3784,8 +3784,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3803,8 +3803,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "z"
                                   WordEnd ""
@@ -3814,8 +3814,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "w"
                               WordEnd ""
@@ -3842,8 +3842,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "v"
                                       WordEnd ""
@@ -3853,8 +3853,8 @@ fn valid_blocks_after_a_misaligned_line_keep_their_structure() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "u"
                                   WordEnd ""
@@ -3900,8 +3900,8 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3912,8 +3912,8 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3923,8 +3923,8 @@ fn a_line_left_of_a_misaligned_line_is_misaligned_too() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "z"
                               WordEnd ""
@@ -3970,8 +3970,8 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -3982,8 +3982,8 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "y"
                               WordEnd ""
@@ -3995,8 +3995,8 @@ fn a_line_under_a_misaligned_line_opens_its_block() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "w"
                                   WordEnd ""
@@ -4044,8 +4044,8 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -4065,8 +4065,8 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "w"
                                   WordEnd ""
@@ -4077,8 +4077,8 @@ fn a_line_misaligned_under_a_misaligned_header_is_reported_again() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "v"
                               WordEnd ""
@@ -4114,8 +4114,8 @@ fn block_under_a_line_with_an_unclosed_string() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 DqString
                                   DoubleQuote "\""
@@ -4129,8 +4129,8 @@ fn block_under_a_line_with_an_unclosed_string() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4162,8 +4162,8 @@ fn indented_first_line() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4177,8 +4177,8 @@ fn indented_first_line() {
                 CommandStmt
                   FallbackChain
                     Pipeline
-                      Command
-                        CommandHead
+                      Invocation
+                        InvocationHead
                           Word
                             WordText "echo"
                             WordEnd ""
@@ -4236,8 +4236,8 @@ fn short_flag_without_long() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4289,8 +4289,8 @@ fn short_flag_missing_long_after_slash() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4340,8 +4340,8 @@ fn rest_param_missing_name() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4536,8 +4536,8 @@ fn expr_arg_not_whole() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4598,7 +4598,7 @@ fn env_without_command() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -4611,7 +4611,7 @@ fn env_without_command() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "A"
                             Eq "="
@@ -4629,8 +4629,8 @@ fn env_without_command() {
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "grep"
                               WordEnd ""
@@ -4679,8 +4679,8 @@ fn if_missing_block() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -4725,8 +4725,8 @@ fn if_missing_condition() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4773,8 +4773,8 @@ fn for_missing_in() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4821,8 +4821,8 @@ fn for_missing_name() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4865,8 +4865,8 @@ fn cmd_missing_name() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -4911,8 +4911,8 @@ fn cmd_missing_body() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5110,8 +5110,8 @@ fn default_with_junk() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -5149,22 +5149,22 @@ fn pipe_missing_command() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
-                        Command
+                        Invocation
                           Missing -> parse error 0
                     Newline "\n"
                   Whitespace "    "
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5199,8 +5199,8 @@ fn redirect_missing_target() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5235,8 +5235,8 @@ fn spread_missing_operand() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5275,8 +5275,8 @@ fn empty_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5286,7 +5286,7 @@ fn empty_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
+                                  Invocation
                                     Missing -> parse error 0
                               RParen ")"
                             WordEnd ""
@@ -5320,8 +5320,8 @@ fn unclosed_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5331,8 +5331,8 @@ fn unclosed_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "ls"
                                         WordEnd ""
@@ -5343,8 +5343,8 @@ fn unclosed_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5379,8 +5379,8 @@ fn unclosed_interpolation() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5524,8 +5524,8 @@ fn cut_header_gets_no_missing_block_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5563,8 +5563,8 @@ fn unterminated_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5580,8 +5580,8 @@ fn unterminated_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5619,8 +5619,8 @@ fn close_paren_in_a_command_is_an_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5643,8 +5643,8 @@ fn close_paren_in_a_command_is_an_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5683,8 +5683,8 @@ fn operator_character_starts_a_command_word() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "+"
                               WordEnd ""
@@ -5697,8 +5697,8 @@ fn operator_character_starts_a_command_word() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5732,8 +5732,8 @@ fn rejected_operators_are_words() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5790,8 +5790,8 @@ fn lexer_error_inside_a_word_stays_in_it() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5835,8 +5835,8 @@ fn lexer_error_token() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5857,8 +5857,8 @@ fn lexer_error_token() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -5970,8 +5970,8 @@ echo ok
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6517,8 +6517,8 @@ fn match_statement_is_not_supported() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6613,8 +6613,8 @@ fn try_with_finally_is_one_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -6719,8 +6719,8 @@ fn reserved_keyword_in_an_expression() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "ok"
                                   WordEnd ""
@@ -6767,8 +6767,8 @@ fn reserved_keyword_in_an_expression() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "error"
                                   WordEnd ""
@@ -6881,8 +6881,8 @@ fn unterminated_single_quoted_string_is_cut_like_its_bracket() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7218,8 +7218,8 @@ fn block_under_an_error_line() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -7233,8 +7233,8 @@ fn block_under_an_error_line() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7379,7 +7379,7 @@ fn redirect_before_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           Redirect
                             RedirectOut ">"
                             Whitespace " "
@@ -7387,7 +7387,7 @@ fn redirect_before_head() {
                               WordText "out"
                               WordEnd ""
                           Whitespace " "
-                          CommandHead
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7400,7 +7400,7 @@ fn redirect_before_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           Redirect
                             RedirectOut ">"
                             Whitespace " "
@@ -7413,7 +7413,7 @@ fn redirect_before_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -7433,7 +7433,7 @@ fn redirect_before_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "FOO"
                             Eq "="
@@ -7782,8 +7782,8 @@ fn cut_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7793,7 +7793,7 @@ fn cut_command_substitution() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
+                                  Invocation
                                     Missing -> lex error 0
                               Cut "" -> lex error 0
                             WordEnd ""
@@ -7802,8 +7802,8 @@ fn cut_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -7894,8 +7894,8 @@ fn var_where_a_name_belongs() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -7999,8 +7999,8 @@ fn malformed_signature_words() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -8169,7 +8169,7 @@ fn block_under_a_redirect_only_line() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
+                          Invocation
                             Redirect
                               RedirectOut ">"
                               Whitespace " "
@@ -8184,8 +8184,8 @@ fn block_under_a_redirect_only_line() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "x"
                                   WordEnd ""
@@ -8314,8 +8314,8 @@ fn break_and_continue_take_nothing_after_them() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -8369,8 +8369,8 @@ fn break_and_continue_in_expressions_are_names() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""

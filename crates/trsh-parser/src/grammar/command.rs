@@ -57,7 +57,7 @@ const STRING_PART: TokenSet = TokenSet::new(&[
 ]);
 
 /// A statement's or a capture's command line: pipelines joined by `||`, always in a
-/// `FallbackChain`, as one command is always in a `Pipeline`.
+/// `FallbackChain`, as one invocation is always in a `Pipeline`.
 ///
 /// A recursion level: past the budget, the rest of it is skipped with one error.
 pub(super) fn command_line(p: &mut Parser) {
@@ -73,21 +73,21 @@ pub(super) fn command_line(p: &mut Parser) {
     });
 }
 
-/// Commands joined by `|`, always in a `Pipeline`.
+/// Invocations joined by `|`, always in a `Pipeline`.
 fn pipeline(p: &mut Parser) {
     let m = p.start();
-    command(p);
+    invocation(p);
     let mut progress = Progress::default();
     while p.at(TokenKind::Pipe) {
         progress.advanced(p);
         p.bump();
-        command(p);
+        invocation(p);
     }
     m.complete(p, NodeKind::Pipeline);
 }
 
 /// Environment assignments, then the head, then arguments. Redirects belong after the head.
-fn command(p: &mut Parser) {
+fn invocation(p: &mut Parser) {
     let m = p.start();
     let start = p.position();
     let mut progress = Progress::default();
@@ -105,10 +105,10 @@ fn command(p: &mut Parser) {
         }
     }
     args(p);
-    m.complete(p, NodeKind::Command);
+    m.complete(p, NodeKind::Invocation);
 }
 
-/// Redirects before a command's head, which is an error that [`command`] reports once it
+/// Redirects before a command's head, which is an error that [`invocation`] reports once it
 /// knows whether a head follows. Returns the first redirect's range, if there were any.
 fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
     let start = p.position();
@@ -159,7 +159,7 @@ fn report_misplaced(
 fn head(p: &mut Parser) {
     let m = p.start();
     whole_word(p);
-    m.complete(p, NodeKind::CommandHead);
+    m.complete(p, NodeKind::InvocationHead);
 }
 
 fn args(p: &mut Parser) {

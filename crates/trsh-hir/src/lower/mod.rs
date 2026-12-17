@@ -45,12 +45,12 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Command, Def, DefKind, Expr, File,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Def, DefKind, Expr, File, Invocation,
     Namespace, Place, Stmt,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, LowerErrorIdx, PlaceId,
-    StmtId,
+    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LocalDefId, LowerErrorIdx,
+    PlaceId, StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -212,7 +212,7 @@ impl SlotKind {
 struct OpenBody {
     stmts: IndexVec<StmtId, Stmt>,
     exprs: IndexVec<ExprId, Expr>,
-    commands: IndexVec<CommandId, Command>,
+    invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
     map: BodySourceMap,
@@ -397,13 +397,18 @@ impl<'t, 'p> Lowerer<'p> {
         id
     }
 
-    fn alloc_command<'a>(
+    fn alloc_invocation<'a>(
         &mut self,
-        command: Command,
+        invocation: Invocation,
         from: impl Into<SyntaxElement<'a>>,
-    ) -> CommandId {
+    ) -> InvocationId {
         let body = self.body();
-        alloc(&mut body.commands, &mut body.map.commands, command, from)
+        alloc(
+            &mut body.invocations,
+            &mut body.map.invocations,
+            invocation,
+            from,
+        )
     }
 
     fn alloc_arg<'a>(&mut self, arg: Arg, from: impl Into<SyntaxElement<'a>>) -> ArgId {
@@ -561,7 +566,7 @@ impl OpenBody {
             kind,
             stmts: self.stmts,
             exprs: self.exprs,
-            commands: self.commands,
+            invocations: self.invocations,
             args: self.args,
             places: self.places,
             call_params: HashMap::new(),

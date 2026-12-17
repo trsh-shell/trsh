@@ -430,8 +430,8 @@ fn extern_with_a_block() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -444,8 +444,8 @@ fn extern_with_a_block() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -469,8 +469,8 @@ fn extern_with_a_block() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -628,8 +628,8 @@ fn block_under_an_extern_without_what_it_declares() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -773,8 +773,8 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -809,8 +809,8 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -896,8 +896,8 @@ fn block_under_a_cut_extern_is_part_of_the_cut() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -921,8 +921,8 @@ fn block_under_a_cut_extern_is_part_of_the_cut() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "c"
                               WordEnd ""

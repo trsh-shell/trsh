@@ -7,10 +7,10 @@ use super::Lowerer;
 use super::expr::sq_string_parts;
 use crate::error::LowerErrorKind;
 use crate::hir::{
-    Arg, Command, CommandLine, CommandRes, EnvAssign, Fd, Head, HeadTarget, Pipeline, Redirect,
+    Arg, CommandLine, CommandRes, EnvAssign, Fd, Head, HeadTarget, Invocation, Pipeline, Redirect,
     RedirectOp, Spread, Word, WordPart,
 };
-use crate::ids::{ArgId, CommandId};
+use crate::ids::{ArgId, InvocationId};
 
 impl<'t> Lowerer<'_> {
     pub(super) fn lower_command_line(&mut self, chain: ast::FallbackChain<'t>) -> CommandLine {
@@ -24,45 +24,45 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>) -> Pipeline {
-        let commands = pipeline
-            .commands()
-            .map(|command| self.lower_command(command))
+        let invocations = pipeline
+            .invocations()
+            .map(|invocation| self.lower_invocation(invocation))
             .collect();
-        Pipeline { commands }
+        Pipeline { invocations }
     }
 
-    fn lower_command(&mut self, command: ast::Command<'t>) -> CommandId {
-        let env_assigns = command
+    fn lower_invocation(&mut self, invocation: ast::Invocation<'t>) -> InvocationId {
+        let env_assigns = invocation
             .env_assigns()
             .map(|assign| self.lower_env_assign(assign))
             .collect();
-        let mut redirects: Vec<Redirect> = command
+        let mut redirects: Vec<Redirect> = invocation
             .misplaced_redirects()
             .map(|redirect| self.lower_redirect(redirect))
             .collect();
-        let head = command
+        let head = invocation
             .head()
             .into_result()
             .map(|head| self.lower_head(head.arg()))
             .map_err(MissingPiece::emitted);
         let mut args = Vec::new();
-        for arg in command.args() {
+        for arg in invocation.args() {
             match arg {
-                ast::CommandArg::Word(word) => args.push(self.lower_word_arg(word)),
-                ast::CommandArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
-                ast::CommandArg::Spread(spread) => args.push(self.lower_spread(spread)),
-                ast::CommandArg::Redirect(redirect) => {
+                ast::InvocationArg::Word(word) => args.push(self.lower_word_arg(word)),
+                ast::InvocationArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
+                ast::InvocationArg::Spread(spread) => args.push(self.lower_spread(spread)),
+                ast::InvocationArg::Redirect(redirect) => {
                     redirects.push(self.lower_redirect(redirect));
                 }
             }
         }
-        let lowered = Command {
+        let lowered = Invocation {
             env_assigns,
             head,
             args: args.into(),
             redirects: redirects.into(),
         };
-        self.alloc_command(lowered, command.syntax())
+        self.alloc_invocation(lowered, invocation.syntax())
     }
 
     fn lower_env_assign(&mut self, assign: ast::EnvAssign<'t>) -> EnvAssign {

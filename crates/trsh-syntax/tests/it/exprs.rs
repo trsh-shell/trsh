@@ -1250,8 +1250,8 @@ fn command_subst_fallback() {
                         DollarParen "$("
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "git"
                                   WordEnd ""

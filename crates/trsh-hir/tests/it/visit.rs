@@ -7,8 +7,8 @@ use expect_test::expect;
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, Lowered, PlaceId, StmtId,
-    Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_place,
+    ArgId, BindingId, BodyId, Cx, DefId, ExprId, File, InvocationId, Lowered, PlaceId, StmtId,
+    Visitor, walk_arg, walk_body, walk_def, walk_expr, walk_file, walk_invocation, walk_place,
     walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
@@ -21,7 +21,7 @@ use crate::common::{load, lower};
 enum Node {
     Stmt(StmtId),
     Expr(ExprId),
-    Command(CommandId),
+    Invocation(InvocationId),
     Arg(ArgId),
     Place(PlaceId),
 }
@@ -90,8 +90,8 @@ impl<'hir> Visitor<'hir> for Recorder {
         self.node(cx, Node::Expr(id), |v| walk_expr(v, cx, id))
     }
 
-    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<!> {
-        self.node(cx, Node::Command(id), |v| walk_command(v, cx, id))
+    fn visit_invocation(&mut self, cx: Cx<'hir>, id: InvocationId) -> ControlFlow<!> {
+        self.node(cx, Node::Invocation(id), |v| walk_invocation(v, cx, id))
     }
 
     fn visit_arg(&mut self, cx: Cx<'hir>, id: ArgId) -> ControlFlow<!> {
@@ -142,9 +142,9 @@ fn every_node(file: &File) -> Vec<(BodyId, Node)> {
         nodes.extend(body.stmts.indices().map(|stmt| (id, Node::Stmt(stmt))));
         nodes.extend(body.exprs.indices().map(|expr| (id, Node::Expr(expr))));
         nodes.extend(
-            body.commands
+            body.invocations
                 .indices()
-                .map(|command| (id, Node::Command(command))),
+                .map(|invocation| (id, Node::Invocation(invocation))),
         );
         nodes.extend(body.args.indices().map(|arg| (id, Node::Arg(arg))));
         nodes.extend(body.places.indices().map(|place| (id, Node::Place(place))));
@@ -246,7 +246,7 @@ fn a_walk_visits_in_source_order() {
             Expr(3)
               binding 1
             Stmt(2)
-              Command(0)
+              Invocation(0)
                 Arg(0)
                 Arg(1)
                   Expr(4)

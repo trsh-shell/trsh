@@ -86,8 +86,8 @@ fn cmd_signature_parts() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -132,8 +132,8 @@ fn cmd_without_signature() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -215,8 +215,8 @@ fn nested_subcommands_and_default() {
                               CommandStmt
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "echo"
                                           WordEnd ""
@@ -237,8 +237,8 @@ fn nested_subcommands_and_default() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -428,8 +428,8 @@ fn option_with_an_empty_default() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -482,8 +482,8 @@ fn a_statement_at_the_top_level() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -506,8 +506,8 @@ fn a_statement_at_the_top_level() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""
@@ -522,8 +522,8 @@ fn a_statement_at_the_top_level() {
                     CommandStmt
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "echo"
                                 WordEnd ""

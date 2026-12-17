@@ -1,8 +1,8 @@
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, Code, Command, CommandId, CommandLine, CommandRes, ExprId, HeadTarget, Word,
-    WordPart,
+    Abi, Arg, ArgId, Code, CommandLine, CommandRes, ExprId, HeadTarget, Invocation, InvocationId,
+    Word, WordPart,
 };
 
 use crate::error::RuntimeError;
@@ -19,24 +19,24 @@ impl<'hir> Interp<'hir> {
         let [pipeline] = &*line.pipelines else {
             todo!("`||` between pipelines");
         };
-        let [command] = &*pipeline.commands else {
+        let [invocation] = &*pipeline.invocations else {
             todo!("a pipeline of more than one command");
         };
-        self.run_command(cx, *command, io).await
+        self.run_invocation(cx, *invocation, io).await
     }
 
-    async fn run_command(
+    async fn run_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
-        id: CommandId,
+        id: InvocationId,
         io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let Command {
+        let Invocation {
             env_assigns,
             head,
             args,
             redirects,
-        } = &cx.body.commands[id];
+        } = &cx.body.invocations[id];
         if !env_assigns.is_empty() {
             todo!("`NAME=value` before a command");
         }
@@ -58,7 +58,7 @@ impl<'hir> Interp<'hir> {
                     .cmd(def)
                     .run(&words, io)
                     .await
-                    .map_err(|kind| RuntimeError::new(kind, cx.command_span(id))),
+                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id))),
             },
             Code::Block(_) => todo!("a call of a `cmd`"),
         }

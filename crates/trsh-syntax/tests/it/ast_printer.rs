@@ -6,7 +6,7 @@
 //! - A `None` part, and a list with no pieces, print nothing.
 //! - A view whose only part is a list prints the list's pieces right under it, unnamed.
 //! - A view whose only part is one piece prints it on its own line, after its kind:
-//!   `name: Name "x"`, `head: CommandHead Word`.
+//!   `name: Name "x"`, `head: InvocationHead Word`.
 //! - A token prints as its text; a token read as a kind, as the kind and the text.
 //!
 //! The printer also counts what it visits, for the coverage property.
@@ -136,8 +136,8 @@ impl<'t> Printer<'t> {
             NodeKind::Param => self.param(view(node)),
             NodeKind::FallbackChain => self.fallback_chain(view(node)),
             NodeKind::Pipeline => self.pipeline(view(node)),
-            NodeKind::Command => self.command(view(node)),
-            NodeKind::CommandHead => self.command_head(view(node)),
+            NodeKind::Invocation => self.invocation(view(node)),
+            NodeKind::InvocationHead => self.invocation_head(view(node)),
             NodeKind::EnvAssign => self.env_assign(view(node)),
             NodeKind::Word => self.word(view(node)),
             NodeKind::WordParts => self.word_parts(view(node)),
@@ -554,24 +554,24 @@ impl<'t> Printer<'t> {
 
     fn pipeline(&mut self, pipeline: ast::Pipeline<'t>) {
         self.node(pipeline, "Pipeline", |p| {
-            p.items(pipeline.commands(), Self::command);
+            p.items(pipeline.invocations(), Self::invocation);
         });
     }
 
-    fn command(&mut self, command: ast::Command<'t>) {
-        self.node(command, "Command", |p| {
-            p.many("env_assigns", command.env_assigns(), Self::env_assign);
+    fn invocation(&mut self, invocation: ast::Invocation<'t>) {
+        self.node(invocation, "Invocation", |p| {
+            p.many("env_assigns", invocation.env_assigns(), Self::env_assign);
             p.many(
                 "misplaced_redirects",
-                command.misplaced_redirects(),
+                invocation.misplaced_redirects(),
                 Self::redirect,
             );
-            p.required("head", command.head(), Self::command_head);
-            p.many("args", command.args(), |p, arg| match arg {
-                ast::CommandArg::Word(word) => p.word(word),
-                ast::CommandArg::Expr(arg) => p.expr_arg(arg),
-                ast::CommandArg::Spread(spread) => p.spread(spread),
-                ast::CommandArg::Redirect(redirect) => p.redirect(redirect),
+            p.required("head", invocation.head(), Self::invocation_head);
+            p.many("args", invocation.args(), |p, arg| match arg {
+                ast::InvocationArg::Word(word) => p.word(word),
+                ast::InvocationArg::Expr(arg) => p.expr_arg(arg),
+                ast::InvocationArg::Spread(spread) => p.spread(spread),
+                ast::InvocationArg::Redirect(redirect) => p.redirect(redirect),
             });
         });
     }
@@ -583,8 +583,8 @@ impl<'t> Printer<'t> {
         });
     }
 
-    fn command_head(&mut self, head: ast::CommandHead<'t>) {
-        self.inline(head, "CommandHead", |p| {
+    fn invocation_head(&mut self, head: ast::InvocationHead<'t>) {
+        self.inline(head, "InvocationHead", |p| {
             p.part("arg", head.arg(), |p, arg| match arg {
                 ast::HeadArg::Word(word) => p.word(word),
                 ast::HeadArg::Expr(arg) => p.expr_arg(arg),

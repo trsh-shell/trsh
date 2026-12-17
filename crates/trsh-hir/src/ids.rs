@@ -23,8 +23,8 @@ ids! {
     StmtId,
     /// An expression's place in its [`Body::exprs`](crate::Body::exprs).
     ExprId,
-    /// A command's place in its [`Body::commands`](crate::Body::commands).
-    CommandId,
+    /// An invocation's place in its [`Body::invocations`](crate::Body::invocations).
+    InvocationId,
     /// A command argument's place in its [`Body::args`](crate::Body::args).
     ArgId,
     /// A place's place in its [`Body::places`](crate::Body::places).

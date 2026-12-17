@@ -126,7 +126,7 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.stmts.len(), map.stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
-    assert_eq!(body.commands.len(), map.commands.len());
+    assert_eq!(body.invocations.len(), map.invocations.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
     for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
@@ -143,8 +143,14 @@ fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     }
     check_ops(src, tree, body, map);
     check_named_args(src, tree, body, map);
-    for &ptr in &map.commands {
-        check_ptr(src, tree, ptr, &[node(NodeKind::Command)], "a command");
+    for &ptr in &map.invocations {
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &[node(NodeKind::Invocation)],
+            "an invocation",
+        );
     }
     for (arg, &ptr) in body.args.iter().zip(&map.args) {
         check_ptr(src, tree, ptr, &[node(arg_kind(arg))], "an argument");

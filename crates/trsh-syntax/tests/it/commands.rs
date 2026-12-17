@@ -27,8 +27,8 @@ fn simple_command() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "git"
                               WordEnd ""
@@ -71,8 +71,8 @@ fn word_parts_join() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -98,8 +98,8 @@ fn word_parts_join() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "g"
                                         WordEnd ""
@@ -137,7 +137,7 @@ fn env_assignments() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "A"
                             Eq "="
@@ -157,7 +157,7 @@ fn env_assignments() {
                               Var "$x"
                             WordEnd ""
                           Whitespace " "
-                          CommandHead
+                          InvocationHead
                             Word
                               WordText "cargo"
                               WordEnd ""
@@ -191,8 +191,8 @@ fn expr_argument() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -249,8 +249,8 @@ fn spread() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -304,8 +304,8 @@ fn redirects() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "cmd1"
                               WordEnd ""
@@ -362,8 +362,8 @@ fn redirects() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "sort"
                               WordEnd ""
@@ -404,16 +404,16 @@ fn pipeline() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "b"
                               WordEnd ""
@@ -424,8 +424,8 @@ fn pipeline() {
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "c"
                               WordEnd ""
@@ -462,14 +462,14 @@ fn pipe_splits_words() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "ls"
                               WordEnd ""
                         Pipe "|"
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "grep"
                               WordEnd ""
@@ -503,8 +503,8 @@ fn command_substitution_with_pipeline() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -514,16 +514,16 @@ fn command_substitution_with_pipeline() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "a"
                                         WordEnd ""
                                   Whitespace " "
                                   Pipe "|"
                                   Whitespace " "
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "b"
                                         WordEnd ""
@@ -556,8 +556,8 @@ fn string_escapes_and_parts() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -576,8 +576,8 @@ fn string_escapes_and_parts() {
                                 DollarParen "$("
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "y"
                                           WordEnd ""
@@ -616,8 +616,8 @@ fn glob_and_tilde() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "ls"
                               WordEnd ""
@@ -651,8 +651,8 @@ fn var_at_command_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               Var "$tool"
                               WordEnd ""
@@ -686,8 +686,8 @@ fn quoted_command_head() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -737,8 +737,8 @@ fn multiline_command_substitution() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -750,8 +750,8 @@ fn multiline_command_substitution() {
                           Whitespace "        "
                           Pipe "|"
                           Whitespace " "
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "grep"
                                 WordEnd ""
@@ -765,8 +765,8 @@ fn multiline_command_substitution() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -805,8 +805,8 @@ fn multiline_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -822,8 +822,8 @@ fn multiline_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "b"
                               WordEnd ""
@@ -840,8 +840,8 @@ fn multiline_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "d"
                               SqString
@@ -853,8 +853,8 @@ fn multiline_string() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -896,8 +896,8 @@ fn command_heads() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               Var "$cmd"
                               WordEnd ""
@@ -910,8 +910,8 @@ fn command_heads() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -927,8 +927,8 @@ fn command_heads() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             ExprArg
                               ParenExpr
                                 LParen "("
@@ -951,8 +951,8 @@ fn command_heads() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Spread
                               DotDotDot "..."
                               WordParts
@@ -984,8 +984,8 @@ fn paren_inside_a_word_is_an_error() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1039,8 +1039,8 @@ fn trivia_inside_a_word() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1083,8 +1083,8 @@ fn strings_are_never_split() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1142,8 +1142,8 @@ fn command_substitution_has_a_pipeline() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -1153,8 +1153,8 @@ fn command_substitution_has_a_pipeline() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "ls"
                                         WordEnd ""
@@ -1186,8 +1186,8 @@ fn fallback_chain() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "a"
                               WordEnd ""
@@ -1195,16 +1195,16 @@ fn fallback_chain() {
                       PipePipe "||"
                       Whitespace " "
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "b"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "c"
                               WordEnd ""
@@ -1212,8 +1212,8 @@ fn fallback_chain() {
                       PipePipe "||"
                       Whitespace " "
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "d"
                               WordEnd ""
@@ -1252,8 +1252,8 @@ fn fallback_chain_in_a_capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "a"
                                 WordEnd ""
@@ -1261,8 +1261,8 @@ fn fallback_chain_in_a_capture() {
                         PipePipe "||"
                         Whitespace " "
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "b"
                                 WordEnd ""

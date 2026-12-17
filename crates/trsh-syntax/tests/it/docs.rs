@@ -52,8 +52,8 @@ fn overview() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -85,8 +85,8 @@ fn overview() {
                           DollarParen "$("
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "curl"
                                     WordEnd ""
@@ -148,8 +148,8 @@ fn overview() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -176,8 +176,8 @@ fn overview() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "git"
                               WordEnd ""
@@ -335,8 +335,8 @@ fn values() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -376,8 +376,8 @@ fn environment() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -438,7 +438,7 @@ fn environment() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "RUST_LOG"
                             Eq "="
@@ -446,7 +446,7 @@ fn environment() {
                               WordText "debug"
                             WordEnd ""
                           Whitespace " "
-                          CommandHead
+                          InvocationHead
                             Word
                               WordText "cargo"
                               WordEnd ""
@@ -515,8 +515,8 @@ fn scoping() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -635,8 +635,8 @@ fn cmd_scope() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "cd"
                                   WordEnd ""
@@ -651,8 +651,8 @@ fn cmd_scope() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "npm"
                                   WordEnd ""
@@ -671,8 +671,8 @@ fn cmd_scope() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "build"
                               WordEnd ""
@@ -681,8 +681,8 @@ fn cmd_scope() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "pwd"
                               WordEnd ""
@@ -759,8 +759,8 @@ fn expressions() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -798,8 +798,8 @@ fn expressions() {
                                 DollarParen "$("
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "git"
                                           WordEnd ""
@@ -868,8 +868,8 @@ fn expressions() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "rsync"
                               WordEnd ""
@@ -926,8 +926,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -956,8 +956,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "deploy"
                                 WordEnd ""
@@ -986,8 +986,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -1002,8 +1002,8 @@ fn capture() {
                           Whitespace " "
                           Pipe "|"
                           Whitespace " "
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "grep"
                                 WordEnd ""
@@ -1040,8 +1040,8 @@ fn pipes() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "git"
                               WordEnd ""
@@ -1056,16 +1056,16 @@ fn pipes() {
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "shout"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "head"
                               WordEnd ""
@@ -1082,8 +1082,8 @@ fn pipes() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "sort"
                               WordEnd ""
@@ -1120,8 +1120,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               SqString
                                 SingleQuote "'"
@@ -1133,8 +1133,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1147,8 +1147,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1157,8 +1157,8 @@ fn strings() {
                                   DollarParen "$("
                                   FallbackChain
                                     Pipeline
-                                      Command
-                                        CommandHead
+                                      Invocation
+                                        InvocationHead
                                           Word
                                             WordText "git"
                                             WordEnd ""
@@ -1178,8 +1178,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1202,8 +1202,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1223,8 +1223,8 @@ fn strings() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1316,8 +1316,8 @@ fn cmd_deploy() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -1353,8 +1353,8 @@ fn cmd_deploy() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "rsync"
                                       WordEnd ""
@@ -1380,8 +1380,8 @@ fn cmd_deploy() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "deploy"
                               WordEnd ""
@@ -1406,8 +1406,8 @@ fn cmd_deploy() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "deploy"
                               WordEnd ""
@@ -1517,8 +1517,8 @@ fn subcommands() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "rsync"
                                       WordEnd ""
@@ -1566,8 +1566,8 @@ fn subcommands() {
                               CommandStmt
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "echo"
                                           WordEnd ""
@@ -1595,8 +1595,8 @@ fn subcommands() {
                           CommandStmt
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -1722,8 +1722,8 @@ fn functions() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "lookup-host"
                                         WordEnd ""
@@ -1862,8 +1862,8 @@ fn script() {
                       CommandStmt
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1904,8 +1904,8 @@ fn script() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "rsync"
                               WordEnd ""
@@ -1959,8 +1959,8 @@ fn shorthands() {
                         DollarParen "$("
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "git"
                                   WordEnd ""
@@ -1981,8 +1981,8 @@ fn shorthands() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "fail"
                               WordEnd ""
@@ -1998,8 +1998,8 @@ fn shorthands() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "raise"
                               WordEnd ""
@@ -2012,8 +2012,8 @@ fn shorthands() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "exit"
                               WordEnd ""

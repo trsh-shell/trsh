@@ -19,12 +19,12 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes, CompClause,
+    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Invocation, Literal, MapEntry,
     Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
     Stmt, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, DefId, ExprId, InvocationId, PlaceId, StmtId};
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
 #[derive(Debug, Clone, Copy)]
@@ -83,8 +83,8 @@ pub trait Visitor<'hir>: Sized {
         walk_expr(self, cx, id)
     }
 
-    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<Self::Break> {
-        walk_command(self, cx, id)
+    fn visit_invocation(&mut self, cx: Cx<'hir>, id: InvocationId) -> ControlFlow<Self::Break> {
+        walk_invocation(self, cx, id)
     }
 
     fn visit_arg(&mut self, cx: Cx<'hir>, id: ArgId) -> ControlFlow<Self::Break> {
@@ -173,12 +173,12 @@ pub fn walk_expr<'hir, V: Visitor<'hir>>(
     cx.body.exprs[id].visit_with(cx, v)
 }
 
-pub fn walk_command<'hir, V: Visitor<'hir>>(
+pub fn walk_invocation<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: CommandId,
+    id: InvocationId,
 ) -> ControlFlow<V::Break> {
-    cx.body.commands[id].visit_with(cx, v)
+    cx.body.invocations[id].visit_with(cx, v)
 }
 
 pub fn walk_arg<'hir, V: Visitor<'hir>>(
@@ -254,7 +254,7 @@ macro_rules! visit_id {
 visit_id! {
     StmtId => visit_stmt,
     ExprId => visit_expr,
-    CommandId => visit_command,
+    InvocationId => visit_invocation,
     ArgId => visit_arg,
     PlaceId => visit_place,
     BindingId => visit_binding,
@@ -447,15 +447,15 @@ impl<'hir> Visit<'hir> for CommandLine {
 
 impl<'hir> Visit<'hir> for Pipeline {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Pipeline { commands } = self;
-        commands.visit_with(cx, v)
+        let Pipeline { invocations } = self;
+        invocations.visit_with(cx, v)
     }
 }
 
-impl<'hir> Visit<'hir> for Command {
+impl<'hir> Visit<'hir> for Invocation {
     /// Redirects come last: one misplaced before the head is still among them.
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Command {
+        let Invocation {
             env_assigns,
             head,
             args,

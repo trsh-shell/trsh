@@ -56,9 +56,9 @@
 //! `cmd` name a `CmdName`, a named argument's name a `ParamRef`, a slice's end a `SliceEnd`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
-//! an absent optional piece, with four exceptions told apart by kind: a `Command`'s head comes
-//! after any number of `EnvAssign` and `Redirect` children, so it is the first child that is
-//! neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; a flag
+//! an absent optional piece, with four exceptions told apart by kind: an `Invocation`'s head
+//! comes after any number of `EnvAssign` and `Redirect` children, so it is the first child
+//! that is neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; a flag
 //! parameter's long flag follows its optional short one, a `ShortFlag` token; and an `extern`
 //! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
 //! end are both optional, and are told apart by kind too: the start is an expression, never

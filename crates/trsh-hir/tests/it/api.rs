@@ -91,7 +91,7 @@ fn every_id_maps_to_its_source() {
         writeln!(out, "body {}", id.index()).unwrap();
         writeln!(out, "  stmts: {:?}", body.stmts).unwrap();
         writeln!(out, "  exprs: {:?}", body.exprs).unwrap();
-        writeln!(out, "  commands: {:?}", body.commands).unwrap();
+        writeln!(out, "  invocations: {:?}", body.invocations).unwrap();
         writeln!(out, "  args: {:?}", body.args).unwrap();
         writeln!(out, "  places: {:?}", body.places).unwrap();
     }
@@ -100,7 +100,7 @@ fn every_id_maps_to_its_source() {
         body 0
           stmts: [LetStmt@13..26, CommandStmt@50..65, ForStmt@30..65, SetStmt@69..83]
           exprs: [Literal@23..24, ListExpr@22..25, NameRef@39..41, Var@55..57, NameRef@59..60, Literal@81..82, Literal@76..77]
-          commands: [Command@50..64]
+          invocations: [Invocation@50..64]
           args: [Word@50..54, Word@55..57, ExprArg@58..61, Word@63..64]
           places: [NameRef@73..75, IndexPlace@73..78]
     "]]

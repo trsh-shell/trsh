@@ -26,7 +26,7 @@ use crate::hir::{
     Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
     Stmt, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId};
 use crate::visit::{Cx, Visit, Visitor};
 
 impl Lowered {
@@ -165,21 +165,21 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
     }
 
     /// Its environment assignments, head, arguments and redirects, separated by spaces.
-    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> Flow {
-        let command = &cx.body().commands[id];
-        for assign in &command.env_assigns {
+    fn visit_invocation(&mut self, cx: Cx<'hir>, id: InvocationId) -> Flow {
+        let invocation = &cx.body().invocations[id];
+        for assign in &invocation.env_assigns {
             self.env_assign(cx, assign)?;
             out!(self, " ");
         }
-        match command.head {
+        match invocation.head {
             Ok(head) => self.head(cx, head)?,
             Err(error) => self.visit_error(cx, error)?,
         }
-        for &arg in &command.args {
+        for &arg in &invocation.args {
             out!(self, " ");
             self.visit_arg(cx, arg)?;
         }
-        for redirect in &command.redirects {
+        for redirect in &invocation.redirects {
             out!(self, " ");
             self.redirect(cx, redirect)?;
         }
@@ -572,8 +572,8 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     /// Its pipelines separated by `||`, each pipeline's commands by `|`.
     fn command_line(&mut self, cx: Cx<'hir>, line: &'hir CommandLine) -> Flow {
         self.separated(&line.pipelines, " || ", |v, pipeline: &'hir Pipeline| {
-            v.separated(&pipeline.commands, " | ", |v, &command| {
-                v.visit_command(cx, command)
+            v.separated(&pipeline.invocations, " | ", |v, &invocation| {
+                v.visit_invocation(cx, invocation)
             })
         })
     }

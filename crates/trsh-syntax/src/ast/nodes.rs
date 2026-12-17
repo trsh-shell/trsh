@@ -299,36 +299,36 @@ ast! {
         pipelines: Many<Pipeline>,
     }
 
-    /// Commands joined by `|`, each stage's stdout piped to the next's stdin.
+    /// Invocations joined by `|`, each stage's stdout piped to the next's stdin.
     struct Pipeline {
         /// One or more.
-        commands: Many<Command>,
+        invocations: Many<Invocation>,
     }
 
-    /// A command: environment assignments, its head, then its arguments.
-    struct Command {
-        /// `NAME=value` before the head, for this command only.
+    /// One program run: environment assignments, its head, then its arguments.
+    struct Invocation {
+        /// `NAME=value` before the head, for this invocation only.
         env_assigns: Many<EnvAssign>,
         /// Redirects before the head, which are reported: redirects belong after it.
         misplaced_redirects: Many<Redirect>,
-        head: Required<CommandHead>,
-        args: Many<CommandArg>,
+        head: Required<InvocationHead>,
+        args: Many<InvocationArg>,
     }
 
-    /// A command's head: what it runs, its first argument that isn't a redirect.
-    struct CommandHead {
+    /// An invocation's head: what it runs, its first argument that isn't a redirect.
+    struct InvocationHead {
         arg: HeadArg,
     }
 
-    /// What a command's head can be: any argument but a redirect.
+    /// What an invocation's head can be: any argument but a redirect.
     enum HeadArg {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),
     }
 
-    /// A command's argument after its head.
-    enum CommandArg {
+    /// An invocation's argument after its head.
+    enum InvocationArg {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),

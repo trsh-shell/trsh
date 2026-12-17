@@ -85,7 +85,7 @@ fn parents_up_to_the_root() {
         [
             "WordText@5..7 \"hi\"",
             "Word@5..7",
-            "Command@0..7",
+            "Invocation@0..7",
             "Pipeline@0..7",
             "FallbackChain@0..7",
             "CommandStmt@0..8",

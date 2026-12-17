@@ -50,7 +50,7 @@ use trsh_diag::{Emitted, ErrorEmitted};
 pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
+    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx, LocalDefId,
     LowerErrorIdx, ParamIdx, PlaceId, StmtId,
 };
 pub use load::{
@@ -59,7 +59,7 @@ pub use load::{
 pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
-    Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    Cx, Visit, Visitor, walk_arg, walk_body, walk_def, walk_expr, walk_file, walk_invocation,
     walk_place, walk_stmt,
 };
 

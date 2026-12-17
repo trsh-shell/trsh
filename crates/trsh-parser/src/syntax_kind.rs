@@ -95,11 +95,11 @@ pub enum NodeKind {
     /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
     /// one pipeline too.
     FallbackChain,
-    /// Commands joined by `|`, or one command.
+    /// Invocations joined by `|`, or one invocation.
     Pipeline,
-    Command,
-    /// The command's first argument that isn't a redirect: what it runs.
-    CommandHead,
+    Invocation,
+    /// The invocation's first argument that isn't a redirect: what it runs.
+    InvocationHead,
     /// `NAME=value` before a command.
     EnvAssign,
     /// A whole word of parts.

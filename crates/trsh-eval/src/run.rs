@@ -1,8 +1,8 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Block, Body, BodyId, BodyKind, BodySourceMap, Code, CommandId, Def, DefId,
-    DefKind, ExprId, File, FileId, PlaceId, SourceMap,
+    Binding, BindingId, Block, Body, BodyId, BodyKind, BodySourceMap, Code, Def, DefId, DefKind,
+    ExprId, File, FileId, InvocationId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
@@ -50,8 +50,8 @@ impl BodyCx<'_, '_> {
         self.span(self.source.places[place])
     }
 
-    pub(crate) fn command_span(self, command: CommandId) -> Span {
-        self.span(self.source.commands[command])
+    pub(crate) fn invocation_span(self, invocation: InvocationId) -> Span {
+        self.span(self.source.invocations[invocation])
     }
 
     /// The operator of `expr`, a prefix or binary expression.

@@ -60,8 +60,8 @@ fn source_lines() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -158,8 +158,8 @@ fn a_source_path_must_be_written_out() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "date"
                                 WordEnd ""
@@ -248,8 +248,8 @@ fn a_source_must_not_be_in_a_cmd() {
                   CommandStmt
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -364,8 +364,8 @@ fn a_source_ends_a_run_of_statements_at_the_top_level() {
                 CommandStmt
                   FallbackChain
                     Pipeline
-                      Command
-                        CommandHead
+                      Invocation
+                        InvocationHead
                           Word
                             WordText "echo"
                             WordEnd ""
