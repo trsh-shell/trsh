@@ -173,10 +173,10 @@
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.
 
-mod command;
 mod def;
 mod expr;
 mod invocation;
+mod line;
 
 use trsh_lexer::{LexErrorId, TokenKind, World};
 
@@ -184,7 +184,7 @@ use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
-pub(crate) use command::source_file;
+pub(crate) use line::source_file;
 
 /// How a line ended, which decides what an indented block right after it is.
 #[derive(Debug, Clone, Copy)]
@@ -286,10 +286,8 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
             World::Expression => NodeKind::BlockExpr,
         };
         let lost = match body {
-            Body::InError(cause) => p.misplaced(cause, |p| command::lines(p, body, at_block_end)),
-            Body::File | Body::Cmd | Body::Other | Body::Fn => {
-                command::lines(p, body, at_block_end)
-            }
+            Body::InError(cause) => p.misplaced(cause, |p| line::lines(p, body, at_block_end)),
+            Body::File | Body::Cmd | Body::Other | Body::Fn => line::lines(p, body, at_block_end),
         };
         assert!(
             p.eat(TokenKind::Dedent),
