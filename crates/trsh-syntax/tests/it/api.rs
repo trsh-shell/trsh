@@ -22,7 +22,7 @@ fn find(node: SyntaxNode<'_>, kind: NodeKind) -> SyntaxNode<'_> {
 #[test]
 fn children_with_and_without_trivia() {
     let tree = parse("let x = 1 # one\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
+    let command = find(tree.root(), NodeKind::LetCommand);
     expect![[r##"
         [
             LetKw@0..3 "let",
@@ -37,7 +37,7 @@ fn children_with_and_without_trivia() {
             Newline@15..16 "\n",
         ]
     "##]]
-    .assert_debug_eq(&stmt.children().collect::<Vec<_>>());
+    .assert_debug_eq(&command.children().collect::<Vec<_>>());
     expect![[r#"
         [
             LetKw@0..3 "let",
@@ -47,16 +47,16 @@ fn children_with_and_without_trivia() {
             Newline@15..16 "\n",
         ]
     "#]]
-    .assert_debug_eq(&stmt.significant_children().collect::<Vec<_>>());
-    assert_eq!(stmt.text(), "let x = 1 # one\n");
+    .assert_debug_eq(&command.significant_children().collect::<Vec<_>>());
+    assert_eq!(command.text(), "let x = 1 # one\n");
 }
 
 #[test]
 fn children_backwards() {
     let tree = parse("let x = 1\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
-    let forwards: Vec<_> = stmt.children().collect();
-    let mut backwards: Vec<_> = stmt.children().rev().collect();
+    let command = find(tree.root(), NodeKind::LetCommand);
+    let forwards: Vec<_> = command.children().collect();
+    let mut backwards: Vec<_> = command.children().rev().collect();
     backwards.reverse();
     assert_eq!(forwards, backwards);
 }
@@ -85,10 +85,10 @@ fn parents_up_to_the_root() {
         [
             "WordText@5..7 \"hi\"",
             "Word@5..7",
-            "Command@0..7",
+            "Invocation@0..7",
             "Pipeline@0..7",
             "FallbackChain@0..7",
-            "CommandStmt@0..8",
+            "RunCommand@0..8",
             "Error@0..8",
             "SourceFile@0..8",
         ]
@@ -153,8 +153,8 @@ fn an_empty_source_has_an_empty_root() {
 #[test]
 fn a_missing_node_leads_to_its_diagnostic() {
     let tree = parse("let x =  \n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
-    let missing = find(stmt, NodeKind::Missing);
+    let command = find(tree.root(), NodeKind::LetCommand);
+    let missing = find(command, NodeKind::Missing);
     assert_eq!(missing.range(), 7..7);
     let cause = missing.cause().unwrap();
     let Diagnostic::Parse { error, .. } = tree.diagnostic(cause) else {
@@ -239,7 +239,7 @@ fn siblings_and_ancestors() {
             ],
             [
                 Name@4..5,
-                LetStmt@0..10,
+                LetCommand@0..10,
                 Error@0..10,
                 SourceFile@0..10,
             ],
@@ -311,7 +311,7 @@ fn the_element_covering_a_range() {
             (
                 2..5,
                 Some(
-                    LetStmt@0..14,
+                    LetCommand@0..14,
                 ),
             ),
             (

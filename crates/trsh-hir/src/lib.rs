@@ -5,12 +5,12 @@
 //! it goes (see the `lower` module), and gives the file's [`File`]: its definitions, its
 //! variables ([`Binding`]s) and its [`Body`]s; and the script's `cmd main`, which runs it. A
 //! file's top level holds only definitions and `source` lines. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
-//! block, and holds its statements, expressions, commands, arguments and places in arenas of
+//! block, and holds its commands, expressions, invocations, arguments and places in arenas of
 //! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
 //! to those of the bodies around it.
 //!
 //! A name is resolved to what it is: a [`ValueRes`] for a name in an expression or a `$name`, a
-//! [`CommandRes`] for a command's head. Values and commands are separate namespaces. The
+//! [`CommandRes`] for an invocation's head. Values and commands are separate namespaces. The
 //! prelude's definitions are in scope around the script's, in a file of their own, so a
 //! [`DefId`] names its [`FileId`]. The prelude is trsh source too, lowered the same way, but
 //! in no scope and with no `cmd main`; its `extern "builtin"` declarations are the builtins,
@@ -50,8 +50,8 @@ use trsh_diag::{Emitted, ErrorEmitted};
 pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LoadErrorIdx, LocalDefId,
-    LowerErrorIdx, ParamIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx,
+    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
@@ -60,7 +60,7 @@ pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
-    walk_place, walk_stmt,
+    walk_invocation, walk_place,
 };
 
 /// A file lowered: its HIR, where each part came from, and what lowering reported in it.

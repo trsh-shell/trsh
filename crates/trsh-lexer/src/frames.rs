@@ -7,7 +7,7 @@ use crate::{LexErrorId, TokenKind};
 /// A bracket that opens a frame. Its texts are spelled here and nowhere else.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Bracket {
-    /// `(` in an expression, or an `(expr)` command argument.
+    /// `(` in an expression, or an `(expr)` invocation argument.
     Paren,
     Square,
     Curly,
@@ -104,7 +104,7 @@ impl ExprBracket {
     }
 }
 
-/// Whether the next command word is at the head of a command, where `NAME=` is an env
+/// Whether the next command word is at the head of an invocation, where `NAME=` is an env
 /// assignment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Position {
@@ -135,7 +135,7 @@ impl CmdState {
         word: Word::Outside,
     };
 
-    /// Past a command's head, as after `source`.
+    /// Past an invocation's head, as after `source`.
     pub(crate) const ARGS: Self = Self {
         position: Position::Arg,
         word: Word::Outside,
@@ -171,7 +171,7 @@ pub(crate) enum LineMode {
 /// The logical line: the outermost frame, closed by a line break or the end of input.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Line {
-    /// The column its statement starts at, which continuation lines must be right of.
+    /// The column its command starts at, which continuation lines must be right of.
     pub(crate) indent: u32,
     pub(crate) mode: LineMode,
 }
@@ -181,7 +181,7 @@ pub(crate) struct Line {
 pub(crate) enum FrameKind {
     /// A bracket holding an expression.
     Expr(ExprBracket),
-    /// `$(`: a command line.
+    /// `$(`: a fallback chain.
     Subst(CmdState),
     /// A `"` string.
     DoubleQuote,

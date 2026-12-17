@@ -3,7 +3,7 @@
 //! Scopes are lexical, so names are resolved in one walk over a file's tree with a stack of
 //! scopes: the prelude's at the bottom, then the definitions the file's `source` lines bring
 //! in, then the file's own. Entering a block pushes a scope and allocates the block's
-//! definitions, then lowers its statements in order. A file's top-level definitions are
+//! definitions, then lowers its commands in order. A file's top-level definitions are
 //! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
 //! `let`, a loop variable, a parameter, and a definition in a `cmd`'s block, which is in
 //! scope in its own body too. So a definition sees what is declared above it, and a name
@@ -28,9 +28,9 @@ mod call;
 mod command;
 mod def;
 mod expr;
+mod invocation;
 mod scope;
 mod source;
-mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};
@@ -46,11 +46,11 @@ use ustr::Ustr;
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
     Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Command, Def, DefKind, Expr, File,
-    Namespace, Place, Stmt,
+    Invocation, Namespace, Place,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, LocalDefId, LowerErrorIdx, PlaceId,
-    StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId,
+    LowerErrorIdx, PlaceId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -157,7 +157,7 @@ struct Lowerer<'p> {
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
-/// A definition, from when its block is entered until its statement is reached and lowered.
+/// A definition, from when its block is entered until its command is reached and lowered.
 struct DefSlot {
     name: Result<Ustr, ErrorEmitted>,
     /// Its name's range, or its missing name's.
@@ -210,9 +210,9 @@ impl SlotKind {
 /// A body being lowered: its arenas, and where each entry came from.
 #[derive(Default)]
 struct OpenBody {
-    stmts: IndexVec<StmtId, Stmt>,
-    exprs: IndexVec<ExprId, Expr>,
     commands: IndexVec<CommandId, Command>,
+    exprs: IndexVec<ExprId, Expr>,
+    invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
     map: BodySourceMap,
@@ -374,9 +374,13 @@ impl<'t, 'p> Lowerer<'p> {
         self.open.last_mut().expect("lowering is inside a body")
     }
 
-    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
+    fn alloc_command<'a>(
+        &mut self,
+        command: Command,
+        from: impl Into<SyntaxElement<'a>>,
+    ) -> CommandId {
         let body = self.body();
-        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
+        alloc(&mut body.commands, &mut body.map.commands, command, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -397,13 +401,18 @@ impl<'t, 'p> Lowerer<'p> {
         id
     }
 
-    fn alloc_command<'a>(
+    fn alloc_invocation<'a>(
         &mut self,
-        command: Command,
+        invocation: Invocation,
         from: impl Into<SyntaxElement<'a>>,
-    ) -> CommandId {
+    ) -> InvocationId {
         let body = self.body();
-        alloc(&mut body.commands, &mut body.map.commands, command, from)
+        alloc(
+            &mut body.invocations,
+            &mut body.map.invocations,
+            invocation,
+            from,
+        )
     }
 
     fn alloc_arg<'a>(&mut self, arg: Arg, from: impl Into<SyntaxElement<'a>>) -> ArgId {
@@ -531,7 +540,7 @@ impl DefSlot {
     fn finish(self, children: Vec<DefId>) -> Def {
         let (kind, body) = self
             .lowered
-            .expect("a definition is lowered when its statement is reached");
+            .expect("a definition is lowered when its command is reached");
         Def {
             name: self.name,
             kind,
@@ -553,15 +562,15 @@ impl OpenBody {
         } = kind
         {
             assert!(
-                self.stmts.is_empty(),
-                "an `extern`'s body has no statements"
+                self.commands.is_empty(),
+                "an `extern`'s body has no commands"
             );
         }
         let body = Body {
             kind,
-            stmts: self.stmts,
-            exprs: self.exprs,
             commands: self.commands,
+            exprs: self.exprs,
+            invocations: self.invocations,
             args: self.args,
             places: self.places,
             call_params: HashMap::new(),

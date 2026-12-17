@@ -1,8 +1,8 @@
 //! Typed views of the syntax tree.
 //!
-//! A view is a [`SyntaxNode`] known to be of one kind, such as a [`LetStmt`], with an accessor
-//! for each of its pieces: [`LetStmt::name`] and [`LetStmt::value`]. An enum view, such as
-//! [`Expr`] or [`Stmt`], is one of several alternatives. Views are `Copy` and cost a node
+//! A view is a [`SyntaxNode`] known to be of one kind, such as a [`LetCommand`], with an accessor
+//! for each of its pieces: [`LetCommand::name`] and [`LetCommand::value`]. An enum view, such as
+//! [`Expr`] or [`Command`], is one of several alternatives. Views are `Copy` and cost a node
 //! handle; they hold nothing else, and every accessor walks the node's children.
 //!
 //! # Pieces
@@ -23,7 +23,7 @@
 //! - `Option<Required<T>>`: optional, but required once begun. `None` if it wasn't begun, as
 //!   the value of a bare `return`; `Some(Missing)` if it was begun and is broken, as the default
 //!   of `fn f(a = )` after its `=`; `Some(Present)` if it is there.
-//! - [`Many<T>`]: any number of them, in order, as a block's statements.
+//! - [`Many<T>`]: any number of them, in order, as a block's commands.
 //! - `Many<Required<T>>`: any number, each there or `Missing`, as a list's elements in
 //!   `[1, , 2]`.
 //!
@@ -33,11 +33,11 @@
 //! # The table
 //!
 //! The views are defined by one table in `nodes.rs`, which states each node's parts in order.
-//! The accessors are generated from it, and so are each view's [`PARTS`](LetStmt::PARTS),
+//! The accessors are generated from it, and so are each view's [`PARTS`](LetCommand::PARTS),
 //! which [`parts`] gives by kind: what the tests check every tree against.
 //!
 //! Punctuation and keywords that are fixed by a node's kind, as the `let` and `=` of a
-//! `LetStmt`, aren't pieces, and no accessor gives them.
+//! `LetCommand`, aren't pieces, and no accessor gives them.
 
 mod macros;
 mod nodes;

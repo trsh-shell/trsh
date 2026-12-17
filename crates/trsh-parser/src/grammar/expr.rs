@@ -1,7 +1,7 @@
 use trsh_lexer::TokenKind;
 
-use super::stmt::RESERVED;
-use super::{ListStep, comma_list, command, name, separator, var_in_expression};
+use super::command::RESERVED;
+use super::{ListStep, comma_list, invocation, name, separator, var_in_expression};
 use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind, Reserved};
@@ -353,7 +353,7 @@ fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
 /// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
 /// the end of the line: it is an `Error` node, then a `Missing` one, with no `Place`. So a
 /// `Place` always holds a valid target. Anything else after the place is left to the
-/// statement, so `set x 1` is missing its `=`.
+/// command, so `set x 1` is missing its `=`.
 pub(super) fn place(p: &mut Parser, end: TokenSet) {
     if p.at_set(end) || p.at_line_end() {
         p.missing_piece(Expected::Name);
@@ -601,11 +601,11 @@ fn atom(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     } else if p.at(TokenKind::Var) {
         var_ref(p)
     } else if p.at(TokenKind::DoubleQuote) {
-        command::dq_string(p)
+        invocation::dq_string(p)
     } else if p.at(TokenKind::SingleQuote) {
-        command::sq_string(p)
+        invocation::sq_string(p)
     } else if p.at(TokenKind::DollarParen) {
-        command::command_subst(p)
+        invocation::command_subst(p)
     } else {
         bracket_or_keyword(p, stop)
     }
@@ -772,9 +772,9 @@ fn map_key(p: &mut Parser) {
     }
     let m = p.start();
     if p.at(TokenKind::DoubleQuote) {
-        command::dq_string(p);
+        invocation::dq_string(p);
     } else if p.at(TokenKind::SingleQuote) {
-        command::sq_string(p);
+        invocation::sq_string(p);
     } else {
         p.bump();
     }

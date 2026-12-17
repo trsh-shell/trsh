@@ -32,7 +32,7 @@ use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
-pub use keyword::{StmtKeyword, is_name};
+pub use keyword::{CommandKeyword, is_name};
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};
@@ -62,7 +62,7 @@ pub enum LexErrorKind {
     Background,
     /// `>&` not followed by a file descriptor number that ends the word: `>&file`, `2>&1x`.
     BadFdDup,
-    /// `&&`, in a command or an expression.
+    /// `&&`, in a fallback chain or an expression.
     AndAnd(LinePlace),
     Semicolon,
     /// `\` that isn't an escape in a string and doesn't end a line.

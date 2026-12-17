@@ -401,18 +401,18 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
     match kind {
         NodeKind::SourceFile => &[T::CutBlock],
         NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
-        NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
-        NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
-        NodeKind::ExprStmt | NodeKind::CommandStmt => &[T::Newline],
-        NodeKind::IfStmt => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::LetCommand => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::SetCommand => &[T::SetKw, T::Eq, T::Newline],
+        NodeKind::ExprCommand | NodeKind::RunCommand => &[T::Newline],
+        NodeKind::IfCommand => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
         NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],
-        NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
-        NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
-        NodeKind::ReturnStmt => &[T::ReturnKw, T::Newline],
-        NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
-        NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
-        NodeKind::SourceStmt => &[T::SourceKw, T::Newline],
+        NodeKind::ForCommand => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileCommand => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::ReturnCommand => &[T::ReturnKw, T::Newline],
+        NodeKind::BreakCommand => &[T::BreakKw, T::Newline],
+        NodeKind::ContinueCommand => &[T::ContinueKw, T::Newline],
+        NodeKind::SourceCommand => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
         NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
@@ -450,8 +450,8 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Place
         | NodeKind::Name
         | NodeKind::Signature
-        | NodeKind::Command
-        | NodeKind::CommandHead
+        | NodeKind::Invocation
+        | NodeKind::InvocationHead
         | NodeKind::WordParts
         | NodeKind::Redirect
         | NodeKind::Literal
@@ -740,13 +740,13 @@ fn shapes() {
     }
 }
 
-/// `$(…)` past the recursion budget, where its command line is missing.
+/// `$(…)` past the recursion budget, where its fallback chain is missing.
 fn deep_command_subst() -> String {
     format!("let x = {}$(a)\n", "- ".repeat(254))
 }
 
 #[test]
-fn a_command_subst_past_the_budget_is_missing_its_command_line() {
+fn a_command_subst_past_the_budget_is_missing_its_fallback_chain() {
     let src = deep_command_subst();
     check_all(&src);
     let tree = common::parse(&src);

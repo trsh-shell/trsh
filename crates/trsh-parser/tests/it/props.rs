@@ -303,7 +303,7 @@ fn touches(parsed: &Parsed, end: u32, start: u32) -> bool {
 }
 
 /// Where nodes end, so that nothing has to look past a node for its end:
-/// - a statement, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
+/// - a command, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
 ///   block's `Dedent`, or a `CutBlock` in its node;
 /// - a `Block` runs from its `Indent` to its `Dedent`;
 /// - the node of a whole blank-separated word ends with its `WordEnd`.
@@ -316,7 +316,7 @@ fn check_node_ends(src: &str, parsed: &Parsed) {
                     last,
                     Some(TokenKind::Newline | TokenKind::Dedent | TokenKind::CutBlock)
                 ),
-                "the statement {kind:?} at {:?} ends with {last:?}, in {src:?}",
+                "the command {kind:?} at {:?} ends with {last:?}, in {src:?}",
                 node.range
             );
         }
@@ -367,10 +367,10 @@ const MISTAKES: [char; 24] = [
 /// The most diagnostics, lexer and parser together, that one inserted character causes in a
 /// doc example, as a script. A cut gives one error however many frames it cuts, so the worst
 /// are mistakes that turn other text into code: a line break inside a comment, after which its
-/// text is a `for` statement; or one inside a string, after which its closing quote opens a
+/// text is a `for` command; or one inside a string, after which its closing quote opens a
 /// new one. The worst, 7, is such a line break in `cmd main`'s body that splits the rest of
 /// the line out to column 0 or 1: the lexer closes every block there, so the rest is a
-/// statement at the top level, one error; at column 1 it is also misaligned, one lexer error;
+/// command at the top level, one error; at column 1 it is also misaligned, one lexer error;
 /// and a later line back at its old column is misaligned with the blocks left open, one more.
 const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
@@ -382,7 +382,7 @@ proptest! {
         check_all(&src);
     }
 
-    /// Text at the top level, where statements are reported, and in `cmd main`.
+    /// Text at the top level, where commands are reported, and in `cmd main`.
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);

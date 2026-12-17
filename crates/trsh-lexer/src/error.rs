@@ -13,11 +13,11 @@ pub enum DollarPlace {
     Expr,
 }
 
-/// Whether a mistake was in a command or an expression, so the message can say what to write
+/// Whether a mistake was in a fallback chain or an expression, so the message can say what to write
 /// there instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinePlace {
-    Command,
+    Run,
     Expr,
 }
 
@@ -106,7 +106,7 @@ fn bad_fd_dup() -> String {
 
 fn and_and(place: LinePlace) -> String {
     match place {
-        LinePlace::Command => "`&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback".to_owned(),
+        LinePlace::Run => "`&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback".to_owned(),
         LinePlace::Expr => "`&&` isn't supported: use `and` for booleans".to_owned(),
     }
 }

@@ -167,7 +167,7 @@ fn return_in_main_ends_it() {
 
 /// A call on a line of its own runs, and its value is thrown away.
 #[test]
-fn a_call_as_a_statement() {
+fn a_call_as_a_command() {
     check(
         indoc! {r#"
             fn shout(x)

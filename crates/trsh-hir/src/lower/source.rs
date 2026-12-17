@@ -40,7 +40,7 @@ impl<'t> Lowerer<'_> {
     /// earlier line's, is reported at the line's path, and the other one is kept.
     pub(super) fn sourced_scope<'s>(
         &mut self,
-        lines: impl Iterator<Item = (ast::SourceStmt<'t>, &'s Result<FileId, ErrorEmitted>)>,
+        lines: impl Iterator<Item = (ast::SourceCommand<'t>, &'s Result<FileId, ErrorEmitted>)>,
         exports: &Exports,
         own: &Scope,
     ) -> Scope {

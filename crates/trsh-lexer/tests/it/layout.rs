@@ -448,7 +448,7 @@ fn trailing_blank_lines_after_dedent() {
 }
 
 #[test]
-fn comments_belong_to_the_next_statement_level() {
+fn comments_belong_to_the_next_command_level() {
     check(
         r"if a
     # above if b
@@ -537,7 +537,7 @@ fn offside_line_closes_open_frames() {
 }
 
 #[test]
-fn closer_at_the_statements_column_continues() {
+fn closer_at_the_commands_column_continues() {
     check(
         r"if a
     let x = [

@@ -1,372 +1,490 @@
-use std::ops::Range;
+use trsh_lexer::{CommandKeyword, TokenKind};
 
-use trsh_lexer::TokenKind;
-
-use super::expr;
-use crate::parser::{CompletedMarker, Parser, Progress, SignificantIdx};
+use super::{
+    Body, Outcome, ParsedCommand, block, block_after_header, def, expr, invocation, name,
+    simple_command_end,
+};
+use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
-use crate::{ErrorCause, Expected, NodeKind, ParseErrorKind};
+use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
-/// The parts a word is made of, after an optional `...` and `(expr)`.
-pub(super) const WORD_PART: TokenSet = TokenSet::new(&[
-    TokenKind::WordText,
-    TokenKind::SingleQuote,
-    TokenKind::Var,
-    TokenKind::DoubleQuote,
-    TokenKind::DollarParen,
-    TokenKind::DollarBrace,
-    TokenKind::Error,
+/// Keywords reserved for constructs that aren't supported yet.
+pub(super) const RESERVED: TokenSet = TokenSet::new(&[
+    TokenKind::MatchKw,
+    TokenKind::TryKw,
+    TokenKind::WithKw,
+    TokenKind::FinallyKw,
 ]);
 
-/// What a redirect's target, a whole word other than a spread, starts with.
-const TARGET_START: TokenSet = WORD_PART.union(TokenSet::new(&[TokenKind::LParen]));
+/// Lines that continue a reserved construct: the parts of `try … with … finally`.
+const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, TokenKind::FinallyKw]);
 
-const WORD_START: TokenSet = TARGET_START.union(TokenSet::new(&[TokenKind::DotDotDot]));
-
-const REDIRECT: TokenSet = TokenSet::new(&[
-    TokenKind::RedirectOut,
-    TokenKind::RedirectAppend,
-    TokenKind::RedirectIn,
-    TokenKind::HereString,
-    TokenKind::RedirectAll,
-    TokenKind::FdRedirectOut,
-    TokenKind::FdRedirectAppend,
-    TokenKind::FdDup,
-]);
-
-const ARG_START: TokenSet = WORD_START.union(REDIRECT);
-
-/// The tokens in a word that make it more than written-out text: a variable, a substitution,
-/// an `(expr)` or a spread.
-const EXPANSION: TokenSet = TokenSet::new(&[
-    TokenKind::Var,
-    TokenKind::DollarParen,
-    TokenKind::DollarBrace,
-    TokenKind::LParen,
-    TokenKind::DotDotDot,
-]);
-
-/// The tokens that start a command.
-pub(super) const COMMAND_START: TokenSet = ARG_START.union(TokenSet::new(&[TokenKind::EnvName]));
-
-const STRING_PART: TokenSet = TokenSet::new(&[
-    TokenKind::StrText,
-    TokenKind::Escape,
-    TokenKind::Var,
-    TokenKind::Error,
-]);
-
-/// A statement's or a capture's command line: pipelines joined by `||`, always in a
-/// `FallbackChain`, as one command is always in a `Pipeline`.
-///
-/// A recursion level: past the budget, the rest of it is skipped with one error.
-pub(super) fn command_line(p: &mut Parser) {
-    p.recurse(|p| {
-        let m = p.start();
-        pipeline(p);
-        let mut progress = Progress::default();
-        while p.eat(TokenKind::PipePipe) {
-            progress.advanced(p);
-            pipeline(p);
-        }
-        m.complete(p, NodeKind::FallbackChain);
-    });
-}
-
-/// Commands joined by `|`, always in a `Pipeline`.
-fn pipeline(p: &mut Parser) {
+/// Definitions: any other command is parsed, and reported in an `Error` node. A `CutBlock`
+/// first stands for the block of a first line indented with a tab, which the lexer reported.
+pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
-    command(p);
-    let mut progress = Progress::default();
-    while p.at(TokenKind::Pipe) {
-        progress.advanced(p);
-        p.bump();
-        command(p);
-    }
-    m.complete(p, NodeKind::Pipeline);
+    p.eat(TokenKind::CutBlock);
+    commands(p, Body::File, Parser::at_eof);
+    m.complete(p, NodeKind::SourceFile);
 }
 
-/// Environment assignments, then the head, then arguments. Redirects belong after the head.
-fn command(p: &mut Parser) {
-    let m = p.start();
-    let start = p.position();
-    let mut progress = Progress::default();
-    while p.at(TokenKind::EnvName) {
-        progress.advanced(p);
-        env_assign(p);
-    }
-    let env = p.consumed_since(start);
-    let redirects = leading_redirects(p);
-    let has_head = p.at_set(WORD_START);
-    match report_misplaced(p, start, env, redirects, has_head) {
-        Head::Present => head(p),
-        Head::Missing(error) => {
-            p.missing(error);
-        }
-    }
-    args(p);
-    m.complete(p, NodeKind::Command);
-}
-
-/// Redirects before a command's head, which is an error that [`command`] reports once it
-/// knows whether a head follows. Returns the first redirect's range, if there were any.
-fn leading_redirects(p: &mut Parser) -> Option<Range<u32>> {
-    let start = p.position();
-    if !p.at_set(REDIRECT) {
-        return None;
-    }
-    redirect(p);
-    let first = p.range_since(start);
-    let mut progress = Progress::default();
-    while p.at_set(REDIRECT) {
-        progress.advanced(p);
-        redirect(p);
-    }
-    Some(first)
-}
-
-/// Whether a command has its head.
-enum Head {
-    Present,
-    /// Missing, as this error explains.
-    Missing(ErrorCause),
-}
-
-/// The one error, if any, for what comes before a command's head: redirects before it, or
-/// no head at all. With no head, the error covers the whole command so far: its redirects
-/// and any assignments before them, or the assignments alone.
-fn report_misplaced(
+/// Commands up to `end`, as `body` allows, each with any stray block under it. The outcome
+/// of the command before is kept here, in the block it belongs to, so a split header's block
+/// is only looked for under the next command of the same block. Gives the error of a header
+/// reported without a block that the commands end in, directly or at the end of a block of
+/// their last, which misplaced lines after them may be the lost block of.
+pub(super) fn commands(
     p: &mut Parser,
-    start: SignificantIdx,
-    env: Option<Range<u32>>,
-    redirects: Option<Range<u32>>,
-    has_head: bool,
-) -> Head {
-    let error = match (redirects, env, has_head) {
-        (Some(first), _, true) => {
-            p.error(first, ParseErrorKind::RedirectBeforeHead);
-            return Head::Present;
-        }
-        (None, _, true) => return Head::Present,
-        (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoCommand),
-        (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutCommand),
-        (None, None, false) => return Head::Missing(p.error_missing(Expected::Command)),
-    };
-    Head::Missing(ErrorCause::Parse(error))
-}
-
-/// The first argument that isn't a redirect: what the command runs.
-fn head(p: &mut Parser) {
-    let m = p.start();
-    whole_word(p);
-    m.complete(p, NodeKind::CommandHead);
-}
-
-fn args(p: &mut Parser) {
+    body: Body,
+    end: impl Fn(&Parser) -> bool,
+) -> Option<ParseErrorId> {
+    let mut before = Outcome::Clean;
     let mut progress = Progress::default();
-    while p.at_set(ARG_START) {
+    while !end(p) {
         progress.advanced(p);
-        if p.at_set(REDIRECT) {
-            redirect(p);
-        } else {
-            whole_word(p);
+        before = match misplaced(body, line_kind(p)) {
+            None => command_and_stray_block(p, before),
+            Some(misplaced) => misplaced_run(p, body, misplaced, &end, before),
+        };
+    }
+    match before {
+        Outcome::MissingBlock(error) | Outcome::LostBlock(error) => Some(error),
+        Outcome::Clean | Outcome::LineError(_) => None,
+    }
+}
+
+/// Lines `body` doesn't allow, and any reported anyway among them, up to one it allows or
+/// `end`: parsed anyway, in one `Error` node that stands for one error, so a mistake that
+/// moves many lines out of their block, as a dedent that ends `cmd main` early, is one error.
+/// The error is the one reported at the first line's first token, or the invalid token it
+/// starts with; or, right after a header reported without a block, directly or at the end of
+/// the block before, that error, as the lines are the block it lost. An indented block under a line of the run is more of the moved
+/// lines, and part of the run too.
+fn misplaced_run(
+    p: &mut Parser,
+    body: Body,
+    first: Misplaced,
+    end: &impl Fn(&Parser) -> bool,
+    before: Outcome,
+) -> Outcome {
+    let (error, lost_block) = match (before, first) {
+        (Outcome::MissingBlock(error) | Outcome::LostBlock(error), Misplaced::New(_)) => {
+            (ErrorCause::Parse(error), Some(error))
+        }
+        (_, Misplaced::New(kind)) => {
+            let range = p.current_range();
+            (ErrorCause::Parse(p.error(range, kind)), None)
+        }
+        (_, Misplaced::Reported(cause)) => (cause, None),
+    };
+    let m = p.start();
+    let outcome = p.misplaced(|p| {
+        let mut progress = Progress::default();
+        loop {
+            progress.advanced(p);
+            let outcome = command_and_moved_block(p);
+            if end(p) || ends_run(body, line_kind(p)) {
+                break outcome;
+            }
+        }
+    });
+    m.complete_error(p, error);
+    if let Some(error) = lost_block {
+        p.extend_error(error);
+    }
+    outcome
+}
+
+/// A command of a misplaced run, and an indented block under it, part of the run.
+fn command_and_moved_block(p: &mut Parser) -> Outcome {
+    let ParsedCommand { outcome, .. } = command(p);
+    if p.at(TokenKind::Indent) {
+        block(p, Body::InError);
+        return Outcome::Clean;
+    }
+    p.eat(TokenKind::CutBlock);
+    outcome
+}
+
+/// A command, and an indented block under it that no header opened, if the block is part
+/// of an error: of the command's line, if that ended in an error, or of the command
+/// `before`, a header reported without a block whose block comes one line late. The block is
+/// parsed as a block, and the command and the block are wrapped in one `Error` node that
+/// stands for that error, reporting nothing new; or, if the command is too deep to wrap
+/// within the recursion budget, the block alone. Any other indented block is the next
+/// command's, an unexpected indent. A `CutBlock` under a line that opens no block was
+/// reported by the lexer, and is consumed here.
+fn command_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
+    let ParsedCommand { marker, outcome } = command(p);
+    if !p.at(TokenKind::Indent) {
+        p.eat(TokenKind::CutBlock);
+        return outcome;
+    }
+    let (cause, split_header) = match (before, outcome) {
+        (Outcome::MissingBlock(error), _) => (ErrorCause::Parse(error), Some(error)),
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::LineError(error),
+        ) => (error, None),
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::Clean | Outcome::LostBlock(_),
+        ) => return outcome,
+        (
+            Outcome::Clean | Outcome::LineError(_) | Outcome::LostBlock(_),
+            Outcome::MissingBlock(_),
+        ) => {
+            unreachable!("a header reported without a block has no block after it")
+        }
+    };
+    let m = if marker.room_to_wrap() {
+        marker.precede(p)
+    } else {
+        p.start()
+    };
+    block(p, Body::InError);
+    m.complete_error(p, cause);
+    if let Some(error) = split_header {
+        p.extend_error(error);
+    }
+    Outcome::Clean
+}
+
+/// What a line is, by its first token, for where it may be.
+#[derive(Debug, Clone, Copy)]
+enum Line {
+    /// A `cmd`, `fn` or `extern`.
+    Definition,
+    /// A `source`.
+    Source,
+    /// Any other command.
+    Command,
+    /// A command led by an invalid token, which stands for this lexer error.
+    Invalid(ErrorCause),
+    /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
+    /// reserved keyword, an unexpected indent, or a token that starts no command.
+    Reported,
+}
+
+/// Why a block doesn't allow a line.
+#[derive(Debug, Clone, Copy)]
+enum Misplaced {
+    /// A line to report.
+    New(ParseErrorKind),
+    /// A line already reported, as this error.
+    Reported(ErrorCause),
+}
+
+fn line_kind(p: &Parser) -> Line {
+    let Some(first) = p.current() else {
+        return Line::Reported;
+    };
+    match first.command_keyword() {
+        Some(keyword) => keyword_line(keyword),
+        None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
+        None => match unkeyworded(p) {
+            Unkeyworded::Run | Unkeyworded::Expr => Line::Command,
+            Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
+        },
+    }
+}
+
+fn keyword_line(keyword: CommandKeyword) -> Line {
+    match keyword {
+        CommandKeyword::Cmd | CommandKeyword::Fn | CommandKeyword::Extern => Line::Definition,
+        CommandKeyword::Source => Line::Source,
+        CommandKeyword::Let
+        | CommandKeyword::Set
+        | CommandKeyword::If
+        | CommandKeyword::For
+        | CommandKeyword::While
+        | CommandKeyword::Return
+        | CommandKeyword::Break
+        | CommandKeyword::Continue
+        | CommandKeyword::Default => Line::Command,
+        CommandKeyword::Elif
+        | CommandKeyword::Else
+        | CommandKeyword::Match
+        | CommandKeyword::Try
+        | CommandKeyword::With
+        | CommandKeyword::Finally => Line::Reported,
+    }
+}
+
+/// Why `body` doesn't allow a line, if it doesn't.
+fn misplaced(body: Body, line: Line) -> Option<Misplaced> {
+    match (body, line) {
+        (Body::File, Line::Command) => Some(Misplaced::New(ParseErrorKind::CommandAtTopLevel)),
+        (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
+        (Body::Other, Line::Definition) => Some(Misplaced::New(ParseErrorKind::DefinitionInBlock)),
+        (Body::Cmd | Body::Other, Line::Source) => {
+            Some(Misplaced::New(ParseErrorKind::SourceNotAtTopLevel))
+        }
+        (Body::File, Line::Definition | Line::Source | Line::Reported)
+        | (Body::Cmd, Line::Definition | Line::Command | Line::Invalid(_) | Line::Reported)
+        | (Body::InError, _)
+        | (Body::Other, Line::Command | Line::Invalid(_) | Line::Reported) => None,
+    }
+}
+
+/// Whether a line ends a run of lines `body` doesn't allow: it is one `body` allows, and
+/// not one reported whatever block it is in, which the run takes in.
+fn ends_run(body: Body, line: Line) -> bool {
+    match line {
+        Line::Reported => false,
+        Line::Definition | Line::Source | Line::Command | Line::Invalid(_) => {
+            misplaced(body, line).is_none()
         }
     }
 }
 
-/// `NAME=value`, the value possibly empty.
-fn env_assign(p: &mut Parser) {
+/// One command. Always consumes at least one token.
+fn command(p: &mut Parser) -> ParsedCommand {
+    assert!(
+        !p.at(TokenKind::Dedent),
+        "a Dedent closes the block its Indent opened"
+    );
+    assert!(
+        !p.at(TokenKind::CutBlock),
+        "a CutBlock follows the line before it"
+    );
+    match p.current().and_then(TokenKind::command_keyword) {
+        Some(keyword) => keyword_command(p, keyword),
+        None => other_command(p),
+    }
+}
+
+/// A line led by a command keyword.
+fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
+    match keyword {
+        CommandKeyword::Let => let_command(p),
+        CommandKeyword::Set => set_command(p),
+        CommandKeyword::If => if_command(p),
+        CommandKeyword::Elif => orphan(p, Clause::Elif),
+        CommandKeyword::Else => orphan(p, Clause::Else),
+        CommandKeyword::For => for_command(p),
+        CommandKeyword::While => while_command(p),
+        CommandKeyword::Cmd => def::cmd_def(p),
+        CommandKeyword::Fn => def::fn_def(p),
+        CommandKeyword::Return => return_command(p),
+        CommandKeyword::Break => keyword_alone(p, NodeKind::BreakCommand),
+        CommandKeyword::Continue => keyword_alone(p, NodeKind::ContinueCommand),
+        CommandKeyword::Default => def::default_block(p),
+        CommandKeyword::Extern => def::extern_decl(p),
+        CommandKeyword::Source => source_command(p),
+        CommandKeyword::Match => reserved_command(p, Reserved::Match),
+        CommandKeyword::Try => reserved_command(p, Reserved::Try),
+        CommandKeyword::With => reserved_command(p, Reserved::With),
+        CommandKeyword::Finally => reserved_command(p, Reserved::Finally),
+    }
+}
+
+/// A line not led by a command keyword: a fallback chain or a call, by the line rule.
+fn other_command(p: &mut Parser) -> ParsedCommand {
+    match unkeyworded(p) {
+        Unkeyworded::Run => run_command(p),
+        Unkeyworded::Expr => expr_command(p),
+        Unkeyworded::Indent => unexpected_indent(p),
+        Unkeyworded::Other => {
+            let skipped = p.skip_line(Expected::Command);
+            ParsedCommand {
+                marker: skipped.marker,
+                outcome: Outcome::LineError(skipped.cause),
+            }
+        }
+    }
+}
+
+/// What a line no command keyword leads is, by its first token.
+#[derive(Debug, Clone, Copy)]
+enum Unkeyworded {
+    /// A fallback chain, run.
+    Run,
+    /// An expression command, led by a name.
+    Expr,
+    /// An indent that no block header opened.
+    Indent,
+    /// A token that starts no command.
+    Other,
+}
+
+fn unkeyworded(p: &Parser) -> Unkeyworded {
+    if p.at_set(invocation::INVOCATION_START) {
+        Unkeyworded::Run
+    } else if p.at(TokenKind::Ident) {
+        Unkeyworded::Expr
+    } else if p.at(TokenKind::Indent) {
+        Unkeyworded::Indent
+    } else {
+        Unkeyworded::Other
+    }
+}
+
+/// `let name = expr`
+fn let_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
-    assert!(
-        p.eat(TokenKind::Eq),
-        "the lexer follows an EnvName with `=`"
-    );
-    if p.at_set(WORD_PART) {
-        parts(p);
-    }
-    word_end(p);
-    m.complete(p, NodeKind::EnvAssign);
+    name(p, TokenSet::new(&[TokenKind::Eq]));
+    p.expect(TokenKind::Eq, Expected::Eq);
+    expr::expr(p);
+    simple_command_end(p, m, NodeKind::LetCommand)
 }
 
-/// A whole blank-separated word: a spread, an `(expr)` or plain parts, then its `WordEnd`.
-fn whole_word(p: &mut Parser) {
+/// `set place = expr`
+fn set_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
-    let kind = if p.eat(TokenKind::DotDotDot) {
-        spread_operand(p);
-        NodeKind::Spread
-    } else if p.at(TokenKind::LParen) {
-        expr::paren(p);
-        NodeKind::ExprArg
-    } else {
-        word_parts(p);
-        NodeKind::Word
-    };
-    word_end(p);
-    m.complete(p, kind);
+    p.bump();
+    expr::place(p, TokenSet::new(&[TokenKind::Eq]));
+    p.expect(TokenKind::Eq, Expected::Eq);
+    expr::expr(p);
+    simple_command_end(p, m, NodeKind::SetCommand)
 }
 
-/// What `...` spreads: an `(expr)`, a `ParenExpr`, or parts. The lexer reports a bare `...`,
-/// so something always follows.
-fn spread_operand(p: &mut Parser) {
-    if p.at(TokenKind::LParen) {
-        expr::paren(p);
-    } else {
-        parts(p);
-    }
-}
-
-/// Parts in a `WordParts` of their own: the value of an env assignment, an option's default
-/// or what `...` spreads, inside a whole word's node.
-pub(super) fn parts(p: &mut Parser) {
+/// `source path`
+fn source_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
-    word_parts(p);
-    m.complete(p, NodeKind::WordParts);
+    p.bump();
+    invocation::source_path(p);
+    simple_command_end(p, m, NodeKind::SourceCommand)
 }
 
-fn word_parts(p: &mut Parser) {
-    debug_assert!(p.at_set(WORD_PART), "a word has a part");
+/// A line starting with `name(`.
+fn expr_command(p: &mut Parser) -> ParsedCommand {
+    let m = p.start();
+    expr::expr(p);
+    simple_command_end(p, m, NodeKind::ExprCommand)
+}
+
+fn run_command(p: &mut Parser) -> ParsedCommand {
+    let m = p.start();
+    invocation::fallback_chain(p);
+    simple_command_end(p, m, NodeKind::RunCommand)
+}
+
+/// `if cond` block, then `elif` and `else` clauses.
+/// The outcome of an `if` command is its last clause's.
+fn if_command(p: &mut Parser) -> ParsedCommand {
+    let m = p.start();
+    p.bump();
+    expr::expr(p);
+    let mut outcome = block_after_header(p, Body::Other);
     let mut progress = Progress::default();
-    while p.at_set(WORD_PART) {
+    while p.at(TokenKind::ElifKw) {
         progress.advanced(p);
-        word_part(p);
+        outcome = elif_clause(p, Body::Other).outcome;
     }
+    if p.at(TokenKind::ElseKw) {
+        outcome = else_clause(p, Body::Other).outcome;
+    }
+    ParsedCommand::new(p, m, NodeKind::IfCommand, outcome)
 }
 
-fn word_part(p: &mut Parser) {
-    if p.at(TokenKind::DoubleQuote) {
-        dq_string(p);
-    } else if p.at(TokenKind::SingleQuote) {
-        sq_string(p);
-    } else if p.at(TokenKind::DollarParen) {
-        command_subst(p);
-    } else if p.at(TokenKind::DollarBrace) {
-        interp(p);
-    } else {
-        p.bump();
-    }
+/// An `elif` clause, its block as `body` allows.
+fn elif_clause(p: &mut Parser, body: Body) -> ParsedCommand {
+    let m = p.start();
+    p.bump();
+    expr::expr(p);
+    let outcome = block_after_header(p, body);
+    ParsedCommand::new(p, m, NodeKind::ElifClause, outcome)
 }
 
-/// The path of `source`: one word, written out, in a `Word`. A word with an expansion in it,
-/// as `$dir/lib.trsh`, is reported and skipped in an `Error` node, with a `Missing` path after
-/// it. Words after the path are left to the end of the line.
-pub(super) fn source_path(p: &mut Parser) {
-    if !p.at_set(WORD_START) {
-        p.missing_piece(Expected::Path);
-        return;
-    }
-    if !has_expansion(p) {
-        whole_word(p);
-        return;
-    }
-    let skipped = p.skip_in_error(whole_word, |p, range| {
-        ErrorCause::Parse(p.error(range, ParseErrorKind::SourcePathNotLiteral))
-    });
-    p.missing(skipped.cause);
-}
-
-/// Whether the word here has an expansion in it, before its `WordEnd`.
-fn has_expansion(p: &Parser) -> bool {
-    (0..)
-        .map_while(|n| p.nth(n))
-        .take_while(|&kind| kind != TokenKind::WordEnd)
-        .any(|kind| EXPANSION.contains(kind))
-}
-
-/// The end of a whole word. Parts left over can only follow an `(expr)`, which must be a
-/// whole word: they are reported, here and nowhere else, unless they start with an invalid
-/// token, which the lexer reported.
-fn word_end(p: &mut Parser) {
-    if p.at_set(WORD_PART) {
-        let cause = if p.at(TokenKind::Error) {
-            p.current_lex_error()
-        } else {
-            let range = p.current_range();
-            ErrorCause::Parse(p.error(range, ParseErrorKind::ExprArgNotWhole))
-        };
-        p.skip_in_error(word_parts, |p, _| {
-            if let ErrorCause::Parse(error) = cause {
-                p.extend_error(error);
-            }
-            cause
+/// An `else` clause, its block as `body` allows.
+fn else_clause(p: &mut Parser, body: Body) -> ParsedCommand {
+    let m = p.start();
+    p.bump();
+    if p.at(TokenKind::IfKw) {
+        p.skip_rest_of_line_in_error(|p, range| {
+            ErrorCause::Parse(p.error(range, ParseErrorKind::ElseIf))
         });
     }
-    assert!(p.eat(TokenKind::WordEnd), "the lexer ends every word");
+    let outcome = block_after_header(p, body);
+    ParsedCommand::new(p, m, NodeKind::ElseClause, outcome)
 }
 
-/// A redirect operator and its target; `N>&M` has none.
-fn redirect(p: &mut Parser) {
+/// `for name in expr` block
+fn for_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
-    if !p.eat(TokenKind::FdDup) {
-        p.bump();
-        redirect_target(p);
-    }
-    m.complete(p, NodeKind::Redirect);
+    p.bump();
+    name(p, TokenSet::new(&[TokenKind::InKw]));
+    p.expect(TokenKind::InKw, Expected::In);
+    expr::expr(p);
+    let outcome = block_after_header(p, Body::Other);
+    ParsedCommand::new(p, m, NodeKind::ForCommand, outcome)
 }
 
-fn redirect_target(p: &mut Parser) {
-    if p.at_set(TARGET_START) {
-        whole_word(p);
-    } else {
-        p.missing_piece(Expected::RedirectTarget);
-    }
-}
-
-/// `$(command line)`
-pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
+fn while_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
-    p.in_bracket(TokenKind::RParen, |p| {
-        p.bump();
-        command_line(p);
-        p.close(TokenKind::RParen, Expected::CloseParen);
-    });
-    m.complete(p, NodeKind::CommandSubst)
+    p.bump();
+    expr::expr(p);
+    let outcome = block_after_header(p, Body::Other);
+    ParsedCommand::new(p, m, NodeKind::WhileCommand, outcome)
 }
 
-/// `${expr}`
-fn interp(p: &mut Parser) {
+/// `return` with an optional value.
+fn return_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
-    p.in_bracket(TokenKind::RBrace, |p| {
-        p.bump();
+    p.bump();
+    if !p.at_line_end() {
         expr::expr(p);
-        p.close(TokenKind::RBrace, Expected::CloseBrace);
-    });
-    m.complete(p, NodeKind::Interp);
+    }
+    simple_command_end(p, m, NodeKind::ReturnCommand)
 }
 
-/// `'text'`. It ends at its closing `'`, or at the `Cut` where the lexer cut it.
-pub(super) fn sq_string(p: &mut Parser) -> CompletedMarker {
+/// `break` or `continue`, a command of `kind` that is its keyword alone.
+fn keyword_alone(p: &mut Parser, kind: NodeKind) -> ParsedCommand {
     let m = p.start();
     p.bump();
-    p.eat(TokenKind::StrText);
-    assert!(
-        p.eat(TokenKind::SingleQuote) || p.eat(TokenKind::Cut),
-        "the lexer closes or cuts every string"
-    );
-    m.complete(p, NodeKind::SqString)
+    simple_command_end(p, m, kind)
 }
 
-/// `"text $var $(cmd) ${expr}"`. A string is never split: escapes and invalid tokens are
-/// parts of it. It ends at its closing `"`, or at the `Cut` where the lexer cut it.
-pub(super) fn dq_string(p: &mut Parser) -> CompletedMarker {
+/// A line led by a reserved keyword: skipped with its block, and with the `with` and
+/// `finally` lines after it and their blocks, in one `Error` node with one error.
+fn reserved_command(p: &mut Parser, keyword: Reserved) -> ParsedCommand {
+    let range = p.current_range();
+    let error = p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     let m = p.start();
-    p.bump();
     let mut progress = Progress::default();
     loop {
         progress.advanced(p);
-        if p.at_set(STRING_PART) {
-            p.bump();
-        } else if p.at(TokenKind::DollarParen) {
-            command_subst(p);
-        } else if p.at(TokenKind::DollarBrace) {
-            interp(p);
-        } else {
-            assert!(
-                p.eat(TokenKind::DoubleQuote) || p.eat(TokenKind::Cut),
-                "the lexer closes or cuts every string"
-            );
+        p.skip_rest_of_line();
+        p.eat(TokenKind::Newline);
+        if p.at(TokenKind::Indent) {
+            p.bump_block();
+        }
+        if !p.at_set(RESERVED_CONTINUATION) {
             break;
         }
     }
-    m.complete(p, NodeKind::DqString)
+    let marker = m.complete_error(p, ErrorCause::Parse(error));
+    ParsedCommand {
+        marker,
+        outcome: Outcome::Clean,
+    }
+}
+
+/// A clause with nothing to attach to: parsed as itself, inside an `Error`.
+fn orphan(p: &mut Parser, clause: Clause) -> ParsedCommand {
+    let range = p.current_range();
+    let error = p.error(range, ParseErrorKind::OrphanClause { clause });
+    let m = p.start();
+    let outcome = match clause {
+        Clause::Elif => elif_clause(p, Body::InError),
+        Clause::Else => else_clause(p, Body::InError),
+    }
+    .outcome;
+    let marker = m.complete_error(p, ErrorCause::Parse(error));
+    ParsedCommand { marker, outcome }
+}
+
+/// An indented block no header opened: parsed as a block, inside an `Error`, and reported at
+/// its first line's indentation.
+fn unexpected_indent(p: &mut Parser) -> ParsedCommand {
+    let range = p.indentation_before(1);
+    let error = p.error(range, ParseErrorKind::UnexpectedIndent);
+    let m = p.start();
+    block(p, Body::InError);
+    ParsedCommand {
+        marker: m.complete_error(p, ErrorCause::Parse(error)),
+        outcome: Outcome::Clean,
+    }
 }

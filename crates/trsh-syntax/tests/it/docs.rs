@@ -40,7 +40,7 @@ fn overview() {
                   Comment "#!/usr/bin/env trsh"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -52,8 +52,8 @@ fn overview() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -68,7 +68,7 @@ fn overview() {
                       RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -85,8 +85,8 @@ fn overview() {
                           DollarParen "$("
                           FallbackChain
                             Pipeline
-                              Command
-                                CommandHead
+                              Invocation
+                                InvocationHead
                                   Word
                                     WordText "curl"
                                     WordEnd ""
@@ -110,7 +110,7 @@ fn overview() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -127,7 +127,7 @@ fn overview() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         BinaryExpr
@@ -145,11 +145,11 @@ fn overview() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -173,11 +173,11 @@ fn overview() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "git"
                               WordEnd ""
@@ -216,7 +216,7 @@ fn values() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -230,7 +230,7 @@ fn values() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -242,7 +242,7 @@ fn values() {
                       Int "0"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -265,7 +265,7 @@ fn values() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -297,7 +297,7 @@ fn values() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -316,7 +316,7 @@ fn values() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -332,11 +332,11 @@ fn values() {
                       Int "9090"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -373,11 +373,11 @@ fn environment() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -394,7 +394,7 @@ fn environment() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -417,7 +417,7 @@ fn environment() {
                         DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -435,10 +435,10 @@ fn environment() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
+                        Invocation
                           EnvAssign
                             EnvName "RUST_LOG"
                             Eq "="
@@ -446,7 +446,7 @@ fn environment() {
                               WordText "debug"
                             WordEnd ""
                           Whitespace " "
-                          CommandHead
+                          InvocationHead
                             Word
                               WordText "cargo"
                               WordEnd ""
@@ -488,7 +488,7 @@ fn scoping() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -497,7 +497,7 @@ fn scoping() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -512,11 +512,11 @@ fn scoping() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "echo"
                               WordEnd ""
@@ -529,7 +529,7 @@ fn scoping() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -563,7 +563,7 @@ fn scoping() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -580,7 +580,7 @@ fn scoping() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -632,11 +632,11 @@ fn cmd_scope() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "cd"
                                   WordEnd ""
@@ -648,11 +648,11 @@ fn cmd_scope() {
                         Comment "# only for the duration of `build`"
                         Newline "\n"
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "npm"
                                   WordEnd ""
@@ -668,21 +668,21 @@ fn cmd_scope() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "build"
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "pwd"
                               WordEnd ""
@@ -711,7 +711,7 @@ fn expressions() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -729,7 +729,7 @@ fn expressions() {
                         Ident "b"
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     BinaryExpr
@@ -756,11 +756,11 @@ fn expressions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -775,7 +775,7 @@ fn expressions() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -798,8 +798,8 @@ fn expressions() {
                                 DollarParen "$("
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "git"
                                           WordEnd ""
@@ -821,7 +821,7 @@ fn expressions() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -865,11 +865,11 @@ fn expressions() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "rsync"
                               WordEnd ""
@@ -914,7 +914,7 @@ fn capture() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -926,8 +926,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -944,7 +944,7 @@ fn capture() {
                     Comment "# an external program"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -956,8 +956,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "deploy"
                                 WordEnd ""
@@ -974,7 +974,7 @@ fn capture() {
                     Comment "# a cmd: its stdout, like any program"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -986,8 +986,8 @@ fn capture() {
                       DollarParen "$("
                       FallbackChain
                         Pipeline
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "git"
                                 WordEnd ""
@@ -1002,8 +1002,8 @@ fn capture() {
                           Whitespace " "
                           Pipe "|"
                           Whitespace " "
-                          Command
-                            CommandHead
+                          Invocation
+                            InvocationHead
                               Word
                                 WordText "grep"
                                 WordEnd ""
@@ -1037,11 +1037,11 @@ fn pipes() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "git"
                               WordEnd ""
@@ -1056,16 +1056,16 @@ fn pipes() {
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "shout"
                               WordEnd ""
                         Whitespace " "
                         Pipe "|"
                         Whitespace " "
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "head"
                               WordEnd ""
@@ -1079,11 +1079,11 @@ fn pipes() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "sort"
                               WordEnd ""
@@ -1117,11 +1117,11 @@ fn strings() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               SqString
                                 SingleQuote "'"
@@ -1130,11 +1130,11 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1144,11 +1144,11 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1157,8 +1157,8 @@ fn strings() {
                                   DollarParen "$("
                                   FallbackChain
                                     Pipeline
-                                      Command
-                                        CommandHead
+                                      Invocation
+                                        InvocationHead
                                           Word
                                             WordText "git"
                                             WordEnd ""
@@ -1175,11 +1175,11 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1199,11 +1199,11 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1220,11 +1220,11 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               DqString
                                 DoubleQuote "\""
@@ -1304,7 +1304,7 @@ fn cmd_deploy() {
                       Comment "# Deploy the app to STAGE on the given HOSTS."
                       TriviaNewline "\n"
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -1313,11 +1313,11 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -1331,12 +1331,12 @@ fn cmd_deploy() {
                                     WordEnd ""
                             Newline "\n"
                           Whitespace "            "
-                          ReturnStmt
+                          ReturnCommand
                             ReturnKw "return"
                             Newline "\n"
                           Dedent ""
                       Whitespace "        "
-                      ForStmt
+                      ForCommand
                         ForKw "for"
                         Whitespace " "
                         Name
@@ -1350,11 +1350,11 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "rsync"
                                       WordEnd ""
@@ -1377,11 +1377,11 @@ fn cmd_deploy() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "deploy"
                               WordEnd ""
@@ -1403,11 +1403,11 @@ fn cmd_deploy() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "deploy"
                               WordEnd ""
@@ -1478,7 +1478,7 @@ fn subcommands() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -1514,11 +1514,11 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "rsync"
                                       WordEnd ""
@@ -1554,7 +1554,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          IfStmt
+                          IfCommand
                             IfKw "if"
                             Whitespace " "
                             NameRef
@@ -1563,11 +1563,11 @@ fn subcommands() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              CommandStmt
+                              RunCommand
                                 FallbackChain
                                   Pipeline
-                                    Command
-                                      CommandHead
+                                    Invocation
+                                      InvocationHead
                                         Word
                                           WordText "echo"
                                           WordEnd ""
@@ -1592,11 +1592,11 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          CommandStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
-                                Command
-                                  CommandHead
+                                Invocation
+                                  InvocationHead
                                     Word
                                       WordText "echo"
                                       WordEnd ""
@@ -1657,7 +1657,7 @@ fn functions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         ListComp
@@ -1710,7 +1710,7 @@ fn functions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         CallExpr
@@ -1722,8 +1722,8 @@ fn functions() {
                               DollarParen "$("
                               FallbackChain
                                 Pipeline
-                                  Command
-                                    CommandHead
+                                  Invocation
+                                    InvocationHead
                                       Word
                                         WordText "lookup-host"
                                         WordEnd ""
@@ -1737,7 +1737,7 @@ fn functions() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1811,7 +1811,7 @@ fn script() {
                   Comment "# Deploy the app to STAGE."
                   TriviaNewline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -1825,7 +1825,7 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ExprStmt
+                      ExprCommand
                         CallExpr
                           NameRef
                             Ident "deploy_to"
@@ -1859,11 +1859,11 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      CommandStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "echo"
                                   WordEnd ""
@@ -1901,11 +1901,11 @@ fn script() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "rsync"
                               WordEnd ""
@@ -1946,7 +1946,7 @@ fn shorthands() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1959,8 +1959,8 @@ fn shorthands() {
                         DollarParen "$("
                         FallbackChain
                           Pipeline
-                            Command
-                              CommandHead
+                            Invocation
+                              InvocationHead
                                 Word
                                   WordText "git"
                                   WordEnd ""
@@ -1978,11 +1978,11 @@ fn shorthands() {
                         DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "fail"
                               WordEnd ""
@@ -1995,11 +1995,11 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "raise"
                               WordEnd ""
@@ -2009,11 +2009,11 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  CommandStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
-                        Command
-                          CommandHead
+                        Invocation
+                          InvocationHead
                             Word
                               WordText "exit"
                               WordEnd ""

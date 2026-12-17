@@ -15,7 +15,7 @@ mod docs;
 mod errors;
 mod exprs;
 mod externs;
+mod invocations;
 mod props;
 mod slices;
 mod sources;
-mod stmts;

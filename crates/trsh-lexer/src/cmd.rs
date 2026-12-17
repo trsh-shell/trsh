@@ -41,7 +41,7 @@ impl Lexer<'_> {
         }
     }
 
-    /// `|` or `||`; a command starts after either.
+    /// `|` or `||`; an invocation starts after either.
     fn lex_pipe(&mut self, state: &mut CmdState) {
         if self.cursor.at("||") {
             self.bump(TokenKind::PipePipe, 2);
@@ -100,7 +100,7 @@ impl Lexer<'_> {
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
-            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Command));
+            self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Run));
         } else {
             self.bump_operator_error(1, LexErrorKind::Background);
         }
@@ -123,7 +123,7 @@ impl Lexer<'_> {
         state.position = Position::Arg;
     }
 
-    /// At the head of a command, `NAME=` starts an env assignment, and the command's head is
+    /// At the head of an invocation, `NAME=` starts an env assignment, and the invocation's head is
     /// still to come.
     fn start_cmd_word(&mut self, state: &mut CmdState, byte: u8) {
         if state.position == Position::Head

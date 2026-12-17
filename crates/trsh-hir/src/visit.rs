@@ -19,12 +19,12 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
-    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
-    Stmt, StringPart, ValueRes, Word, WordPart,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, Command, CommandRes, CompClause, Def,
+    DefKind, EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Invocation, Literal,
+    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, PlaceId, StmtId};
+use crate::ids::{ArgId, BindingId, BodyId, CommandId, DefId, ExprId, InvocationId, PlaceId};
 
 /// Where the ids being walked point: the file, and the body whose arenas they index.
 #[derive(Debug, Clone, Copy)]
@@ -75,16 +75,16 @@ pub trait Visitor<'hir>: Sized {
         walk_body(self, file, id)
     }
 
-    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<Self::Break> {
-        walk_stmt(self, cx, id)
+    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<Self::Break> {
+        walk_command(self, cx, id)
     }
 
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<Self::Break> {
         walk_expr(self, cx, id)
     }
 
-    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> ControlFlow<Self::Break> {
-        walk_command(self, cx, id)
+    fn visit_invocation(&mut self, cx: Cx<'hir>, id: InvocationId) -> ControlFlow<Self::Break> {
+        walk_invocation(self, cx, id)
     }
 
     fn visit_arg(&mut self, cx: Cx<'hir>, id: ArgId) -> ControlFlow<Self::Break> {
@@ -157,12 +157,12 @@ pub fn walk_body<'hir, V: Visitor<'hir>>(
     }
 }
 
-pub fn walk_stmt<'hir, V: Visitor<'hir>>(
+pub fn walk_command<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: StmtId,
+    id: CommandId,
 ) -> ControlFlow<V::Break> {
-    cx.body.stmts[id].visit_with(cx, v)
+    cx.body.commands[id].visit_with(cx, v)
 }
 
 pub fn walk_expr<'hir, V: Visitor<'hir>>(
@@ -173,12 +173,12 @@ pub fn walk_expr<'hir, V: Visitor<'hir>>(
     cx.body.exprs[id].visit_with(cx, v)
 }
 
-pub fn walk_command<'hir, V: Visitor<'hir>>(
+pub fn walk_invocation<'hir, V: Visitor<'hir>>(
     v: &mut V,
     cx: Cx<'hir>,
-    id: CommandId,
+    id: InvocationId,
 ) -> ControlFlow<V::Break> {
-    cx.body.commands[id].visit_with(cx, v)
+    cx.body.invocations[id].visit_with(cx, v)
 }
 
 pub fn walk_arg<'hir, V: Visitor<'hir>>(
@@ -252,9 +252,9 @@ macro_rules! visit_id {
 }
 
 visit_id! {
-    StmtId => visit_stmt,
-    ExprId => visit_expr,
     CommandId => visit_command,
+    ExprId => visit_expr,
+    InvocationId => visit_invocation,
     ArgId => visit_arg,
     PlaceId => visit_place,
     BindingId => visit_binding,
@@ -348,32 +348,32 @@ impl<'hir> Visit<'hir> for Param {
 
 impl<'hir> Visit<'hir> for Block {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Block { stmts } = self;
-        stmts.visit_with(cx, v)
+        let Block { commands } = self;
+        commands.visit_with(cx, v)
     }
 }
 
-impl<'hir> Visit<'hir> for Stmt {
+impl<'hir> Visit<'hir> for Command {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            Stmt::Let { binding, value } => {
+            Command::Let { binding, value } => {
                 binding.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Set { place, value } => {
+            Command::Set { place, value } => {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            Stmt::Expr(expr) => expr.visit_with(cx, v),
-            Stmt::Command(line) => line.visit_with(cx, v),
-            Stmt::If {
+            Command::Expr(expr) => expr.visit_with(cx, v),
+            Command::Run(chain) => chain.visit_with(cx, v),
+            Command::If {
                 branches,
                 else_block,
             } => {
                 branches.visit_with(cx, v)?;
                 else_block.visit_with(cx, v)
             }
-            Stmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
@@ -382,13 +382,15 @@ impl<'hir> Visit<'hir> for Stmt {
                 iterable.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            Stmt::While { condition, block } => {
+            Command::While { condition, block } => {
                 condition.visit_with(cx, v)?;
                 block.visit_with(cx, v)
             }
-            Stmt::Return(value) => value.visit_with(cx, v),
-            Stmt::Jump(Err(error)) => v.visit_error(cx, *error),
-            Stmt::Jump(Ok(_)) | Stmt::Def(_) | Stmt::Default(_) => ControlFlow::Continue(()),
+            Command::Return(value) => value.visit_with(cx, v),
+            Command::Jump(Err(error)) => v.visit_error(cx, *error),
+            Command::Jump(Ok(_)) | Command::Def(_) | Command::Default(_) => {
+                ControlFlow::Continue(())
+            }
         }
     }
 }
@@ -438,24 +440,24 @@ impl<'hir> Visit<'hir> for PlaceRoot {
     }
 }
 
-impl<'hir> Visit<'hir> for CommandLine {
+impl<'hir> Visit<'hir> for FallbackChain {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let CommandLine { pipelines } = self;
+        let FallbackChain { pipelines } = self;
         pipelines.visit_with(cx, v)
     }
 }
 
 impl<'hir> Visit<'hir> for Pipeline {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Pipeline { commands } = self;
-        commands.visit_with(cx, v)
+        let Pipeline { invocations } = self;
+        invocations.visit_with(cx, v)
     }
 }
 
-impl<'hir> Visit<'hir> for Command {
+impl<'hir> Visit<'hir> for Invocation {
     /// Redirects come last: one misplaced before the head is still among them.
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Command {
+        let Invocation {
             env_assigns,
             head,
             args,
@@ -584,7 +586,7 @@ impl<'hir> Visit<'hir> for Expr {
             Expr::Literal(literal) => literal.visit_with(cx, v),
             Expr::Name(res) => res.visit_with(cx, v),
             Expr::String(parts) => parts.visit_with(cx, v),
-            Expr::Subst(line) => line.visit_with(cx, v),
+            Expr::Subst(chain) => chain.visit_with(cx, v),
             Expr::List(elements) => elements.visit_with(cx, v),
             Expr::ListComp { element, clauses } => {
                 element.visit_with(cx, v)?;

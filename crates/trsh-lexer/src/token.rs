@@ -13,7 +13,7 @@
 //! Each logical line has content, a token that isn't trivia, and ends with a `Newline`. The
 //! `Indent` or `Dedent`s for the next logical line come right after that `Newline` (or at the
 //! start of input), before the blank and comment-only lines that precede it, so those lines
-//! belong to the level of the statement after them: a comment above a statement sits with it.
+//! belong to the level of the command after them: a comment above a command sits with it.
 //! At the end of input every open block gets a `Dedent`, before any trailing blank or comment
 //! lines. So an `Indent` is followed by a line with content, blocks nest, and each closes with
 //! a `Dedent` between lines.
@@ -43,11 +43,11 @@
 //! # Line breaks inside frames
 //!
 //! Brackets (`(`, `[`, `{`, `${`, an `(expr)` argument) and `$(` open frames. A line break
-//! inside one is a `TriviaNewline` if the next line with content continues the statement: it
-//! is indented more than the line the statement starts on, or it starts with the innermost
+//! inside one is a `TriviaNewline` if the next line with content continues the command: it
+//! is indented more than the line the command starts on, or it starts with the innermost
 //! frame's closer (a `]` or `)` on its own line). Blank, comment-only and empty continued
 //! lines between are trivia and don't count. Otherwise (the offside rule) the line break is
-//! the statement's `Newline`: every open frame is cut there (see below), and layout resumes.
+//! the command's `Newline`: every open frame is cut there (see below), and layout resumes.
 //! A `\` and line break is a `LineContinuation` and never offside. Strings are single-line: a
 //! line break ends a `"` or `'` string with an `UnterminatedString` error, and inside `"…"`,
 //! `\` and a line break is an `Escape` that joins the lines.
@@ -74,8 +74,8 @@
 //! # Stray closers
 //!
 //! A run of one closer (`)`, or in an expression also `]` or `}`) that closes no open frame is
-//! one `Error` token with one `UnmatchedCloser` error, in commands and expressions alike:
-//! `echo a)))` and `let x = a)))` each give one. In a command, `]` and `}` are word text.
+//! one `Error` token with one `UnmatchedCloser` error, in invocations and expressions alike:
+//! `echo a)))` and `let x = a)))` each give one. In an invocation, `]` and `}` are word text.
 //!
 //! # Nesting
 //!
@@ -90,7 +90,7 @@
 //!
 //! # Words
 //!
-//! In command lines, inside `$(…)`, and in `cmd` signatures, every blank-separated word
+//! In fallback chains, inside `$(…)`, and in `cmd` signatures, every blank-separated word
 //! ends with a zero-width `WordEnd` placed right after its last part. A word is every
 //! non-trivia token since the previous `WordEnd`, operator or line start, so the parser never
 //! needs to look at trivia: trivia is truly ignorable. A command word ends at a blank, a line
@@ -99,7 +99,7 @@
 //! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
 //! Operators (`Pipe`, `PipePipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
 //! rejects (`;`, `&`, `&&`, or `>&` without a file descriptor number) is a word of its own: an
-//! `Error` and its `WordEnd`. So in a command every `Error` token is part of a word.
+//! `Error` and its `WordEnd`. So in an invocation every `Error` token is part of a word.
 //!
 //! A word's tokens are, in order: an optional `DotDotDot`, an optional `LParen … RParen`
 //! (`(expr)`), then parts (`WordText`, `Var`, a `"` or `'` string, `DollarParen … RParen`,
@@ -131,11 +131,11 @@
 //!
 //! After an `extern` that leads a line come blanks, comments and strings, the ABI as in
 //! `extern "builtin" cmd cd dir`, lexed as in an expression. The first other token is lexed as
-//! if it started the line, if it is a statement keyword (`cmd`, `fn`, `let`, …), and the rest
+//! if it started the line, if it is a command keyword (`cmd`, `fn`, `let`, …), and the rest
 //! of the line is in that keyword's mode, so a `cmd`'s signature is lexed as one. Anything else
 //! there starts an expression, which the rest of the line is.
 
-use crate::StmtKeyword;
+use crate::CommandKeyword;
 
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
@@ -175,7 +175,7 @@ pub enum TokenKind {
     /// the module docs.
     Cut,
 
-    // Statement and expression keywords
+    // Command and expression keywords
     LetKw,
     SetKw,
     IfKw,
@@ -226,7 +226,7 @@ pub enum TokenKind {
     GtEq,
     Eq,
     Dot,
-    /// `...`: spread in commands, rest positional in signatures.
+    /// `...`: spread in invocations, rest positional in signatures.
     DotDotDot,
     Comma,
     Colon,
@@ -262,7 +262,7 @@ pub enum TokenKind {
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
     Pipe,
-    /// `||`: a failure fallback, in commands and expressions.
+    /// `||`: a failure fallback, in fallback chains and expressions.
     PipePipe,
     /// `>`
     RedirectOut,
@@ -294,10 +294,10 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
-    /// The statement keyword this token is, if it is one. At the start of a line, such a token
-    /// leads the statement.
-    pub fn stmt_keyword(self) -> Option<StmtKeyword> {
-        StmtKeyword::from_kind(self)
+    /// The command keyword this token is, if it is one. At the start of a line, such a token
+    /// leads the command.
+    pub fn command_keyword(self) -> Option<CommandKeyword> {
+        CommandKeyword::from_kind(self)
     }
 
     /// Whether a token of this kind stands for a lexer error, which
