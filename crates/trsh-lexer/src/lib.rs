@@ -34,7 +34,7 @@ use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
-pub use keyword::{CommandKeyword, is_name};
+pub use keyword::{LineKeyword, is_name};
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};

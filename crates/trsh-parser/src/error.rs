@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
-use trsh_lexer::{CommandKeyword, TokenKind};
+use trsh_lexer::{LineKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
 
@@ -142,26 +142,26 @@ impl Reserved {
     /// The reserved keyword a token is, if any. Each is a command keyword, so this is an
     /// exhaustive match over those: a new command keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
-        match kind.command_keyword()? {
-            CommandKeyword::Match => Some(Reserved::Match),
-            CommandKeyword::Try => Some(Reserved::Try),
-            CommandKeyword::With => Some(Reserved::With),
-            CommandKeyword::Finally => Some(Reserved::Finally),
-            CommandKeyword::Let
-            | CommandKeyword::Set
-            | CommandKeyword::If
-            | CommandKeyword::Elif
-            | CommandKeyword::Else
-            | CommandKeyword::For
-            | CommandKeyword::While
-            | CommandKeyword::Cmd
-            | CommandKeyword::Fn
-            | CommandKeyword::Return
-            | CommandKeyword::Break
-            | CommandKeyword::Continue
-            | CommandKeyword::Default
-            | CommandKeyword::Extern
-            | CommandKeyword::Source => None,
+        match kind.line_keyword()? {
+            LineKeyword::Match => Some(Reserved::Match),
+            LineKeyword::Try => Some(Reserved::Try),
+            LineKeyword::With => Some(Reserved::With),
+            LineKeyword::Finally => Some(Reserved::Finally),
+            LineKeyword::Let
+            | LineKeyword::Set
+            | LineKeyword::If
+            | LineKeyword::Elif
+            | LineKeyword::Else
+            | LineKeyword::For
+            | LineKeyword::While
+            | LineKeyword::Cmd
+            | LineKeyword::Fn
+            | LineKeyword::Return
+            | LineKeyword::Break
+            | LineKeyword::Continue
+            | LineKeyword::Default
+            | LineKeyword::Extern
+            | LineKeyword::Source => None,
         }
     }
 

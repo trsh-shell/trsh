@@ -1,4 +1,4 @@
-use trsh_lexer::{CommandKeyword, TokenKind, World};
+use trsh_lexer::{LineKeyword, TokenKind, World};
 
 use super::{
     Body, Outcome, ParsedLine, block, block_after_header, def, expr, invocation, line_end, name,
@@ -168,7 +168,7 @@ enum Line {
     /// an assignment or a line that gives a value, an expression or an `if` expression.
     Plain,
     /// Any other line this keyword leads.
-    Keyword(CommandKeyword),
+    Keyword(LineKeyword),
     /// A line led by an invalid token, which stands for this lexer error.
     Invalid(ErrorCause),
     /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
@@ -189,7 +189,7 @@ fn line_kind(p: &Parser) -> Line {
     let Some(first) = p.current() else {
         return Line::Reported;
     };
-    match first.command_keyword() {
+    match first.line_keyword() {
         Some(keyword) => keyword_line_kind(keyword, p.world()),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
@@ -199,28 +199,28 @@ fn line_kind(p: &Parser) -> Line {
     }
 }
 
-fn keyword_line_kind(keyword: CommandKeyword, world: World) -> Line {
+fn keyword_line_kind(keyword: LineKeyword, world: World) -> Line {
     match keyword {
-        CommandKeyword::Cmd | CommandKeyword::Fn | CommandKeyword::Extern => Line::Definition,
-        CommandKeyword::Source => Line::Source,
-        CommandKeyword::Let => Line::Let,
-        CommandKeyword::If => match world {
+        LineKeyword::Cmd | LineKeyword::Fn | LineKeyword::Extern => Line::Definition,
+        LineKeyword::Source => Line::Source,
+        LineKeyword::Let => Line::Let,
+        LineKeyword::If => match world {
             World::Command => Line::Keyword(keyword),
             World::Expression => Line::Plain,
         },
-        CommandKeyword::Set
-        | CommandKeyword::For
-        | CommandKeyword::While
-        | CommandKeyword::Return
-        | CommandKeyword::Break
-        | CommandKeyword::Continue
-        | CommandKeyword::Default => Line::Keyword(keyword),
-        CommandKeyword::Elif
-        | CommandKeyword::Else
-        | CommandKeyword::Match
-        | CommandKeyword::Try
-        | CommandKeyword::With
-        | CommandKeyword::Finally => Line::Reported,
+        LineKeyword::Set
+        | LineKeyword::For
+        | LineKeyword::While
+        | LineKeyword::Return
+        | LineKeyword::Break
+        | LineKeyword::Continue
+        | LineKeyword::Default => Line::Keyword(keyword),
+        LineKeyword::Elif
+        | LineKeyword::Else
+        | LineKeyword::Match
+        | LineKeyword::Try
+        | LineKeyword::With
+        | LineKeyword::Finally => Line::Reported,
     }
 }
 
@@ -261,27 +261,27 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
 }
 
 /// Why a `fn` doesn't allow a command `keyword` leads, which isn't a definition, if it doesn't.
-fn not_in_fn(keyword: CommandKeyword) -> Option<ParseErrorKind> {
+fn not_in_fn(keyword: LineKeyword) -> Option<ParseErrorKind> {
     match keyword {
-        CommandKeyword::Return => Some(ParseErrorKind::ReturnInFn),
-        CommandKeyword::Default => Some(ParseErrorKind::DefaultInFn),
-        CommandKeyword::Set => Some(ParseErrorKind::SetInFn),
-        CommandKeyword::Let
-        | CommandKeyword::For
-        | CommandKeyword::While
-        | CommandKeyword::Break
-        | CommandKeyword::Continue
-        | CommandKeyword::If
-        | CommandKeyword::Elif
-        | CommandKeyword::Else
-        | CommandKeyword::Cmd
-        | CommandKeyword::Fn
-        | CommandKeyword::Match
-        | CommandKeyword::Try
-        | CommandKeyword::With
-        | CommandKeyword::Finally
-        | CommandKeyword::Extern
-        | CommandKeyword::Source => None,
+        LineKeyword::Return => Some(ParseErrorKind::ReturnInFn),
+        LineKeyword::Default => Some(ParseErrorKind::DefaultInFn),
+        LineKeyword::Set => Some(ParseErrorKind::SetInFn),
+        LineKeyword::Let
+        | LineKeyword::For
+        | LineKeyword::While
+        | LineKeyword::Break
+        | LineKeyword::Continue
+        | LineKeyword::If
+        | LineKeyword::Elif
+        | LineKeyword::Else
+        | LineKeyword::Cmd
+        | LineKeyword::Fn
+        | LineKeyword::Match
+        | LineKeyword::Try
+        | LineKeyword::With
+        | LineKeyword::Finally
+        | LineKeyword::Extern
+        | LineKeyword::Source => None,
     }
 }
 
@@ -309,42 +309,42 @@ fn line(p: &mut Parser) -> ParsedLine {
         !p.at(TokenKind::CutBlock),
         "a CutBlock follows the line before it"
     );
-    match p.current().and_then(TokenKind::command_keyword) {
+    match p.current().and_then(TokenKind::line_keyword) {
         Some(keyword) => keyword_line(p, keyword),
         None => other_line(p),
     }
 }
 
 /// A line led by a command keyword.
-fn keyword_line(p: &mut Parser, keyword: CommandKeyword) -> ParsedLine {
+fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
     match keyword {
-        CommandKeyword::Let => let_line(p),
-        CommandKeyword::Set => set_command(p),
-        CommandKeyword::If => match p.world() {
+        LineKeyword::Let => let_line(p),
+        LineKeyword::Set => set_command(p),
+        LineKeyword::If => match p.world() {
             World::Command => if_command(p),
             World::Expression => if_line(p),
         },
-        CommandKeyword::Elif => orphan(p, Clause::Elif),
-        CommandKeyword::Else => orphan(p, Clause::Else),
-        CommandKeyword::For => for_line(p),
-        CommandKeyword::While => while_line(p),
-        CommandKeyword::Cmd => def::cmd_def(p),
-        CommandKeyword::Fn => def::fn_def(p),
-        CommandKeyword::Return => return_command(p),
-        CommandKeyword::Break => {
+        LineKeyword::Elif => orphan(p, Clause::Elif),
+        LineKeyword::Else => orphan(p, Clause::Else),
+        LineKeyword::For => for_line(p),
+        LineKeyword::While => while_line(p),
+        LineKeyword::Cmd => def::cmd_def(p),
+        LineKeyword::Fn => def::fn_def(p),
+        LineKeyword::Return => return_command(p),
+        LineKeyword::Break => {
             keyword_alone(p, by_world(p, NodeKind::BreakCommand, NodeKind::BreakStmt))
         }
-        CommandKeyword::Continue => keyword_alone(
+        LineKeyword::Continue => keyword_alone(
             p,
             by_world(p, NodeKind::ContinueCommand, NodeKind::ContinueStmt),
         ),
-        CommandKeyword::Default => def::default_block(p),
-        CommandKeyword::Extern => def::extern_decl(p),
-        CommandKeyword::Source => source_command(p),
-        CommandKeyword::Match => reserved_line(p, Reserved::Match),
-        CommandKeyword::Try => reserved_line(p, Reserved::Try),
-        CommandKeyword::With => reserved_line(p, Reserved::With),
-        CommandKeyword::Finally => reserved_line(p, Reserved::Finally),
+        LineKeyword::Default => def::default_block(p),
+        LineKeyword::Extern => def::extern_decl(p),
+        LineKeyword::Source => source_command(p),
+        LineKeyword::Match => reserved_line(p, Reserved::Match),
+        LineKeyword::Try => reserved_line(p, Reserved::Try),
+        LineKeyword::With => reserved_line(p, Reserved::With),
+        LineKeyword::Finally => reserved_line(p, Reserved::Finally),
     }
 }
 

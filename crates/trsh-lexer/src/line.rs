@@ -2,12 +2,12 @@
 
 use crate::cursor::is_blank;
 use crate::frames::{CmdState, LineMode, Quote, SigWord};
-use crate::keyword::{CommandKeyword, Rest};
+use crate::keyword::{LineKeyword, Rest};
 use crate::{Lexer, World};
 
 /// What a command's first token makes it.
 enum Lead {
-    Keyword(CommandKeyword),
+    Keyword(LineKeyword),
     /// In command world, a line whose first name is followed directly by `(`: lexed as an
     /// expression, for the parser to report, since a call must be part of an expression.
     Call,
@@ -37,7 +37,7 @@ impl Lexer<'_> {
 
     /// Emits a keyword that leads the line, or what follows an `extern`, and gives the mode
     /// for the rest of the line.
-    fn lex_leading_keyword(&mut self, keyword: CommandKeyword) -> LineMode {
+    fn lex_leading_keyword(&mut self, keyword: LineKeyword) -> LineMode {
         self.bump(keyword.kind(), keyword.len());
         match keyword.rest() {
             Rest::Expr => LineMode::Expr,
@@ -70,9 +70,9 @@ impl Lexer<'_> {
     }
 
     /// The command keyword here, if one is here and ends where it should.
-    fn keyword_here(&self) -> Option<CommandKeyword> {
+    fn keyword_here(&self) -> Option<LineKeyword> {
         let len = self.cursor.ident_len();
-        CommandKeyword::from_text(self.cursor.text(len)).filter(|_| self.ends_keyword_at(len))
+        LineKeyword::from_text(self.cursor.text(len)).filter(|_| self.ends_keyword_at(len))
     }
 
     /// One token after `extern`, where the line rule applies again once its ABI string is

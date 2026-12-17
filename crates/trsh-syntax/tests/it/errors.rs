@@ -8013,7 +8013,7 @@ fn malformed_signature_words() {
 }
 
 #[test]
-fn reserved_keywords_are_command_keywords() {
+fn reserved_keywords_are_line_keywords() {
     use trsh_lexer::TokenKind;
     use trsh_parser::Reserved;
     let reserved = [
