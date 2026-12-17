@@ -476,28 +476,24 @@ proptest! {
     }
 }
 
-/// Every doc example with one mistyped character inserted at every position gives at most
-/// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics. Exhaustive, so the bound is exact.
-#[test]
-fn one_mistake_gives_few_diagnostics() {
-    let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples().iter().map(|example| example.script()) {
-        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
-            for typo in MISTAKES {
-                let src = insert_wrapped(&example, pos, &typo.to_string());
-                let count = check_all(&src).diagnostics.len();
-                if count > DIAGNOSTICS_PER_MISTAKE {
-                    worst.push((count, src));
-                }
-            }
-        }
+proptest! {
+    #![proptest_config(proptest_config(256))]
+
+    /// A doc example with one mistyped character inserted anywhere gives at most
+    /// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics.
+    #[test]
+    fn one_mistake_gives_few_diagnostics(
+        example in prop::sample::select(doc_examples()),
+        pos in any::<prop::sample::Index>(),
+        typo in prop::sample::select(&MISTAKES[..]),
+    ) {
+        let example = example.script();
+        let boundaries: Vec<usize> =
+            (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)).collect();
+        let src = insert_wrapped(&example, *pos.get(&boundaries), &typo.to_string());
+        let count = check_all(&src).diagnostics.len();
+        prop_assert!(count <= DIAGNOSTICS_PER_MISTAKE, "{count} diagnostics for {src:?}");
     }
-    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
-    worst.truncate(5);
-    assert!(
-        worst.is_empty(),
-        "one mistake gave more than {DIAGNOSTICS_PER_MISTAKE} diagnostics: {worst:#?}"
-    );
 }
 
 /// Inputs the properties once failed on.

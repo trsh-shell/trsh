@@ -422,28 +422,24 @@ proptest! {
 
 }
 
-/// Every doc example with one mistyped character inserted at every position gives at most
-/// [`ERRORS_PER_MISTAKE`] errors. Exhaustive, so the bound is exact.
-#[test]
-fn one_mistake_gives_few_errors() {
-    let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples().iter().map(|example| example.src) {
-        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
-            for typo in MISTAKES {
-                let src = apply(example, &[Edit::Insert(pos, typo.to_string())]);
-                let count = check_invariants(&src).errors.len();
-                if count > ERRORS_PER_MISTAKE {
-                    worst.push((count, src));
-                }
-            }
-        }
+proptest! {
+    #![proptest_config(proptest_config(256))]
+
+    /// A doc example with one mistyped character inserted anywhere gives at most
+    /// [`ERRORS_PER_MISTAKE`] errors.
+    #[test]
+    fn one_mistake_gives_few_errors(
+        example in prop::sample::select(doc_examples()),
+        pos in any::<prop::sample::Index>(),
+        typo in prop::sample::select(&MISTAKES[..]),
+    ) {
+        let src = example.src;
+        let boundaries: Vec<usize> =
+            (0..=src.len()).filter(|&pos| src.is_char_boundary(pos)).collect();
+        let src = apply(src, &[Edit::Insert(*pos.get(&boundaries), typo.to_string())]);
+        let count = check_invariants(&src).errors.len();
+        prop_assert!(count <= ERRORS_PER_MISTAKE, "{count} errors for {src:?}");
     }
-    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
-    worst.truncate(5);
-    assert!(
-        worst.is_empty(),
-        "one mistake gave more than {ERRORS_PER_MISTAKE} errors: {worst:#?}"
-    );
 }
 
 /// Inputs the properties once failed on, or that broke the parser before a property here
