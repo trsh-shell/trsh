@@ -400,7 +400,7 @@ fn an_empty_script_has_no_main() {
 
 /// A script of only statements is reported for them, and for having no `main`.
 #[test]
-fn a_script_of_statements_has_no_main() {
+fn a_script_of_commands_has_no_main() {
     check_file(
         "echo hi\n",
         &expect![[r"

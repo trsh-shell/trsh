@@ -101,7 +101,7 @@ impl<'t> Printer<'t> {
         match node.kind() {
             NodeKind::Error | NodeKind::Missing => return None,
             NodeKind::SourceFile => self.source_file(view(node)),
-            NodeKind::SourceCommand => self.source_stmt(view(node)),
+            NodeKind::SourceCommand => self.source_command(view(node)),
             NodeKind::Block => self.block(view(node)),
             NodeKind::LetCommand
             | NodeKind::SetCommand
@@ -322,7 +322,7 @@ impl<'t> Printer<'t> {
 
     fn item(&mut self, item: ast::Item<'t>) {
         match item {
-            ast::Item::Source(stmt) => self.source_stmt(stmt),
+            ast::Item::Source(command) => self.source_command(command),
             ast::Item::Definition(definition) => self.definition(definition),
         }
     }
@@ -337,9 +337,9 @@ impl<'t> Printer<'t> {
         }
     }
 
-    fn source_stmt(&mut self, stmt: ast::SourceCommand<'t>) {
-        self.node(stmt, "SourceCommand", |p| {
-            p.required("path", stmt.path(), Self::word);
+    fn source_command(&mut self, command: ast::SourceCommand<'t>) {
+        self.node(command, "SourceCommand", |p| {
+            p.required("path", command.path(), Self::word);
         });
     }
 
@@ -349,35 +349,35 @@ impl<'t> Printer<'t> {
 
     fn command(&mut self, command: ast::Command<'t>) {
         match command {
-            ast::Command::Let(stmt) => self.node(stmt, "LetCommand", |p| {
-                p.required("name", stmt.name(), Self::name);
-                p.required("value", stmt.value(), Self::expr);
+            ast::Command::Let(command) => self.node(command, "LetCommand", |p| {
+                p.required("name", command.name(), Self::name);
+                p.required("value", command.value(), Self::expr);
             }),
-            ast::Command::Set(stmt) => self.node(stmt, "SetCommand", |p| {
-                p.required("place", stmt.place(), Self::place);
-                p.required("value", stmt.value(), Self::expr);
+            ast::Command::Set(command) => self.node(command, "SetCommand", |p| {
+                p.required("place", command.place(), Self::place);
+                p.required("value", command.value(), Self::expr);
             }),
-            ast::Command::Expr(stmt) => self.inline(stmt, "ExprCommand", |p| {
-                p.part("expr", stmt.expr(), Self::expr);
+            ast::Command::Expr(command) => self.inline(command, "ExprCommand", |p| {
+                p.part("expr", command.expr(), Self::expr);
             }),
-            ast::Command::Run(stmt) => self.inline(stmt, "RunCommand", |p| {
-                p.part("chain", stmt.chain(), Self::fallback_chain);
+            ast::Command::Run(command) => self.inline(command, "RunCommand", |p| {
+                p.part("chain", command.chain(), Self::fallback_chain);
             }),
-            ast::Command::If(stmt) => self.if_stmt(stmt),
-            ast::Command::For(stmt) => self.node(stmt, "ForCommand", |p| {
-                p.required("name", stmt.name(), Self::name);
-                p.required("iterable", stmt.iterable(), Self::expr);
-                p.required("block", stmt.block(), Self::block);
+            ast::Command::If(command) => self.if_command(command),
+            ast::Command::For(command) => self.node(command, "ForCommand", |p| {
+                p.required("name", command.name(), Self::name);
+                p.required("iterable", command.iterable(), Self::expr);
+                p.required("block", command.block(), Self::block);
             }),
-            ast::Command::While(stmt) => self.node(stmt, "WhileCommand", |p| {
-                p.required("condition", stmt.condition(), Self::expr);
-                p.required("block", stmt.block(), Self::block);
+            ast::Command::While(command) => self.node(command, "WhileCommand", |p| {
+                p.required("condition", command.condition(), Self::expr);
+                p.required("block", command.block(), Self::block);
             }),
-            ast::Command::Return(stmt) => self.inline(stmt, "ReturnCommand", |p| {
-                p.optional_required("value", stmt.value(), Self::expr);
+            ast::Command::Return(command) => self.inline(command, "ReturnCommand", |p| {
+                p.optional_required("value", command.value(), Self::expr);
             }),
-            ast::Command::Break(stmt) => self.inline(stmt, "BreakCommand", |_| {}),
-            ast::Command::Continue(stmt) => self.inline(stmt, "ContinueCommand", |_| {}),
+            ast::Command::Break(command) => self.inline(command, "BreakCommand", |_| {}),
+            ast::Command::Continue(command) => self.inline(command, "ContinueCommand", |_| {}),
             ast::Command::Cmd(def) => self.cmd_def(def),
             ast::Command::Fn(def) => self.fn_def(def),
             ast::Command::Default(default) => self.inline(default, "DefaultBlock", |p| {
@@ -389,12 +389,12 @@ impl<'t> Printer<'t> {
         }
     }
 
-    fn if_stmt(&mut self, stmt: ast::IfCommand<'t>) {
-        self.node(stmt, "IfCommand", |p| {
-            p.required("condition", stmt.condition(), Self::expr);
-            p.required("block", stmt.block(), Self::block);
-            p.many("elif_clauses", stmt.elif_clauses(), Self::elif_clause);
-            p.optional("else_clause", stmt.else_clause(), Self::else_clause);
+    fn if_command(&mut self, command: ast::IfCommand<'t>) {
+        self.node(command, "IfCommand", |p| {
+            p.required("condition", command.condition(), Self::expr);
+            p.required("block", command.block(), Self::block);
+            p.many("elif_clauses", command.elif_clauses(), Self::elif_clause);
+            p.optional("else_clause", command.else_clause(), Self::else_clause);
         });
     }
 

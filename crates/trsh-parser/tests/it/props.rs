@@ -316,7 +316,7 @@ fn check_node_ends(src: &str, parsed: &Parsed) {
                     last,
                     Some(TokenKind::Newline | TokenKind::Dedent | TokenKind::CutBlock)
                 ),
-                "the statement {kind:?} at {:?} ends with {last:?}, in {src:?}",
+                "the command {kind:?} at {:?} ends with {last:?}, in {src:?}",
                 node.range
             );
         }

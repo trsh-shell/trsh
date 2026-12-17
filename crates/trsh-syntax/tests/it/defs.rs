@@ -443,7 +443,7 @@ fn option_with_an_empty_default() {
 /// A statement at the top level is parsed, in an `Error` node reported at its first token,
 /// with the statements right after it.
 #[test]
-fn a_statement_at_the_top_level() {
+fn a_command_at_the_top_level() {
     check_file(
         indoc! {"
             let x = 1
@@ -540,7 +540,7 @@ fn a_statement_at_the_top_level() {
 /// line led by an invalid token, keep their own errors, and continue the run with no
 /// top-level report of their own: `echo c` after the `else` is in the run too.
 #[test]
-fn a_run_of_top_level_statements_is_one_error() {
+fn a_run_of_top_level_commands_is_one_error() {
     expect![[r#"
         [
             "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",

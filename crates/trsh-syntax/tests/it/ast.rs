@@ -1769,10 +1769,10 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
     };
     let block = main.block().into_result().expect("main has a block");
     let mut commands = block.commands();
-    let Some(ast::Command::Let(stmt)) = commands.next() else {
+    let Some(ast::Command::Let(command)) = commands.next() else {
         panic!("the first command is a `let`");
     };
-    let missing = stmt
+    let missing = command
         .value()
         .into_result()
         .expect_err("the value is missing");
@@ -1781,14 +1781,14 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         "error 20..20: expected an expression, found the end of the line"
     );
     assert_eq!(
-        stmt.name().into_result().map(|name| name.name().text()),
+        command.name().into_result().map(|name| name.name().text()),
         Ok("x")
     );
 
-    let Some(ast::Command::Run(stmt)) = commands.next() else {
+    let Some(ast::Command::Run(command)) = commands.next() else {
         panic!("the second command is a `RunCommand`");
     };
-    let chain = stmt.chain();
+    let chain = command.chain();
     let invocation = chain
         .pipelines()
         .next()

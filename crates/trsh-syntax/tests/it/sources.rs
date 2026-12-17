@@ -352,7 +352,7 @@ fn a_source_must_not_be_in_a_block() {
 }
 
 #[test]
-fn a_source_ends_a_run_of_statements_at_the_top_level() {
+fn a_source_ends_a_run_of_commands_at_the_top_level() {
     check_file(
         indoc! {"
             echo hi

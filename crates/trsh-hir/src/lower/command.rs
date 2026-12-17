@@ -79,18 +79,18 @@ impl<'t> Lowerer<'_> {
     fn lower_command(&mut self, command: ast::Command<'t>) -> CommandId {
         self.nested(|l| {
             let lowered = match command {
-                ast::Command::Let(stmt) => l.lower_let(stmt),
-                ast::Command::Set(stmt) => l.lower_set(stmt),
-                ast::Command::Expr(stmt) => Command::Expr(l.lower_expr(stmt.expr())),
-                ast::Command::Run(stmt) => Command::Run(l.lower_fallback_chain(stmt.chain())),
-                ast::Command::If(stmt) => l.lower_if(stmt),
-                ast::Command::For(stmt) => l.lower_for(stmt),
-                ast::Command::While(stmt) => l.lower_while(stmt),
-                ast::Command::Return(stmt) => {
-                    Command::Return(stmt.value().map(|value| l.lower_required_expr(value)))
+                ast::Command::Let(command) => l.lower_let(command),
+                ast::Command::Set(command) => l.lower_set(command),
+                ast::Command::Expr(command) => Command::Expr(l.lower_expr(command.expr())),
+                ast::Command::Run(command) => Command::Run(l.lower_fallback_chain(command.chain())),
+                ast::Command::If(command) => l.lower_if(command),
+                ast::Command::For(command) => l.lower_for(command),
+                ast::Command::While(command) => l.lower_while(command),
+                ast::Command::Return(command) => {
+                    Command::Return(command.value().map(|value| l.lower_required_expr(value)))
                 }
-                ast::Command::Break(stmt) => l.lower_jump(stmt.syntax(), Jump::Break),
-                ast::Command::Continue(stmt) => l.lower_jump(stmt.syntax(), Jump::Continue),
+                ast::Command::Break(command) => l.lower_jump(command.syntax(), Jump::Break),
+                ast::Command::Continue(command) => l.lower_jump(command.syntax(), Jump::Continue),
                 ast::Command::Cmd(def) => {
                     Command::Def(l.lower_local_def(ast::Definition::Cmd(def)))
                 }
@@ -110,25 +110,25 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    fn lower_let(&mut self, stmt: ast::LetCommand<'t>) -> Command {
-        let value = self.lower_required_expr(stmt.value());
-        let binding = self.bind(stmt.name(), BindingKind::Let);
+    fn lower_let(&mut self, command: ast::LetCommand<'t>) -> Command {
+        let value = self.lower_required_expr(command.value());
+        let binding = self.bind(command.name(), BindingKind::Let);
         Command::Let { binding, value }
     }
 
-    fn lower_set(&mut self, stmt: ast::SetCommand<'t>) -> Command {
-        let value = self.lower_required_expr(stmt.value());
-        let place = self.lower_place(stmt.place());
+    fn lower_set(&mut self, command: ast::SetCommand<'t>) -> Command {
+        let value = self.lower_required_expr(command.value());
+        let place = self.lower_place(command.place());
         Command::Set { place, value }
     }
 
-    fn lower_if(&mut self, stmt: ast::IfCommand<'t>) -> Command {
-        let first = self.lower_branch(stmt.condition(), stmt.block());
+    fn lower_if(&mut self, command: ast::IfCommand<'t>) -> Command {
+        let first = self.lower_branch(command.condition(), command.block());
         let mut branches = vec![first];
-        for clause in stmt.elif_clauses() {
+        for clause in command.elif_clauses() {
             branches.push(self.lower_branch(clause.condition(), clause.block()));
         }
-        let else_block = stmt
+        let else_block = command
             .else_clause()
             .map(|clause| self.lower_block(clause.block()));
         Command::If {
@@ -148,19 +148,19 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_for(&mut self, stmt: ast::ForCommand<'t>) -> Command {
-        let iterable = self.lower_required_expr(stmt.iterable());
+    fn lower_for(&mut self, command: ast::ForCommand<'t>) -> Command {
+        let iterable = self.lower_required_expr(command.iterable());
         self.with_scope(|l| Command::For {
-            binding: l.bind(stmt.name(), BindingKind::For),
+            binding: l.bind(command.name(), BindingKind::For),
             iterable,
-            block: l.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
+            block: l.in_loop(command.syntax().range(), |l| l.lower_block(command.block())),
         })
     }
 
-    fn lower_while(&mut self, stmt: ast::WhileCommand<'t>) -> Command {
+    fn lower_while(&mut self, command: ast::WhileCommand<'t>) -> Command {
         Command::While {
-            condition: self.lower_required_expr(stmt.condition()),
-            block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
+            condition: self.lower_required_expr(command.condition()),
+            block: self.in_loop(command.syntax().range(), |l| l.lower_block(command.block())),
         }
     }
 

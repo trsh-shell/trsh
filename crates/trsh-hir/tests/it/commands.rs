@@ -176,7 +176,7 @@ fn default_at_the_top_level() {
 }
 
 #[test]
-fn expr_stmt() {
+fn expr_command() {
     check(
         indoc! {"
             let xs = [1]

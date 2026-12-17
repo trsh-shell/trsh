@@ -6258,7 +6258,7 @@ fn long_chains_past_the_budget_are_one_error() {
 /// A statement too deep to wrap in one more node, ending in an error, with a block under it:
 /// the block alone is wrapped in an `Error`.
 #[test]
-fn stray_block_under_a_statement_too_tall_to_wrap() {
+fn stray_block_under_a_command_too_tall_to_wrap() {
     let src = formatdoc! {"
         let x = a{}
             echo 1
@@ -6442,7 +6442,7 @@ fn a_long_else_if_chain_is_one_error() {
 // Reserved keywords: one error per construct, which is skipped with its block.
 
 #[test]
-fn match_statement_is_not_supported() {
+fn match_command_is_not_supported() {
     check(
         indoc! {"
             match $(grep -q TODO main.rs)
@@ -8016,7 +8016,7 @@ fn malformed_signature_words() {
 }
 
 #[test]
-fn reserved_keywords_are_statement_keywords() {
+fn reserved_keywords_are_command_keywords() {
     use trsh_lexer::TokenKind;
     use trsh_parser::Reserved;
     let reserved = [

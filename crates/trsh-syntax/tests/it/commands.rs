@@ -8,7 +8,7 @@ use crate::common;
 use common::{check, check_file};
 
 #[test]
-fn let_stmt() {
+fn let_command() {
     check(
         "let x = 1\n",
         &expect![[r#"
@@ -134,7 +134,7 @@ fn unset_is_a_command() {
 }
 
 #[test]
-fn expr_stmt_call() {
+fn expr_command_call() {
     check(
         "print(x, sep = \", \")\n",
         &expect![[r#"
@@ -178,7 +178,7 @@ fn expr_stmt_call() {
 }
 
 #[test]
-fn expr_stmt_chained() {
+fn expr_command_chained() {
     check(
         "f(x).y[0]\n",
         &expect![[r#"
@@ -340,7 +340,7 @@ else
 }
 
 #[test]
-fn for_stmt() {
+fn for_command() {
     check(
         indoc! {"
             for x in xs
@@ -393,7 +393,7 @@ fn for_stmt() {
 }
 
 #[test]
-fn while_stmt() {
+fn while_command() {
     check(
         indoc! {"
             while n < 10

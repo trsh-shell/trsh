@@ -119,25 +119,25 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
 
     fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> Flow {
         match &cx.body().commands[id] {
-            Command::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
-            Command::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
+            Command::Let { binding, value } => self.line(|v| v.let_command(cx, *binding, *value)),
+            Command::Set { place, value } => self.line(|v| v.set_command(cx, *place, *value)),
             Command::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
             Command::Run(chain) => self.line(|v| v.fallback_chain(cx, chain)),
             Command::If {
                 branches,
                 else_block,
-            } => self.if_stmt(cx, branches, else_block.as_ref()),
+            } => self.if_command(cx, branches, else_block.as_ref()),
             Command::For {
                 binding,
                 iterable,
                 block,
-            } => self.for_stmt(cx, *binding, *iterable, block),
-            Command::While { condition, block } => self.while_stmt(cx, *condition, block),
-            Command::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
+            } => self.for_command(cx, *binding, *iterable, block),
+            Command::While { condition, block } => self.while_command(cx, *condition, block),
+            Command::Return(value) => self.line(|v| v.return_command(cx, *value)),
             Command::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
             Command::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
             Command::Def(def) => self.visit_def(cx.file(), *def),
-            Command::Default(body) => self.default_stmt(cx, *body),
+            Command::Default(body) => self.default_command(cx, *body),
         }
     }
 
@@ -449,7 +449,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     // Statements.
 
-    fn let_stmt(
+    fn let_command(
         &mut self,
         cx: Cx<'hir>,
         binding: Result<BindingId, ErrorEmitted>,
@@ -461,7 +461,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.visit_expr(cx, value)
     }
 
-    fn set_stmt(
+    fn set_command(
         &mut self,
         cx: Cx<'hir>,
         place: Result<PlaceId, ErrorEmitted>,
@@ -474,7 +474,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     }
 
     /// `if`, then each `elif` and the `else`, each followed by its block.
-    fn if_stmt(
+    fn if_command(
         &mut self,
         cx: Cx<'hir>,
         branches: &'hir [Branch],
@@ -495,7 +495,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         ControlFlow::Continue(())
     }
 
-    fn for_stmt(
+    fn for_command(
         &mut self,
         cx: Cx<'hir>,
         binding: Result<BindingId, ErrorEmitted>,
@@ -511,7 +511,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.block(cx, block)
     }
 
-    fn while_stmt(
+    fn while_command(
         &mut self,
         cx: Cx<'hir>,
         condition: ExprId,
@@ -524,7 +524,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.block(cx, block)
     }
 
-    fn return_stmt(&mut self, cx: Cx<'hir>, value: Option<ExprId>) -> Flow {
+    fn return_command(&mut self, cx: Cx<'hir>, value: Option<ExprId>) -> Flow {
         out!(self, "return");
         match value {
             Some(value) => {
@@ -535,7 +535,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         }
     }
 
-    fn default_stmt(&mut self, cx: Cx<'hir>, body: BodyId) -> Flow {
+    fn default_command(&mut self, cx: Cx<'hir>, body: BodyId) -> Flow {
         assert!(
             matches!(cx.file().bodies[body].kind, BodyKind::Default { .. }),
             "a `default` statement's body is a `default` block"

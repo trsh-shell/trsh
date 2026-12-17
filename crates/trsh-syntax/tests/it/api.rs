@@ -22,7 +22,7 @@ fn find(node: SyntaxNode<'_>, kind: NodeKind) -> SyntaxNode<'_> {
 #[test]
 fn children_with_and_without_trivia() {
     let tree = parse("let x = 1 # one\n");
-    let stmt = find(tree.root(), NodeKind::LetCommand);
+    let command = find(tree.root(), NodeKind::LetCommand);
     expect![[r##"
         [
             LetKw@0..3 "let",
@@ -37,7 +37,7 @@ fn children_with_and_without_trivia() {
             Newline@15..16 "\n",
         ]
     "##]]
-    .assert_debug_eq(&stmt.children().collect::<Vec<_>>());
+    .assert_debug_eq(&command.children().collect::<Vec<_>>());
     expect![[r#"
         [
             LetKw@0..3 "let",
@@ -47,16 +47,16 @@ fn children_with_and_without_trivia() {
             Newline@15..16 "\n",
         ]
     "#]]
-    .assert_debug_eq(&stmt.significant_children().collect::<Vec<_>>());
-    assert_eq!(stmt.text(), "let x = 1 # one\n");
+    .assert_debug_eq(&command.significant_children().collect::<Vec<_>>());
+    assert_eq!(command.text(), "let x = 1 # one\n");
 }
 
 #[test]
 fn children_backwards() {
     let tree = parse("let x = 1\n");
-    let stmt = find(tree.root(), NodeKind::LetCommand);
-    let forwards: Vec<_> = stmt.children().collect();
-    let mut backwards: Vec<_> = stmt.children().rev().collect();
+    let command = find(tree.root(), NodeKind::LetCommand);
+    let forwards: Vec<_> = command.children().collect();
+    let mut backwards: Vec<_> = command.children().rev().collect();
     backwards.reverse();
     assert_eq!(forwards, backwards);
 }
@@ -153,8 +153,8 @@ fn an_empty_source_has_an_empty_root() {
 #[test]
 fn a_missing_node_leads_to_its_diagnostic() {
     let tree = parse("let x =  \n");
-    let stmt = find(tree.root(), NodeKind::LetCommand);
-    let missing = find(stmt, NodeKind::Missing);
+    let command = find(tree.root(), NodeKind::LetCommand);
+    let missing = find(command, NodeKind::Missing);
     assert_eq!(missing.range(), 7..7);
     let cause = missing.cause().unwrap();
     let Diagnostic::Parse { error, .. } = tree.diagnostic(cause) else {
