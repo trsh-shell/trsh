@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, Code, CommandLine, CommandRes, ExprId, HeadTarget, Invocation, InvocationId,
+    Abi, Arg, ArgId, Code, CommandRes, ExprId, FallbackChain, HeadTarget, Invocation, InvocationId,
     Word, WordPart,
 };
 
@@ -10,13 +10,13 @@ use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::Value;
 
 impl<'hir> Interp<'hir> {
-    pub(crate) async fn run_command_line(
+    pub(crate) async fn run_fallback_chain(
         &self,
         cx: BodyCx<'_, 'hir>,
-        line: &'hir CommandLine,
+        chain: &'hir FallbackChain,
         io: &mut Io<'_>,
     ) -> Result<(), RuntimeError> {
-        let [pipeline] = &*line.pipelines else {
+        let [pipeline] = &*chain.pipelines else {
             todo!("`||` between pipelines");
         };
         let [invocation] = &*pipeline.invocations else {

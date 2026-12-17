@@ -56,11 +56,11 @@ const STRING_PART: TokenSet = TokenSet::new(&[
     TokenKind::Error,
 ]);
 
-/// A statement's or a capture's command line: pipelines joined by `||`, always in a
+/// A statement's or a capture's fallback chain: pipelines joined by `||`, always in a
 /// `FallbackChain`, as one invocation is always in a `Pipeline`.
 ///
 /// A recursion level: past the budget, the rest of it is skipped with one error.
-pub(super) fn command_line(p: &mut Parser) {
+pub(super) fn fallback_chain(p: &mut Parser) {
     p.recurse(|p| {
         let m = p.start();
         pipeline(p);
@@ -317,7 +317,7 @@ pub(super) fn command_subst(p: &mut Parser) -> CompletedMarker {
     let m = p.start();
     p.in_bracket(TokenKind::RParen, |p| {
         p.bump();
-        command_line(p);
+        fallback_chain(p);
         p.close(TokenKind::RParen, Expected::CloseParen);
     });
     m.complete(p, NodeKind::CommandSubst)

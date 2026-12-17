@@ -356,7 +356,7 @@ fn expr_stmt(p: &mut Parser) -> Stmt {
 
 fn command_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
-    command::command_line(p);
+    command::fallback_chain(p);
     simple_stmt_end(p, m, NodeKind::CommandStmt)
 }
 

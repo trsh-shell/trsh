@@ -2,36 +2,36 @@
 //! named after it.
 //!
 //! ```text
-//! source_file  = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
-//! source       = 'source' word Newline             (a word written out, with no expansion)
-//! block        = Indent stmt* Dedent | CutBlock      (a block the lexer didn't open, and reported)
-//! stmt         = let | set | if | for | while | return | break | continue | cmd | fn
-//!              | default | extern | expr_stmt | command_stmt
-//! let          = 'let' name '=' expr Newline
-//! name         = Ident                              (a binding, in a `Name`)
-//! set          = 'set' place '=' expr Newline
-//! place        = name_ref ('.' Ident | '[' subscript ']')*  (in `FieldPlace`, `IndexPlace`
-//!                                                  and `SlicePlace`)
-//! return       = 'return' expr? Newline
-//! break        = 'break' Newline
-//! continue     = 'continue' Newline
-//! expr_stmt    = expr Newline                       (a line starting with `name(`)
-//! command_stmt = command_line Newline
-//! command_line = pipeline ('||' pipeline)*          (always in a `FallbackChain`)
-//! if           = 'if' expr Newline block elif* else?
-//! elif         = 'elif' expr Newline block
-//! else         = 'else' Newline block
-//! for          = 'for' name 'in' expr Newline block
-//! while        = 'while' expr Newline block
-//! cmd          = 'cmd' cmd_name signature Newline block
-//! cmd_name     = SigName WordEnd
-//! fn           = 'fn' name param_list Newline block
-//! default      = 'default' Newline block
-//! extern       = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
-//! abi          = DqString | SqString
-//! extern_cmd   = 'cmd' cmd_name signature
-//! extern_fn    = 'fn' name param_list
-//! extern_let   = 'let' name
+//! source_file    = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
+//! source         = 'source' word Newline           (a word written out, with no expansion)
+//! block          = Indent stmt* Dedent | CutBlock    (a block the lexer didn't open, and reported)
+//! stmt           = let | set | if | for | while | return | break | continue | cmd | fn
+//!                | default | extern | expr_stmt | command_stmt
+//! let            = 'let' name '=' expr Newline
+//! name           = Ident                            (a binding, in a `Name`)
+//! set            = 'set' place '=' expr Newline
+//! place          = name_ref ('.' Ident | '[' subscript ']')*  (in `FieldPlace`, `IndexPlace`
+//!                                                    and `SlicePlace`)
+//! return         = 'return' expr? Newline
+//! break          = 'break' Newline
+//! continue       = 'continue' Newline
+//! expr_stmt      = expr Newline                     (a line starting with `name(`)
+//! command_stmt   = fallback_chain Newline
+//! fallback_chain = pipeline ('||' pipeline)*        (always in a `FallbackChain`)
+//! if             = 'if' expr Newline block elif* else?
+//! elif           = 'elif' expr Newline block
+//! else           = 'else' Newline block
+//! for            = 'for' name 'in' expr Newline block
+//! while          = 'while' expr Newline block
+//! cmd            = 'cmd' cmd_name signature Newline block
+//! cmd_name       = SigName WordEnd
+//! fn             = 'fn' name param_list Newline block
+//! default        = 'default' Newline block
+//! extern         = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
+//! abi            = DqString | SqString
+//! extern_cmd     = 'cmd' cmd_name signature
+//! extern_fn      = 'fn' name param_list
+//! extern_let     = 'let' name
 //! ```
 //!
 //! ```text

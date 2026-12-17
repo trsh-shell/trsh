@@ -19,8 +19,8 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::hir::{
-    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Invocation, Literal, MapEntry,
+    Abi, Arg, Block, Body, BodyKind, Branch, CallArg, Code, CommandRes, CompClause, Def, DefKind,
+    EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Invocation, Literal, MapEntry,
     Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
     Stmt, StringPart, ValueRes, Word, WordPart,
 };
@@ -365,7 +365,7 @@ impl<'hir> Visit<'hir> for Stmt {
                 value.visit_with(cx, v)
             }
             Stmt::Expr(expr) => expr.visit_with(cx, v),
-            Stmt::Command(line) => line.visit_with(cx, v),
+            Stmt::Command(chain) => chain.visit_with(cx, v),
             Stmt::If {
                 branches,
                 else_block,
@@ -438,9 +438,9 @@ impl<'hir> Visit<'hir> for PlaceRoot {
     }
 }
 
-impl<'hir> Visit<'hir> for CommandLine {
+impl<'hir> Visit<'hir> for FallbackChain {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let CommandLine { pipelines } = self;
+        let FallbackChain { pipelines } = self;
         pipelines.visit_with(cx, v)
     }
 }
@@ -584,7 +584,7 @@ impl<'hir> Visit<'hir> for Expr {
             Expr::Literal(literal) => literal.visit_with(cx, v),
             Expr::Name(res) => res.visit_with(cx, v),
             Expr::String(parts) => parts.visit_with(cx, v),
-            Expr::Subst(line) => line.visit_with(cx, v),
+            Expr::Subst(chain) => chain.visit_with(cx, v),
             Expr::List(elements) => elements.visit_with(cx, v),
             Expr::ListComp { element, clauses } => {
                 element.visit_with(cx, v)?;

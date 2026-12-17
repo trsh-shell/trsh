@@ -21,8 +21,8 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandLine, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, Fd, File, Head, HeadTarget, Literal, MapEntry,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandRes, CompClause,
+    Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Literal, MapEntry,
     Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
     Stmt, StringPart, ValueRes, Word, WordPart,
 };
@@ -120,7 +120,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
             Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
             Stmt::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
-            Stmt::Command(line) => self.line(|v| v.command_line(cx, line)),
+            Stmt::Command(chain) => self.line(|v| v.fallback_chain(cx, chain)),
             Stmt::If {
                 branches,
                 else_block,
@@ -145,7 +145,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Expr::Literal(literal) => self.literal(literal),
             Expr::Name(res) => self.value(cx, *res),
             Expr::String(parts) => self.string(cx, parts),
-            Expr::Subst(line) => self.subst(cx, line.as_ref()),
+            Expr::Subst(chain) => self.subst(cx, chain.as_ref()),
             Expr::List(elements) => self.list(cx, elements),
             Expr::ListComp { element, clauses } => self.list_comp(cx, *element, clauses),
             Expr::Map(entries) => self.map(cx, entries),
@@ -570,8 +570,8 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     // Commands.
 
     /// Its pipelines separated by `||`, each pipeline's commands by `|`.
-    fn command_line(&mut self, cx: Cx<'hir>, line: &'hir CommandLine) -> Flow {
-        self.separated(&line.pipelines, " || ", |v, pipeline: &'hir Pipeline| {
+    fn fallback_chain(&mut self, cx: Cx<'hir>, chain: &'hir FallbackChain) -> Flow {
+        self.separated(&chain.pipelines, " || ", |v, pipeline: &'hir Pipeline| {
             v.separated(&pipeline.invocations, " | ", |v, &invocation| {
                 v.visit_invocation(cx, invocation)
             })
@@ -696,10 +696,14 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.write(format_args!("]"))
     }
 
-    fn subst(&mut self, cx: Cx<'hir>, line: Result<&'hir CommandLine, &'hir ErrorEmitted>) -> Flow {
+    fn subst(
+        &mut self,
+        cx: Cx<'hir>,
+        chain: Result<&'hir FallbackChain, &'hir ErrorEmitted>,
+    ) -> Flow {
         out!(self, "$(");
-        match line {
-            Ok(line) => self.command_line(cx, line)?,
+        match chain {
+            Ok(chain) => self.fallback_chain(cx, chain)?,
             Err(error) => self.visit_error(cx, *error)?,
         }
         self.write(format_args!(")"))

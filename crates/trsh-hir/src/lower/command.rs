@@ -7,19 +7,19 @@ use super::Lowerer;
 use super::expr::sq_string_parts;
 use crate::error::LowerErrorKind;
 use crate::hir::{
-    Arg, CommandLine, CommandRes, EnvAssign, Fd, Head, HeadTarget, Invocation, Pipeline, Redirect,
-    RedirectOp, Spread, Word, WordPart,
+    Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipeline,
+    Redirect, RedirectOp, Spread, Word, WordPart,
 };
 use crate::ids::{ArgId, InvocationId};
 
 impl<'t> Lowerer<'_> {
-    pub(super) fn lower_command_line(&mut self, chain: ast::FallbackChain<'t>) -> CommandLine {
+    pub(super) fn lower_fallback_chain(&mut self, chain: ast::FallbackChain<'t>) -> FallbackChain {
         self.nested(|l| {
             let pipelines = chain
                 .pipelines()
                 .map(|pipeline| l.lower_pipeline(pipeline))
                 .collect();
-            CommandLine { pipelines }
+            FallbackChain { pipelines }
         })
     }
 

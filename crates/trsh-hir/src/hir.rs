@@ -183,7 +183,7 @@ pub enum Stmt {
         value: ExprId,
     },
     Expr(ExprId),
-    Command(CommandLine),
+    Command(FallbackChain),
     /// `if`, then `elif`s: one branch each, in order.
     If {
         branches: Box<[Branch]>,
@@ -303,9 +303,9 @@ pub enum PlaceRoot {
     Err(ErrorEmitted),
 }
 
-/// A command line: pipelines joined by `||`.
+/// Pipelines joined by `||`: each runs if the one before it fails.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CommandLine {
+pub struct FallbackChain {
     /// One or more.
     pub pipelines: Box<[Pipeline]>,
 }
@@ -441,7 +441,7 @@ pub enum Expr {
     /// A string, `"…"` or `'…'`.
     String(Box<[StringPart]>),
     /// `$(…)`
-    Subst(Result<CommandLine, ErrorEmitted>),
+    Subst(Result<FallbackChain, ErrorEmitted>),
     List(Box<[ExprId]>),
     ListComp {
         element: ExprId,
