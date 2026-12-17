@@ -37,15 +37,15 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
 
 fn command_kinds(command: &Command) -> &'static [NodeKind] {
     match command {
-        Command::Let { .. } => &[NodeKind::LetStmt],
-        Command::Set { .. } => &[NodeKind::SetStmt],
-        Command::Expr(_) => &[NodeKind::ExprStmt],
-        Command::Run(_) => &[NodeKind::RunStmt],
-        Command::If { .. } => &[NodeKind::IfStmt],
-        Command::For { .. } => &[NodeKind::ForStmt],
-        Command::While { .. } => &[NodeKind::WhileStmt],
-        Command::Return(_) => &[NodeKind::ReturnStmt],
-        Command::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+        Command::Let { .. } => &[NodeKind::LetCommand],
+        Command::Set { .. } => &[NodeKind::SetCommand],
+        Command::Expr(_) => &[NodeKind::ExprCommand],
+        Command::Run(_) => &[NodeKind::RunCommand],
+        Command::If { .. } => &[NodeKind::IfCommand],
+        Command::For { .. } => &[NodeKind::ForCommand],
+        Command::While { .. } => &[NodeKind::WhileCommand],
+        Command::Return(_) => &[NodeKind::ReturnCommand],
+        Command::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
         Command::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
         Command::Default(_) => &[NodeKind::DefaultBlock],
     }

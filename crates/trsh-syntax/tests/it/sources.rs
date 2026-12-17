@@ -17,14 +17,14 @@ fn source_lines() {
         "#},
         &expect![[r#"
             SourceFile
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Word
                   WordText "./lib.trsh"
                   WordEnd ""
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Word
@@ -34,7 +34,7 @@ fn source_lines() {
                     SingleQuote "'"
                   WordEnd ""
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Word
@@ -57,7 +57,7 @@ fn source_lines() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -81,7 +81,7 @@ fn a_source_must_have_a_path() {
         "source\n",
         &expect![[r#"
         SourceFile
-          SourceStmt
+          SourceCommand
             SourceKw "source"
             Missing -> parse error 0
             Newline "\n"
@@ -96,7 +96,7 @@ fn a_source_has_one_path() {
         "source a.trsh b.trsh\n",
         &expect![[r#"
         SourceFile
-          SourceStmt
+          SourceCommand
             SourceKw "source"
             Whitespace " "
             Word
@@ -125,7 +125,7 @@ fn a_source_path_must_be_written_out() {
         "#},
         &expect![[r#"
             SourceFile
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 0
@@ -135,7 +135,7 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 0
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 1
@@ -148,7 +148,7 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 1
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 2
@@ -168,7 +168,7 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 2
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 3
@@ -182,7 +182,7 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 3
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 4
@@ -195,7 +195,7 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 4
                 Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Error -> parse error 5
@@ -237,7 +237,7 @@ fn a_source_must_not_be_in_a_cmd() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    SourceStmt
+                    SourceCommand
                       SourceKw "source"
                       Whitespace " "
                       Word
@@ -245,7 +245,7 @@ fn a_source_must_not_be_in_a_cmd() {
                         WordEnd ""
                       Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -287,7 +287,7 @@ fn a_source_must_not_be_in_a_fn() {
                   Indent ""
                   Whitespace "    "
                   Error -> parse error 0
-                    SourceStmt
+                    SourceCommand
                       SourceKw "source"
                       Whitespace " "
                       Word
@@ -295,7 +295,7 @@ fn a_source_must_not_be_in_a_fn() {
                         WordEnd ""
                       Newline "\n"
                   Whitespace "    "
-                  ReturnStmt
+                  ReturnCommand
                     ReturnKw "return"
                     Whitespace " "
                     Literal
@@ -327,7 +327,7 @@ fn a_source_must_not_be_in_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     Literal
@@ -337,7 +337,7 @@ fn a_source_must_not_be_in_a_block() {
                       Indent ""
                       Whitespace "        "
                       Error -> parse error 0
-                        SourceStmt
+                        SourceCommand
                           SourceKw "source"
                           Whitespace " "
                           Word
@@ -361,7 +361,7 @@ fn a_source_ends_a_run_of_statements_at_the_top_level() {
         &expect![[r#"
             SourceFile
               Error -> parse error 0
-                RunStmt
+                RunCommand
                   FallbackChain
                     Pipeline
                       Invocation
@@ -374,7 +374,7 @@ fn a_source_ends_a_run_of_statements_at_the_top_level() {
                           WordText "hi"
                           WordEnd ""
                   Newline "\n"
-              SourceStmt
+              SourceCommand
                 SourceKw "source"
                 Whitespace " "
                 Word

@@ -101,18 +101,18 @@ impl<'t> Printer<'t> {
         match node.kind() {
             NodeKind::Error | NodeKind::Missing => return None,
             NodeKind::SourceFile => self.source_file(view(node)),
-            NodeKind::SourceStmt => self.source_stmt(view(node)),
+            NodeKind::SourceCommand => self.source_stmt(view(node)),
             NodeKind::Block => self.block(view(node)),
-            NodeKind::LetStmt
-            | NodeKind::SetStmt
-            | NodeKind::ExprStmt
-            | NodeKind::RunStmt
-            | NodeKind::IfStmt
-            | NodeKind::ForStmt
-            | NodeKind::WhileStmt
-            | NodeKind::ReturnStmt
-            | NodeKind::BreakStmt
-            | NodeKind::ContinueStmt
+            NodeKind::LetCommand
+            | NodeKind::SetCommand
+            | NodeKind::ExprCommand
+            | NodeKind::RunCommand
+            | NodeKind::IfCommand
+            | NodeKind::ForCommand
+            | NodeKind::WhileCommand
+            | NodeKind::ReturnCommand
+            | NodeKind::BreakCommand
+            | NodeKind::ContinueCommand
             | NodeKind::CmdDef
             | NodeKind::FnDef
             | NodeKind::DefaultBlock
@@ -337,8 +337,8 @@ impl<'t> Printer<'t> {
         }
     }
 
-    fn source_stmt(&mut self, stmt: ast::SourceStmt<'t>) {
-        self.node(stmt, "SourceStmt", |p| {
+    fn source_stmt(&mut self, stmt: ast::SourceCommand<'t>) {
+        self.node(stmt, "SourceCommand", |p| {
             p.required("path", stmt.path(), Self::word);
         });
     }
@@ -349,35 +349,35 @@ impl<'t> Printer<'t> {
 
     fn command(&mut self, command: ast::Command<'t>) {
         match command {
-            ast::Command::Let(stmt) => self.node(stmt, "LetStmt", |p| {
+            ast::Command::Let(stmt) => self.node(stmt, "LetCommand", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Command::Set(stmt) => self.node(stmt, "SetStmt", |p| {
+            ast::Command::Set(stmt) => self.node(stmt, "SetCommand", |p| {
                 p.required("place", stmt.place(), Self::place);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Command::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
+            ast::Command::Expr(stmt) => self.inline(stmt, "ExprCommand", |p| {
                 p.part("expr", stmt.expr(), Self::expr);
             }),
-            ast::Command::Run(stmt) => self.inline(stmt, "RunStmt", |p| {
+            ast::Command::Run(stmt) => self.inline(stmt, "RunCommand", |p| {
                 p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
             ast::Command::If(stmt) => self.if_stmt(stmt),
-            ast::Command::For(stmt) => self.node(stmt, "ForStmt", |p| {
+            ast::Command::For(stmt) => self.node(stmt, "ForCommand", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Command::While(stmt) => self.node(stmt, "WhileStmt", |p| {
+            ast::Command::While(stmt) => self.node(stmt, "WhileCommand", |p| {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Command::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
+            ast::Command::Return(stmt) => self.inline(stmt, "ReturnCommand", |p| {
                 p.optional_required("value", stmt.value(), Self::expr);
             }),
-            ast::Command::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
-            ast::Command::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
+            ast::Command::Break(stmt) => self.inline(stmt, "BreakCommand", |_| {}),
+            ast::Command::Continue(stmt) => self.inline(stmt, "ContinueCommand", |_| {}),
             ast::Command::Cmd(def) => self.cmd_def(def),
             ast::Command::Fn(def) => self.fn_def(def),
             ast::Command::Default(default) => self.inline(default, "DefaultBlock", |p| {
@@ -389,8 +389,8 @@ impl<'t> Printer<'t> {
         }
     }
 
-    fn if_stmt(&mut self, stmt: ast::IfStmt<'t>) {
-        self.node(stmt, "IfStmt", |p| {
+    fn if_stmt(&mut self, stmt: ast::IfCommand<'t>) {
+        self.node(stmt, "IfCommand", |p| {
             p.required("condition", stmt.condition(), Self::expr);
             p.required("block", stmt.block(), Self::block);
             p.many("elif_clauses", stmt.elif_clauses(), Self::elif_clause);

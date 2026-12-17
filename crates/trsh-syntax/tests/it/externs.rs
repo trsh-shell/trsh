@@ -214,7 +214,7 @@ fn misplaced_extern_with_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -246,7 +246,7 @@ fn misplaced_extern_with_a_block() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          ReturnStmt
+                          ReturnCommand
                             ReturnKw "return"
                             Whitespace " "
                             Literal
@@ -288,7 +288,7 @@ fn misplaced_extern_with_a_block() {
                                 Block
                                   Indent ""
                                   Whitespace "                "
-                                  ReturnStmt
+                                  ReturnCommand
                                     ReturnKw "return"
                                     Whitespace " "
                                     Literal
@@ -324,7 +324,7 @@ fn extern_in_another_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -397,7 +397,7 @@ fn extern_with_a_block() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    ReturnStmt
+                    ReturnCommand
                       ReturnKw "return"
                       Whitespace " "
                       Literal
@@ -427,7 +427,7 @@ fn extern_with_a_block() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -441,7 +441,7 @@ fn extern_with_a_block() {
                               WordEnd ""
                       Newline "\n"
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -466,7 +466,7 @@ fn extern_with_a_block() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -625,7 +625,7 @@ fn block_under_an_extern_without_what_it_declares() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -770,7 +770,7 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -806,7 +806,7 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -838,7 +838,7 @@ fn block_under_a_broken_extern_is_part_of_its_error() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    ReturnStmt
+                    ReturnCommand
                       ReturnKw "return"
                       Whitespace " "
                       Literal
@@ -893,7 +893,7 @@ fn block_under_a_cut_extern_is_part_of_the_cut() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -918,7 +918,7 @@ fn block_under_a_cut_extern_is_part_of_the_cut() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -966,7 +966,7 @@ fn extern_with_a_block_and_a_lex_error() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    ReturnStmt
+                    ReturnCommand
                       ReturnKw "return"
                       Whitespace " "
                       Literal

@@ -24,7 +24,7 @@ fn simple_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -68,7 +68,7 @@ fn word_parts_join() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -134,7 +134,7 @@ fn env_assignments() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -188,7 +188,7 @@ fn expr_argument() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -246,7 +246,7 @@ fn spread() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -301,7 +301,7 @@ fn redirects() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -359,7 +359,7 @@ fn redirects() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -401,7 +401,7 @@ fn pipeline() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -459,7 +459,7 @@ fn pipe_splits_words() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -500,7 +500,7 @@ fn command_substitution_with_pipeline() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -553,7 +553,7 @@ fn string_escapes_and_parts() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -613,7 +613,7 @@ fn glob_and_tilde() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -648,7 +648,7 @@ fn var_at_command_head() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -683,7 +683,7 @@ fn quoted_command_head() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -725,7 +725,7 @@ fn multiline_command_substitution() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -762,7 +762,7 @@ fn multiline_command_substitution() {
                       RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -802,7 +802,7 @@ fn multiline_string() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -819,7 +819,7 @@ fn multiline_string() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -837,7 +837,7 @@ fn multiline_string() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -850,7 +850,7 @@ fn multiline_string() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -893,7 +893,7 @@ fn command_heads() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -907,7 +907,7 @@ fn command_heads() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -924,7 +924,7 @@ fn command_heads() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -948,7 +948,7 @@ fn command_heads() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -981,7 +981,7 @@ fn paren_inside_a_word_is_an_error() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1036,7 +1036,7 @@ fn trivia_inside_a_word() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1080,7 +1080,7 @@ fn strings_are_never_split() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1139,7 +1139,7 @@ fn command_substitution_has_a_pipeline() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1183,7 +1183,7 @@ fn fallback_chain() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1240,7 +1240,7 @@ fn fallback_chain_in_a_capture() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name

@@ -110,19 +110,19 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    fn lower_let(&mut self, stmt: ast::LetStmt<'t>) -> Command {
+    fn lower_let(&mut self, stmt: ast::LetCommand<'t>) -> Command {
         let value = self.lower_required_expr(stmt.value());
         let binding = self.bind(stmt.name(), BindingKind::Let);
         Command::Let { binding, value }
     }
 
-    fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> Command {
+    fn lower_set(&mut self, stmt: ast::SetCommand<'t>) -> Command {
         let value = self.lower_required_expr(stmt.value());
         let place = self.lower_place(stmt.place());
         Command::Set { place, value }
     }
 
-    fn lower_if(&mut self, stmt: ast::IfStmt<'t>) -> Command {
+    fn lower_if(&mut self, stmt: ast::IfCommand<'t>) -> Command {
         let first = self.lower_branch(stmt.condition(), stmt.block());
         let mut branches = vec![first];
         for clause in stmt.elif_clauses() {
@@ -148,7 +148,7 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn lower_for(&mut self, stmt: ast::ForStmt<'t>) -> Command {
+    fn lower_for(&mut self, stmt: ast::ForCommand<'t>) -> Command {
         let iterable = self.lower_required_expr(stmt.iterable());
         self.with_scope(|l| Command::For {
             binding: l.bind(stmt.name(), BindingKind::For),
@@ -157,7 +157,7 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    fn lower_while(&mut self, stmt: ast::WhileStmt<'t>) -> Command {
+    fn lower_while(&mut self, stmt: ast::WhileCommand<'t>) -> Command {
         Command::While {
             condition: self.lower_required_expr(stmt.condition()),
             block: self.in_loop(stmt.syntax().range(), |l| l.lower_block(stmt.block())),
@@ -319,7 +319,7 @@ fn item_definition(item: ast::Item<'_>) -> Option<ast::Definition<'_>> {
 }
 
 /// The `source` line `item` is, if it is one.
-fn item_source(item: ast::Item<'_>) -> Option<ast::SourceStmt<'_>> {
+fn item_source(item: ast::Item<'_>) -> Option<ast::SourceCommand<'_>> {
     match item {
         ast::Item::Source(line) => Some(line),
         ast::Item::Definition(_) => None,

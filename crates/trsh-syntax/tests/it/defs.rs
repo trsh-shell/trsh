@@ -83,7 +83,7 @@ fn cmd_signature_parts() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -129,7 +129,7 @@ fn cmd_without_signature() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -212,7 +212,7 @@ fn nested_subcommands_and_default() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              RunStmt
+                              RunCommand
                                 FallbackChain
                                   Pipeline
                                     Invocation
@@ -234,7 +234,7 @@ fn nested_subcommands_and_default() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -317,7 +317,7 @@ fn fn_params_and_defaults() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         NameRef
@@ -361,7 +361,7 @@ fn fn_no_params() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         Literal
@@ -425,7 +425,7 @@ fn option_with_an_empty_default() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -457,7 +457,7 @@ fn a_statement_at_the_top_level() {
         &expect![[r#"
             SourceFile
               Error -> parse error 0
-                LetStmt
+                LetCommand
                   LetKw "let"
                   Whitespace " "
                   Name
@@ -479,7 +479,7 @@ fn a_statement_at_the_top_level() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -494,7 +494,7 @@ fn a_statement_at_the_top_level() {
                     Newline "\n"
                   Dedent ""
               Error -> parse error 1
-                IfStmt
+                IfCommand
                   IfKw "if"
                   Whitespace " "
                   NameRef
@@ -503,7 +503,7 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -519,7 +519,7 @@ fn a_statement_at_the_top_level() {
                   Block
                     Indent ""
                     Whitespace "    "
-                    RunStmt
+                    RunCommand
                       FallbackChain
                         Pipeline
                           Invocation
@@ -583,7 +583,7 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -605,7 +605,7 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                           Block
                             Indent ""
                             Whitespace "            "
-                            ReturnStmt
+                            ReturnCommand
                               ReturnKw "return"
                               Whitespace " "
                               Literal

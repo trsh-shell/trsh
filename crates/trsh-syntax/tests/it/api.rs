@@ -22,7 +22,7 @@ fn find(node: SyntaxNode<'_>, kind: NodeKind) -> SyntaxNode<'_> {
 #[test]
 fn children_with_and_without_trivia() {
     let tree = parse("let x = 1 # one\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
+    let stmt = find(tree.root(), NodeKind::LetCommand);
     expect![[r##"
         [
             LetKw@0..3 "let",
@@ -54,7 +54,7 @@ fn children_with_and_without_trivia() {
 #[test]
 fn children_backwards() {
     let tree = parse("let x = 1\n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
+    let stmt = find(tree.root(), NodeKind::LetCommand);
     let forwards: Vec<_> = stmt.children().collect();
     let mut backwards: Vec<_> = stmt.children().rev().collect();
     backwards.reverse();
@@ -88,7 +88,7 @@ fn parents_up_to_the_root() {
             "Invocation@0..7",
             "Pipeline@0..7",
             "FallbackChain@0..7",
-            "RunStmt@0..8",
+            "RunCommand@0..8",
             "Error@0..8",
             "SourceFile@0..8",
         ]
@@ -153,7 +153,7 @@ fn an_empty_source_has_an_empty_root() {
 #[test]
 fn a_missing_node_leads_to_its_diagnostic() {
     let tree = parse("let x =  \n");
-    let stmt = find(tree.root(), NodeKind::LetStmt);
+    let stmt = find(tree.root(), NodeKind::LetCommand);
     let missing = find(stmt, NodeKind::Missing);
     assert_eq!(missing.range(), 7..7);
     let cause = missing.cause().unwrap();
@@ -239,7 +239,7 @@ fn siblings_and_ancestors() {
             ],
             [
                 Name@4..5,
-                LetStmt@0..10,
+                LetCommand@0..10,
                 Error@0..10,
                 SourceFile@0..10,
             ],
@@ -311,7 +311,7 @@ fn the_element_covering_a_range() {
             (
                 2..5,
                 Some(
-                    LetStmt@0..14,
+                    LetCommand@0..14,
                 ),
             ),
             (

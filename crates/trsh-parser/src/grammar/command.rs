@@ -266,8 +266,8 @@ fn keyword_stmt(p: &mut Parser, keyword: StmtKeyword) -> Stmt {
         StmtKeyword::Cmd => def::cmd_def(p),
         StmtKeyword::Fn => def::fn_def(p),
         StmtKeyword::Return => return_stmt(p),
-        StmtKeyword::Break => keyword_alone(p, NodeKind::BreakStmt),
-        StmtKeyword::Continue => keyword_alone(p, NodeKind::ContinueStmt),
+        StmtKeyword::Break => keyword_alone(p, NodeKind::BreakCommand),
+        StmtKeyword::Continue => keyword_alone(p, NodeKind::ContinueCommand),
         StmtKeyword::Default => def::default_block(p),
         StmtKeyword::Extern => def::extern_decl(p),
         StmtKeyword::Source => source_stmt(p),
@@ -326,7 +326,7 @@ fn let_stmt(p: &mut Parser) -> Stmt {
     name(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_stmt_end(p, m, NodeKind::LetStmt)
+    simple_stmt_end(p, m, NodeKind::LetCommand)
 }
 
 /// `set place = expr`
@@ -336,7 +336,7 @@ fn set_stmt(p: &mut Parser) -> Stmt {
     expr::place(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_stmt_end(p, m, NodeKind::SetStmt)
+    simple_stmt_end(p, m, NodeKind::SetCommand)
 }
 
 /// `source path`
@@ -344,20 +344,20 @@ fn source_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
     invocation::source_path(p);
-    simple_stmt_end(p, m, NodeKind::SourceStmt)
+    simple_stmt_end(p, m, NodeKind::SourceCommand)
 }
 
 /// A line starting with `name(`.
 fn expr_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     expr::expr(p);
-    simple_stmt_end(p, m, NodeKind::ExprStmt)
+    simple_stmt_end(p, m, NodeKind::ExprCommand)
 }
 
 fn run_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     invocation::fallback_chain(p);
-    simple_stmt_end(p, m, NodeKind::RunStmt)
+    simple_stmt_end(p, m, NodeKind::RunCommand)
 }
 
 /// `if cond` block, then `elif` and `else` clauses.
@@ -375,7 +375,7 @@ fn if_stmt(p: &mut Parser) -> Stmt {
     if p.at(TokenKind::ElseKw) {
         outcome = else_clause(p, Body::Other).outcome;
     }
-    Stmt::new(p, m, NodeKind::IfStmt, outcome)
+    Stmt::new(p, m, NodeKind::IfCommand, outcome)
 }
 
 /// An `elif` clause, its block as `body` allows.
@@ -408,7 +408,7 @@ fn for_stmt(p: &mut Parser) -> Stmt {
     p.expect(TokenKind::InKw, Expected::In);
     expr::expr(p);
     let outcome = block_after_header(p, Body::Other);
-    Stmt::new(p, m, NodeKind::ForStmt, outcome)
+    Stmt::new(p, m, NodeKind::ForCommand, outcome)
 }
 
 fn while_stmt(p: &mut Parser) -> Stmt {
@@ -416,7 +416,7 @@ fn while_stmt(p: &mut Parser) -> Stmt {
     p.bump();
     expr::expr(p);
     let outcome = block_after_header(p, Body::Other);
-    Stmt::new(p, m, NodeKind::WhileStmt, outcome)
+    Stmt::new(p, m, NodeKind::WhileCommand, outcome)
 }
 
 /// `return` with an optional value.
@@ -426,7 +426,7 @@ fn return_stmt(p: &mut Parser) -> Stmt {
     if !p.at_line_end() {
         expr::expr(p);
     }
-    simple_stmt_end(p, m, NodeKind::ReturnStmt)
+    simple_stmt_end(p, m, NodeKind::ReturnCommand)
 }
 
 /// `break` or `continue`, a statement of `kind` that is its keyword alone.

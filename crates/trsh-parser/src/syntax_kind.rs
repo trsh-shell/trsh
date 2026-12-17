@@ -33,20 +33,20 @@ pub enum NodeKind {
 
     // Statements. A simple statement ends with its `Newline`. A compound statement's header
     // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
-    LetStmt,
-    SetStmt,
-    ExprStmt,
-    RunStmt,
-    IfStmt,
+    LetCommand,
+    SetCommand,
+    ExprCommand,
+    RunCommand,
+    IfCommand,
     ElifClause,
     ElseClause,
-    ForStmt,
-    WhileStmt,
-    ReturnStmt,
-    BreakStmt,
-    ContinueStmt,
+    ForCommand,
+    WhileCommand,
+    ReturnCommand,
+    BreakCommand,
+    ContinueCommand,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
-    SourceStmt,
+    SourceCommand,
     /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace`, `IndexPlace` or `SlicePlace`.
     Place,
     /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,

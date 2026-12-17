@@ -40,7 +40,7 @@ fn overview() {
                   Comment "#!/usr/bin/env trsh"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -68,7 +68,7 @@ fn overview() {
                       RParen ")"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -110,7 +110,7 @@ fn overview() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -127,7 +127,7 @@ fn overview() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         BinaryExpr
@@ -145,7 +145,7 @@ fn overview() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -173,7 +173,7 @@ fn overview() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -216,7 +216,7 @@ fn values() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -230,7 +230,7 @@ fn values() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -242,7 +242,7 @@ fn values() {
                       Int "0"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -265,7 +265,7 @@ fn values() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -297,7 +297,7 @@ fn values() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -316,7 +316,7 @@ fn values() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -332,7 +332,7 @@ fn values() {
                       Int "9090"
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -373,7 +373,7 @@ fn environment() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -394,7 +394,7 @@ fn environment() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -417,7 +417,7 @@ fn environment() {
                         DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -435,7 +435,7 @@ fn environment() {
                       DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -488,7 +488,7 @@ fn scoping() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -497,7 +497,7 @@ fn scoping() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -512,7 +512,7 @@ fn scoping() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -529,7 +529,7 @@ fn scoping() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -563,7 +563,7 @@ fn scoping() {
                     Newline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -580,7 +580,7 @@ fn scoping() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -632,7 +632,7 @@ fn cmd_scope() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -648,7 +648,7 @@ fn cmd_scope() {
                         Comment "# only for the duration of `build`"
                         Newline "\n"
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -668,7 +668,7 @@ fn cmd_scope() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -678,7 +678,7 @@ fn cmd_scope() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -711,7 +711,7 @@ fn expressions() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -729,7 +729,7 @@ fn expressions() {
                         Ident "b"
                     Newline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     BinaryExpr
@@ -756,7 +756,7 @@ fn expressions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -775,7 +775,7 @@ fn expressions() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -821,7 +821,7 @@ fn expressions() {
                         Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -865,7 +865,7 @@ fn expressions() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -914,7 +914,7 @@ fn capture() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -944,7 +944,7 @@ fn capture() {
                     Comment "# an external program"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -974,7 +974,7 @@ fn capture() {
                     Comment "# a cmd: its stdout, like any program"
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1037,7 +1037,7 @@ fn pipes() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1079,7 +1079,7 @@ fn pipes() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1117,7 +1117,7 @@ fn strings() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1130,7 +1130,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1144,7 +1144,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1175,7 +1175,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1199,7 +1199,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1220,7 +1220,7 @@ fn strings() {
                               WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1304,7 +1304,7 @@ fn cmd_deploy() {
                       Comment "# Deploy the app to STAGE on the given HOSTS."
                       TriviaNewline "\n"
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -1313,7 +1313,7 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1331,12 +1331,12 @@ fn cmd_deploy() {
                                     WordEnd ""
                             Newline "\n"
                           Whitespace "            "
-                          ReturnStmt
+                          ReturnCommand
                             ReturnKw "return"
                             Newline "\n"
                           Dedent ""
                       Whitespace "        "
-                      ForStmt
+                      ForCommand
                         ForKw "for"
                         Whitespace " "
                         Name
@@ -1350,7 +1350,7 @@ fn cmd_deploy() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1377,7 +1377,7 @@ fn cmd_deploy() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1403,7 +1403,7 @@ fn cmd_deploy() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1478,7 +1478,7 @@ fn subcommands() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      LetStmt
+                      LetCommand
                         LetKw "let"
                         Whitespace " "
                         Name
@@ -1514,7 +1514,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1554,7 +1554,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          IfStmt
+                          IfCommand
                             IfKw "if"
                             Whitespace " "
                             NameRef
@@ -1563,7 +1563,7 @@ fn subcommands() {
                             Block
                               Indent ""
                               Whitespace "                "
-                              RunStmt
+                              RunCommand
                                 FallbackChain
                                   Pipeline
                                     Invocation
@@ -1592,7 +1592,7 @@ fn subcommands() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1657,7 +1657,7 @@ fn functions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         ListComp
@@ -1710,7 +1710,7 @@ fn functions() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         CallExpr
@@ -1737,7 +1737,7 @@ fn functions() {
                       Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1811,7 +1811,7 @@ fn script() {
                   Comment "# Deploy the app to STAGE."
                   TriviaNewline "\n"
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -1825,7 +1825,7 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ExprStmt
+                      ExprCommand
                         CallExpr
                           NameRef
                             Ident "deploy_to"
@@ -1859,7 +1859,7 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1901,7 +1901,7 @@ fn script() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1946,7 +1946,7 @@ fn shorthands() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -1978,7 +1978,7 @@ fn shorthands() {
                         DoubleQuote "\""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1995,7 +1995,7 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -2009,7 +2009,7 @@ fn shorthands() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation

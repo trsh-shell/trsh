@@ -29,7 +29,7 @@ fn a_slice_is_a_postfix_step_with_a_colon() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -72,27 +72,27 @@ fn either_end_may_be_left_out() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  LetStmt
+                  LetCommand
                     name: Name "a"
                     value: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
                       end: SliceEnd value: Literal Int "3"
-                  LetStmt
+                  LetCommand
                     name: Name "b"
                     value: SliceExpr
                       base: NameRef "xs"
                       end: SliceEnd value: Literal Int "3"
-                  LetStmt
+                  LetCommand
                     name: Name "c"
                     value: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
-                  LetStmt
+                  LetCommand
                     name: Name "d"
                     value: SliceExpr
                       base: NameRef "xs"
-                  LetStmt
+                  LetCommand
                     name: Name "e"
                     value: SliceExpr
                       base: NameRef "xs"
@@ -126,14 +126,14 @@ fn slices_chain_with_other_steps() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  LetStmt
+                  LetCommand
                     name: Name "a"
                     value: IndexExpr
                       base: SliceExpr
                         base: NameRef "xs"
                         start: Literal Int "1"
                       index: Literal Int "0"
-                  LetStmt
+                  LetCommand
                     name: Name "b"
                     value: FieldExpr
                       base: SliceExpr
@@ -142,14 +142,14 @@ fn slices_chain_with_other_steps() {
                           field: "items"
                         end: SliceEnd value: Literal Int "2"
                       field: "name"
-                  LetStmt
+                  LetCommand
                     name: Name "c"
                     value: SliceExpr
                       base: SliceExpr
                         base: NameRef "xs"
                         end: SliceEnd value: Literal Int "2"
                       start: Literal Int "1"
-                  LetStmt
+                  LetCommand
                     name: Name "d"
                     value: SliceExpr
                       base: CallExpr
@@ -176,18 +176,18 @@ fn a_broken_end_is_missing() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  LetStmt
+                  LetCommand
                     name: Name "a"
                     value: IndexExpr
                       base: NameRef "xs"
                       index: Missing <- error 24..27: expected an expression, found `,`
-                  LetStmt
+                  LetCommand
                     name: Name "b"
                     value: SliceExpr
                       base: NameRef "xs"
                       start: Literal Int "1"
                       end: SliceEnd value: Missing <- error 46..47: expected an expression, found `,`
-                  LetStmt
+                  LetCommand
                     name: Name "c"
                     value: SliceExpr
                       base: NameRef "xs"
@@ -195,7 +195,7 @@ fn a_broken_end_is_missing() {
                         lhs: Literal Int "1"
                         op: Add "+"
                         rhs: Missing <- error 67..67: expected an expression, found `:`
-                  LetStmt
+                  LetCommand
                     name: Name "d"
                     value: SliceExpr
                       base: NameRef "xs"
@@ -226,7 +226,7 @@ fn an_unclosed_slice_has_no_end() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -244,7 +244,7 @@ fn an_unclosed_slice_has_no_end() {
                       Cut "" -> lex error 0
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -280,7 +280,7 @@ fn a_slice_must_not_have_a_step() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -373,20 +373,20 @@ fn a_slice_in_a_place_parses_as_one() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  SetStmt
+                  SetCommand
                     place: Place target: SlicePlace
                       base: NameRef "xs"
                       start: Literal Int "1"
                       end: SliceEnd value: Literal Int "3"
                     value: NameRef "ys"
-                  SetStmt
+                  SetCommand
                     place: Place target: IndexPlace
                       base: SlicePlace
                         base: NameRef "xs"
                         end: SliceEnd value: Literal Int "1"
                       index: Literal Int "0"
                     value: NameRef "v"
-                  SetStmt
+                  SetCommand
                     place: Place target: FieldPlace
                       base: SlicePlace
                         base: FieldPlace
@@ -416,7 +416,7 @@ fn a_slice_place_in_the_tree() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place

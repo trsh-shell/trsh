@@ -19,7 +19,7 @@ ast! {
 
     /// A line at the top level: a `source`, or a definition.
     enum Item {
-        Source(SourceStmt),
+        Source(SourceCommand),
         Definition(Definition),
     }
 
@@ -39,16 +39,16 @@ ast! {
 
     /// A command: a line, or a compound command's header line and its blocks.
     enum Command {
-        Let(LetStmt),
-        Set(SetStmt),
-        Expr(ExprStmt),
-        Run(RunStmt),
-        If(IfStmt),
-        For(ForStmt),
-        While(WhileStmt),
-        Return(ReturnStmt),
-        Break(BreakStmt),
-        Continue(ContinueStmt),
+        Let(LetCommand),
+        Set(SetCommand),
+        Expr(ExprCommand),
+        Run(RunCommand),
+        If(IfCommand),
+        For(ForCommand),
+        While(WhileCommand),
+        Return(ReturnCommand),
+        Break(BreakCommand),
+        Continue(ContinueCommand),
         Cmd(CmdDef),
         Fn(FnDef),
         Default(DefaultBlock),
@@ -59,36 +59,36 @@ ast! {
 
     /// `source path`: brings the top-level definitions of the file at `path`, relative to this
     /// file's directory, into scope.
-    struct SourceStmt {
+    struct SourceCommand {
         /// A word written out: plain text and strings, with no expansion.
         path: Required<Word>,
     }
 
     /// `let name = value`: declares a variable.
-    struct LetStmt {
+    struct LetCommand {
         /// The variable it declares.
         name: Required<Name>,
         value: Required<Expr>,
     }
 
     /// `set place = value`: changes a variable, or a field or element of one.
-    struct SetStmt {
+    struct SetCommand {
         place: Required<Place>,
         value: Required<Expr>,
     }
 
     /// A line starting with `name(`: an expression, a function call, run for its effects.
-    struct ExprStmt {
+    struct ExprCommand {
         expr: Expr,
     }
 
     /// A line that runs a fallback chain.
-    struct RunStmt {
+    struct RunCommand {
         chain: FallbackChain,
     }
 
     /// `if condition` and its block, then `elif` clauses and an `else` clause.
-    struct IfStmt {
+    struct IfCommand {
         condition: Required<Expr>,
         block: Required<Block>,
         elif_clauses: Many<ElifClause>,
@@ -107,7 +107,7 @@ ast! {
     }
 
     /// `for name in iterable` and its block. The loop variable is local to the loop.
-    struct ForStmt {
+    struct ForCommand {
         /// The loop variable.
         name: Required<Name>,
         iterable: Required<Expr>,
@@ -115,22 +115,22 @@ ast! {
     }
 
     /// `while condition` and its block.
-    struct WhileStmt {
+    struct WhileCommand {
         condition: Required<Expr>,
         block: Required<Block>,
     }
 
     /// `return`, or `return value`.
-    struct ReturnStmt {
+    struct ReturnCommand {
         /// The value, if the line goes on after `return`.
         value: Option<Required<Expr>>,
     }
 
     /// `break`: leaves the innermost loop, a `for` or `while`.
-    struct BreakStmt {}
+    struct BreakCommand {}
 
     /// `continue`: goes on with the innermost loop's next pass.
-    struct ContinueStmt {}
+    struct ContinueCommand {}
 
     /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
     /// holds a target of that shape: an invalid one is an `Error` node, and the place is

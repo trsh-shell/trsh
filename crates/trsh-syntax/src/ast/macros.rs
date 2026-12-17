@@ -5,7 +5,7 @@
 //! type its accessor returns:
 //!
 //! ```text
-//! struct LetStmt {
+//! struct LetCommand {
 //!     /// The variable it declares.
 //!     name: Required<Name>,
 //!     /// Its value.

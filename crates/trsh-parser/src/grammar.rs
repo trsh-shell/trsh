@@ -47,7 +47,7 @@
 //! **Children.** A node's pieces come in a fixed order, and each required one is there or has a
 //! `Missing` node in its place (see Missing pieces below); `Error` nodes, holding skipped
 //! tokens, may come between them. So each piece is found by its position among the node's
-//! children that aren't `Error`: a `LetStmt`'s are a `Name` or `Missing`, then an expression or
+//! children that aren't `Error`: a `LetCommand`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
 //! `SliceExpr`, `FieldExpr`, `CallExpr`, and a place's `FieldPlace`, `IndexPlace` and
 //! `SlicePlace`) always has that operand first. Many pieces have a kind of their own as well,
@@ -58,7 +58,7 @@
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
 //! an absent optional piece, with four exceptions told apart by kind: an `Invocation`'s head
 //! comes after any number of `EnvAssign` and `Redirect` children, so it is the first child
-//! that is neither; an `IfStmt`'s `ElifClause`s and `ElseClause` follow its block; a flag
+//! that is neither; an `IfCommand`'s `ElifClause`s and `ElseClause` follow its block; a flag
 //! parameter's long flag follows its optional short one, a `ShortFlag` token; and an `extern`
 //! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
 //! end are both optional, and are told apart by kind too: the start is an expression, never

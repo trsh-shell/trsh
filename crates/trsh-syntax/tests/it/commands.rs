@@ -24,7 +24,7 @@ fn let_stmt() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -60,7 +60,7 @@ fn set_field_and_index() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -76,7 +76,7 @@ fn set_field_and_index() {
                       Int "9090"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -115,7 +115,7 @@ fn unset_is_a_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -150,7 +150,7 @@ fn expr_stmt_call() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  ExprCommand
                     CallExpr
                       NameRef
                         Ident "print"
@@ -194,7 +194,7 @@ fn expr_stmt_chained() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprStmt
+                  ExprCommand
                     IndexExpr
                       FieldExpr
                         CallExpr
@@ -242,7 +242,7 @@ else
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -251,7 +251,7 @@ else
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -275,7 +275,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        RunStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
                               Invocation
@@ -299,7 +299,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        RunStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
                               Invocation
@@ -320,7 +320,7 @@ else
                       Block
                         Indent ""
                         Whitespace "        "
-                        RunStmt
+                        RunCommand
                           FallbackChain
                             Pipeline
                               Invocation
@@ -359,7 +359,7 @@ fn for_stmt() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -373,7 +373,7 @@ fn for_stmt() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -412,7 +412,7 @@ fn while_stmt() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  WhileStmt
+                  WhileCommand
                     WhileKw "while"
                     Whitespace " "
                     BinaryExpr
@@ -427,7 +427,7 @@ fn while_stmt() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      SetStmt
+                      SetCommand
                         SetKw "set"
                         Whitespace " "
                         Place
@@ -485,7 +485,7 @@ fn return_with_and_without_value() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Newline "\n"
                       Dedent ""
@@ -502,7 +502,7 @@ fn return_with_and_without_value() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ReturnStmt
+                      ReturnCommand
                         ReturnKw "return"
                         Whitespace " "
                         Literal
@@ -536,7 +536,7 @@ fn break_and_continue() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -550,7 +550,7 @@ fn break_and_continue() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -559,12 +559,12 @@ fn break_and_continue() {
                         Block
                           Indent ""
                           Whitespace "            "
-                          ContinueStmt
+                          ContinueCommand
                             ContinueKw "continue"
                             Newline "\n"
                           Dedent ""
                       Whitespace "        "
-                      BreakStmt
+                      BreakCommand
                         BreakKw "break"
                         Newline "\n"
                       Dedent ""
@@ -596,7 +596,7 @@ echo after
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -610,7 +610,7 @@ echo after
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         BinaryExpr
@@ -625,7 +625,7 @@ echo after
                         Block
                           Indent ""
                           Whitespace "            "
-                          WhileStmt
+                          WhileCommand
                             WhileKw "while"
                             Whitespace " "
                             BinaryExpr
@@ -640,7 +640,7 @@ echo after
                             Block
                               Indent ""
                               Whitespace "                "
-                              SetStmt
+                              SetCommand
                                 SetKw "set"
                                 Whitespace " "
                                 Place
@@ -661,7 +661,7 @@ echo after
                               Dedent ""
                           Dedent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -676,7 +676,7 @@ echo after
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -712,7 +712,7 @@ fn command_in_expression_in_command() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -802,7 +802,7 @@ fn line_continuation() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -822,7 +822,7 @@ fn line_continuation() {
                             WordEnd ""
                     Newline "\n"
                   Whitespace "    "
-                  LetStmt
+                  LetCommand
                     LetKw "let"
                     Whitespace " "
                     Name
@@ -877,7 +877,7 @@ fn comments_and_blank_lines() {
                   TriviaNewline "\n"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     Whitespace " "
                     NameRef
@@ -892,7 +892,7 @@ fn comments_and_blank_lines() {
                       TriviaNewline "\n"
                       TriviaNewline "\n"
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -911,7 +911,7 @@ fn comments_and_blank_lines() {
                   Comment "# after"
                   TriviaNewline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -946,7 +946,7 @@ fn no_trailing_newline() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -996,7 +996,7 @@ fn keyword_followed_by_an_expression_start() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  IfStmt
+                  IfCommand
                     IfKw "if"
                     ParenExpr
                       LParen "("
@@ -1013,7 +1013,7 @@ fn keyword_followed_by_an_expression_start() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1028,13 +1028,13 @@ fn keyword_followed_by_an_expression_start() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  ReturnStmt
+                  ReturnCommand
                     ReturnKw "return"
                     VarRef -> parse error 0
                       Var "$x"
                     Newline "\n"
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1077,7 +1077,7 @@ fn nested_blocks_end_at_their_dedents() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ForStmt
+                  ForCommand
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -1091,7 +1091,7 @@ fn nested_blocks_end_at_their_dedents() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      IfStmt
+                      IfCommand
                         IfKw "if"
                         Whitespace " "
                         NameRef
@@ -1103,7 +1103,7 @@ fn nested_blocks_end_at_their_dedents() {
                           Comment "# above"
                           TriviaNewline "\n"
                           Whitespace "            "
-                          RunStmt
+                          RunCommand
                             FallbackChain
                               Pipeline
                                 Invocation
@@ -1118,7 +1118,7 @@ fn nested_blocks_end_at_their_dedents() {
                             Newline "\n"
                           Dedent ""
                       Whitespace "        "
-                      RunStmt
+                      RunCommand
                         FallbackChain
                           Pipeline
                             Invocation
@@ -1133,7 +1133,7 @@ fn nested_blocks_end_at_their_dedents() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  RunStmt
+                  RunCommand
                     FallbackChain
                       Pipeline
                         Invocation
@@ -1171,7 +1171,7 @@ fn places() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
@@ -1201,7 +1201,7 @@ fn places() {
                       Int "1"
                     Newline "\n"
                   Whitespace "    "
-                  SetStmt
+                  SetCommand
                     SetKw "set"
                     Whitespace " "
                     Place
