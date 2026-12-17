@@ -150,7 +150,7 @@ fn report_misplaced(
         (None, _, true) => return Head::Present,
         (Some(_), _, false) => p.error(p.range_since(start), ParseErrorKind::NoCommand),
         (None, Some(range), false) => p.error(range, ParseErrorKind::EnvWithoutCommand),
-        (None, None, false) => return Head::Missing(p.error_missing(Expected::Command)),
+        (None, None, false) => return Head::Missing(p.error_missing(Expected::Invocation)),
     };
     Head::Missing(ErrorCause::Parse(error))
 }
