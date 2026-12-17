@@ -513,7 +513,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  FnForStmt
+                  ForStmt
                     ForKw "for"
                     Whitespace " "
                     Name
@@ -554,7 +554,7 @@ fn loops_and_an_if_statement_in_a_fn() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  FnWhileStmt
+                  WhileStmt
                     WhileKw "while"
                     Whitespace " "
                     NameRef

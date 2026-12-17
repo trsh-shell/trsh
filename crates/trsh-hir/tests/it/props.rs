@@ -41,8 +41,8 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
         Stmt::Let { .. } => &[NodeKind::LetCommand],
         Stmt::Assign { .. } => &[NodeKind::AssignStmt],
         Stmt::If { .. } | Stmt::Expr(_) => &[NodeKind::ExprLine],
-        Stmt::For { .. } => &[NodeKind::FnForStmt],
-        Stmt::While { .. } => &[NodeKind::FnWhileStmt],
+        Stmt::For { .. } => &[NodeKind::ForStmt],
+        Stmt::While { .. } => &[NodeKind::WhileStmt],
         Stmt::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
     }
 }

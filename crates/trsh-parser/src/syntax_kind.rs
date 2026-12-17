@@ -58,9 +58,9 @@ pub enum NodeKind {
     ForCommand,
     WhileCommand,
     /// `for name in expr` and a `BlockExpr`, in a `fn`.
-    FnForStmt,
+    ForStmt,
     /// `while expr` and a `BlockExpr`, in a `fn`.
-    FnWhileStmt,
+    WhileStmt,
     ReturnCommand,
     BreakCommand,
     ContinueCommand,

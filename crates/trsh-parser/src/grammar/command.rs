@@ -539,7 +539,7 @@ fn else_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedCommand {
     ParsedCommand::new(p, m, kind, outcome)
 }
 
-/// `for name in expr` block, a `FnForStmt` in expression world.
+/// `for name in expr` block, a `ForStmt` in expression world.
 fn for_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
@@ -548,20 +548,20 @@ fn for_command(p: &mut Parser) -> ParsedCommand {
     expr::expr(p);
     let (body, kind) = match p.world() {
         World::Command => (Body::Other, NodeKind::ForCommand),
-        World::Expression => (Body::Fn, NodeKind::FnForStmt),
+        World::Expression => (Body::Fn, NodeKind::ForStmt),
     };
     let outcome = block_after_header(p, body);
     ParsedCommand::new(p, m, kind, outcome)
 }
 
-/// `while expr` block, a `FnWhileStmt` in expression world.
+/// `while expr` block, a `WhileStmt` in expression world.
 fn while_command(p: &mut Parser) -> ParsedCommand {
     let m = p.start();
     p.bump();
     expr::expr(p);
     let (body, kind) = match p.world() {
         World::Command => (Body::Other, NodeKind::WhileCommand),
-        World::Expression => (Body::Fn, NodeKind::FnWhileStmt),
+        World::Expression => (Body::Fn, NodeKind::WhileStmt),
     };
     let outcome = block_after_header(p, body);
     ParsedCommand::new(p, m, kind, outcome)

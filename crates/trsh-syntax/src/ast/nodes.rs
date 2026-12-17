@@ -418,8 +418,8 @@ ast! {
     enum Stmt {
         Let(LetCommand),
         Assign(AssignStmt),
-        For(FnForStmt),
-        While(FnWhileStmt),
+        For(ForStmt),
+        While(WhileStmt),
         Break(BreakCommand),
         Continue(ContinueCommand),
         /// An expression, or an indented `if`: the block's value if it is the last line, else
@@ -428,14 +428,14 @@ ast! {
     }
 
     /// `for name in iterable` and its block, in a `fn`.
-    struct FnForStmt {
+    struct ForStmt {
         name: Required<Name>,
         iterable: Required<Expr>,
         block: Required<BlockExpr>,
     }
 
     /// `while condition` and its block, in a `fn`.
-    struct FnWhileStmt {
+    struct WhileStmt {
         condition: Required<Expr>,
         block: Required<BlockExpr>,
     }

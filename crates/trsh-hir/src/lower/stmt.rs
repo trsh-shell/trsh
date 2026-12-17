@@ -134,7 +134,7 @@ impl<'t> Lowerer<'_> {
         })
     }
 
-    fn lower_for_stmt(&mut self, stmt: ast::FnForStmt<'t>) -> Stmt {
+    fn lower_for_stmt(&mut self, stmt: ast::ForStmt<'t>) -> Stmt {
         let ForParts {
             binding,
             iterable,

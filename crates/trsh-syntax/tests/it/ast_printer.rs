@@ -118,7 +118,7 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.command(view(node)),
-            NodeKind::FnForStmt | NodeKind::FnWhileStmt | NodeKind::AssignStmt => {
+            NodeKind::ForStmt | NodeKind::WhileStmt | NodeKind::AssignStmt => {
                 self.stmt(view(node));
             }
             NodeKind::ExprLine => self.expr_line(view(node)),
@@ -751,12 +751,12 @@ impl<'t> Printer<'t> {
                 p.part("target", stmt.target(), Self::expr);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {
+            ast::Stmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
-            ast::Stmt::While(stmt) => self.node(stmt, "FnWhileStmt", |p| {
+            ast::Stmt::While(stmt) => self.node(stmt, "WhileStmt", |p| {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block_expr);
             }),
