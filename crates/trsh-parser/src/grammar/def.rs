@@ -2,19 +2,18 @@ use trsh_lexer::TokenKind;
 
 use super::invocation::{self, WORD_PART};
 use super::{
-    Body, LineEnd, Outcome, ParsedCommand, block, block_after_header, comma_list, expr, line_end,
-    name,
+    Body, LineEnd, Outcome, ParsedLine, block, block_after_header, comma_list, expr, line_end, name,
 };
 use crate::parser::{CompletedMarker, Marker, Parser, Placement, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind};
 
 /// `cmd name signature` block
-pub(super) fn cmd_def(p: &mut Parser) -> ParsedCommand {
+pub(super) fn cmd_def(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     cmd_header(p);
     let outcome = block_after_header(p, Body::Cmd);
-    ParsedCommand::new(p, m, NodeKind::CmdDef, outcome)
+    ParsedLine::new(p, m, NodeKind::CmdDef, outcome)
 }
 
 /// `cmd name signature`, up to the end of the line.
@@ -32,11 +31,11 @@ fn cmd_header(p: &mut Parser) {
 }
 
 /// `fn name(params)` and its body, in expression world.
-pub(super) fn fn_def(p: &mut Parser) -> ParsedCommand {
+pub(super) fn fn_def(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     fn_header(p);
     let outcome = fn_body(p);
-    ParsedCommand::new(p, m, NodeKind::FnDef, outcome)
+    ParsedLine::new(p, m, NodeKind::FnDef, outcome)
 }
 
 /// A `fn`'s body: `= expr` on its line, or a block expression under it.
@@ -63,7 +62,7 @@ fn fn_header(p: &mut Parser) {
 /// `extern "abi"` and a `cmd`, `fn` or `let` header, with no block: it declares something
 /// defined elsewhere. The ABI string is optional here; which ABIs there are is for lowering
 /// to say. With no `cmd`, `fn` or `let`, the line is skipped, and is an `Error` node.
-pub(super) fn extern_decl(p: &mut Parser) -> ParsedCommand {
+pub(super) fn extern_decl(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     let expected = match abi(p) {
@@ -86,7 +85,7 @@ pub(super) fn extern_decl(p: &mut Parser) -> ParsedCommand {
         _ => return extern_without_item(p, m, expected),
     };
     let outcome = extern_end(p);
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 /// An `extern`'s ABI, a string, if there is one.
@@ -113,10 +112,10 @@ fn extern_let(p: &mut Parser) {
 
 /// An `extern` with no `cmd`, `fn` or `let`: the line is skipped, and the whole of it is an
 /// `Error` node, which a block under it is part of.
-fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> ParsedCommand {
+fn extern_without_item(p: &mut Parser, m: Marker, expected: Expected) -> ParsedLine {
     let cause = p.skip_to_line_end(expected);
     p.eat(TokenKind::Newline);
-    ParsedCommand {
+    ParsedLine {
         marker: m.complete_error(p, cause),
         outcome: Outcome::LineError(cause),
     }
@@ -154,11 +153,11 @@ fn block_under_line(p: &mut Parser, line: LineEnd, unexpected: ParseErrorKind) -
 }
 
 /// `default` block, run when no subcommand is given.
-pub(super) fn default_block(p: &mut Parser) -> ParsedCommand {
+pub(super) fn default_block(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     let outcome = block_after_header(p, Body::Other);
-    ParsedCommand::new(p, m, NodeKind::DefaultBlock, outcome)
+    ParsedLine::new(p, m, NodeKind::DefaultBlock, outcome)
 }
 
 /// The words of a `cmd` line after its name, up to its end. May be empty.

@@ -186,7 +186,7 @@ use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
 pub(crate) use command::source_file;
 
-/// How a command ended, which decides what an indented block right after it is.
+/// How a line ended, which decides what an indented block right after it is.
 #[derive(Debug, Clone, Copy)]
 enum Outcome {
     Clean,
@@ -220,15 +220,15 @@ enum Body {
     InError(ErrorCause),
 }
 
-/// A parsed command: its node, and how it ended.
-struct ParsedCommand {
+/// A parsed line, of either world: its node, and how it ended.
+struct ParsedLine {
     marker: CompletedMarker,
     outcome: Outcome,
 }
 
-impl ParsedCommand {
-    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> ParsedCommand {
-        ParsedCommand {
+impl ParsedLine {
+    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> ParsedLine {
+        ParsedLine {
             marker: m.complete(p, kind),
             outcome,
         }
@@ -286,11 +286,9 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
             World::Expression => NodeKind::BlockExpr,
         };
         let lost = match body {
-            Body::InError(cause) => {
-                p.misplaced(cause, |p| command::commands(p, body, at_block_end))
-            }
+            Body::InError(cause) => p.misplaced(cause, |p| command::lines(p, body, at_block_end)),
             Body::File | Body::Cmd | Body::Other | Body::Fn => {
-                command::commands(p, body, at_block_end)
+                command::lines(p, body, at_block_end)
             }
         };
         assert!(
@@ -318,7 +316,7 @@ enum LineEnd {
     Cut(LexErrorId),
 }
 
-/// Ends a simple command or a header line: consumes its `Newline`, after skipping and
+/// Ends a simple line or a header line: consumes its `Newline`, after skipping and
 /// reporting anything left on the line.
 fn line_end(p: &mut Parser) -> LineEnd {
     let skipped = if p.at_line_end() {
@@ -337,14 +335,14 @@ fn line_end(p: &mut Parser) -> LineEnd {
     end
 }
 
-/// Ends a simple command with its line, completing its node.
-fn simple_command_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedCommand {
+/// Ends a simple line, one that opens no block, completing its node.
+fn simple_line_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedLine {
     let outcome = line_end(p).outcome();
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 impl LineEnd {
-    /// How a command that ends with the line ended.
+    /// How a line that ends here ended.
     fn outcome(self) -> Outcome {
         match self {
             LineEnd::Clean => Outcome::Clean,

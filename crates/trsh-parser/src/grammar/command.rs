@@ -1,8 +1,8 @@
 use trsh_lexer::{CommandKeyword, TokenKind, World};
 
 use super::{
-    Body, Outcome, ParsedCommand, block, block_after_header, def, expr, invocation, line_end, name,
-    simple_command_end,
+    Body, Outcome, ParsedLine, block, block_after_header, def, expr, invocation, line_end, name,
+    simple_line_end,
 };
 use crate::parser::{Parser, Progress};
 use crate::token_set::TokenSet;
@@ -24,16 +24,16 @@ const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, Token
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
     p.eat(TokenKind::CutBlock);
-    commands(p, Body::File, Parser::at_eof);
+    lines(p, Body::File, Parser::at_eof);
     m.complete(p, NodeKind::SourceFile);
 }
 
-/// Commands up to `end`, as `body` allows, each with any stray block under it. The outcome
-/// of the command before is kept here, in the block it belongs to, so a split header's block
-/// is only looked for under the next command of the same block. Gives the error of a header
-/// reported without a block that the commands end in, directly or at the end of a block of
+/// Lines up to `end`, as `body` allows, each with any stray block under it. The outcome
+/// of the line before is kept here, in the block it belongs to, so a split header's block
+/// is only looked for under the next line of the same block. Gives the error of a header
+/// reported without a block that the lines end in, directly or at the end of a block of
 /// their last, which misplaced lines after them may be the lost block of.
-pub(super) fn commands(
+pub(super) fn lines(
     p: &mut Parser,
     body: Body,
     end: impl Fn(&Parser) -> bool,
@@ -43,7 +43,7 @@ pub(super) fn commands(
     while !end(p) {
         progress.advanced(p);
         before = match misplaced(body, line_kind(p), p.world()) {
-            None => command_and_stray_block(p, before),
+            None => line_and_stray_block(p, before),
             Some(misplaced) => misplaced_run(p, body, misplaced, &end, before),
         };
     }
@@ -79,7 +79,7 @@ fn misplaced_run(
         let mut progress = Progress::default();
         loop {
             progress.advanced(p);
-            let outcome = command_and_moved_block(p, error);
+            let outcome = line_and_moved_block(p, error);
             if end(p) || ends_run(body, line_kind(p), p.world()) {
                 break outcome;
             }
@@ -100,9 +100,9 @@ fn lost_block(last: Outcome) -> Option<ParseErrorId> {
     }
 }
 
-/// A command of a misplaced run, and an indented block under it, part of the run.
-fn command_and_moved_block(p: &mut Parser, cause: ErrorCause) -> Outcome {
-    let ParsedCommand { outcome, .. } = command(p);
+/// A line of a misplaced run, and an indented block under it, part of the run.
+fn line_and_moved_block(p: &mut Parser, cause: ErrorCause) -> Outcome {
+    let ParsedLine { outcome, .. } = line(p);
     if p.at_block() {
         block(p, Body::InError(cause));
         return Outcome::Clean;
@@ -111,16 +111,16 @@ fn command_and_moved_block(p: &mut Parser, cause: ErrorCause) -> Outcome {
     outcome
 }
 
-/// A command, and an indented block under it that no header opened, if the block is part
-/// of an error: of the command's line, if that ended in an error, or of the command
+/// A line, and an indented block under it that no header opened, if the block is part
+/// of an error: of the line, if that ended in an error, or of the line
 /// `before`, a header reported without a block whose block comes one line late. The block is
-/// parsed as a block, and the command and the block are wrapped in one `Error` node that
-/// stands for that error, reporting nothing new; or, if the command is too deep to wrap
+/// parsed as a block, and the line and the block are wrapped in one `Error` node that
+/// stands for that error, reporting nothing new; or, if the line is too deep to wrap
 /// within the recursion budget, the block alone. Any other indented block is the next
-/// command's, an unexpected indent. A `CutBlock` under a line that opens no block was
+/// line's, an unexpected indent. A `CutBlock` under a line that opens no block was
 /// reported by the lexer, and is consumed here.
-fn command_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
-    let ParsedCommand { marker, outcome } = command(p);
+fn line_and_stray_block(p: &mut Parser, before: Outcome) -> Outcome {
+    let ParsedLine { marker, outcome } = line(p);
     if !p.at_block() {
         p.eat(TokenKind::CutBlock);
         return outcome;
@@ -164,15 +164,15 @@ enum Line {
     Source,
     /// A `let`.
     Let,
-    /// The line its world is made of: in command world a command, in expression world an
-    /// assignment or a line that gives a value, an expression or an `if` expression.
+    /// The line its world is made of: in command world a fallback chain, in expression world
+    /// an assignment or a line that gives a value, an expression or an `if` expression.
     Plain,
-    /// Any other command this keyword leads.
-    Command(CommandKeyword),
-    /// A command led by an invalid token, which stands for this lexer error.
+    /// Any other line this keyword leads.
+    Keyword(CommandKeyword),
+    /// A line led by an invalid token, which stands for this lexer error.
     Invalid(ErrorCause),
     /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
-    /// reserved keyword, an unexpected indent, or a token that starts no command.
+    /// reserved keyword, an unexpected indent, or a token that starts no line.
     Reported,
 }
 
@@ -190,7 +190,7 @@ fn line_kind(p: &Parser) -> Line {
         return Line::Reported;
     };
     match first.command_keyword() {
-        Some(keyword) => keyword_line(keyword, p.world()),
+        Some(keyword) => keyword_line_kind(keyword, p.world()),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
             Unkeyworded::Run | Unkeyworded::Value => Line::Plain,
@@ -199,13 +199,13 @@ fn line_kind(p: &Parser) -> Line {
     }
 }
 
-fn keyword_line(keyword: CommandKeyword, world: World) -> Line {
+fn keyword_line_kind(keyword: CommandKeyword, world: World) -> Line {
     match keyword {
         CommandKeyword::Cmd | CommandKeyword::Fn | CommandKeyword::Extern => Line::Definition,
         CommandKeyword::Source => Line::Source,
         CommandKeyword::Let => Line::Let,
         CommandKeyword::If => match world {
-            World::Command => Line::Command(keyword),
+            World::Command => Line::Keyword(keyword),
             World::Expression => Line::Plain,
         },
         CommandKeyword::Set
@@ -214,7 +214,7 @@ fn keyword_line(keyword: CommandKeyword, world: World) -> Line {
         | CommandKeyword::Return
         | CommandKeyword::Break
         | CommandKeyword::Continue
-        | CommandKeyword::Default => Line::Command(keyword),
+        | CommandKeyword::Default => Line::Keyword(keyword),
         CommandKeyword::Elif
         | CommandKeyword::Else
         | CommandKeyword::Match
@@ -235,7 +235,7 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
                 misplaced(Body::Fn, line, world).map(|_| Misplaced::Reported(cause))
             }
         },
-        (Body::File, Line::Let | Line::Plain | Line::Command(_)) => {
+        (Body::File, Line::Let | Line::Plain | Line::Keyword(_)) => {
             Some(Misplaced::New(ParseErrorKind::CommandAtTopLevel))
         }
         (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
@@ -245,14 +245,14 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
         (Body::Cmd | Body::Other | Body::Fn, Line::Source) => {
             Some(Misplaced::New(ParseErrorKind::SourceNotAtTopLevel))
         }
-        (Body::Fn, Line::Command(keyword)) => not_in_fn(keyword).map(Misplaced::New),
+        (Body::Fn, Line::Keyword(keyword)) => not_in_fn(keyword).map(Misplaced::New),
         (Body::File, Line::Definition | Line::Source | Line::Reported)
         | (
             Body::Cmd | Body::Other,
             Line::Definition
             | Line::Let
             | Line::Plain
-            | Line::Command(_)
+            | Line::Keyword(_)
             | Line::Invalid(_)
             | Line::Reported,
         )
@@ -294,13 +294,13 @@ fn ends_run(body: Body, line: Line, world: World) -> bool {
         | Line::Source
         | Line::Let
         | Line::Plain
-        | Line::Command(_)
+        | Line::Keyword(_)
         | Line::Invalid(_) => misplaced(body, line, world).is_none(),
     }
 }
 
-/// One command. Always consumes at least one token.
-fn command(p: &mut Parser) -> ParsedCommand {
+/// One line, of either world. Always consumes at least one token.
+fn line(p: &mut Parser) -> ParsedLine {
     assert!(
         !p.at(TokenKind::Dedent),
         "a Dedent closes the block its Indent opened"
@@ -310,13 +310,13 @@ fn command(p: &mut Parser) -> ParsedCommand {
         "a CutBlock follows the line before it"
     );
     match p.current().and_then(TokenKind::command_keyword) {
-        Some(keyword) => keyword_command(p, keyword),
-        None => other_command(p),
+        Some(keyword) => keyword_line(p, keyword),
+        None => other_line(p),
     }
 }
 
 /// A line led by a command keyword.
-fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
+fn keyword_line(p: &mut Parser, keyword: CommandKeyword) -> ParsedLine {
     match keyword {
         CommandKeyword::Let => let_line(p),
         CommandKeyword::Set => set_command(p),
@@ -341,16 +341,16 @@ fn keyword_command(p: &mut Parser, keyword: CommandKeyword) -> ParsedCommand {
         CommandKeyword::Default => def::default_block(p),
         CommandKeyword::Extern => def::extern_decl(p),
         CommandKeyword::Source => source_command(p),
-        CommandKeyword::Match => reserved_command(p, Reserved::Match),
-        CommandKeyword::Try => reserved_command(p, Reserved::Try),
-        CommandKeyword::With => reserved_command(p, Reserved::With),
-        CommandKeyword::Finally => reserved_command(p, Reserved::Finally),
+        CommandKeyword::Match => reserved_line(p, Reserved::Match),
+        CommandKeyword::Try => reserved_line(p, Reserved::Try),
+        CommandKeyword::With => reserved_line(p, Reserved::With),
+        CommandKeyword::Finally => reserved_line(p, Reserved::Finally),
     }
 }
 
 /// A line not led by a command keyword: by the line rule, in command world a fallback chain,
 /// or a call, which is reported; in expression world an expression.
-fn other_command(p: &mut Parser) -> ParsedCommand {
+fn other_line(p: &mut Parser) -> ParsedLine {
     match unkeyworded(p) {
         Unkeyworded::Run => run_command(p),
         Unkeyworded::Call => call_line(p),
@@ -362,7 +362,7 @@ fn other_command(p: &mut Parser) -> ParsedCommand {
                 World::Expression => Expected::Expression,
             };
             let skipped = p.skip_line(expected);
-            ParsedCommand {
+            ParsedLine {
                 marker: skipped.marker,
                 outcome: Outcome::LineError(skipped.cause),
             }
@@ -401,14 +401,14 @@ fn unkeyworded(p: &Parser) -> Unkeyworded {
 }
 
 /// `let name = expr`, a `LetStmt` in expression world.
-fn let_line(p: &mut Parser) -> ParsedCommand {
+fn let_line(p: &mut Parser) -> ParsedLine {
     let kind = by_world(p, NodeKind::LetCommand, NodeKind::LetStmt);
     let m = p.start();
     p.bump();
     name(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_command_end(p, m, kind)
+    simple_line_end(p, m, kind)
 }
 
 /// The kind of the node a line in the block being parsed is: `command` in command world,
@@ -421,37 +421,37 @@ fn by_world(p: &Parser, command: NodeKind, stmt: NodeKind) -> NodeKind {
 }
 
 /// `set target = expr`: the target is an expression, as an assignment's in a `fn` is.
-fn set_command(p: &mut Parser) -> ParsedCommand {
+fn set_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr_before(p, ASSIGN);
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_command_end(p, m, NodeKind::SetCommand)
+    simple_line_end(p, m, NodeKind::SetCommand)
 }
 
 /// What ends an assignment's target, with `set` or without: its `=`.
 const ASSIGN: TokenSet = TokenSet::new(&[TokenKind::Eq]);
 
 /// `source path`
-fn source_command(p: &mut Parser) -> ParsedCommand {
+fn source_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     invocation::source_path(p);
-    simple_command_end(p, m, NodeKind::SourceCommand)
+    simple_line_end(p, m, NodeKind::SourceCommand)
 }
 
 /// A line in command world starting with `name(`, which the lexer made an expression: a call
 /// must be part of an expression. Reported over the expression, which is parsed, with the rest
 /// of the line, in an `Error` node.
-fn call_line(p: &mut Parser) -> ParsedCommand {
+fn call_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     let start = p.position();
     expr::expr(p);
     let range = p.range_since(start);
     let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CallStatement));
     line_end(p);
-    ParsedCommand {
+    ParsedLine {
         marker: m.complete_error(p, error),
         outcome: Outcome::LineError(error),
     }
@@ -460,7 +460,7 @@ fn call_line(p: &mut Parser) -> ParsedCommand {
 /// A line led by an expression, in expression world: an `ExprLine`, or, if `=` follows the
 /// expression, an `AssignStmt` whose target it is. Whether the target can be assigned to is
 /// lowering's to check, as for `set`.
-fn value_line(p: &mut Parser) -> ParsedCommand {
+fn value_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     expr::expr_before(p, ASSIGN);
     let kind = if p.eat(TokenKind::Eq) {
@@ -469,13 +469,13 @@ fn value_line(p: &mut Parser) -> ParsedCommand {
     } else {
         NodeKind::ExprLine
     };
-    simple_command_end(p, m, kind)
+    simple_line_end(p, m, kind)
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an
 /// `IfExpr`, or an indented `if`, an `IfBlockExpr`, by what follows the condition. An
 /// indented `if` is a statement, or the value of its block if it is the block's last line.
-fn if_line(p: &mut Parser) -> ParsedCommand {
+fn if_line(p: &mut Parser) -> ParsedLine {
     let line = p.start();
     let m = p.start();
     p.bump();
@@ -489,7 +489,7 @@ fn if_line(p: &mut Parser) -> ParsedCommand {
         m.complete(p, NodeKind::IfBlockExpr);
         outcome
     };
-    ParsedCommand::new(p, line, NodeKind::ExprLine, outcome)
+    ParsedLine::new(p, line, NodeKind::ExprLine, outcome)
 }
 
 /// The blocks of an indented `if` in a `fn`, after its condition: its own, then `ElifBlock`s
@@ -508,15 +508,15 @@ fn if_blocks(p: &mut Parser) -> Outcome {
     outcome
 }
 
-fn run_command(p: &mut Parser) -> ParsedCommand {
+fn run_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     invocation::fallback_chain(p);
-    simple_command_end(p, m, NodeKind::RunCommand)
+    simple_line_end(p, m, NodeKind::RunCommand)
 }
 
 /// `if cond` block, then `elif` and `else` clauses.
 /// The outcome of an `if` command is its last clause's.
-fn if_command(p: &mut Parser) -> ParsedCommand {
+fn if_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr(p);
@@ -529,20 +529,20 @@ fn if_command(p: &mut Parser) -> ParsedCommand {
     if p.at(TokenKind::ElseKw) {
         outcome = else_clause(p, Body::Other, NodeKind::ElseClause).outcome;
     }
-    ParsedCommand::new(p, m, NodeKind::IfCommand, outcome)
+    ParsedLine::new(p, m, NodeKind::IfCommand, outcome)
 }
 
 /// An `elif` clause, a `kind` node, its block as `body` allows.
-fn elif_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedCommand {
+fn elif_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr(p);
     let outcome = block_after_header(p, body);
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 /// An `else` clause, a `kind` node, its block as `body` allows.
-fn else_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedCommand {
+fn else_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedLine {
     let m = p.start();
     p.bump();
     if p.at(TokenKind::IfKw) {
@@ -551,11 +551,11 @@ fn else_clause(p: &mut Parser, body: Body, kind: NodeKind) -> ParsedCommand {
         });
     }
     let outcome = block_after_header(p, body);
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 /// `for name in expr` block, a `ForStmt` in expression world.
-fn for_line(p: &mut Parser) -> ParsedCommand {
+fn for_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     name(p, TokenSet::new(&[TokenKind::InKw]));
@@ -566,11 +566,11 @@ fn for_line(p: &mut Parser) -> ParsedCommand {
         World::Expression => (Body::Fn, NodeKind::ForStmt),
     };
     let outcome = block_after_header(p, body);
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 /// `while expr` block, a `WhileStmt` in expression world.
-fn while_line(p: &mut Parser) -> ParsedCommand {
+fn while_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr(p);
@@ -579,29 +579,29 @@ fn while_line(p: &mut Parser) -> ParsedCommand {
         World::Expression => (Body::Fn, NodeKind::WhileStmt),
     };
     let outcome = block_after_header(p, body);
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 /// `return` with an optional value.
-fn return_command(p: &mut Parser) -> ParsedCommand {
+fn return_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     if !p.at_line_end() {
         expr::expr(p);
     }
-    simple_command_end(p, m, NodeKind::ReturnCommand)
+    simple_line_end(p, m, NodeKind::ReturnCommand)
 }
 
-/// `break` or `continue`, a command of `kind` that is its keyword alone.
-fn keyword_alone(p: &mut Parser, kind: NodeKind) -> ParsedCommand {
+/// `break` or `continue`, a line of `kind` that is its keyword alone.
+fn keyword_alone(p: &mut Parser, kind: NodeKind) -> ParsedLine {
     let m = p.start();
     p.bump();
-    simple_command_end(p, m, kind)
+    simple_line_end(p, m, kind)
 }
 
 /// A line led by a reserved keyword: skipped with its block, and with the `with` and
 /// `finally` lines after it and their blocks, in one `Error` node with one error.
-fn reserved_command(p: &mut Parser, keyword: Reserved) -> ParsedCommand {
+fn reserved_line(p: &mut Parser, keyword: Reserved) -> ParsedLine {
     let range = p.current_range();
     let error = p.error(range, ParseErrorKind::NotSupportedYet { keyword });
     let m = p.start();
@@ -618,14 +618,14 @@ fn reserved_command(p: &mut Parser, keyword: Reserved) -> ParsedCommand {
         }
     }
     let marker = m.complete_error(p, ErrorCause::Parse(error));
-    ParsedCommand {
+    ParsedLine {
         marker,
         outcome: Outcome::Clean,
     }
 }
 
 /// A clause with nothing to attach to: parsed as itself, inside an `Error`.
-fn orphan(p: &mut Parser, clause: Clause) -> ParsedCommand {
+fn orphan(p: &mut Parser, clause: Clause) -> ParsedLine {
     let range = p.current_range();
     let error = ErrorCause::Parse(p.error(range, ParseErrorKind::OrphanClause { clause }));
     let m = p.start();
@@ -638,17 +638,17 @@ fn orphan(p: &mut Parser, clause: Clause) -> ParsedCommand {
     }
     .outcome;
     let marker = m.complete_error(p, error);
-    ParsedCommand { marker, outcome }
+    ParsedLine { marker, outcome }
 }
 
 /// An indented block no header opened: parsed as a block, inside an `Error`, and reported at
 /// its first line's indentation.
-fn unexpected_indent(p: &mut Parser) -> ParsedCommand {
+fn unexpected_indent(p: &mut Parser) -> ParsedLine {
     let range = p.indentation_before(1);
     let error = ErrorCause::Parse(p.error(range, ParseErrorKind::UnexpectedIndent));
     let m = p.start();
     block(p, Body::InError(error));
-    ParsedCommand {
+    ParsedLine {
         marker: m.complete_error(p, error),
         outcome: Outcome::Clean,
     }
