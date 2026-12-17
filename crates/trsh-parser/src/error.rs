@@ -64,7 +64,7 @@ pub enum ParseErrorKind {
     /// A reserved keyword whose construct isn't implemented yet.
     NotSupportedYet { keyword: Reserved },
     /// A statement other than a definition at the top level.
-    StatementAtTopLevel,
+    CommandAtTopLevel,
     /// A `cmd`, `fn` or `extern` in a block other than a `cmd`'s.
     DefinitionInBlock,
     /// An indented block under an `extern` declaration.
@@ -80,7 +80,7 @@ pub enum ParseErrorKind {
 /// What the parser was looking for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Expected {
-    Statement,
+    Command,
     Expression,
     Name,
     FieldName,
@@ -231,7 +231,7 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::NotSupportedYet { keyword } => {
                 write!(f, "`{}` is not supported yet", keyword.text())
             }
-            ParseErrorKind::StatementAtTopLevel => f.write_str(
+            ParseErrorKind::CommandAtTopLevel => f.write_str(
                 "only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             ),
             ParseErrorKind::DefinitionInBlock => f.write_str(
@@ -263,7 +263,7 @@ fn write_orphan(f: &mut fmt::Formatter<'_>, clause: Clause) -> fmt::Result {
 impl fmt::Display for Expected {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Expected::Statement => "a statement",
+            Expected::Command => "a statement",
             Expected::Expression => "an expression",
             Expected::Name => "a name",
             Expected::FieldName => "a field name",

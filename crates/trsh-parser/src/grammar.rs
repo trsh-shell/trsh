@@ -4,9 +4,9 @@
 //! ```text
 //! source_file    = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
 //! source         = 'source' word Newline           (a word written out, with no expansion)
-//! block          = Indent stmt* Dedent | CutBlock    (a block the lexer didn't open, and reported)
-//! stmt           = let | set | if | for | while | return | break | continue | cmd | fn
-//!                | default | extern | expr_stmt | run_stmt
+//! block          = Indent command* Dedent | CutBlock (a block the lexer didn't open, and reported)
+//! command        = let | set | if | for | while | return | break | continue | cmd | fn
+//!                | default | extern | expr_command | run_command
 //! let            = 'let' name '=' expr Newline
 //! name           = Ident                            (a binding, in a `Name`)
 //! set            = 'set' place '=' expr Newline
@@ -15,8 +15,8 @@
 //! return         = 'return' expr? Newline
 //! break          = 'break' Newline
 //! continue       = 'continue' Newline
-//! expr_stmt      = expr Newline                     (a line starting with `name(`)
-//! run_stmt       = fallback_chain Newline
+//! expr_command   = expr Newline                     (a line starting with `name(`)
+//! run_command    = fallback_chain Newline
 //! fallback_chain = pipeline ('||' pipeline)*        (always in a `FallbackChain`)
 //! if             = 'if' expr Newline block elif* else?
 //! elif           = 'elif' expr Newline block
@@ -201,14 +201,14 @@ enum Body {
 }
 
 /// A parsed statement: its node, and how it ended.
-struct Stmt {
+struct ParsedCommand {
     marker: CompletedMarker,
     outcome: Outcome,
 }
 
-impl Stmt {
-    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> Stmt {
-        Stmt {
+impl ParsedCommand {
+    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> ParsedCommand {
+        ParsedCommand {
             marker: m.complete(p, kind),
             outcome,
         }
@@ -260,7 +260,7 @@ fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let lost = command::statements(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        let lost = command::commands(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"
@@ -301,9 +301,9 @@ fn line_end(p: &mut Parser) -> LineEnd {
 }
 
 /// Ends a simple statement with its line, completing its node.
-fn simple_stmt_end(p: &mut Parser, m: Marker, kind: NodeKind) -> Stmt {
+fn simple_command_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedCommand {
     let outcome = line_end(p).outcome();
-    Stmt::new(p, m, kind, outcome)
+    ParsedCommand::new(p, m, kind, outcome)
 }
 
 impl LineEnd {
