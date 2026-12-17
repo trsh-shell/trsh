@@ -9,8 +9,8 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx, PlaceId,
-    StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx,
+    PlaceId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -150,12 +150,12 @@ pub enum BodyKind {
 }
 
 /// Code that runs as one unit, with its own arenas: a definition's body, its defaults among
-/// it, or a `default` block. Its statements, expressions, commands, arguments and places are
+/// it, or a `default` block. Its commands, expressions, invocations, arguments and places are
 /// indices into them, and only into them. An `extern`'s body has no statements.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Body {
     pub kind: BodyKind,
-    pub stmts: IndexVec<StmtId, Stmt>,
+    pub commands: IndexVec<CommandId, Command>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
@@ -166,14 +166,14 @@ pub struct Body {
     pub call_params: HashMap<ExprId, Box<[ParamIdx]>>,
 }
 
-/// An indented block's statements, or the script's.
+/// An indented block's commands, or the script's.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Block {
-    pub stmts: Box<[StmtId]>,
+    pub commands: Box<[CommandId]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Stmt {
+pub enum Command {
     Let {
         binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,

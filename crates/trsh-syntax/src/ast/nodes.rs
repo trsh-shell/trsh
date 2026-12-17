@@ -32,13 +32,13 @@ ast! {
         ExternLet(ExternLet),
     }
 
-    /// An indented block, a scope: its statements.
+    /// An indented block, a scope: its commands.
     struct Block {
-        statements: Many<Stmt>,
+        commands: Many<Command>,
     }
 
-    /// A statement: a line, or a compound statement's header line and its blocks.
-    enum Stmt {
+    /// A command: a line, or a compound command's header line and its blocks.
+    enum Command {
         Let(LetStmt),
         Set(SetStmt),
         Expr(ExprStmt),

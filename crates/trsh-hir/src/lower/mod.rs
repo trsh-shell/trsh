@@ -45,12 +45,12 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Def, DefKind, Expr, File, Invocation,
-    Namespace, Place, Stmt,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Command, Def, DefKind, Expr, File,
+    Invocation, Namespace, Place,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LocalDefId, LowerErrorIdx,
-    PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId,
+    LowerErrorIdx, PlaceId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -210,7 +210,7 @@ impl SlotKind {
 /// A body being lowered: its arenas, and where each entry came from.
 #[derive(Default)]
 struct OpenBody {
-    stmts: IndexVec<StmtId, Stmt>,
+    commands: IndexVec<CommandId, Command>,
     exprs: IndexVec<ExprId, Expr>,
     invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
@@ -374,9 +374,13 @@ impl<'t, 'p> Lowerer<'p> {
         self.open.last_mut().expect("lowering is inside a body")
     }
 
-    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
+    fn alloc_command<'a>(
+        &mut self,
+        command: Command,
+        from: impl Into<SyntaxElement<'a>>,
+    ) -> CommandId {
         let body = self.body();
-        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
+        alloc(&mut body.commands, &mut body.map.commands, command, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -558,13 +562,13 @@ impl OpenBody {
         } = kind
         {
             assert!(
-                self.stmts.is_empty(),
+                self.commands.is_empty(),
                 "an `extern`'s body has no statements"
             );
         }
         let body = Body {
             kind,
-            stmts: self.stmts,
+            commands: self.commands,
             exprs: self.exprs,
             invocations: self.invocations,
             args: self.args,

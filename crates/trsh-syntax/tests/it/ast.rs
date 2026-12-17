@@ -1768,9 +1768,9 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         panic!("the first item is `cmd main`");
     };
     let block = main.block().into_result().expect("main has a block");
-    let mut statements = block.statements();
-    let Some(ast::Stmt::Let(stmt)) = statements.next() else {
-        panic!("the first statement is a `let`");
+    let mut commands = block.commands();
+    let Some(ast::Command::Let(stmt)) = commands.next() else {
+        panic!("the first command is a `let`");
     };
     let missing = stmt
         .value()
@@ -1785,17 +1785,18 @@ fn missing_and_invalid_pieces_name_their_diagnostics() {
         Ok("x")
     );
 
-    let Some(ast::Stmt::Run(stmt)) = statements.next() else {
-        panic!("the second statement is a command");
+    let Some(ast::Command::Run(stmt)) = commands.next() else {
+        panic!("the second command is a `RunStmt`");
     };
     let chain = stmt.chain();
-    let command = chain
+    let invocation = chain
         .pipelines()
         .next()
         .and_then(|pipeline| pipeline.invocations().next());
-    let Some(ast::InvocationArg::Word(word)) = command.and_then(|command| command.args().next())
+    let Some(ast::InvocationArg::Word(word)) =
+        invocation.and_then(|invocation| invocation.args().next())
     else {
-        panic!("the command has a word argument");
+        panic!("the invocation has a word argument");
     };
     let invalid = word
         .parts()

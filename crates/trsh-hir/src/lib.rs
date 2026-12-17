@@ -5,7 +5,7 @@
 //! it goes (see the `lower` module), and gives the file's [`File`]: its definitions, its
 //! variables ([`Binding`]s) and its [`Body`]s; and the script's `cmd main`, which runs it. A
 //! file's top level holds only definitions and `source` lines. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
-//! block, and holds its statements, expressions, commands, arguments and places in arenas of
+//! block, and holds its commands, expressions, invocations, arguments and places in arenas of
 //! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
 //! to those of the bodies around it.
 //!
@@ -50,8 +50,8 @@ use trsh_diag::{Emitted, ErrorEmitted};
 pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx, LocalDefId,
-    LowerErrorIdx, ParamIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx,
+    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
@@ -59,8 +59,8 @@ pub use load::{
 pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
-    Cx, Visit, Visitor, walk_arg, walk_body, walk_def, walk_expr, walk_file, walk_invocation,
-    walk_place, walk_stmt,
+    Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    walk_invocation, walk_place,
 };
 
 /// A file lowered: its HIR, where each part came from, and what lowering reported in it.

@@ -21,12 +21,14 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, CommandRes, CompClause,
-    Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Literal, MapEntry,
-    Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam, Signature, Spread,
-    Stmt, StringPart, ValueRes, Word, WordPart,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, Command, CommandRes,
+    CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Literal,
+    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, StringPart, ValueRes, Word, WordPart,
 };
-use crate::ids::{ArgId, BindingId, BodyId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId};
+use crate::ids::{
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId,
+};
 use crate::visit::{Cx, Visit, Visitor};
 
 impl Lowered {
@@ -115,27 +117,27 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         }
     }
 
-    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> Flow {
-        match &cx.body().stmts[id] {
-            Stmt::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
-            Stmt::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
-            Stmt::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
-            Stmt::Run(chain) => self.line(|v| v.fallback_chain(cx, chain)),
-            Stmt::If {
+    fn visit_command(&mut self, cx: Cx<'hir>, id: CommandId) -> Flow {
+        match &cx.body().commands[id] {
+            Command::Let { binding, value } => self.line(|v| v.let_stmt(cx, *binding, *value)),
+            Command::Set { place, value } => self.line(|v| v.set_stmt(cx, *place, *value)),
+            Command::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
+            Command::Run(chain) => self.line(|v| v.fallback_chain(cx, chain)),
+            Command::If {
                 branches,
                 else_block,
             } => self.if_stmt(cx, branches, else_block.as_ref()),
-            Stmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
             } => self.for_stmt(cx, *binding, *iterable, block),
-            Stmt::While { condition, block } => self.while_stmt(cx, *condition, block),
-            Stmt::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
-            Stmt::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
-            Stmt::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
-            Stmt::Def(def) => self.visit_def(cx.file(), *def),
-            Stmt::Default(body) => self.default_stmt(cx, *body),
+            Command::While { condition, block } => self.while_stmt(cx, *condition, block),
+            Command::Return(value) => self.line(|v| v.return_stmt(cx, *value)),
+            Command::Jump(Ok(jump)) => self.line(|v| v.write(format_args!("{}", jump.keyword()))),
+            Command::Jump(Err(error)) => self.line(|v| v.visit_error(cx, *error)),
+            Command::Def(def) => self.visit_def(cx.file(), *def),
+            Command::Default(body) => self.default_stmt(cx, *body),
         }
     }
 
@@ -269,7 +271,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn block(&mut self, cx: Cx<'hir>, block: &'hir Result<Block, ErrorEmitted>) -> Flow {
         self.indent += 1;
         let flow = match block {
-            Ok(block) => block.stmts.visit_with(cx, self),
+            Ok(block) => block.commands.visit_with(cx, self),
             Err(error) => self.line(|v| v.visit_error(cx, *error)),
         };
         self.indent -= 1;

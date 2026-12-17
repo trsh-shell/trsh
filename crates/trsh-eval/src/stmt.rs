@@ -2,7 +2,9 @@ use std::ops::ControlFlow;
 use std::pin::Pin;
 
 use trsh_diag::ErrorEmitted;
-use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, Stmt, StmtId};
+use trsh_hir::{
+    BindingId, Block, Branch, Command, CommandId, ExprId, Jump, Place, PlaceId, PlaceRoot,
+};
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::error::{RuntimeError, Span};
@@ -43,8 +45,8 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        for &stmt in &block.stmts {
-            match self.exec_stmt(cx, stmt, io).await? {
+        for &command in &block.commands {
+            match self.exec_command(cx, command, io).await? {
                 Flow::Next => {}
                 flow @ (Flow::Jump(_) | Flow::Return(_)) => return Ok(flow),
             }
@@ -52,37 +54,37 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
-    async fn exec_stmt(
+    async fn exec_command(
         &self,
         cx: BodyCx<'_, 'hir>,
-        stmt: StmtId,
+        command: CommandId,
         io: &mut Io<'_>,
     ) -> Result<Flow, RuntimeError> {
-        match &cx.body.stmts[stmt] {
-            Stmt::Let { binding, value } => {
+        match &cx.body.commands[command] {
+            Command::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            Stmt::Set { place, value } => {
+            Command::Set { place, value } => {
                 self.exec_set(cx, *valid(place.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)
             }
-            Stmt::Run(chain) => {
+            Command::Run(chain) => {
                 self.run_fallback_chain(cx, chain, io).await?;
                 Ok(Flow::Next)
             }
-            Stmt::Def(_) => Ok(Flow::Next),
-            Stmt::Expr(expr) => {
+            Command::Def(_) => Ok(Flow::Next),
+            Command::Expr(expr) => {
                 let _discarded = self.eval_expr(cx, *expr, io).await?;
                 Ok(Flow::Next)
             }
-            Stmt::If {
+            Command::If {
                 branches,
                 else_block,
             } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
-            Stmt::For {
+            Command::For {
                 binding,
                 iterable,
                 block,
@@ -91,13 +93,13 @@ impl<'hir> Interp<'hir> {
                 self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::While { condition, block } => {
+            Command::While { condition, block } => {
                 self.exec_while(cx, *condition, valid(block.as_ref()), io)
                     .await
             }
-            Stmt::Return(value) => self.exec_return(cx, *value, io).await,
-            Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
-            Stmt::Default(_) => todo!("a `default` block"),
+            Command::Return(value) => self.exec_return(cx, *value, io).await,
+            Command::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            Command::Default(_) => todo!("a `default` block"),
         }
     }
 

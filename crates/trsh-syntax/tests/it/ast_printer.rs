@@ -118,7 +118,7 @@ impl<'t> Printer<'t> {
             | NodeKind::DefaultBlock
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
-            | NodeKind::ExternLet => self.stmt(view(node)),
+            | NodeKind::ExternLet => self.command(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
             NodeKind::Place => self.place(view(node)),
@@ -344,48 +344,48 @@ impl<'t> Printer<'t> {
     }
 
     fn block(&mut self, block: ast::Block<'t>) {
-        self.node(block, "Block", |p| p.items(block.statements(), Self::stmt));
+        self.node(block, "Block", |p| p.items(block.commands(), Self::command));
     }
 
-    fn stmt(&mut self, stmt: ast::Stmt<'t>) {
-        match stmt {
-            ast::Stmt::Let(stmt) => self.node(stmt, "LetStmt", |p| {
+    fn command(&mut self, command: ast::Command<'t>) {
+        match command {
+            ast::Command::Let(stmt) => self.node(stmt, "LetStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Set(stmt) => self.node(stmt, "SetStmt", |p| {
+            ast::Command::Set(stmt) => self.node(stmt, "SetStmt", |p| {
                 p.required("place", stmt.place(), Self::place);
                 p.required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
+            ast::Command::Expr(stmt) => self.inline(stmt, "ExprStmt", |p| {
                 p.part("expr", stmt.expr(), Self::expr);
             }),
-            ast::Stmt::Run(stmt) => self.inline(stmt, "RunStmt", |p| {
+            ast::Command::Run(stmt) => self.inline(stmt, "RunStmt", |p| {
                 p.part("chain", stmt.chain(), Self::fallback_chain);
             }),
-            ast::Stmt::If(stmt) => self.if_stmt(stmt),
-            ast::Stmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
+            ast::Command::If(stmt) => self.if_stmt(stmt),
+            ast::Command::For(stmt) => self.node(stmt, "ForStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Stmt::While(stmt) => self.node(stmt, "WhileStmt", |p| {
+            ast::Command::While(stmt) => self.node(stmt, "WhileStmt", |p| {
                 p.required("condition", stmt.condition(), Self::expr);
                 p.required("block", stmt.block(), Self::block);
             }),
-            ast::Stmt::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
+            ast::Command::Return(stmt) => self.inline(stmt, "ReturnStmt", |p| {
                 p.optional_required("value", stmt.value(), Self::expr);
             }),
-            ast::Stmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
-            ast::Stmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
-            ast::Stmt::Cmd(def) => self.cmd_def(def),
-            ast::Stmt::Fn(def) => self.fn_def(def),
-            ast::Stmt::Default(default) => self.inline(default, "DefaultBlock", |p| {
+            ast::Command::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
+            ast::Command::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
+            ast::Command::Cmd(def) => self.cmd_def(def),
+            ast::Command::Fn(def) => self.fn_def(def),
+            ast::Command::Default(default) => self.inline(default, "DefaultBlock", |p| {
                 p.required("block", default.block(), Self::block);
             }),
-            ast::Stmt::ExternCmd(decl) => self.extern_cmd(decl),
-            ast::Stmt::ExternFn(decl) => self.extern_fn(decl),
-            ast::Stmt::ExternLet(decl) => self.extern_let(decl),
+            ast::Command::ExternCmd(decl) => self.extern_cmd(decl),
+            ast::Command::ExternFn(decl) => self.extern_fn(decl),
+            ast::Command::ExternLet(decl) => self.extern_let(decl),
         }
     }
 
