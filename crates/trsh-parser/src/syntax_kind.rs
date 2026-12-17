@@ -49,6 +49,8 @@ pub enum NodeKind {
     // line ends with its `Newline`, and the statement ends with its last block's `Dedent`.
     LetStmt,
     SetStmt,
+    /// `place = expr`, in a `fn`: an assignment, with no `set`.
+    AssignStmt,
     CommandStmt,
     IfStmt,
     ElifClause,

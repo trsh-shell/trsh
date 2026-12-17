@@ -160,7 +160,7 @@ impl<'hir> Interp<'hir> {
                     .await?;
                 Ok(Flow::Next)
             }
-            FnStmt::Set { place, value } => {
+            FnStmt::Assign { place, value } => {
                 self.exec_set(cx, *valid(place.as_ref()), *value, io)
                     .await?;
                 Ok(Flow::Next)

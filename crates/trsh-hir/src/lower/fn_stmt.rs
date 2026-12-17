@@ -95,7 +95,7 @@ impl<'t> Lowerer<'_> {
         match &self.body().fn_stmts[id] {
             FnStmt::Jump(Err(error)) => *error,
             FnStmt::Let { .. }
-            | FnStmt::Set { .. }
+            | FnStmt::Assign { .. }
             | FnStmt::If { .. }
             | FnStmt::For { .. }
             | FnStmt::While { .. }
@@ -115,9 +115,9 @@ impl<'t> Lowerer<'_> {
                     let (binding, value) = l.lower_let_parts(stmt);
                     FnStmt::Let { binding, value }
                 }
-                ast::FnStmt::Set(stmt) => {
-                    let (place, value) = l.lower_set_parts(stmt);
-                    FnStmt::Set { place, value }
+                ast::FnStmt::Assign(stmt) => {
+                    let (place, value) = l.lower_assign_parts(stmt.place(), stmt.value());
+                    FnStmt::Assign { place, value }
                 }
                 ast::FnStmt::For(stmt) => l.lower_fn_for(stmt),
                 ast::FnStmt::While(stmt) => FnStmt::While {
@@ -280,7 +280,7 @@ fn gives_value(line: ast::ExprLine<'_>) -> bool {
                 ast::LastLine::Stmt(ast::FnStmt::Expr(line)) => gives_value(line),
                 ast::LastLine::Stmt(
                     ast::FnStmt::Let(_)
-                    | ast::FnStmt::Set(_)
+                    | ast::FnStmt::Assign(_)
                     | ast::FnStmt::For(_)
                     | ast::FnStmt::While(_)
                     | ast::FnStmt::Break(_)

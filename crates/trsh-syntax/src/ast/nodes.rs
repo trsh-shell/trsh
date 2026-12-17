@@ -77,6 +77,12 @@ ast! {
         value: Required<Expr>,
     }
 
+    /// `place = value`, in a `fn`: changes a variable, or a field or element of one.
+    struct AssignStmt {
+        place: Required<Place>,
+        value: Required<Expr>,
+    }
+
     /// A line that is a command line.
     struct CommandStmt {
         chain: FallbackChain,
@@ -448,7 +454,7 @@ ast! {
     /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
     enum FnStmt {
         Let(LetStmt),
-        Set(SetStmt),
+        Assign(AssignStmt),
         For(FnForStmt),
         While(FnWhileStmt),
         Break(BreakStmt),

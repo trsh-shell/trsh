@@ -27,7 +27,8 @@
 //! cmd_name     = SigName WordEnd
 //! fn           = 'fn' name param_list ('=' expr Newline | Newline block_expr)
 //! block_expr   = ExprIndent fn_stmt* Dedent | CutBlock   (in expression world)
-//! fn_stmt      = let | set | fn_for | fn_while | break | continue | expr_line
+//! fn_stmt      = let | assign | fn_for | fn_while | break | continue | expr_line
+//! assign       = place '=' expr Newline   (a line with `=` outside its brackets)
 //! fn_for       = 'for' name 'in' expr Newline block_expr
 //! fn_while     = 'while' expr Newline block_expr
 //! expr_line    = expr Newline | if_block_expr
@@ -153,8 +154,8 @@
 //! parses each block in the world its opening token says ([`Parser::in_block`]), so it makes no
 //! decision of its own about worlds. In command world, a line a name followed by `(`
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
-//! expression. In expression world, a line no statement keyword leads is an expression, and
-//! `if` starts one. A block in expression world is a block expression, the statements a
+//! expression. In expression world, a line no statement keyword leads is an assignment if it has
+//! `=` outside its brackets, else an expression, and `if` starts one. A block in expression world is a block expression, the statements a
 //! `fn` allows and expression lines; its value is its last line's. That the last line is an
 //! expression, and that an `if` there has an `else`, depends on where the block is, so
 //! lowering checks it.

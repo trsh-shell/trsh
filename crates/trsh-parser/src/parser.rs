@@ -293,6 +293,25 @@ impl Parser {
         self.current().is_none_or(|kind| kind == TokenKind::Newline)
     }
 
+    /// Whether the rest of the logical line holds `kind` outside every bracket, as the `=` of
+    /// an assignment `xs[i] = x`, which a named argument's `f(a = 1)` is not. Looks ahead to
+    /// the line's `Newline`, no further.
+    pub(crate) fn line_holds_outside_brackets(&self, kind: TokenKind) -> bool {
+        let mut depth = 0usize;
+        for token in &self.significant.as_raw_slice()[self.pos.index()..] {
+            if token.kind == TokenKind::Newline {
+                return false;
+            } else if OPENERS.contains(token.kind) {
+                depth += 1;
+            } else if CLOSERS.contains(token.kind) || token.kind == TokenKind::Cut {
+                depth = depth.saturating_sub(1);
+            } else if token.kind == kind && depth == 0 {
+                return true;
+            }
+        }
+        false
+    }
+
     /// At the end of the line, or at a `Cut`, where the lexer closed the innermost open
     /// bracket without its closer and reported it. Inside a bracket the `Cut` always comes
     /// first.

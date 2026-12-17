@@ -405,6 +405,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         }
         NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetStmt => &[T::SetKw, T::Eq, T::Newline],
+        NodeKind::AssignStmt => &[T::Eq, T::Newline],
         NodeKind::CommandStmt | NodeKind::ExprLine => &[T::Newline],
         NodeKind::IfStmt | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
         NodeKind::ElifClause | NodeKind::ElifBlock => &[T::ElifKw, T::Newline, T::CutBlock],
@@ -678,6 +679,9 @@ fn h(x)
     while
     while x
         break
+    y = 1
+    y.a[0] =
+    f(a = 1) = 2
     set y = 1
     continue
     xs

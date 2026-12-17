@@ -153,17 +153,18 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_set(&mut self, stmt: ast::SetStmt<'t>) -> CmdStmt {
-        let (place, value) = self.lower_set_parts(stmt);
+        let (place, value) = self.lower_assign_parts(stmt.place(), stmt.value());
         CmdStmt::Set { place, value }
     }
 
-    /// A `set`'s place and value, the value lowered first.
-    pub(super) fn lower_set_parts(
+    /// An assignment's place and value, with `set` or without, the value lowered first.
+    pub(super) fn lower_assign_parts(
         &mut self,
-        stmt: ast::SetStmt<'t>,
+        place: Required<'t, ast::Place<'t>>,
+        value: Required<'t, ast::Expr<'t>>,
     ) -> (Result<PlaceId, ErrorEmitted>, ExprId) {
-        let value = self.lower_required_expr(stmt.value());
-        let place = self.lower_place(stmt.place());
+        let value = self.lower_required_expr(value);
+        let place = self.lower_place(place);
         (place, value)
     }
 
@@ -348,7 +349,7 @@ impl<'t> Lowerer<'_> {
         let base = self.lower_place_target(slice.base());
         let start = slice.start().map(|start| self.lower_expr(start));
         let end = slice.end().map(|end| self.lower_required_expr(end.value()));
-        let error = self.report(LowerErrorKind::SetSlice, slice.syntax().range(), None);
+        let error = self.report(LowerErrorKind::AssignToSlice, slice.syntax().range(), None);
         let place = Place::Slice {
             base,
             start,
@@ -366,7 +367,7 @@ impl<'t> Lowerer<'_> {
         node: SyntaxNode<'t>,
         reported: Option<ErrorEmitted>,
     ) -> PlaceId {
-        let root = match self.resolve_settable(name) {
+        let root = match self.resolve_assignable(name) {
             Ok(ValueRes::Local(binding)) => PlaceRoot::Local(binding),
             Ok(ValueRes::Def(def)) => PlaceRoot::Global(def),
             Err(unresolved) => PlaceRoot::Err(self.unresolved(unresolved, node.range(), reported)),

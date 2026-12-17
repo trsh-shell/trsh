@@ -469,14 +469,14 @@ fn return_in_a_fn() {
 }
 
 #[test]
-fn set_and_jumps_in_a_fn_parse() {
+fn assignments_and_jumps_in_a_fn_parse() {
     expect![[r"
         []
     "]]
     .assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(x)
             let y = x
-            set y = 2
+            y = 2
             break
             continue
             y
@@ -1112,22 +1112,227 @@ fn a_value_line_in_error_with_a_stray_block() {
     );
 }
 
-/// A name, or a place, then `=` reads as an assignment, which a `fn` makes with `let` or `set`.
+/// A line with `=` outside its brackets is an assignment: a place, then `=` and a value.
 #[test]
-fn an_assignment_without_let_or_set_in_a_fn() {
+fn an_assignment_in_a_fn() {
+    check_file(
+        indoc! {"
+            fn f(x)
+                x = 5
+                x.a = 1
+                x[0] = f(x)
+                x
+        "},
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Newline "\n"
+                BlockExpr
+                  ExprIndent ""
+                  Whitespace "    "
+                  AssignStmt
+                    Place
+                      NameRef
+                        Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "5"
+                    Newline "\n"
+                  Whitespace "    "
+                  AssignStmt
+                    Place
+                      FieldPlace
+                        NameRef
+                          Ident "x"
+                        Dot "."
+                        Ident "a"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  AssignStmt
+                    Place
+                      IndexPlace
+                        NameRef
+                          Ident "x"
+                        LBracket "["
+                        Literal
+                          Int "0"
+                        RBracket "]"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "f"
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "x"
+                        RParen ")"
+                    Newline "\n"
+                  Whitespace "    "
+                  ExprLine
+                    NameRef
+                      Ident "x"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+/// `=` inside a bracket, as in a call's argument, doesn't make the line an assignment.
+#[test]
+fn an_eq_in_brackets_is_not_an_assignment() {
     expect![[r#"
         [
-            "error 14..17: expected the end of the line, found `=`",
-            "error 26..29: expected the end of the line, found `=`",
-            "error 40..43: expected the end of the line, found `=`",
+            "error 28..31: expected `,`, found `=`",
         ]
     "#]]
     .assert_debug_eq(&file_diagnostics(indoc! {"
         fn f(x)
-            y = 5
-            x.a = 1
-            xs[0] = 2
+            g(x = 1)
+            [x = 1]
             x == 1
+    "}));
+}
+
+/// An assignment's place must be a variable, a field or an index; its value is one
+/// expression, and `=` must not be in an expression.
+#[test]
+fn a_misused_assignment_in_a_fn() {
+    expect![[r#"
+        [
+            "error 12..16: the target must be a name, a field or an index",
+            "error 26..34: expected `=`, found `+`",
+            "error 42..42: expected an expression, found the end of the line",
+            "error 47..50: expected an expression, found `=`",
+            "error 61..64: expected the end of the line, found `=`",
+            "error 74..77: expected the end of the line, found `=`",
+            "error 102..105: expected the end of the line, found `=`",
+        ]
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        fn f(x)
+            f(x) = 1
+            x + 1 = 2
+            x =
+            = 1
+            x = 1 = 2
+            if x = 1
+                x
+            let y = x = 1
+            x
+    "}));
+}
+
+/// A `fn` assigns without `set`: `set` there is an error that shows how.
+#[test]
+fn set_in_a_fn() {
+    check_file(
+        indoc! {"
+            fn f(x)
+                set x = 1
+                if x
+                    set x.a = 2
+                x
+        "},
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Newline "\n"
+                BlockExpr
+                  ExprIndent ""
+                  Whitespace "    "
+                  Error -> parse error 0
+                    SetStmt
+                      SetKw "set"
+                      Whitespace " "
+                      Place
+                        NameRef
+                          Ident "x"
+                      Whitespace " "
+                      Eq "="
+                      Whitespace " "
+                      Literal
+                        Int "1"
+                      Newline "\n"
+                  Whitespace "    "
+                  ExprLine
+                    IfBlockExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "x"
+                      Newline "\n"
+                      BlockExpr
+                        ExprIndent ""
+                        Whitespace "        "
+                        Error -> parse error 1
+                          SetStmt
+                            SetKw "set"
+                            Whitespace " "
+                            Place
+                              FieldPlace
+                                NameRef
+                                  Ident "x"
+                                Dot "."
+                                Ident "a"
+                            Whitespace " "
+                            Eq "="
+                            Whitespace " "
+                            Literal
+                              Int "2"
+                            Newline "\n"
+                        Dedent ""
+                  Whitespace "    "
+                  ExprLine
+                    NameRef
+                      Ident "x"
+                    Newline "\n"
+                  Dedent ""
+            error 12..15: a `fn` must assign without `set`, as in `x = 5`
+            error 39..42: a `fn` must assign without `set`, as in `x = 5`
+        "#]],
+    );
+}
+
+/// Command world still assigns with `set`; a line of a `cmd` with `=` is not an assignment.
+#[test]
+fn a_cmd_assigns_with_set() {
+    expect![[r"
+        []
+    "]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
+        cmd main
+            let x = 1
+            set x = 2
+            x = 3
     "}));
 }
 

@@ -7,14 +7,14 @@ use indoc::indoc;
 use crate::common::check;
 
 #[test]
-fn a_fn_sets_its_own_variables() {
+fn a_fn_assigns_to_its_own_variables() {
     check(
         indoc! {r#"
             fn f(n, m)
                 let xs = [n, n]
-                set n = n + 1
-                set xs[0] = n
-                set m.a = xs
+                n = n + 1
+                xs[0] = n
+                m.a = xs
                 m
             let m = {a: 0}
             echo "${f(1, m)} ${m}"
@@ -32,9 +32,9 @@ fn an_if_statement_runs_the_branch_taken() {
             fn f(x)
                 let out = 'none'
                 if x < 0
-                    set out = 'negative'
+                    out = 'negative'
                 elif x > 0
-                    set out = 'positive'
+                    out = 'positive'
                 if x == 0
                     print('zero')
                 else
@@ -66,15 +66,15 @@ fn loops_in_a_fn() {
                         continue
                     if total + x > limit
                         break
-                    set total = total + x
+                    total = total + x
                 total
             fn count_down(n)
                 let seen = []
                 while true
                     if n == 0
                         break
-                    set seen = seen + [n]
-                    set n = n - 1
+                    seen = seen + [n]
+                    n = n - 1
                 seen
             echo "${sum_odd([1, 2, 3, 4, 5, 7], 9)} ${count_down(3)}"
         "#},

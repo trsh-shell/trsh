@@ -273,36 +273,36 @@ fn statements_before_the_value() {
         indoc! {"
             fn f(xs)
                 let n = 0
-                set n = n + 1
+                n = n + 1
                 print(n)
                 for x in xs
-                    set n = n + x
+                    n = n + x
                 while n > 10
-                    set n = n - 1
+                    n = n - 1
                 n
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(xs#0)
-                    { let n#1 = 0; set n#1 = (n#1 + 1); print@prelude(n#1); for x#2 in xs#0 { set n#1 = (n#1 + x#2) }; while (n#1 > 10) { set n#1 = (n#1 - 1) }; n#1 }
+                    { let n#1 = 0; n#1 = (n#1 + 1); print@prelude(n#1); for x#2 in xs#0 { n#1 = (n#1 + x#2) }; while (n#1 > 10) { n#1 = (n#1 - 1) }; n#1 }
         "]],
     );
 }
 
 #[test]
-fn a_fn_may_set_through_fields_and_indexes_of_its_own_variables() {
+fn a_fn_may_assign_through_fields_and_indexes_of_its_own_variables() {
     check(
         indoc! {"
             fn f(m)
                 let xs = [1, 2]
-                set xs[0] = 3
-                set m.a = xs
+                xs[0] = 3
+                m.a = xs
                 m
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(m#0)
-                    { let xs#1 = [1, 2]; set xs#1[0] = 3; set m#0.a = xs#1; m#0 }
+                    { let xs#1 = [1, 2]; xs#1[0] = 3; m#0.a = xs#1; m#0 }
         "]],
     );
 }
@@ -314,19 +314,19 @@ fn an_if_statement_needs_no_else() {
             fn f(x)
                 let y = 1
                 if x
-                    set y = 2
+                    y = 2
                 if x
                     print(x)
                 elif y
                     print(y)
                 else
-                    set y = 3
+                    y = 3
                 y
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { let y#1 = 1; if x#0 { set y#1 = 2 }; if x#0 { print@prelude(x#0) } elif y#1 { print@prelude(y#1) } else { set y#1 = 3 }; y#1 }
+                    { let y#1 = 1; if x#0 { y#1 = 2 }; if x#0 { print@prelude(x#0) } elif y#1 { print@prelude(y#1) } else { y#1 = 3 }; y#1 }
         "]],
     );
 }
@@ -401,7 +401,7 @@ fn a_block_must_end_with_an_expression() {
             fn f(x)
                 let y = x
             fn g(x)
-                set x = 1
+                x = 1
             fn h(xs)
                 for x in xs
                     print(x)
@@ -419,7 +419,7 @@ fn a_block_must_end_with_an_expression() {
                 fn f@d1(x#0)
                     { let y#1 = x#0; <error> }
                 fn g@d2(x#2)
-                    { set x#2 = 1; <error> }
+                    { x#2 = 1; <error> }
                 fn h@d3(xs#3)
                     { for x#4 in xs#3 { print@prelude(x#4) }; <error> }
                 fn i@d4(x#5)
@@ -429,11 +429,11 @@ fn a_block_must_end_with_an_expression() {
                 fn k@d6(x#7)
                     { <error>; <error> }
             main.trsh: lower error 29..38: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 59..68: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 90..101: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 143..150: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 192..196: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
-            main.trsh: lower error 231..236: `break` must be in a `for` or `while` loop
+            main.trsh: lower error 59..64: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 86..97: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 139..146: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 188..192: an `if` that gives its block's value must have an `else` block: it gives a value whichever way the condition goes
+            main.trsh: lower error 227..232: `break` must be in a `for` or `while` loop
         "]],
     );
 }
@@ -621,26 +621,26 @@ fn a_last_if_whose_blocks_give_no_value_is_one_error() {
         indoc! {"
             fn f(x)
                 if x
-                    set x = 1
+                    x = 1
                 elif x
                     if x
-                        set x = 3
+                        x = 3
                     else
-                        set x = 4
+                        x = 4
                 else
-                    set x = 2
+                    x = 2
             fn g(x)
                 if x
-                    set x = 1
+                    x = 1
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { if x#0 { set x#0 = 1 } elif x#0 { if x#0 { set x#0 = 3 } else { set x#0 = 4 } } else { set x#0 = 2 }; <error> }
+                    { if x#0 { x#0 = 1 } elif x#0 { if x#0 { x#0 = 3 } else { x#0 = 4 } } else { x#0 = 2 }; <error> }
                 fn g@d2(x#1)
-                    { if x#1 { set x#1 = 1 }; <error> }
+                    { if x#1 { x#1 = 1 }; <error> }
             main.trsh: lower error 29..33: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 212..216: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 196..200: a block in a `fn` must end with an expression: the value the block gives
         "]],
     );
 }
@@ -655,16 +655,16 @@ fn a_last_if_one_of_whose_blocks_gives_a_value() {
                 if x
                     1
                 elif x
-                    set x = 2
+                    x = 2
                 else
-                    set x = 3
+                    x = 3
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { (if x#0 then { 1 } else (if x#0 then { set x#0 = 2; <error> } else { set x#0 = 3; <error> })) }
-            main.trsh: lower error 75..84: a block in a `fn` must end with an expression: the value the block gives
-            main.trsh: lower error 110..119: a block in a `fn` must end with an expression: the value the block gives
+                    { (if x#0 then { 1 } else (if x#0 then { x#0 = 2; <error> } else { x#0 = 3; <error> })) }
+            main.trsh: lower error 75..80: a block in a `fn` must end with an expression: the value the block gives
+            main.trsh: lower error 106..111: a block in a `fn` must end with an expression: the value the block gives
         "]],
     );
 }

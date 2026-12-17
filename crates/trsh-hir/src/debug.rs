@@ -156,7 +156,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
     fn visit_fn_stmt(&mut self, cx: Cx<'hir>, id: FnStmtId) -> Flow {
         match &cx.body().fn_stmts[id] {
             FnStmt::Let { binding, value } => self.let_stmt(cx, *binding, *value),
-            FnStmt::Set { place, value } => self.set_stmt(cx, *place, *value),
+            FnStmt::Assign { place, value } => self.assign_stmt(cx, *place, *value),
             FnStmt::If {
                 branches,
                 else_block,
@@ -518,6 +518,15 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         value: ExprId,
     ) -> Flow {
         out!(self, "set ");
+        self.assign_stmt(cx, place, value)
+    }
+
+    fn assign_stmt(
+        &mut self,
+        cx: Cx<'hir>,
+        place: Result<PlaceId, ErrorEmitted>,
+        value: ExprId,
+    ) -> Flow {
         self.place_or_err(cx, place)?;
         out!(self, " = ");
         self.visit_expr(cx, value)

@@ -281,8 +281,8 @@ pub enum FnStmt {
         binding: Result<BindingId, ErrorEmitted>,
         value: ExprId,
     },
-    /// `set` of a variable the `fn` declares, or a field or index of one.
-    Set {
+    /// `place = value`: assigns to a variable the `fn` declares, or a field or index of one.
+    Assign {
         place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
     },

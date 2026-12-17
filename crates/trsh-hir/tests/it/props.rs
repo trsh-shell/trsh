@@ -39,7 +39,7 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
 fn fn_stmt_kinds(stmt: &FnStmt) -> &'static [NodeKind] {
     match stmt {
         FnStmt::Let { .. } => &[NodeKind::LetStmt],
-        FnStmt::Set { .. } => &[NodeKind::SetStmt],
+        FnStmt::Assign { .. } => &[NodeKind::AssignStmt],
         FnStmt::If { .. } | FnStmt::Expr(_) => &[NodeKind::ExprLine],
         FnStmt::For { .. } => &[NodeKind::FnForStmt],
         FnStmt::While { .. } => &[NodeKind::FnWhileStmt],

@@ -164,8 +164,8 @@ enum Line {
     Source,
     /// A `let`.
     Let,
-    /// The line its world is made of: in command world a command, in expression world a line
-    /// that gives a value, an expression or an `if` expression.
+    /// The line its world is made of: in command world a command, in expression world an
+    /// assignment or a line that gives a value, an expression or an `if` expression.
     Plain,
     /// Any other statement this keyword leads.
     Statement(StmtKeyword),
@@ -193,7 +193,7 @@ fn line_kind(p: &Parser) -> Line {
         Some(keyword) => keyword_line(keyword, p.world()),
         None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
         None => match unkeyworded(p) {
-            Unkeyworded::Command | Unkeyworded::Value => Line::Plain,
+            Unkeyworded::Command | Unkeyworded::Value | Unkeyworded::Assign => Line::Plain,
             Unkeyworded::Call | Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
         },
     }
@@ -265,8 +265,8 @@ fn not_in_fn(keyword: StmtKeyword) -> Option<ParseErrorKind> {
     match keyword {
         StmtKeyword::Return => Some(ParseErrorKind::ReturnInFn),
         StmtKeyword::Default => Some(ParseErrorKind::DefaultInFn),
+        StmtKeyword::Set => Some(ParseErrorKind::SetInFn),
         StmtKeyword::Let
-        | StmtKeyword::Set
         | StmtKeyword::For
         | StmtKeyword::While
         | StmtKeyword::Break
@@ -350,6 +350,7 @@ fn other_stmt(p: &mut Parser) -> Stmt {
         Unkeyworded::Command => command_stmt(p),
         Unkeyworded::Call => call_line(p),
         Unkeyworded::Value => value_line(p),
+        Unkeyworded::Assign => assign_stmt(p),
         Unkeyworded::Indent => unexpected_indent(p),
         Unkeyworded::Other => {
             let expected = match p.world() {
@@ -374,6 +375,8 @@ enum Unkeyworded {
     Call,
     /// In expression world, an expression.
     Value,
+    /// In expression world, a line with `=` outside its brackets: an assignment.
+    Assign,
     /// An indent that no block header opened.
     Indent,
     /// A token that starts no statement.
@@ -386,6 +389,11 @@ fn unkeyworded(p: &Parser) -> Unkeyworded {
         Unkeyworded::Command
     } else if world == World::Command && p.at(TokenKind::Ident) {
         Unkeyworded::Call
+    } else if world == World::Expression
+        && p.at_set(expr::EXPR_START)
+        && p.line_holds_outside_brackets(TokenKind::Eq)
+    {
+        Unkeyworded::Assign
     } else if world == World::Expression && p.at_set(expr::EXPR_START) {
         Unkeyworded::Value
     } else if p.at_block() {
@@ -409,10 +417,22 @@ fn let_line(p: &mut Parser) -> Stmt {
 fn set_stmt(p: &mut Parser) -> Stmt {
     let m = p.start();
     p.bump();
+    place_and_value(p);
+    simple_stmt_end(p, m, NodeKind::SetStmt)
+}
+
+/// `place = expr`, in expression world.
+fn assign_stmt(p: &mut Parser) -> Stmt {
+    let m = p.start();
+    place_and_value(p);
+    simple_stmt_end(p, m, NodeKind::AssignStmt)
+}
+
+/// The `place = expr` of an assignment, with `set` or without.
+fn place_and_value(p: &mut Parser) {
     expr::place(p, TokenSet::new(&[TokenKind::Eq]));
     p.expect(TokenKind::Eq, Expected::Eq);
     expr::expr(p);
-    simple_stmt_end(p, m, NodeKind::SetStmt)
 }
 
 /// `source path`

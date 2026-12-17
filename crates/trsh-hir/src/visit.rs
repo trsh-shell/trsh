@@ -399,7 +399,7 @@ impl<'hir> Visit<'hir> for FnStmt {
                 binding.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }
-            FnStmt::Set { place, value } => {
+            FnStmt::Assign { place, value } => {
                 place.visit_with(cx, v)?;
                 value.visit_with(cx, v)
             }

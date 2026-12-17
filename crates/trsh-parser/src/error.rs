@@ -37,6 +37,8 @@ pub enum ParseErrorKind {
     InvalidAssignTarget,
     /// A line in command world led by a call, as `f(x)`: a call must be part of an expression.
     CallStatement,
+    /// `set` in a `fn`, which assigns without it.
+    SetInFn,
     /// `return` in a `fn`, which gives the value of its block's last line.
     ReturnInFn,
     /// `default` in a `fn`, which has no subcommands.
@@ -204,6 +206,9 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::CallStatement => f.write_str(
                 "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
             ),
+            ParseErrorKind::SetInFn => {
+                f.write_str("a `fn` must assign without `set`, as in `x = 5`")
+            }
             ParseErrorKind::ReturnInFn => f.write_str(
                 "a `fn` must not `return`: it gives the value of its block's last line",
             ),

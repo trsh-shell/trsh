@@ -51,12 +51,12 @@ pub enum LowerErrorKind {
     },
     /// A signature or parameter list that binds a name twice, as `--dry-run` and `dry_run`.
     BoundTwice(Ustr),
-    /// `set` of something that isn't a variable.
+    /// An assignment, with `set` or in a `fn`, to something that isn't a variable.
     NotAVariable(Ustr),
-    /// `set` of a slice, or of a place inside one, as `set xs[1:3] = ys`.
-    SetSlice,
-    /// `set` in a `fn` of a variable declared outside it.
-    SetOutsideFn(Ustr),
+    /// An assignment to a slice, or to a place inside one, as `set xs[1:3] = ys`.
+    AssignToSlice,
+    /// An assignment in a `fn` to a variable declared outside it.
+    AssignOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
@@ -158,8 +158,8 @@ impl fmt::Display for LowerErrorKind {
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
-            Self::SetSlice => set_slice(),
-            Self::SetOutsideFn(name) => set_outside_fn(name),
+            Self::AssignToSlice => assign_to_slice(),
+            Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
@@ -248,16 +248,16 @@ fn bound_twice(name: Ustr) -> String {
 }
 
 fn not_a_variable(name: Ustr) -> String {
-    format!("`set` must change a variable, and `{name}` is not one")
+    format!("an assignment must change a variable, and `{name}` is not one")
 }
 
-fn set_slice() -> String {
-    "`set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`".to_owned()
+fn assign_to_slice() -> String {
+    "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`".to_owned()
 }
 
-fn set_outside_fn(name: Ustr) -> String {
+fn assign_outside_fn(name: Ustr) -> String {
     format!(
-        "a `fn` must not `set` `{name}`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`"
+        "a `fn` must not assign to `{name}`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`"
     )
 }
 

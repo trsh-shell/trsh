@@ -309,10 +309,10 @@ fn set_of_what_is_not_a_variable() {
                 set <error> = 1
                 set <error>.x[0] = 1
                 set <error>.x = 1
-            main.trsh: lower error 38..39: `set` must change a variable, and `f` is not one
-            main.trsh: lower error 52..55: `set` must change a variable, and `len` is not one
-            main.trsh: lower error 68..71: `set` must change a variable, and `len` is not one
-            main.trsh: lower error 89..93: `set` must change a variable, and `trim` is not one
+            main.trsh: lower error 38..39: an assignment must change a variable, and `f` is not one
+            main.trsh: lower error 52..55: an assignment must change a variable, and `len` is not one
+            main.trsh: lower error 68..71: an assignment must change a variable, and `len` is not one
+            main.trsh: lower error 89..93: an assignment must change a variable, and `trim` is not one
         "]],
     );
 }
@@ -332,15 +332,44 @@ fn set_of_a_settable_global() {
     );
 }
 
+/// An assignment in a `fn` must be to a variable declared before it: one that isn't gets the
+/// error for any undefined name, and a name that isn't a variable can't be assigned to.
 #[test]
-fn a_fn_must_not_set_an_outer_variable() {
+fn a_fn_must_assign_to_a_declared_variable() {
+    check(
+        indoc! {"
+            fn g()
+                1
+            fn f(xs)
+                y = 1
+                z.a = 2
+                g = 3
+                xs[1:2] = [4]
+                xs
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn g@d1()
+                    { 1 }
+                fn f@d2(xs#0)
+                    { <error> = 1; <error>.a = 2; <error> = 3; xs#0[1:2] = [4]; xs#0 }
+            main.trsh: lower error 51..52: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 65..66: `z` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 81..82: an assignment must change a variable, and `g` is not one
+            main.trsh: lower error 95..102: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_must_not_assign_to_an_outer_variable() {
     check(
         indoc! {"
             let count = 0
             let cfg = {a: 1}
             fn f()
-                set count = 1
-                set cfg.a = 2
+                count = 1
+                cfg.a = 2
                 count
         "},
         &expect![[r#"
@@ -348,43 +377,43 @@ fn a_fn_must_not_set_an_outer_variable() {
                 let count#0 = 0
                 let cfg#1 = {"a": 1}
                 fn f@d1()  [captures count#0]
-                    { set <error> = 1; set <error>.a = 2; count#0 }
-            main.trsh: lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
+                    { <error> = 1; <error>.a = 2; count#0 }
+            main.trsh: lower error 67..72: a `fn` must not assign to `count`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 17..22
-            main.trsh: lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
+            main.trsh: lower error 85..88: a `fn` must not assign to `cfg`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 35..38
         "#]],
     );
 }
 
 #[test]
-fn a_fn_may_set_its_own_variables_and_params() {
+fn a_fn_may_assign_to_its_own_variables_and_params() {
     check(
         indoc! {"
             fn f(p)
                 let x = 1
-                set x = 2
-                set p = 3
+                x = 2
+                p = 3
                 for i in [1]
-                    set i = 2
+                    i = 2
                 x
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(p#0)
-                    { let x#1 = 1; set x#1 = 2; set p#0 = 3; for i#2 in [1] { set i#2 = 2 }; x#1 }
+                    { let x#1 = 1; x#1 = 2; p#0 = 3; for i#2 in [1] { i#2 = 2 }; x#1 }
         "]],
     );
 }
 
 #[test]
-fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
+fn a_fn_inside_a_cmd_must_not_assign_to_the_cmds_variables() {
     check(
         indoc! {"
             cmd c
                 let n = 0
                 fn f()
-                    set n = 1
+                    n = 1
                     n
         "},
         &expect![[r"
@@ -392,8 +421,8 @@ fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
                 cmd c@d1
                     let n#0 = 0
                     fn f@d2()  [captures n#0]
-                        { set <error> = 1; n#0 }
-            main.trsh: lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
+                        { <error> = 1; n#0 }
+            main.trsh: lower error 64..65: a `fn` must not assign to `n`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 31..32
         "]],
     );
@@ -479,12 +508,12 @@ fn a_redefined_flag_s_uses_resolve_to_the_parent_s() {
 }
 
 #[test]
-fn a_fn_must_not_set_env() {
+fn a_fn_must_not_assign_to_env() {
     check(
         indoc! {"
             set env.A = 1
             fn f()
-                set env.B = 2
+                env.B = 2
                 env.D
             cmd c
                 set env.E = 3
@@ -493,10 +522,10 @@ fn a_fn_must_not_set_env() {
             cmd main@d0
                 set env@prelude.A = 1
                 fn f@d1()
-                    { set <error>.B = 2; env@prelude.D }
+                    { <error>.B = 2; env@prelude.D }
                 cmd c@d2
                     set env@prelude.E = 3
-            main.trsh: lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
+            main.trsh: lower error 46..49: a `fn` must not assign to `env`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
         "]],
     );
 }

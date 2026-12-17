@@ -118,7 +118,9 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.stmt(view(node)),
-            NodeKind::FnForStmt | NodeKind::FnWhileStmt => self.fn_stmt(view(node)),
+            NodeKind::FnForStmt | NodeKind::FnWhileStmt | NodeKind::AssignStmt => {
+                self.fn_stmt(view(node));
+            }
             NodeKind::ExprLine => self.expr_line(view(node)),
             NodeKind::ElifBlock => self.elif_block(view(node)),
             NodeKind::ElseBlock => self.else_block(view(node)),
@@ -787,7 +789,10 @@ impl<'t> Printer<'t> {
     fn fn_stmt(&mut self, stmt: ast::FnStmt<'t>) {
         match stmt {
             ast::FnStmt::Let(stmt) => self.stmt(ast::CmdStmt::Let(stmt)),
-            ast::FnStmt::Set(stmt) => self.stmt(ast::CmdStmt::Set(stmt)),
+            ast::FnStmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
+                p.required("place", stmt.place(), Self::place);
+                p.required("value", stmt.value(), Self::expr);
+            }),
             ast::FnStmt::For(stmt) => self.node(stmt, "FnForStmt", |p| {
                 p.required("name", stmt.name(), Self::name);
                 p.required("iterable", stmt.iterable(), Self::expr);
