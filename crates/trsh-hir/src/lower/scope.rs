@@ -7,8 +7,8 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use super::source::Export;
-use super::{Lowerer, SlotKind};
-use crate::error::{DefWhat, LowerErrorKind, NotAFn};
+use super::{CodeIn, Lowerer, SlotKind};
+use crate::error::{DefWhat, LowerErrorKind, NotAFn, NotFnCode, RunCmd};
 use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
@@ -221,7 +221,13 @@ impl Lowerer<'_> {
     /// can't hold, or a value defined below, or nothing.
     fn unresolved_value(&self, name: Ustr) -> Unresolved {
         if self.lookup_command(name).is_some() {
-            return Unresolved::new(LowerErrorKind::CmdInExpr(name));
+            let run = match self.code_in() {
+                CodeIn::NotFn(NotFnCode::CmdLines) => RunCmd::LineOrSubst,
+                CodeIn::Fn | CodeIn::NotFn(NotFnCode::ParamDefault | NotFnCode::Subst) => {
+                    RunCmd::Subst
+                }
+            };
+            return Unresolved::new(LowerErrorKind::CmdInExpr(name, run));
         }
         self.defined_below(Namespace::Value, name)
             .unwrap_or_else(|| undefined(name))

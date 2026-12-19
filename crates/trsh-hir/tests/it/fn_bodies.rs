@@ -139,8 +139,43 @@ fn a_command_in_a_fn() {
             cmd main@d0
                 fn f@d1(x#0)
                     { <error> }
-            main.trsh: error 34..36: expected the end of the line, found a name
-            main.trsh: lower error 29..33: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
+            main.trsh: error 29..36: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
+        "]],
+    );
+}
+
+#[test]
+fn a_cmd_in_a_fn_s_expression() {
+    check(
+        indoc! {"
+            fn f(x)
+                let y = echo
+                y
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { let y#1 = <error>; y#1 }
+            main.trsh: lower error 37..41: `echo` is a `cmd`, which runs as a command, not in an expression: capture its output with `$(echo …)`
+        "]],
+    );
+}
+
+#[test]
+fn a_cmd_in_a_default_or_a_substitution() {
+    check(
+        indoc! {"
+            fn f(x = echo)
+                x
+            echo $(echo ${echo})
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0 = <error>)
+                    { x#0 }
+                echo@prelude ${$(echo@prelude ${<error>})}
+            main.trsh: lower error 22..26: `echo` is a `cmd`, which runs as a command, not in an expression: capture its output with `$(echo …)`
+            main.trsh: lower error 56..60: `echo` is a `cmd`, which runs as a command, not in an expression: capture its output with `$(echo …)`
         "]],
     );
 }
@@ -156,9 +191,8 @@ fn a_command_before_the_value() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { <error>; x#0 }
-            main.trsh: error 33..47: expected the end of the line, found a name
-            main.trsh: lower error 29..32: `git` is not defined here: a name must be declared before it is used
+                    { x#0 }
+            main.trsh: error 29..47: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
         "]],
     );
 }
@@ -175,8 +209,7 @@ fn a_command_after_the_value() {
             cmd main@d0
                 fn f@d1(x#0)
                     { x#0; <error> }
-            main.trsh: error 44..46: expected the end of the line, found a name
-            main.trsh: lower error 39..43: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
+            main.trsh: error 39..46: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
         "]],
     );
 }
@@ -262,7 +295,7 @@ fn a_command_in_a_block_under_a_one_line_fn_is_part_of_its_error() {
                 fn f@d1(x#0)
                     x#0
             main.trsh: error 25..33: unexpected indent: only a block header like `if` or `for` opens a block
-            main.trsh: error 38..40: expected the end of the line, found a name
+            main.trsh: error 33..40: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
         "]],
     );
 }
@@ -655,9 +688,8 @@ fn a_command_in_a_fn_s_loop() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(xs#0)
-                    { for x#1 in xs#0 { <error> }; xs#0 }
-            main.trsh: error 59..61: expected the end of the line, found a `$` variable
-            main.trsh: lower error 54..58: `echo` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$(echo …)`
+                    { for x#1 in xs#0 { }; xs#0 }
+            main.trsh: error 54..61: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
         "]],
     );
 }

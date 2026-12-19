@@ -37,7 +37,7 @@ pub enum LowerErrorKind {
     /// A call of a name that is a variable or a global, not a `fn`.
     NotAFn(Ustr, NotAFn),
     /// A `cmd`'s name in an expression, as a value or called: a `cmd` runs as a command.
-    CmdInExpr(Ustr),
+    CmdInExpr(Ustr, RunCmd),
     /// A call of something other than a name, as `xs[0](1)`.
     CalleeNotAName,
     /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
@@ -125,6 +125,15 @@ pub enum NotFnCode {
     Subst,
 }
 
+/// Where a `cmd` named in an expression can run instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunCmd {
+    /// On a line of its own, or in `$(…)`: the expression is in a `cmd`'s lines.
+    LineOrSubst,
+    /// Only in `$(…)`: the expression is in a `fn`'s code, a parameter's default, or `$(…)`.
+    Subst,
+}
+
 /// What a name called is, if it is not a `fn`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NotAFn {
@@ -167,7 +176,7 @@ impl fmt::Display for LowerErrorKind {
             Self::IfWithoutElse => if_without_else(),
             Self::FnNotCalled(name) => fn_not_called(name),
             Self::NotAFn(name, what) => not_a_fn(name, what),
-            Self::CmdInExpr(name) => cmd_in_expr(name),
+            Self::CmdInExpr(name, run) => cmd_in_expr(name, run),
             Self::CalleeNotAName => callee_not_a_name(),
             Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
@@ -228,9 +237,13 @@ fn not_a_fn(name: Ustr, what: NotAFn) -> String {
     format!("`{name}` is {what}, not a `fn`: only a `fn` can be called")
 }
 
-fn cmd_in_expr(name: Ustr) -> String {
+fn cmd_in_expr(name: Ustr, run: RunCmd) -> String {
+    let advice = match run {
+        RunCmd::LineOrSubst => "run it on a line of its own, or capture its output with",
+        RunCmd::Subst => "capture its output with",
+    };
     format!(
-        "`{name}` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$({name} …)`"
+        "`{name}` is a `cmd`, which runs as a command, not in an expression: {advice} `$({name} …)`"
     )
 }
 

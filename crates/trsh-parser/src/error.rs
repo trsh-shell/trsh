@@ -37,6 +37,9 @@ pub enum ParseErrorKind {
     CallStatement,
     /// `set` in a `fn`, which assigns without it.
     SetInFn,
+    /// A line in a `fn` that is a command, as `echo hi`: a name, then more that doesn't go on
+    /// with an expression.
+    CommandInFn,
     /// `default` in a `fn`, which has no subcommands.
     DefaultInFn,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
@@ -198,6 +201,9 @@ impl fmt::Display for ParseErrorKind {
             }
             ParseErrorKind::CallStatement => f.write_str(
                 "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
+            ),
+            ParseErrorKind::CommandInFn => f.write_str(
+                "a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`",
             ),
             ParseErrorKind::SetInFn => {
                 f.write_str("a `fn` must assign without `set`, as in `x = 5`")

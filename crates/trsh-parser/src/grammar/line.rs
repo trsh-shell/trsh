@@ -4,7 +4,7 @@ use super::{
     Body, Outcome, ParsedLine, block, block_after_header, def, expr, invocation, line_end, name,
     simple_line_end,
 };
-use crate::parser::{Parser, Progress};
+use crate::parser::{Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
@@ -481,7 +481,12 @@ fn call_line(p: &mut Parser) -> ParsedLine {
 /// lowering's to check, as for `set`.
 fn value_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
+    let start = p.position();
+    let at_name = p.at(TokenKind::Ident);
     expr::expr_before(p, ASSIGN);
+    if at_name && p.position() == start + 1 && goes_on_as_a_command(p) {
+        return command_in_fn(p, m, start);
+    }
     let kind = if p.eat(TokenKind::Eq) {
         expr::expr(p);
         NodeKind::AssignStmt
@@ -489,6 +494,26 @@ fn value_line(p: &mut Parser) -> ParsedLine {
         NodeKind::ExprLine
     };
     simple_line_end(p, m, kind)
+}
+
+/// Whether the line goes on after an expression that is a name alone, other than with `=`, as
+/// in `echo hi`: a command, written in a `fn`. An invalid token is reported already, and is
+/// left to the end of the line.
+fn goes_on_as_a_command(p: &Parser) -> bool {
+    !p.at_line_end() && !p.at(TokenKind::Eq) && !p.at(TokenKind::Error)
+}
+
+/// A line in expression world that is a command, as `echo hi`, from `start`, its name, which
+/// `m` holds: the line is an `Error` node, reported over it all.
+fn command_in_fn(p: &mut Parser, m: Marker, start: SignificantIdx) -> ParsedLine {
+    p.skip_rest_of_line();
+    let range = p.range_since(start);
+    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CommandInFn));
+    line_end(p);
+    ParsedLine {
+        marker: m.complete_error(p, error),
+        outcome: Outcome::LineError(error),
+    }
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an

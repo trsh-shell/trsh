@@ -407,15 +407,14 @@ fn a_command_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  ExprLine
+                  Error -> parse error 0
                     NameRef
                       Ident "echo"
                     Whitespace " "
-                    Error -> parse error 0
-                      Var "$x"
+                    Var "$x"
                     Newline "\n"
                   Dedent ""
-            error 17..19: expected the end of the line, found a `$` variable
+            error 12..19: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`
         "#]],
     );
 }
@@ -1067,7 +1066,7 @@ fn an_orphan_clause_in_a_fn() {
 fn a_command_in_a_loop_in_a_fn() {
     expect![[r#"
         [
-            "error 38..40: expected the end of the line, found a `$` variable",
+            "error 33..40: a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`",
         ]
     "#]]
     .assert_debug_eq(&file_diagnostics(indoc! {"
