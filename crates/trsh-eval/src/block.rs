@@ -1,0 +1,261 @@
+//! What blocks of both worlds share: where running goes after a line, `if` and loops, and
+//! `let` and assignment.
+
+use std::ops::ControlFlow;
+use std::pin::Pin;
+
+use trsh_diag::ErrorEmitted;
+use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot, StmtBlock};
+
+use crate::access::{self, AccessPart, Key, ProjectionPart};
+use crate::error::{RuntimeError, Span};
+use crate::iter;
+use crate::op::OpError;
+use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::unwind::Unwind;
+use crate::value::Value;
+
+/// The future of running a block whose way out of its body is `Exit`, boxed so that blocks
+/// can nest.
+pub(crate) type BlockFuture<'a, Exit> =
+    Pin<Box<dyn Future<Output = Result<Flow<Exit>, Unwind>> + 'a>>;
+
+/// Where running goes after a command, a statement or a block, in a body that `Exit` leaves.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Flow<Exit> {
+    /// On to the next line.
+    Next,
+    /// Out of the lines around, up to the innermost loop, which the jump leaves or restarts.
+    Jump(Jump),
+    /// Out of the lines and loops around, to the end of the body, with what leaves it.
+    Exit(Exit),
+}
+
+/// A block of either world, that runs as a branch of an `if` or a loop's body.
+pub(crate) trait RunBlock<'hir> {
+    /// What leaves the body the block is in through its lines' flow: a `cmd`'s `return` value
+    /// in command world. In a `fn`, nothing does: a `return` there is an expression, which
+    /// unwinds as an [`Unwind::Return`] up to the call of the `fn`.
+    type Exit;
+
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a, Self::Exit>;
+}
+
+impl<'hir> RunBlock<'hir> for Block {
+    type Exit = Value;
+
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a, Value> {
+        interp.exec_block(cx, self, io)
+    }
+}
+
+impl<'hir> RunBlock<'hir> for StmtBlock {
+    type Exit = !;
+
+    fn run<'a>(
+        &'hir self,
+        interp: &'a Interp<'hir>,
+        cx: BodyCx<'a, 'hir>,
+        io: &'a mut Io<'_>,
+    ) -> BlockFuture<'a, !> {
+        Box::pin(interp.exec_stmts(cx, &self.stmts, io))
+    }
+}
+
+impl<'hir> Interp<'hir> {
+    /// Runs the block of the first branch whose condition holds, else the `else` block.
+    pub(crate) async fn exec_if<B: RunBlock<'hir>>(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        branches: &'hir [Branch<B>],
+        else_block: Option<&'hir Result<B, ErrorEmitted>>,
+        io: &mut Io<'_>,
+    ) -> Result<Flow<B::Exit>, Unwind> {
+        for Branch { condition, block } in branches {
+            if self.eval_condition(cx, *condition, io).await? {
+                return valid(block.as_ref()).run(self, cx, io).await;
+            }
+        }
+        match else_block {
+            Some(block) => valid(block.as_ref()).run(self, cx, io).await,
+            None => Ok(Flow::Next),
+        }
+    }
+
+    /// Runs `block` once for each value `iterable` holds, with `binding` declared as it.
+    pub(crate) async fn exec_for<B: RunBlock<'hir>>(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        binding: BindingId,
+        iterable: ExprId,
+        block: &'hir B,
+        io: &mut Io<'_>,
+    ) -> Result<Flow<B::Exit>, Unwind> {
+        let value = self.eval_expr(cx, iterable, io).await?;
+        let items = iter::for_iter(&value)
+            .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
+        for item in items {
+            self.declare(cx, binding, item);
+            if let ControlFlow::Break(flow) = after_pass(block.run(self, cx, io).await?) {
+                return Ok(flow);
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    /// Runs `block` while `condition` holds.
+    pub(crate) async fn exec_while<B: RunBlock<'hir>>(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        condition: ExprId,
+        block: &'hir B,
+        io: &mut Io<'_>,
+    ) -> Result<Flow<B::Exit>, Unwind> {
+        while self.eval_condition(cx, condition, io).await? {
+            if let ControlFlow::Break(flow) = after_pass(block.run(self, cx, io).await?) {
+                return Ok(flow);
+            }
+        }
+        Ok(Flow::Next)
+    }
+
+    pub(crate) async fn exec_let(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        binding: BindingId,
+        value: ExprId,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
+        let value = self.eval_expr(cx, value, io).await?;
+        self.declare(cx, binding, value);
+        Ok(())
+    }
+
+    /// Declares `binding`, a variable of the definition `cx` runs, as `value`.
+    pub(crate) fn declare(&self, cx: BodyCx<'_, 'hir>, binding: BindingId, value: Value) {
+        assert_eq!(
+            self.binding(cx.file, binding).def,
+            cx.frame.def(),
+            "a variable is declared in the definition it is in"
+        );
+        cx.frame.declare(binding, value);
+    }
+
+    /// Sets `place` to `value`. It evaluates `value` first, then the place's indexes from its
+    /// variable outward, and changes the variable only if all of that succeeds.
+    pub(crate) async fn exec_set(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        place: PlaceId,
+        value: ExprId,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
+        let value = self.eval_expr(cx, value, io).await?;
+        let (root, path) = self.eval_place(cx, place, io).await?;
+        match root {
+            PlaceRoot::Local(binding) => Ok(self
+                .frame_of(cx, binding)
+                .update(binding, |target| access::set(target, &path, value))
+                .map_err(set_error)?),
+            PlaceRoot::Global(_) => todo!("`set` of a prelude global"),
+            PlaceRoot::Err(error) => no_error(error),
+        }
+    }
+
+    /// The variable `place` changes, and the projections from it out to `place`, with each index
+    /// evaluated, from the variable outward.
+    async fn eval_place(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        place: PlaceId,
+        io: &mut Io<'_>,
+    ) -> Result<(PlaceRoot, Vec<Projection>), Unwind> {
+        let mut outward = Vec::new();
+        let mut current = place;
+        let root = loop {
+            match cx.body.places[current] {
+                Place::Root(root) => break root,
+                Place::Field { base, .. } | Place::Index { base, .. } => {
+                    outward.push(current);
+                    current = base;
+                }
+                Place::Slice { error, .. } | Place::Invalid { error, .. } => no_error(error),
+            }
+        };
+        outward.reverse();
+        let mut path = Vec::with_capacity(outward.len());
+        for place in outward {
+            path.push(self.eval_projection(cx, place, io).await?);
+        }
+        Ok((root, path))
+    }
+
+    /// The projection to `place`, a field or an index, from its base.
+    async fn eval_projection(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        place: PlaceId,
+        io: &mut Io<'_>,
+    ) -> Result<Projection, Unwind> {
+        match cx.body.places[place] {
+            Place::Field { base, field } => Ok(Projection {
+                key: Key::Field(*valid(field.as_ref())),
+                base: cx.place_span(base),
+                key_span: cx.place_span(place),
+            }),
+            Place::Index { base, index } => Ok(Projection {
+                key: Key::Index(self.eval_expr(cx, index, io).await?),
+                base: cx.place_span(base),
+                key_span: cx.expr_span(index),
+            }),
+            Place::Root(_) | Place::Slice { .. } | Place::Invalid { .. } => {
+                panic!("a projection of a place is a field or an index")
+            }
+        }
+    }
+}
+
+/// What a loop does after its block ran a pass with `flow`: go on with the next pass, or stop
+/// with the flow of the whole loop command.
+fn after_pass<Exit>(flow: Flow<Exit>) -> ControlFlow<Flow<Exit>> {
+    match flow {
+        Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),
+        Flow::Jump(Jump::Break) => ControlFlow::Break(Flow::Next),
+        flow @ Flow::Exit(_) => ControlFlow::Break(flow),
+    }
+}
+
+/// A projection of a place being set, from its base outward, and where its parts are.
+struct Projection {
+    key: Key,
+    /// The base the projection is from.
+    base: Span,
+    /// The index, or for a field, the whole field place, as reading a field points at.
+    key_span: Span,
+}
+
+impl AsRef<Key> for Projection {
+    fn as_ref(&self) -> &Key {
+        &self.key
+    }
+}
+
+/// `error` of a projection of a `set`, at the part to blame.
+fn set_error(OpError { kind, blame }: OpError<ProjectionPart<'_, Projection>>) -> RuntimeError {
+    let ProjectionPart { projection, part } = blame;
+    let span = match part {
+        AccessPart::Base => projection.base.clone(),
+        AccessPart::Key => projection.key_span.clone(),
+    };
+    RuntimeError::new(kind, span)
+}
