@@ -427,9 +427,26 @@ fn set_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr_before(p, ASSIGN);
-    p.expect(TokenKind::Eq, Expected::Eq);
+    assign_eq(p);
     expr::expr(p);
     simple_line_end(p, m, NodeKind::SetCommand)
+}
+
+/// The `=` after an assignment's target. If the target ended in an error here, as `a.` with
+/// no field name, the rest of it up to the `=` is skipped as part of that error.
+fn assign_eq(p: &mut Parser) {
+    if p.eat(TokenKind::Eq) {
+        return;
+    }
+    match p.marked() {
+        None => {
+            p.error_missing(Expected::Eq);
+        }
+        Some(_) => {
+            p.recover(Expected::Eq, ASSIGN);
+            p.eat(TokenKind::Eq);
+        }
+    }
 }
 
 /// What ends an assignment's target, with `set` or without: its `=`.

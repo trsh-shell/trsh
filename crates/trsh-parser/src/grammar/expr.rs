@@ -259,8 +259,12 @@ fn operators(
                 p.skip_too_deep_to_wrap(lhs);
                 break;
             }
-            lhs = postfix(p, lhs);
-            continue;
+            let Stepped { marker, end } = postfix(p, lhs);
+            lhs = marker;
+            match end {
+                StepEnd::Open => continue,
+                StepEnd::Missing => break,
+            }
         }
         if p.at_set(RESERVED) {
             reserved(p);
@@ -337,28 +341,57 @@ fn binary(
 const POSTFIX_START: TokenSet =
     TokenSet::new(&[TokenKind::Dot, TokenKind::LBracket, TokenKind::LParen]);
 
+/// A postfix step's node, and whether the operand can go on after it.
+struct Stepped {
+    marker: CompletedMarker,
+    end: StepEnd,
+}
+
+/// How a postfix step ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StepEnd {
+    /// With its last piece: more operators may follow.
+    Open,
+    /// With a `Missing` piece, as a `.` with no field name after it: the operand ends there,
+    /// and the rest of it is skipped by the recovery after it, as part of that error.
+    Missing,
+}
+
 /// `.name`, `[index]`, `[start:end]` or `(args)` after `lhs`. The caller checks
 /// [`POSTFIX_START`].
-fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
+fn postfix(p: &mut Parser, lhs: CompletedMarker) -> Stepped {
     if p.at(TokenKind::Dot) {
         field(p, lhs)
     } else if p.at(TokenKind::LBracket) {
-        subscript(p, lhs)
+        Stepped {
+            marker: subscript(p, lhs),
+            end: StepEnd::Open,
+        }
     } else {
-        call(p, lhs)
+        Stepped {
+            marker: call(p, lhs),
+            end: StepEnd::Open,
+        }
     }
 }
 
 /// `.name` after `lhs`, a `FieldExpr`.
-fn field(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
+fn field(p: &mut Parser, lhs: CompletedMarker) -> Stepped {
     let m = wrap_operand(p, lhs);
     p.bump();
-    if p.at_set(WRONG_FIELD_NAME) {
+    let end = if p.at_set(WRONG_FIELD_NAME) {
         p.wrong_piece(Expected::FieldName);
+        StepEnd::Open
+    } else if p.eat(TokenKind::Ident) {
+        StepEnd::Open
     } else {
-        p.expect_piece(TokenKind::Ident, Expected::FieldName);
+        p.missing_piece(Expected::FieldName);
+        StepEnd::Missing
+    };
+    Stepped {
+        marker: m.complete(p, NodeKind::FieldExpr),
+        end,
     }
-    m.complete(p, NodeKind::FieldExpr)
 }
 
 /// What can't be a field name but stands for one after a `.`: a number, as in `a.0`, written

@@ -281,6 +281,24 @@ fn error_nodes_in_places() {
     );
 }
 
+/// The rest of a target missing a field name is part of that error: lowering reports nothing
+/// more.
+#[test]
+fn junk_after_a_missing_field_name_is_one_error() {
+    check(
+        indoc! {"
+            let a = {b: 1}
+            set a. == x
+        "},
+        &expect![[r#"
+            cmd main@d0
+                let a#0 = {"b": 1}
+                set a#0.<error> = <error>
+            main.trsh: error 38..43: expected a field name, found `==`
+        "#]],
+    );
+}
+
 #[test]
 fn set_must_not_change_a_slice() {
     check(
