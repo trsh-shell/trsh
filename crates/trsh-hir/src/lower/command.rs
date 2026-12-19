@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxNode, SyntaxToken, TokenKind};
+use trsh_syntax::{ErrorCause, SyntaxNode, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::def::def_ids;
@@ -389,8 +389,9 @@ impl<'t> Lowerer<'_> {
     fn lower_invalid_place(&mut self, target: ast::Expr<'t>) -> PlaceId {
         let expr = self.lower_expr(target);
         let node = target.syntax();
-        let error = match node.first_error() {
-            Some(cause) => cause.emitted(),
+        let reported = self.body().exprs[expr].own_error();
+        let error = match reported.or_else(|| node.first_error().map(ErrorCause::emitted)) {
+            Some(error) => error,
             None => self.report(
                 LowerErrorKind::NotAPlace(node.text().into()),
                 node.range(),

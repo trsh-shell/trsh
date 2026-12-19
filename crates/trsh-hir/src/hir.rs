@@ -585,6 +585,46 @@ pub enum Expr {
     },
 }
 
+impl Expr {
+    /// The error this expression itself stands for, if it does: one reported where it is,
+    /// not in an operand.
+    pub fn own_error(&self) -> Option<ErrorEmitted> {
+        match self {
+            Expr::Err(error)
+            | Expr::Subst(Err(error))
+            | Expr::Field {
+                field: Err(error), ..
+            }
+            | Expr::Call {
+                callee: Err(error), ..
+            }
+            | Expr::Return {
+                allowed: Err(error),
+                ..
+            } => Some(*error),
+            Expr::Literal(_)
+            | Expr::Name(_)
+            | Expr::String(_)
+            | Expr::Subst(Ok(_))
+            | Expr::List(_)
+            | Expr::ListComp { .. }
+            | Expr::Map(_)
+            | Expr::If { .. }
+            | Expr::Block { .. }
+            | Expr::Prefix { .. }
+            | Expr::Binary { .. }
+            | Expr::Fallback { .. }
+            | Expr::Field { field: Ok(_), .. }
+            | Expr::Index { .. }
+            | Expr::Slice { .. }
+            | Expr::Call { callee: Ok(_), .. }
+            | Expr::Return {
+                allowed: Ok(()), ..
+            } => None,
+        }
+    }
+}
+
 /// A binary operator other than `||`, grouped by what it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BinaryOp {

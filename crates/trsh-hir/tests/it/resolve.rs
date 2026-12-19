@@ -396,7 +396,6 @@ fn an_assignment_must_change_a_variable_a_field_or_an_index() {
             main.trsh: lower error 85..90: an assignment must change a variable, a field or an index, not `x + 1`
             main.trsh: lower error 103..109: an assignment must change a variable, a field or an index, not `len(x)`
             main.trsh: lower error 122..127: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            main.trsh: lower error 122..129: an assignment must change a variable, a field or an index, not `x.a.b()`
             main.trsh: lower error 142..145: an assignment must change a variable, a field or an index, not `(x)`
             main.trsh: lower error 158..161: an assignment must change a variable, a field or an index, not `[x]`
             main.trsh: lower error 174..176: an assignment must change a variable, a field or an index, not `-x`

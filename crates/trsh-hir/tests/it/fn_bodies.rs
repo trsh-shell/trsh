@@ -610,6 +610,25 @@ fn a_return_in_a_cmds_expression_is_an_error() {
     );
 }
 
+/// A `return` as an assignment's target is its one error: the target is not reported again
+/// as something that can't be assigned.
+#[test]
+fn a_return_as_a_target_is_one_error() {
+    check(
+        indoc! {"
+            set return = 2
+            set (return 1) = 2
+        "},
+        &expect![[r"
+            cmd main@d0
+                set <error>(return) = 2
+                set <error>(return 1) = 2
+            main.trsh: lower error 17..23: a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 37..43: a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own
+        "]],
+    );
+}
+
 #[test]
 fn a_return_in_a_parameter_default_is_an_error() {
     check(

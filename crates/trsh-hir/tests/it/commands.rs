@@ -276,7 +276,6 @@ fn error_nodes_in_places() {
             main.trsh: error 66..66: expected an expression, found `]`
             main.trsh: lower error 31..32: `a` is a variable, not a `fn`: only a `fn` can be called
             main.trsh:   related 17..18
-            main.trsh: lower error 31..34: an assignment must change a variable, a field or an index, not `a()`
         "]],
     );
 }
