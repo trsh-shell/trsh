@@ -120,6 +120,7 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
         Expr::Slice { .. } => vec![node(NodeKind::SliceExpr)],
         Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
+        Expr::Return { .. } => vec![node(NodeKind::ReturnExpr)],
     }
 }
 

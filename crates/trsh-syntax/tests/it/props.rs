@@ -443,6 +443,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::SliceExpr => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
         NodeKind::CompFor => &[T::ForKw, T::InKw],
         NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
+        NodeKind::ReturnExpr => &[T::ReturnKw],
         NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
         NodeKind::MapEntry => &[T::Colon],
         NodeKind::FieldExpr => &[T::Dot],
@@ -595,6 +596,11 @@ fn every_doc_example() {
 /// misplaced redirect.
 const SHAPES: &[&str] = &[
     "",
+    r"fn f(x)
+    let y = x || return
+    let z = x || return x
+    return try
+",
     r"source ./lib.trsh
 source
 ",

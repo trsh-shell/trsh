@@ -72,6 +72,7 @@ impl<'hir> Interp<'hir> {
                 self.eval_call(cx, expr, *valid(callee.as_ref()), args, io)
                     .await
             }
+            Expr::Return { .. } => todo!("a `return` expression"),
         }
     }
 

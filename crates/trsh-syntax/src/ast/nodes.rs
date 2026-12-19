@@ -138,6 +138,13 @@ ast! {
     /// `break`: leaves the innermost loop, a `for` or `while`.
     struct BreakCommand {}
 
+    /// `return`, or `return value`, in an expression: leaves the `fn` it is in with the value,
+    /// or `null`.
+    struct ReturnExpr {
+        /// The value, if an expression starts after `return`.
+        value: Option<Required<Expr>>,
+    }
+
     /// `continue`: goes on with the innermost loop's next pass.
     struct ContinueCommand {}
 
@@ -508,6 +515,8 @@ ast! {
         Index(IndexExpr),
         Slice(SliceExpr),
         Call(CallExpr),
+        /// `return`, or `return value`: leaves the `fn` it is in.
+        Return(ReturnExpr),
     }
 
     /// A number, `true`, `false` or `null`.

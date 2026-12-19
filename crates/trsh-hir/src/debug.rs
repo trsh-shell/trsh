@@ -208,6 +208,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Expr::Index { base, index } => self.index(cx, *base, *index),
             Expr::Slice { base, start, end } => self.slice(cx, *base, *start, *end),
             Expr::Call { callee, args } => self.call(cx, *callee, args),
+            Expr::Return { value, allowed } => self.return_expr(cx, *value, *allowed),
         }
     }
 
@@ -945,6 +946,24 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             self.visit_expr(cx, end)?;
         }
         self.write(format_args!("]"))
+    }
+
+    /// `(return value)` or `(return)`, after the error of one outside a `fn`'s code.
+    fn return_expr(
+        &mut self,
+        cx: Cx<'hir>,
+        value: Option<ExprId>,
+        allowed: Result<(), ErrorEmitted>,
+    ) -> Flow {
+        if let Err(error) = allowed {
+            self.visit_error(cx, error)?;
+        }
+        out!(self, "(return");
+        if let Some(value) = value {
+            out!(self, " ");
+            self.visit_expr(cx, value)?;
+        }
+        self.write(format_args!(")"))
     }
 
     fn call(

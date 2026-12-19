@@ -204,14 +204,13 @@ fn keyword_line_kind(keyword: LineKeyword, world: World) -> Line {
         LineKeyword::Cmd | LineKeyword::Fn | LineKeyword::Extern => Line::Definition,
         LineKeyword::Source => Line::Source,
         LineKeyword::Let => Line::Let,
-        LineKeyword::If => match world {
+        LineKeyword::If | LineKeyword::Return => match world {
             World::Command => Line::Keyword(keyword),
             World::Expression => Line::Plain,
         },
         LineKeyword::Set
         | LineKeyword::For
         | LineKeyword::While
-        | LineKeyword::Return
         | LineKeyword::Break
         | LineKeyword::Continue
         | LineKeyword::Default => Line::Keyword(keyword),
@@ -263,10 +262,10 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
 /// Why a `fn` doesn't allow a command `keyword` leads, which isn't a definition, if it doesn't.
 fn not_in_fn(keyword: LineKeyword) -> Option<ParseErrorKind> {
     match keyword {
-        LineKeyword::Return => Some(ParseErrorKind::ReturnInFn),
         LineKeyword::Default => Some(ParseErrorKind::DefaultInFn),
         LineKeyword::Set => Some(ParseErrorKind::SetInFn),
         LineKeyword::Let
+        | LineKeyword::Return
         | LineKeyword::For
         | LineKeyword::While
         | LineKeyword::Break
@@ -330,7 +329,10 @@ fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
         LineKeyword::While => while_line(p),
         LineKeyword::Cmd => def::cmd_def(p),
         LineKeyword::Fn => def::fn_def(p),
-        LineKeyword::Return => return_command(p),
+        LineKeyword::Return => match p.world() {
+            World::Command => return_command(p),
+            World::Expression => value_line(p),
+        },
         LineKeyword::Break => {
             keyword_alone(p, by_world(p, NodeKind::BreakCommand, NodeKind::BreakStmt))
         }

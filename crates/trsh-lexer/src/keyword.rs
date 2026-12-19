@@ -89,6 +89,7 @@ keywords! {
         True = "true" => TrueKw,
         False = "false" => FalseKw,
         Null = "null" => NullKw,
+        Return = "return" => ReturnKw,
     }
 }
 

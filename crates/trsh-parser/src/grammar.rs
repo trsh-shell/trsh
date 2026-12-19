@@ -46,6 +46,7 @@
 //!                                                  (an `else if` chain is parsed in a loop)
 //! then_branch  = 'then' expr
 //! else_branch  = 'else' expr
+//! return_expr  = 'return' expr?                   (the value if an expression starts there)
 //! map_entry    = map_key ':' expr
 //! subscript    = expr | expr? ':' slice_end?           (an `IndexExpr` or a `SliceExpr`)
 //! slice_end    = expr                               (in a `SliceEnd`)
@@ -159,7 +160,7 @@
 //!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
 //! definitions and `source` lines, a `cmd`'s block holds definitions and commands, a block
-//! expression the statements a `fn` allows (not `return` or `default`) and expressions, and
+//! expression the statements a `fn` allows (not `set` or `default`) and expressions, and
 //! any other block commands. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;

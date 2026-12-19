@@ -170,7 +170,8 @@ impl<'t> Printer<'t> {
             | NodeKind::CallExpr
             | NodeKind::IfExpr
             | NodeKind::BlockExpr
-            | NodeKind::IfBlockExpr => self.expr(view(node)),
+            | NodeKind::IfBlockExpr
+            | NodeKind::ReturnExpr => self.expr(view(node)),
             NodeKind::CompFor | NodeKind::CompIf => self.comp_clause(view(node)),
             NodeKind::MapEntry => self.map_entry(view(node)),
             NodeKind::MapKey => self.map_key(view(node)),
@@ -678,6 +679,9 @@ impl<'t> Printer<'t> {
             ast::Expr::Index(expr) => self.index_expr(expr),
             ast::Expr::Slice(expr) => self.slice_expr(expr),
             ast::Expr::Call(expr) => self.call_expr(expr),
+            ast::Expr::Return(expr) => self.inline(expr, "ReturnExpr", |p| {
+                p.optional_required("value", expr.value(), Self::expr);
+            }),
         }
     }
 

@@ -11,7 +11,7 @@ use ustr::{Ustr, ustr};
 
 use super::command::name_text;
 use super::scope::Scope;
-use super::{DefSlot, Lowerer, SlotKind, TopLevel};
+use super::{DefSlot, Lowerer, Returns, SlotKind, TopLevel};
 use crate::error::{DefPlace, DefWhat, LowerErrorKind};
 use crate::hir::{
     Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName, SigParam,
@@ -214,7 +214,9 @@ impl<'t> Lowerer<'_> {
     fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> DefId {
         self.lower_def(def.syntax(), local, |l| DefKind::Fn {
             params: l.lower_fn_params(def.params()),
-            code: FnCode::Expr(l.lower_required_expr(def.body())),
+            code: FnCode::Expr(
+                l.with_returns(Returns::LeaveFn, |l| l.lower_required_expr(def.body())),
+            ),
         })
     }
 

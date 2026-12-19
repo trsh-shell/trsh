@@ -577,6 +577,12 @@ pub enum Expr {
         callee: Result<DefId, ErrorEmitted>,
         args: Box<[CallArg]>,
     },
+    /// `return value`, or a bare `return`, whose value is `null`: leaves the `fn` whose code
+    /// it is in. `allowed` is the error of one anywhere else, which still has its value.
+    Return {
+        value: Option<ExprId>,
+        allowed: Result<(), ErrorEmitted>,
+    },
 }
 
 /// A binary operator other than `||`, grouped by what it does.

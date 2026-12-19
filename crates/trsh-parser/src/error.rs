@@ -37,8 +37,6 @@ pub enum ParseErrorKind {
     CallStatement,
     /// `set` in a `fn`, which assigns without it.
     SetInFn,
-    /// `return` in a `fn`, which gives the value of its block's last line.
-    ReturnInFn,
     /// `default` in a `fn`, which has no subcommands.
     DefaultInFn,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
@@ -204,9 +202,6 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::SetInFn => {
                 f.write_str("a `fn` must assign without `set`, as in `x = 5`")
             }
-            ParseErrorKind::ReturnInFn => f.write_str(
-                "a `fn` must not `return`: it gives the value of its block's last line",
-            ),
             ParseErrorKind::DefaultInFn => f.write_str(
                 "a `fn` must not have a `default` block: only a `cmd` runs one, when no subcommand is given",
             ),

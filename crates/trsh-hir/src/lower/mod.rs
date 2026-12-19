@@ -220,6 +220,18 @@ struct OpenBody {
     map: BodySourceMap,
     /// The ranges of the `for` and `while` loops being lowered, the innermost last.
     loops: Vec<Range<u32>>,
+    /// Whether a `return` expression being lowered may leave the body.
+    returns: Returns,
+}
+
+/// Whether a `return` expression may be where lowering is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Returns {
+    /// Anywhere but a `fn`'s code: in command world, a parameter's default, or `$(…)`.
+    #[default]
+    Rejected,
+    /// In a `fn`'s code, which it leaves.
+    LeaveFn,
 }
 
 impl<'t, 'p> Lowerer<'p> {
@@ -344,6 +356,18 @@ impl<'t, 'p> Lowerer<'p> {
         self.body().loops.push(range.clone());
         let result = f(self);
         assert_eq!(self.body().loops.pop(), Some(range), "inner loops are left");
+        result
+    }
+
+    /// Runs `f` with `returns` saying where a `return` expression may be.
+    fn with_returns<R>(&mut self, returns: Returns, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.body().returns, returns);
+        let result = f(self);
+        let inner = std::mem::replace(&mut self.body().returns, outer);
+        assert_eq!(
+            inner, returns,
+            "`returns` is restored by the helper that set it"
+        );
         result
     }
 

@@ -363,7 +363,8 @@ impl<'t> Lowerer<'_> {
             | ast::Expr::Prefix(_)
             | ast::Expr::Binary(_)
             | ast::Expr::Fallback(_)
-            | ast::Expr::Call(_) => l.lower_invalid_place(target),
+            | ast::Expr::Call(_)
+            | ast::Expr::Return(_) => l.lower_invalid_place(target),
         })
     }
 

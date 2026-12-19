@@ -174,6 +174,8 @@ pub enum NodeKind {
     ThenBranch,
     /// `else` and an expression.
     ElseBranch,
+    /// `return`, then its value if it has one.
+    ReturnExpr,
 }
 
 impl NodeKind {

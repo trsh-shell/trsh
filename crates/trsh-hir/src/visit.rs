@@ -715,6 +715,13 @@ impl<'hir> Visit<'hir> for Expr {
                 }
                 args.visit_with(cx, v)
             }
+            Expr::Return { value, allowed } => {
+                match allowed {
+                    Ok(()) => {}
+                    Err(error) => error.visit_with(cx, v)?,
+                }
+                value.visit_with(cx, v)
+            }
         }
     }
 }

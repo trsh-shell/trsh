@@ -495,17 +495,116 @@ fn the_last_if_must_have_an_else() {
 }
 
 #[test]
-fn a_fn_must_not_return() {
+fn a_return_leaves_the_fn_from_anywhere_in_its_code() {
+    check(
+        indoc! {"
+            fn g(x)
+                x
+            fn f(x)
+                for y in x
+                    if y
+                        return y
+                let z = x || return null
+                [g(return 1), if z then z else return, return z + 1]
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn g@d1(x#0)
+                    { x#0 }
+                fn f@d2(x#1)
+                    { for y#2 in x#1 { if y#2 { (return y#2) } }; let z#3 = (x#1 || (return null)); [g@d1((return 1)), (if z#3 then z#3 else (return)), (return (z#3 + 1))] }
+        "]],
+    );
+}
+
+#[test]
+fn a_return_on_a_blocks_last_line_gives_its_value() {
     check(
         indoc! {"
             fn f(x)
                 return x
+            fn g(x)
+                if x
+                    return 1
+                else
+                    return
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(x#0)
-                    { <error> }
-            main.trsh: error 29..35: a `fn` must not `return`: it gives the value of its block's last line
+                    { (return x#0) }
+                fn g@d2(x#1)
+                    { (if x#1 then { (return 1) } else { (return) }) }
+        "]],
+    );
+}
+
+#[test]
+fn a_fn_in_a_cmd_returns_from_itself() {
+    check(
+        indoc! {"
+            cmd run
+                fn f(x)
+                    return x
+                echo ${f(1)}
+                return
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd run@d1
+                    fn f@d2(x#0)
+                        { (return x#0) }
+                    echo@prelude ${f@d2(1)}
+                    return
+        "]],
+    );
+}
+
+#[test]
+fn a_return_in_a_cmds_expression_is_an_error() {
+    check(
+        indoc! {"
+            let x = 1 || return 2
+            echo ${return 3}
+        "},
+        &expect![[r"
+            cmd main@d0
+                let x#0 = (1 || <error>(return 2))
+                echo@prelude ${<error>(return 3)}
+            main.trsh: lower error 26..32: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 46..52: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+        "]],
+    );
+}
+
+#[test]
+fn a_return_in_a_parameter_default_is_an_error() {
+    check(
+        indoc! {"
+            fn f(x = return 1)
+                x
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0 = <error>(return 1))
+                    { x#0 }
+            main.trsh: lower error 22..28: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+        "]],
+    );
+}
+
+#[test]
+fn a_return_in_a_command_substitution_in_a_fn_is_an_error() {
+    check(
+        indoc! {"
+            fn f(x)
+                $(echo ${return 1})
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn f@d1(x#0)
+                    { $(echo@prelude ${<error>(return 1)}) }
+            main.trsh: lower error 38..44: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
         "]],
     );
 }

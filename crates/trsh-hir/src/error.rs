@@ -89,6 +89,9 @@ pub enum LowerErrorKind {
     MainInSourcedFile,
     /// A `break` or `continue` with no loop around it.
     OutsideLoop(Jump),
+    /// A `return` expression outside a `fn`'s code: in a `cmd`, in a parameter's default, or
+    /// in a command substitution.
+    ReturnOutsideFn,
     /// A `break` or `continue` with no loop around it in its `default` block, which is
     /// inside a loop.
     LoopAroundDefault(Jump),
@@ -180,6 +183,7 @@ impl fmt::Display for LowerErrorKind {
             } => sourced_clash(name, what, first, with),
             Self::MainInSourcedFile => main_in_sourced_file(),
             Self::OutsideLoop(jump) => outside_loop(jump),
+            Self::ReturnOutsideFn => return_outside_fn(),
             Self::LoopAroundDefault(jump) => loop_around_default(jump),
             Self::TooManyArgs { callee, params } => too_many_args(callee, params),
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
@@ -328,6 +332,10 @@ fn main_in_sourced_file() -> String {
 
 fn outside_loop(jump: Jump) -> String {
     format!("`{}` must be in a `for` or `while` loop", jump.keyword())
+}
+
+fn return_outside_fn() -> String {
+    "a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own".to_owned()
 }
 
 fn loop_around_default(jump: Jump) -> String {

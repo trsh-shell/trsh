@@ -26,6 +26,7 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
     TokenKind::SingleQuote,
     TokenKind::DollarParen,
     TokenKind::IfKw,
+    TokenKind::ReturnKw,
 ]));
 
 /// What an operand starts with, prefix operators included.
@@ -520,6 +521,8 @@ fn bracket_or_keyword(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
         map(p)
     } else if p.at(TokenKind::IfKw) {
         if_expr(p, stop)
+    } else if p.at(TokenKind::ReturnKw) {
+        return_expr(p, stop)
     } else {
         let error = reserved(p);
         p.missing(error)
@@ -686,6 +689,18 @@ const MAP_KEY_START: TokenSet = TokenSet::new(&[
     TokenKind::DoubleQuote,
     TokenKind::SingleQuote,
 ]);
+
+/// `return`, or `return value` if an expression starts after the keyword. The value extends
+/// as far as it can, as an `if`'s branch does: `return a + b` returns the sum. `stop` holds
+/// what the caller goes on from.
+fn return_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
+    let m = p.start();
+    p.bump();
+    if p.at_set(EXPR_START) {
+        expr_before(p, stop);
+    }
+    m.complete(p, NodeKind::ReturnExpr)
+}
 
 /// `if cond then a else b`: `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of
 /// each branch in its node. Each branch extends as far as it can: `else` is no operator, so

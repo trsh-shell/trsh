@@ -432,11 +432,13 @@ fn a_command_in_a_fn_whose_words_are_an_expression() {
 }
 
 #[test]
-fn return_in_a_fn() {
+fn return_lines_in_a_fn() {
     check_file(
         indoc! {"
             fn f(x)
-                return x
+                if x
+                    return 1
+                return
         "},
         &expect![[r#"
             SourceFile
@@ -455,15 +457,198 @@ fn return_in_a_fn() {
                 BlockExpr
                   ExprIndent ""
                   Whitespace "    "
-                  Error -> parse error 0
-                    ReturnCommand
-                      ReturnKw "return"
+                  ExprLine
+                    IfBlockExpr
+                      IfKw "if"
                       Whitespace " "
                       NameRef
                         Ident "x"
                       Newline "\n"
+                      BlockExpr
+                        ExprIndent ""
+                        Whitespace "        "
+                        ExprLine
+                          ReturnExpr
+                            ReturnKw "return"
+                            Whitespace " "
+                            Literal
+                              Int "1"
+                          Newline "\n"
+                        Dedent ""
+                  Whitespace "    "
+                  ExprLine
+                    ReturnExpr
+                      ReturnKw "return"
+                    Newline "\n"
                   Dedent ""
-            error 12..18: a `fn` must not `return`: it gives the value of its block's last line
+        "#]],
+    );
+}
+
+#[test]
+fn return_in_expressions_in_a_fn() {
+    check_file(
+        indoc! {"
+            fn f(x)
+                let y = x || return null
+                let z = if y then y else return 1
+                [g(return 2), return, return a + b]
+        "},
+        &expect![[r#"
+            SourceFile
+              FnDef
+                FnKw "fn"
+                Whitespace " "
+                Name
+                  Ident "f"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
+                Newline "\n"
+                BlockExpr
+                  ExprIndent ""
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      NameRef
+                        Ident "x"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      ReturnExpr
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          NullKw "null"
+                    Newline "\n"
+                  Whitespace "    "
+                  LetStmt
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "z"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    IfExpr
+                      IfKw "if"
+                      Whitespace " "
+                      NameRef
+                        Ident "y"
+                      Whitespace " "
+                      ThenBranch
+                        ThenKw "then"
+                        Whitespace " "
+                        NameRef
+                          Ident "y"
+                      Whitespace " "
+                      ElseBranch
+                        ElseKw "else"
+                        Whitespace " "
+                        ReturnExpr
+                          ReturnKw "return"
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  ExprLine
+                    ListExpr
+                      LBracket "["
+                      CallExpr
+                        NameRef
+                          Ident "g"
+                        ArgList
+                          LParen "("
+                          ReturnExpr
+                            ReturnKw "return"
+                            Whitespace " "
+                            Literal
+                              Int "2"
+                          RParen ")"
+                      Comma ","
+                      Whitespace " "
+                      ReturnExpr
+                        ReturnKw "return"
+                      Comma ","
+                      Whitespace " "
+                      ReturnExpr
+                        ReturnKw "return"
+                        Whitespace " "
+                        BinaryExpr
+                          NameRef
+                            Ident "a"
+                          Whitespace " "
+                          Plus "+"
+                          Whitespace " "
+                          NameRef
+                            Ident "b"
+                      RBracket "]"
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn return_in_an_expression_in_a_cmd_parses() {
+    check_file(
+        indoc! {"
+            cmd main
+                let x = y || return 1
+                return x
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    FallbackExpr
+                      NameRef
+                        Ident "y"
+                      Whitespace " "
+                      PipePipe "||"
+                      Whitespace " "
+                      ReturnExpr
+                        ReturnKw "return"
+                        Whitespace " "
+                        Literal
+                          Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  ReturnCommand
+                    ReturnKw "return"
+                    Whitespace " "
+                    NameRef
+                      Ident "x"
+                    Newline "\n"
+                  Dedent ""
         "#]],
     );
 }
@@ -901,7 +1086,7 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
             fn f(x)
                 let y = )
                     let z = 1
-                    return z
+                    set z = 2
                 y
         "},
         &expect![[r#"
@@ -950,11 +1135,16 @@ fn a_stray_block_in_a_fn_is_a_block_expression_in_the_error() {
                         Newline "\n"
                       Whitespace "        "
                       Error -> lex error 0
-                        ReturnCommand
-                          ReturnKw "return"
+                        SetCommand
+                          SetKw "set"
                           Whitespace " "
                           NameRef
                             Ident "z"
+                          Whitespace " "
+                          Eq "="
+                          Whitespace " "
+                          Literal
+                            Int "2"
                           Newline "\n"
                       Dedent ""
                   Whitespace "    "
