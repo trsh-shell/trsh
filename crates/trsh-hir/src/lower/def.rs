@@ -9,7 +9,7 @@ use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
-use super::command::name_text;
+use super::block::name_text;
 use super::scope::Scope;
 use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
 use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode};

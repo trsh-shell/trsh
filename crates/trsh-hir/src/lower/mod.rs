@@ -24,6 +24,7 @@
 //! Once a file's definitions are lowered, each of its calls is checked against the parameters
 //! of the `fn` it calls (see the `call` module).
 
+mod block;
 mod call;
 mod command;
 mod def;

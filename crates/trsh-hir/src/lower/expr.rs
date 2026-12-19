@@ -5,7 +5,7 @@ use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required}
 use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
 
-use super::command::{ident, var_name};
+use super::block::{ident, var_name};
 use super::{CodeIn, Lowerer};
 use crate::error::{LowerErrorKind, NotFnCode};
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
