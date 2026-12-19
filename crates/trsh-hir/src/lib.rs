@@ -48,8 +48,8 @@ use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{
-    ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn, NotFnCode,
-    RunCmd,
+    AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
+    NotFnCode, RunCmd,
 };
 pub use hir::*;
 pub use ids::{

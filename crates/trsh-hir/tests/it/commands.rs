@@ -319,11 +319,11 @@ fn set_must_not_change_a_slice() {
                 set m#1.a[0:].b = 2
                 set <error>[1:] = <error>
                 set xs#0[0] = 4
-            main.trsh: lower error 66..73: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
-            main.trsh: lower error 88..94: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
-            main.trsh: lower error 110..117: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 66..73: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 88..94: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 110..117: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 132..134: `ys` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 132..138: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 132..138: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 141..150: `undefined` is not defined here: a name must be declared before it is used
         "#]],
     );
@@ -345,11 +345,11 @@ fn a_rejected_slice_place_still_resolves_its_names() {
                 set xs#0[1:][<error>] = 0
                 set xs#0[<error>:(<error> + 1)] = 0
             main.trsh: lower error 40..44: `nope` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 40..56: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 40..56: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 45..54: `undefined` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 69..75: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 69..75: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 76..85: `undefined` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 99..110: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 99..110: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 102..103: `i` is not defined here: a name must be declared before it is used
             main.trsh: lower error 104..105: `j` is not defined here: a name must be declared before it is used
         "]],

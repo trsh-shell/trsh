@@ -9,8 +9,8 @@ use ustr::{Ustr, ustr};
 
 use super::def::def_ids;
 use super::source::Exports;
-use super::{Lowerer, TopLevel};
-use crate::error::LowerErrorKind;
+use super::{CodeIn, Lowerer, TopLevel};
+use crate::error::{AssignIn, LowerErrorKind, NotFnCode};
 use crate::hir::{BindingKind, Block, BodyKind, Branch, Command, Jump, Place, PlaceRoot, ValueRes};
 
 /// A block of either world, as the AST has it: a branch of an `if` or a loop's body, lowered
@@ -374,7 +374,15 @@ impl<'t> Lowerer<'_> {
         let base = self.lower_place_target(slice.base());
         let start = slice.start().map(|start| self.lower_expr(start));
         let end = slice.end().map(|end| self.lower_required_expr(end.value()));
-        let error = self.report(LowerErrorKind::AssignToSlice, slice.syntax().range(), None);
+        let assign = match self.code_in() {
+            CodeIn::Fn => AssignIn::Fn,
+            CodeIn::NotFn(NotFnCode::CmdLines) => AssignIn::Cmd,
+            CodeIn::NotFn(NotFnCode::ParamDefault | NotFnCode::Subst) => {
+                unreachable!("an assignment is a line of a `cmd` or a `fn`")
+            }
+        };
+        let kind = LowerErrorKind::AssignToSlice(assign);
+        let error = self.report(kind, slice.syntax().range(), None);
         let place = Place::Slice {
             base,
             start,

@@ -54,7 +54,7 @@ pub enum LowerErrorKind {
     /// An assignment, with `set` or in a `fn`, to something that isn't a variable.
     NotAVariable(Ustr),
     /// An assignment to a slice, or to a place inside one, as `set xs[1:3] = ys`.
-    AssignToSlice,
+    AssignToSlice(AssignIn),
     /// An assignment to this expression, which isn't a variable, a field or an index.
     NotAPlace(Box<str>),
     /// An assignment in a `fn` to a variable declared outside it.
@@ -125,6 +125,15 @@ pub enum NotFnCode {
     Subst,
 }
 
+/// What code an assignment is a line of, which says how it is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AssignIn {
+    /// A `cmd`'s, with `set`.
+    Cmd,
+    /// A `fn`'s, without it.
+    Fn,
+}
+
 /// Where a `cmd` named in an expression can run instead.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RunCmd {
@@ -182,7 +191,7 @@ impl fmt::Display for LowerErrorKind {
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
-            Self::AssignToSlice => assign_to_slice(),
+            Self::AssignToSlice(assign) => assign_to_slice(assign),
             Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
@@ -281,8 +290,14 @@ fn not_a_variable(name: Ustr) -> String {
     format!("an assignment must change a variable, and `{name}` is not one")
 }
 
-fn assign_to_slice() -> String {
-    "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`".to_owned()
+fn assign_to_slice(assign: AssignIn) -> String {
+    let example = match assign {
+        AssignIn::Cmd => "set xs = xs[:1] + ys + xs[3:]",
+        AssignIn::Fn => "xs = xs[:1] + ys + xs[3:]",
+    };
+    format!(
+        "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `{example}`"
+    )
 }
 
 fn not_a_place(target: &str) -> String {
