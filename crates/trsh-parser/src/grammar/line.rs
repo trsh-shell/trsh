@@ -314,7 +314,7 @@ fn line(p: &mut Parser) -> ParsedLine {
     }
 }
 
-/// A line led by a command keyword.
+/// A line led by a line keyword.
 fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
     match keyword {
         LineKeyword::Let => let_line(p),
@@ -350,7 +350,7 @@ fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
     }
 }
 
-/// A line not led by a command keyword: by the line rule, in command world a fallback chain,
+/// A line not led by a line keyword: by the line rule, in command world a fallback chain,
 /// or a call, which is reported; in expression world an expression.
 fn other_line(p: &mut Parser) -> ParsedLine {
     match unkeyworded(p) {
@@ -372,7 +372,7 @@ fn other_line(p: &mut Parser) -> ParsedLine {
     }
 }
 
-/// What a line no command keyword leads is, by its first token and its block's world.
+/// What a line no line keyword leads is, by its first token and its block's world.
 #[derive(Debug, Clone, Copy)]
 enum Unkeyworded {
     /// In command world, a fallback chain, run.
@@ -468,7 +468,7 @@ fn call_line(p: &mut Parser) -> ParsedLine {
     let start = p.position();
     expr::expr(p);
     let range = p.range_since(start);
-    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CallStatement));
+    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CallLine));
     line_end(p);
     ParsedLine {
         marker: m.complete_error(p, error),

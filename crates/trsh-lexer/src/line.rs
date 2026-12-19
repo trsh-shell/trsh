@@ -12,7 +12,7 @@ enum Lead {
     /// expression, for the parser to report, since a call must be part of an expression.
     Call,
     Run,
-    /// In expression world, any line no command keyword leads.
+    /// In expression world, any line no line keyword leads.
     Expression,
 }
 
@@ -47,7 +47,7 @@ impl Lexer<'_> {
         }
     }
 
-    /// The line rule. A command keyword leads the line when it ends there (see
+    /// The line rule. A line keyword leads the line when it ends there (see
     /// [`Self::ends_keyword_at`]): `if x`, `if(x > 1)` and `else` start commands, while
     /// `if-up`, `if:x`, `match.sh` and `for=1` start fallback chains. Otherwise, in command
     /// world, a line whose first name is followed directly by `(` is a call, and any other line
@@ -69,14 +69,14 @@ impl Lexer<'_> {
         }
     }
 
-    /// The command keyword here, if one is here and ends where it should.
+    /// The line keyword here, if one is here and ends where it should.
     fn keyword_here(&self) -> Option<LineKeyword> {
         let len = self.cursor.ident_len();
         LineKeyword::from_text(self.cursor.text(len)).filter(|_| self.ends_keyword_at(len))
     }
 
     /// One token after `extern`, where the line rule applies again once its ABI string is
-    /// past: a command keyword, as the `cmd` of `extern "builtin" cmd cd dir`, is lexed as at
+    /// past: a line keyword, as the `cmd` of `extern "builtin" cmd cd dir`, is lexed as at
     /// the start of a line, and the rest of the line in its mode. Anything else ends the
     /// prefix, and the rest of the line is an expression. Gives the mode for what follows.
     pub(crate) fn extern_token(&mut self, byte: u8) -> LineMode {

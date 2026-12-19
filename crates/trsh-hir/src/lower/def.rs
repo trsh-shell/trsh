@@ -257,7 +257,7 @@ impl<'t> Lowerer<'_> {
 
     /// Lowers the definition `local`, from `node`, whose kind and code `f` lowers, in a body
     /// of its own, which holds its defaults, and a scope of its own for its parameters. An
-    /// `extern` declaration's body holds no statements.
+    /// `extern` declaration's body holds no code.
     fn lower_def(
         &mut self,
         node: SyntaxNode<'t>,
@@ -277,7 +277,7 @@ impl<'t> Lowerer<'_> {
             let body = &self.bodies[body];
             assert!(
                 body.commands.is_empty() && body.stmts.is_empty(),
-                "an `extern`'s body has no statements"
+                "an `extern`'s body holds no code"
             );
         }
         let slot = &mut self.defs[local];

@@ -129,11 +129,11 @@
 //!
 //! # Worlds
 //!
-//! Each block is in a world, which decides how a line in it that no command keyword leads is
+//! Each block is in a world, which decides how a line in it that no line keyword leads is
 //! lexed. The file is in command world, where such a line is a command, except that one whose
 //! first name is followed directly by `(` is lexed as an expression, for the parser to report:
 //! a call must be part of an expression. In expression world, such a line is an expression. A
-//! line a command keyword leads is lexed the same in both worlds.
+//! line a line keyword leads is lexed the same in both worlds.
 //!
 //! A block opened under a line led by `cmd` or `default` is in command world, one under a line
 //! led by `fn` in expression world, and any other block, as an `if`'s or a loop's, in the world
@@ -151,7 +151,7 @@
 //!
 //! After an `extern` that leads a line come blanks, comments and strings, the ABI as in
 //! `extern "builtin" cmd cd dir`, lexed as in an expression. The first other token is lexed as
-//! if it started the line, if it is a command keyword (`cmd`, `fn`, `let`, …), and the rest
+//! if it started the line, if it is a line keyword (`cmd`, `fn`, `let`, …), and the rest
 //! of the line is in that keyword's mode, so a `cmd`'s signature is lexed as one. Anything else
 //! there starts an expression, which the rest of the line is.
 
@@ -318,7 +318,7 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
-    /// The command keyword this token is, if it is one. At the start of a line, such a token
+    /// The line keyword this token is, if it is one. At the start of a line, such a token
     /// leads the command.
     pub fn line_keyword(self) -> Option<LineKeyword> {
         LineKeyword::from_kind(self)

@@ -4,7 +4,7 @@
 
 use crate::{LineKeyword, TokenKind};
 
-/// The world a block is in, which decides how a line in it that no command keyword leads is
+/// The world a block is in, which decides how a line in it that no line keyword leads is
 /// lexed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum World {
