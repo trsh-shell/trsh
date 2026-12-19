@@ -102,9 +102,7 @@ impl<'hir> Interp<'hir> {
     ) -> Result<Value, RuntimeError> {
         match Box::pin(self.exec_stmts(cx, stmts, io)).await? {
             Flow::Next => self.eval_expr(cx, tail, io).await,
-            Flow::Jump(_) | Flow::Return(_) => {
-                panic!("a jump in a block that gives a value is inside a loop in it")
-            }
+            Flow::Jump(_) => panic!("a jump in a block that gives a value is inside a loop in it"),
         }
     }
 

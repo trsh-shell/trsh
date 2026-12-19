@@ -82,7 +82,7 @@ impl<'hir> Interp<'hir> {
             CmdCode::Extern(_) => panic!("`cmd main` is defined in the script"),
         };
         match self.exec_block(cx, block, io).await? {
-            Flow::Next | Flow::Return(_) => Ok(()),
+            Flow::Next | Flow::Exit(_) => Ok(()),
             Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
         }
     }

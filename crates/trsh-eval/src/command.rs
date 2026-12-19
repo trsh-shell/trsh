@@ -14,49 +14,58 @@ use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
 use crate::value::Value;
 
-/// The future of running a block, boxed so that blocks can nest.
-pub(crate) type BlockFuture<'a> = Pin<Box<dyn Future<Output = Result<Flow, RuntimeError>> + 'a>>;
+/// The future of running a block whose way out of its body is `Exit`, boxed so that blocks
+/// can nest.
+pub(crate) type BlockFuture<'a, Exit> =
+    Pin<Box<dyn Future<Output = Result<Flow<Exit>, RuntimeError>> + 'a>>;
 
-/// Where running goes after a command or a block.
+/// Where running goes after a command, a statement or a block, in a body that `Exit` leaves.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Flow {
-    /// On to the next command.
+pub(crate) enum Flow<Exit> {
+    /// On to the next line.
     Next,
-    /// Out of the commands around, up to the innermost loop, which the jump leaves or
-    /// restarts.
+    /// Out of the lines around, up to the innermost loop, which the jump leaves or restarts.
     Jump(Jump),
-    /// Out of the commands and loops around, to the end of the `cmd`'s block.
-    Return(Value),
+    /// Out of the lines and loops around, to the end of the body, with what leaves it.
+    Exit(Exit),
 }
 
-/// A block of statements, of either world, that runs as a branch of an `if` or a loop's body.
+/// A block of either world, that runs as a branch of an `if` or a loop's body.
 pub(crate) trait RunBlock<'hir> {
+    /// What leaves the body the block is in: a `cmd`'s `return` value in command world. In
+    /// a `fn`, nothing does.
+    type Exit;
+
     fn run<'a>(
         &'hir self,
         interp: &'a Interp<'hir>,
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
-    ) -> BlockFuture<'a>;
+    ) -> BlockFuture<'a, Self::Exit>;
 }
 
 impl<'hir> RunBlock<'hir> for Block {
+    type Exit = Value;
+
     fn run<'a>(
         &'hir self,
         interp: &'a Interp<'hir>,
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
-    ) -> BlockFuture<'a> {
+    ) -> BlockFuture<'a, Value> {
         interp.exec_block(cx, self, io)
     }
 }
 
 impl<'hir> RunBlock<'hir> for StmtBlock {
+    type Exit = !;
+
     fn run<'a>(
         &'hir self,
         interp: &'a Interp<'hir>,
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
-    ) -> BlockFuture<'a> {
+    ) -> BlockFuture<'a, !> {
         Box::pin(interp.exec_stmts(cx, &self.stmts, io))
     }
 }
@@ -67,7 +76,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'a, 'hir>,
         block: &'hir Block,
         io: &'a mut Io<'_>,
-    ) -> BlockFuture<'a> {
+    ) -> BlockFuture<'a, Value> {
         Box::pin(self.exec_block_unboxed(cx, block, io))
     }
 
@@ -76,11 +85,11 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         block: &'hir Block,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<Value>, RuntimeError> {
         for &command in &block.commands {
             match self.exec_command(cx, command, io).await? {
                 Flow::Next => {}
-                flow @ (Flow::Jump(_) | Flow::Return(_)) => return Ok(flow),
+                flow @ (Flow::Jump(_) | Flow::Exit(_)) => return Ok(flow),
             }
         }
         Ok(Flow::Next)
@@ -91,7 +100,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         command: CommandId,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<Value>, RuntimeError> {
         match &cx.body.commands[command] {
             Command::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
@@ -137,12 +146,11 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         stmts: &'hir [StmtId],
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<!>, RuntimeError> {
         for &stmt in stmts {
             match self.exec_stmt(cx, stmt, io).await? {
                 Flow::Next => {}
                 flow @ Flow::Jump(_) => return Ok(flow),
-                Flow::Return(_) => panic!("a `fn` has no `return`"),
             }
         }
         Ok(Flow::Next)
@@ -153,7 +161,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         stmt: StmtId,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<!>, RuntimeError> {
         match &cx.body.stmts[stmt] {
             Stmt::Let { binding, value } => {
                 self.exec_let(cx, *valid(binding.as_ref()), *value, io)
@@ -197,7 +205,7 @@ impl<'hir> Interp<'hir> {
         branches: &'hir [Branch<B>],
         else_block: Option<&'hir Result<B, ErrorEmitted>>,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<B::Exit>, RuntimeError> {
         for Branch { condition, block } in branches {
             if self.eval_condition(cx, *condition, io).await? {
                 return valid(block.as_ref()).run(self, cx, io).await;
@@ -217,7 +225,7 @@ impl<'hir> Interp<'hir> {
         iterable: ExprId,
         block: &'hir B,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<B::Exit>, RuntimeError> {
         let value = self.eval_expr(cx, iterable, io).await?;
         let items = iter::for_iter(&value)
             .map_err(|kind| RuntimeError::new(kind, cx.expr_span(iterable)))?;
@@ -237,7 +245,7 @@ impl<'hir> Interp<'hir> {
         condition: ExprId,
         block: &'hir B,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<B::Exit>, RuntimeError> {
         while self.eval_condition(cx, condition, io).await? {
             if let ControlFlow::Break(flow) = after_pass(block.run(self, cx, io).await?) {
                 return Ok(flow);
@@ -252,12 +260,12 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         value: Option<ExprId>,
         io: &mut Io<'_>,
-    ) -> Result<Flow, RuntimeError> {
+    ) -> Result<Flow<Value>, RuntimeError> {
         let value = match value {
             Some(value) => self.eval_expr(cx, value, io).await?,
             None => Value::Null,
         };
-        Ok(Flow::Return(value))
+        Ok(Flow::Exit(value))
     }
 
     async fn exec_let(
@@ -358,11 +366,11 @@ impl<'hir> Interp<'hir> {
 
 /// What a loop does after its block ran a pass with `flow`: go on with the next pass, or stop
 /// with the flow of the whole loop command.
-fn after_pass(flow: Flow) -> ControlFlow<Flow> {
+fn after_pass<Exit>(flow: Flow<Exit>) -> ControlFlow<Flow<Exit>> {
     match flow {
         Flow::Next | Flow::Jump(Jump::Continue) => ControlFlow::Continue(()),
         Flow::Jump(Jump::Break) => ControlFlow::Break(Flow::Next),
-        flow @ Flow::Return(_) => ControlFlow::Break(flow),
+        flow @ Flow::Exit(_) => ControlFlow::Break(flow),
     }
 }
 
