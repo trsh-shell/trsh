@@ -9,6 +9,7 @@ use trsh_syntax::SyntaxPtr;
 use crate::command::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
+use crate::unwind::Unwind;
 use crate::validate::Valid;
 
 /// Where a script's output goes.
@@ -81,9 +82,15 @@ impl<'hir> Interp<'hir> {
             CmdCode::Block(block) => valid(block.as_ref()),
             CmdCode::Extern(_) => panic!("`cmd main` is defined in the script"),
         };
-        match self.exec_block(cx, block, io).await? {
-            Flow::Next | Flow::Exit(_) => Ok(()),
-            Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+        match self.exec_block(cx, block, io).await {
+            Ok(Flow::Next | Flow::Exit(_)) => Ok(()),
+            Ok(Flow::Jump(jump)) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+            Err(Unwind::Error(error)) => Err(error),
+            Err(Unwind::Return(_)) => {
+                panic!(
+                    "a `return` expression is in a `fn`'s code, and the call of the `fn` stops it"
+                )
+            }
         }
     }
 

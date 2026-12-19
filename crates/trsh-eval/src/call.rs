@@ -11,6 +11,7 @@ use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::frame::Frame;
 use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::unwind::Unwind;
 use crate::value::Value;
 
 /// How deep calls may nest; `cmd main` is not a call. The call that would go deeper is an
@@ -39,13 +40,13 @@ impl<'hir> Interp<'hir> {
         callee: DefId,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<Value, RuntimeError> {
+    ) -> Result<Value, Unwind> {
         let params = self.params(callee);
         let arg_values = self.eval_call_args(cx, call, params, args, io).await?;
         let depth = cx.frame.depth() + 1;
         if depth > MAX_CALL_DEPTH {
             let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
-            return Err(RuntimeError::new(kind, cx.expr_span(call)));
+            return Err(RuntimeError::new(kind, cx.expr_span(call)).into());
         }
         let link = self
             .def(callee)
@@ -55,7 +56,10 @@ impl<'hir> Interp<'hir> {
         let callee_cx = self.def_cx(callee, &frame);
         let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
         match self.fn_code(callee) {
-            FnCode::Expr(body) => self.eval_expr(callee_cx, *body, io).await,
+            FnCode::Expr(body) => match self.eval_expr(callee_cx, *body, io).await {
+                Ok(value) | Err(Unwind::Return(value)) => Ok(value),
+                Err(Unwind::Error(error)) => Err(Unwind::Error(error)),
+            },
             FnCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self.call_builtin(cx, call, callee, &bound, io).await,
             },
@@ -87,7 +91,7 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<IndexVec<ParamIdx, Option<ArgValue>>, RuntimeError> {
+    ) -> Result<IndexVec<ParamIdx, Option<ArgValue>>, Unwind> {
         let mut arg_values: IndexVec<ParamIdx, Option<ArgValue>> =
             params.iter().map(|_| None).collect();
         let arg_params = &cx.body.call_params[&call];
@@ -116,7 +120,7 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         arg_values: IndexVec<ParamIdx, Option<ArgValue>>,
         io: &mut Io<'_>,
-    ) -> Result<Bound, RuntimeError> {
+    ) -> Result<Bound, Unwind> {
         let mut bound = Bound {
             values: IndexVec::with_capacity(params.len()),
             exprs: IndexVec::with_capacity(params.len()),
@@ -147,14 +151,15 @@ impl<'hir> Interp<'hir> {
         callee: DefId,
         bound: &Bound,
         io: &mut Io<'_>,
-    ) -> Result<Value, RuntimeError> {
+    ) -> Result<Value, Unwind> {
         let builtin = self.script.builtins().func(callee);
-        builtin
+        let value = builtin
             .call(&bound.values, io)
             .await
             .map_err(|OpError { kind, blame }| {
                 let expr = bound.exprs[blame].unwrap_or(call);
                 RuntimeError::new(kind, cx.expr_span(expr))
-            })
+            })?;
+        Ok(value)
     }
 }

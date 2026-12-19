@@ -30,6 +30,7 @@ mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
 mod stack;
+mod unwind;
 mod validate;
 mod value;
 
