@@ -571,8 +571,8 @@ fn a_return_in_a_cmds_expression_is_an_error() {
             cmd main@d0
                 let x#0 = (1 || <error>(return 2))
                 echo@prelude ${<error>(return 3)}
-            main.trsh: lower error 26..32: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
-            main.trsh: lower error 46..52: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 26..32: a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 46..52: a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own
         "]],
     );
 }
@@ -588,7 +588,23 @@ fn a_return_in_a_parameter_default_is_an_error() {
             cmd main@d0
                 fn f@d1(x#0 = <error>(return 1))
                     { x#0 }
-            main.trsh: lower error 22..28: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 22..28: a `return` must be in a `fn`'s code, not in a parameter's default
+        "]],
+    );
+}
+
+#[test]
+fn a_return_in_a_cmd_option_default_is_an_error() {
+    check(
+        indoc! {"
+            cmd c --n=${return 1}
+                echo $n
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 --n:n#0=${<error>(return 1)}
+                    echo@prelude ${n#0}
+            main.trsh: lower error 25..31: a `return` must be in a `fn`'s code, not in a parameter's default
         "]],
     );
 }
@@ -604,7 +620,7 @@ fn a_return_in_a_command_substitution_in_a_fn_is_an_error() {
             cmd main@d0
                 fn f@d1(x#0)
                     { $(echo@prelude ${<error>(return 1)}) }
-            main.trsh: lower error 38..44: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 38..44: a `return` must be in a `fn`'s code, not in `$(…)`, whose commands give their output
         "]],
     );
 }

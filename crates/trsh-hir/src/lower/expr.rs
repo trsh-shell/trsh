@@ -6,8 +6,8 @@ use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
 
 use super::command::{ident, var_name};
-use super::{Lowerer, Returns};
-use crate::error::LowerErrorKind;
+use super::{CodeIn, Lowerer};
+use crate::error::{LowerErrorKind, NotFnCode};
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::{DefId, ExprId};
 
@@ -285,7 +285,11 @@ impl<'t> Lowerer<'_> {
         let chain = subst
             .chain()
             .into_result()
-            .map(|chain| self.with_returns(Returns::Rejected, |l| l.lower_fallback_chain(chain)))
+            .map(|chain| {
+                self.with_code_in(CodeIn::NotFn(NotFnCode::Subst), |l| {
+                    l.lower_fallback_chain(chain)
+                })
+            })
             .map_err(MissingPiece::emitted);
         self.alloc_expr(Expr::Subst(chain), subst.syntax())
     }
@@ -293,15 +297,15 @@ impl<'t> Lowerer<'_> {
     /// `return value` or `return`, which must be in a `fn`'s code.
     fn lower_return(&mut self, expr: ast::ReturnExpr<'t>) -> ExprId {
         let value = expr.value().map(|value| self.lower_required_expr(value));
-        let allowed = match self.body().returns {
-            Returns::LeaveFn => Ok(()),
-            Returns::Rejected => {
+        let allowed = match self.code_in() {
+            CodeIn::Fn => Ok(()),
+            CodeIn::NotFn(code) => {
                 let range = expr
                     .syntax()
                     .first_child_token(TokenKind::ReturnKw)
                     .expect("a `return` expression starts with `return`")
                     .range();
-                Err(self.report(LowerErrorKind::ReturnOutsideFn, range, None))
+                Err(self.report(LowerErrorKind::ReturnOutsideFn(code), range, None))
             }
         };
         self.alloc_expr(Expr::Return { value, allowed }, expr.syntax())

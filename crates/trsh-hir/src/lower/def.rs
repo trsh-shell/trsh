@@ -11,8 +11,8 @@ use ustr::{Ustr, ustr};
 
 use super::command::name_text;
 use super::scope::Scope;
-use super::{DefSlot, Lowerer, Returns, SlotKind, TopLevel};
-use crate::error::{DefPlace, DefWhat, LowerErrorKind};
+use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode};
 use crate::hir::{
     Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName, SigParam,
     Signature,
@@ -214,9 +214,7 @@ impl<'t> Lowerer<'_> {
     fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> DefId {
         self.lower_def(def.syntax(), local, |l| DefKind::Fn {
             params: l.lower_fn_params(def.params()),
-            code: FnCode::Expr(
-                l.with_returns(Returns::LeaveFn, |l| l.lower_required_expr(def.body())),
-            ),
+            code: FnCode::Expr(l.with_code_in(CodeIn::Fn, |l| l.lower_required_expr(def.body()))),
         })
     }
 
@@ -353,7 +351,11 @@ impl<'t> Lowerer<'_> {
         param: ast::OptionParam<'t>,
         sig: &mut SigLowering,
     ) -> SigParam {
-        let default = param.default().map(|parts| self.lower_word(parts.parts()));
+        let default = param.default().map(|parts| {
+            self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
+                l.lower_word(parts.parts())
+            })
+        });
         let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
         SigParam::Option {
             short,
@@ -466,9 +468,11 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_param(&mut self, param: ast::Param<'t>, bound: &mut Bound) -> Param {
-        let default = param
-            .default()
-            .map(|default| self.lower_required_expr(default));
+        let default = param.default().map(|default| {
+            self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
+                l.lower_required_expr(default)
+            })
+        });
         let binding = param
             .name()
             .into_result()

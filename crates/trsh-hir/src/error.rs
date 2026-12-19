@@ -89,9 +89,8 @@ pub enum LowerErrorKind {
     MainInSourcedFile,
     /// A `break` or `continue` with no loop around it.
     OutsideLoop(Jump),
-    /// A `return` expression outside a `fn`'s code: in a `cmd`, in a parameter's default, or
-    /// in a command substitution.
-    ReturnOutsideFn,
+    /// A `return` expression outside a `fn`'s code.
+    ReturnOutsideFn(NotFnCode),
     /// A `break` or `continue` with no loop around it in its `default` block, which is
     /// inside a loop.
     LoopAroundDefault(Jump),
@@ -113,6 +112,17 @@ pub enum ClashWith {
     Own,
     /// A name an earlier `source` line brought in.
     Source,
+}
+
+/// Code that isn't a `fn`'s, where a `return` expression can't be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotFnCode {
+    /// A `cmd`'s lines.
+    CmdLines,
+    /// A parameter's default.
+    ParamDefault,
+    /// A command substitution, `$(…)`.
+    Subst,
 }
 
 /// What a name called is, if it is not a `fn`.
@@ -183,7 +193,7 @@ impl fmt::Display for LowerErrorKind {
             } => sourced_clash(name, what, first, with),
             Self::MainInSourcedFile => main_in_sourced_file(),
             Self::OutsideLoop(jump) => outside_loop(jump),
-            Self::ReturnOutsideFn => return_outside_fn(),
+            Self::ReturnOutsideFn(code) => return_outside_fn(code),
             Self::LoopAroundDefault(jump) => loop_around_default(jump),
             Self::TooManyArgs { callee, params } => too_many_args(callee, params),
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
@@ -334,8 +344,13 @@ fn outside_loop(jump: Jump) -> String {
     format!("`{}` must be in a `for` or `while` loop", jump.keyword())
 }
 
-fn return_outside_fn() -> String {
-    "a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own".to_owned()
+fn return_outside_fn(code: NotFnCode) -> String {
+    match code {
+        NotFnCode::CmdLines => "a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own",
+        NotFnCode::ParamDefault => "a `return` must be in a `fn`'s code, not in a parameter's default",
+        NotFnCode::Subst => "a `return` must be in a `fn`'s code, not in `$(…)`, whose commands give their output",
+    }
+    .to_owned()
 }
 
 fn loop_around_default(jump: Jump) -> String {

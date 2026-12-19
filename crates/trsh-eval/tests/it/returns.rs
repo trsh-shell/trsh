@@ -161,7 +161,7 @@ fn a_return_in_a_cmds_expression_is_an_error_before_it_runs() {
             let x = 1 || return 2
         "},
         &expect![[r"
-            main.trsh: lower error 42..48: a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own
+            main.trsh: lower error 42..48: a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own
         "]],
     );
 }
