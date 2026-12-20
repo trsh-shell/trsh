@@ -9,10 +9,10 @@ use trsh_hir::{FallbackChain, Pipe, Pipeline};
 
 use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::io::Io;
-use crate::join::join_all;
 use crate::run::{BodyCx, Interp};
 use crate::streams::{Stream, Streams};
 use crate::unwind::Unwind;
+use futures_util::future::join_all;
 
 impl<'hir> Interp<'hir> {
     pub(crate) async fn run_fallback_chain(
@@ -54,8 +54,7 @@ impl<'hir> Interp<'hir> {
                     endings.set(order + 1);
                     Ended { result, order }
                 }
-            })
-            .collect();
+            });
         let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
         drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span.clone()))?;
         pipeline_outcome(results, span)

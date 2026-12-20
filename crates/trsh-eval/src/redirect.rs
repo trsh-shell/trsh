@@ -15,11 +15,11 @@ use trsh_hir::{ArgId, InvocationId, Redirect, RedirectOp};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::invocation::{ArgValue, arg_text};
 use crate::io::Io;
-use crate::join::join_all;
 use crate::run::{BodyCx, Interp, valid};
 use crate::streams::{Stream, Streams};
 use crate::unwind::Unwind;
 use crate::value::Value;
+use futures_util::future::join_all;
 
 /// An invocation's streams, redirected, and what its here-strings feed them.
 pub(crate) struct Redirected<'io> {
@@ -184,7 +184,7 @@ struct HereString {
 
 /// Runs `feeds` at once, each writing its bytes and then closing its pipe.
 pub(crate) async fn feed_all(feeds: Vec<Feed>) -> Result<(), RuntimeError> {
-    join_all(feeds.into_iter().map(Feed::run).collect())
+    join_all(feeds.into_iter().map(Feed::run))
         .await
         .into_iter()
         .collect()
