@@ -394,6 +394,20 @@ fn a_program_not_on_path_that_looks_like_an_assignment_has_a_note() {
         "]],
     );
     check(
+        "x '=' 5\n",
+        &expect![[r"
+        main.trsh: runtime error 13..14 `x`: no program named `x` was found on PATH
+        exit code 127
+    "]],
+    );
+    check(
+        "x =5\n",
+        &expect![[r"
+        main.trsh: runtime error 13..14 `x`: no program named `x` was found on PATH
+        exit code 127
+    "]],
+    );
+    check(
         "x == 5\n",
         &expect![[r"
             main.trsh: runtime error 13..14 `x`: no program named `x` was found on PATH

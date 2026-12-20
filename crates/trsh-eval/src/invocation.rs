@@ -105,7 +105,7 @@ impl<'hir> Interp<'hir> {
                     name: &name,
                     args: &program_args(values)?,
                     env_assigns: &env_assigns,
-                    looks_like: looks_like(cx, &cx.body.invocations[id]),
+                    looks_like: looks_like_assignment(cx, &cx.body.invocations[id]),
                 };
                 let span = cx.arg_span(head.arg);
                 self.run_program(program, io)
@@ -345,19 +345,22 @@ fn program_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
 }
 
 /// Whether `invocation` looks like an assignment, as `x = 5`: its head is a name, and its
-/// first argument after the head is `=`.
-fn looks_like(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
+/// first argument after the head is an unquoted `=`.
+fn looks_like_assignment(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
     if let Ok(Head {
         target: HeadTarget::Named(_),
         ..
     }) = invocation.head
         && let Some(&first) = invocation.args.first()
-        && let Arg::Word(Word { parts }) = &cx.body.args[first]
-        && let [WordPart::Bare(text)] = &**parts
-        && &**text == "="
+        && let Arg::Word(word) = &cx.body.args[first]
+        && is_unquoted_equals_sign(word)
     {
         LooksLike::Assignment
     } else {
         LooksLike::Command
     }
+}
+
+fn is_unquoted_equals_sign(word: &Word) -> bool {
+    matches!(&*word.parts, [WordPart::Bare(text)] if &**text == "=")
 }
