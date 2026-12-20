@@ -141,15 +141,12 @@ impl Sliced<'_> {
 }
 
 /// The character of `text` that `position`, a byte offset in `0..=len`, falls inside, if it
-/// isn't on a boundary. A character is at most 4 bytes, so its start is at most 3 bytes back.
+/// isn't on a boundary.
 fn char_around(text: &str, position: usize) -> Option<CharAround> {
     if text.is_char_boundary(position) {
         return None;
     }
-    let start = (position.saturating_sub(3)..position)
-        .rev()
-        .find(|&byte| text.is_char_boundary(byte))
-        .expect("a character starts at most 3 bytes before a byte inside it");
+    let start = text.floor_char_boundary(position);
     let character = text[start..]
         .chars()
         .next()
