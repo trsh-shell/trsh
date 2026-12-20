@@ -14,18 +14,17 @@ use trsh_hir::{
 use ustr::ustr;
 
 use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
+use crate::format::TextError;
 use crate::io::Io;
-use crate::program::{Program, program_text};
+use crate::program::Program;
 use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
-use crate::value::Value;
+use crate::value::{Value, ValueKind};
 
-/// An argument's value, before the command it is passed to converts it, where it is, and what
-/// gave it.
+/// An argument's value, before it is converted to text, and where it is.
 struct ArgValue {
     value: Value,
     span: Span,
-    from: ArgFrom,
 }
 
 /// The command an invocation's head names.
@@ -41,17 +40,6 @@ enum WordValue {
     Lone { value: Value, expr: ExprId },
     /// The text of any other word.
     Text(Rc<str>),
-}
-
-/// What gives an argument's value.
-#[derive(Clone, Copy)]
-enum ArgFrom {
-    /// A word.
-    Word,
-    /// `(expr)`.
-    Expr,
-    /// An item of a spread list.
-    Spread,
 }
 
 impl<'hir> Interp<'hir> {
@@ -98,12 +86,13 @@ impl<'hir> Interp<'hir> {
         for &arg in args {
             self.push_arg(cx, arg, &mut values, io).await?;
         }
+        let args = command_args(values)?;
         match command {
-            Resolved::Def(def) => self.run_def(cx, id, def, values, io).await,
+            Resolved::Def(def) => self.run_def(cx, id, def, &args, io).await,
             Resolved::Program(name) => {
                 let program = Program {
                     name: &name,
-                    args: &program_args(values)?,
+                    args: &args,
                     env_assigns: &env_assigns,
                     looks_like: looks_like_assignment(cx, &cx.body.invocations[id]),
                 };
@@ -161,7 +150,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         def: DefId,
-        args: Vec<ArgValue>,
+        args: &[OsString],
         io: &mut Io<'_>,
     ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
@@ -169,16 +158,13 @@ impl<'hir> Interp<'hir> {
         };
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => {
-                    let words = builtin_words(args)?;
-                    Ok(self
-                        .script
-                        .builtins()
-                        .cmd(def)
-                        .run(&words, io)
-                        .await
-                        .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?)
-                }
+                Abi::Builtin => Ok(self
+                    .script
+                    .builtins()
+                    .cmd(def)
+                    .run(args, io)
+                    .await
+                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
             },
             CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
@@ -197,7 +183,6 @@ impl<'hir> Interp<'hir> {
             Arg::Expr(expr) => values.push(ArgValue {
                 value: self.eval_expr(cx, *expr, io).await?,
                 span: cx.arg_span(arg),
-                from: ArgFrom::Expr,
             }),
             Arg::Spread(spread) => self.eval_spread(cx, arg, spread, values, io).await?,
         }
@@ -216,11 +201,7 @@ impl<'hir> Interp<'hir> {
             WordValue::Lone { value, expr } => (value, cx.expr_span(expr)),
             WordValue::Text(text) => (Value::Str(text), cx.arg_span(arg)),
         };
-        Ok(ArgValue {
-            value,
-            span,
-            from: ArgFrom::Word,
-        })
+        Ok(ArgValue { value, span })
     }
 
     /// The value of `word`. A word that is only a `$` part is that part's value; any other is
@@ -261,7 +242,7 @@ impl<'hir> Interp<'hir> {
                 None => OsString::new(),
                 Some(word) => match self.eval_word_value(cx, word, io).await? {
                     WordValue::Text(text) => OsString::from(&*text),
-                    WordValue::Lone { value, expr } => program_text(&value).map_err(|found| {
+                    WordValue::Lone { value, expr } => arg_text(&value).map_err(|found| {
                         let kind = RuntimeErrorKind::EnvValueKind(found);
                         RuntimeError::new(kind, cx.expr_span(expr))
                     })?,
@@ -301,47 +282,35 @@ impl<'hir> Interp<'hir> {
         values.extend(items.iter().map(|item| ArgValue {
             value: item.clone(),
             span: span.clone(),
-            from: ArgFrom::Spread,
         }));
         Ok(())
     }
 }
 
-/// The words a builtin command takes: each argument must be a string.
-fn builtin_words(args: Vec<ArgValue>) -> Result<Vec<Rc<str>>, RuntimeError> {
+/// The arguments a command takes, each as its text.
+fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
     args.into_iter()
-        .map(|ArgValue { value, span, from }| match (from, value) {
-            (ArgFrom::Expr | ArgFrom::Spread, _) => {
-                todo!("an `(expr)` or spread argument of a builtin command")
-            }
-            (ArgFrom::Word, value) => match value {
-                Value::Str(text) => Ok(text),
-                value @ (Value::Num(_)
-                | Value::Bool(_)
-                | Value::Null
-                | Value::List(_)
-                | Value::Map(_)
-                | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(value.kind(), span)),
-            },
+        .map(|ArgValue { value, span }| {
+            arg_text(&value)
+                .map_err(|found| RuntimeError::new(RuntimeErrorKind::ArgKind(found), span))
         })
         .collect()
 }
 
-/// The arguments an external program takes, each as text.
-fn program_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
-    args.into_iter()
-        .map(
-            |ArgValue {
-                 value,
-                 span,
-                 from: _,
-             }| {
-                program_text(&value).map_err(|found| {
-                    RuntimeError::new(RuntimeErrorKind::ProgramArgKind(found), span)
-                })
-            },
-        )
-        .collect()
+/// A value as a command's argument takes it: a string as it is, a number or a bool formatted as
+/// text, as `"$x"` formats it, and bytes as they are. Any other value has no text an argument
+/// can hold: its kind is the error.
+fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
+    match value {
+        Value::Str(text) => Ok(OsString::from(&**text)),
+        Value::Num(_) | Value::Bool(_) => {
+            Ok(OsString::from(value.to_text().unwrap_or_else(
+                |TextError::Bytes| panic!("a scalar holds no bytes"),
+            )))
+        }
+        Value::Bytes(bytes) => Ok(OsStr::from_bytes(bytes).to_owned()),
+        Value::Null | Value::List(_) | Value::Map(_) => Err(value.kind()),
+    }
 }
 
 /// Whether `invocation` looks like an assignment, as `x = 5`: its head is a name, and its

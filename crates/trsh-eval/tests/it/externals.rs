@@ -99,7 +99,7 @@ fn a_lone_value_with_no_text_is_an_error() {
             printf '%s' $xs
         "},
         &expect![[r"
-            main.trsh: runtime error 49..52 `$xs`: an external program's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            main.trsh: runtime error 49..52 `$xs`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
             exit code 1
         "]],
     );
@@ -109,7 +109,7 @@ fn a_lone_value_with_no_text_is_an_error() {
             printf '%s' $m
         "},
         &expect![[r"
-            main.trsh: runtime error 44..46 `$m`: an external program's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            main.trsh: runtime error 44..46 `$m`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
             exit code 1
         "]],
     );
@@ -119,7 +119,7 @@ fn a_lone_value_with_no_text_is_an_error() {
             printf '%s' $nothing
         "},
         &expect![[r"
-            main.trsh: runtime error 48..56 `$nothing`: an external program's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            main.trsh: runtime error 48..56 `$nothing`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
             exit code 1
         "]],
     );
@@ -213,16 +213,16 @@ fn an_item_with_no_text_is_an_error_at_its_argument() {
             printf '%s' ...$xs
         "},
         &expect![[r"
-            main.trsh: runtime error 56..62 `...$xs`: an external program's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            main.trsh: runtime error 56..62 `...$xs`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
             exit code 1
         "]],
     );
     check(
         "printf '%s' (null)\n",
         &expect![[r"
-        main.trsh: runtime error 25..31 `(null)`: an external program's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
-        exit code 1
-    "]],
+            main.trsh: runtime error 25..31 `(null)`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            exit code 1
+        "]],
     );
 }
 
@@ -665,6 +665,22 @@ fn a_head_known_only_when_it_runs_names_a_builtin() {
         "},
         &expect![[r"
             the builtin
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_passes_its_arguments_to_a_builtin() {
+    check(
+        indoc! {"
+            let argv = ['echo', 'from', 'a', 'spread', 1]
+            ...$argv
+            let c = 'echo'
+            $c (1) ...(['two', 3])
+        "},
+        &expect![[r"
+            from a spread 1
+            1 two 3
         "]],
     );
 }

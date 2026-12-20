@@ -31,12 +31,10 @@ pub struct Span {
 
 #[derive(Debug)]
 pub enum RuntimeErrorKind {
-    /// An invocation's argument that is only a `$` part, whose value is not a string.
-    ArgNotString(ValueKind),
     /// Writing an invocation's output failed.
     Write(io::Error),
-    /// An external program's argument whose value has no text an argument can hold.
-    ProgramArgKind(ValueKind),
+    /// A command's argument whose value has no text an argument can hold.
+    ArgKind(ValueKind),
     /// A value of `NAME=value` before an invocation that has no text a variable can hold.
     EnvValueKind(ValueKind),
     /// A head known only when it runs, a spread, whose list is empty.
@@ -206,10 +204,6 @@ pub enum Operator {
 }
 
 impl RuntimeError {
-    pub(crate) fn arg_not_string(found: ValueKind, span: Span) -> RuntimeError {
-        RuntimeError::new(RuntimeErrorKind::ArgNotString(found), span)
-    }
-
     pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
         RuntimeError {
             kind,
@@ -245,10 +239,9 @@ impl RuntimeError {
                 | SpawnError::NotExecutable(_)
                 | SpawnError::Other(_) => 126,
             },
-            RuntimeErrorKind::ArgNotString(_)
-            | RuntimeErrorKind::Write(_)
+            RuntimeErrorKind::Write(_)
             | RuntimeErrorKind::Wait { .. }
-            | RuntimeErrorKind::ProgramArgKind(_)
+            | RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
@@ -290,9 +283,8 @@ impl fmt::Display for RuntimeError {
 impl fmt::Display for RuntimeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
-            RuntimeErrorKind::ProgramArgKind(found) => write_program_arg_kind(f, *found),
+            RuntimeErrorKind::ArgKind(found) => write_arg_kind(f, *found),
             RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
             RuntimeErrorKind::EmptyHead => {
                 f.write_str("a command's head must name a command, but its spread list is empty")
@@ -390,23 +382,10 @@ impl fmt::Display for RuntimeErrorKind {
     }
 }
 
-fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
-    write!(f, "a `$` argument on its own must be a string, not {found}")?;
-    match found {
-        ValueKind::List => {
-            f.write_str(": spread a list with `...`, or quote it to format it as text")
-        }
-        ValueKind::Num | ValueKind::Bool | ValueKind::Null | ValueKind::Map => {
-            f.write_str(": quote it to format it as text")
-        }
-        ValueKind::Str | ValueKind::Bytes => Ok(()),
-    }
-}
-
-fn write_program_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+fn write_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
     write!(
         f,
-        "an external program's argument must be a string, a number, a bool or bytes, not {found}"
+        "a command's argument must be a string, a number, a bool or bytes, not {found}"
     )?;
     match found {
         ValueKind::List => {
@@ -605,8 +584,7 @@ impl std::error::Error for RuntimeError {
         match &self.kind {
             RuntimeErrorKind::Write(error) | RuntimeErrorKind::Wait { error, .. } => Some(error),
             RuntimeErrorKind::Spawn { error, .. } => error.source(),
-            RuntimeErrorKind::ArgNotString(_)
-            | RuntimeErrorKind::ProgramArgKind(_)
+            RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead

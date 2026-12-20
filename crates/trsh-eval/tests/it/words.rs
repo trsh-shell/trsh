@@ -1,13 +1,11 @@
 //! Command words: bare text, strings, and `$` interpolation.
 
-use std::fmt::Write as _;
-
 use expect_test::expect;
 use indoc::indoc;
 use tokio::io::duplex;
 use trsh_test_support::in_main;
 
-use crate::common::{check, print_error, run_to};
+use crate::common::{check, check_each, print_error, run_to};
 
 #[test]
 fn echo_joins_its_words_with_spaces() {
@@ -134,22 +132,6 @@ fn a_repeated_key_keeps_its_place_and_its_last_value() {
 }
 
 #[test]
-fn a_bare_number_is_an_error() {
-    check(
-        indoc! {"
-            let n = 3
-            echo before
-            echo $n
-            echo after
-        "},
-        &expect![[r"
-            before
-            main.trsh: runtime error 48..50 `$n`: a `$` argument on its own must be a string, not a number: quote it to format it as text
-        "]],
-    );
-}
-
-#[test]
 fn a_bare_list_is_an_error() {
     check(
         indoc! {"
@@ -157,32 +139,91 @@ fn a_bare_list_is_an_error() {
             echo $files
         "},
         &expect![[r"
-            main.trsh: runtime error 45..51 `$files`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
+            main.trsh: runtime error 45..51 `$files`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
         "]],
     );
 }
 
 #[test]
-fn a_bare_value_of_each_kind_is_an_error() {
-    let mut out = String::new();
-    for value in ["2.5", "true", "null", "{a: 1}", "[]"] {
-        let src = in_main(&format!("let v = {value}\necho $v\n"));
-        let mut stdout = Vec::new();
-        let ran = run_to(&src, &mut stdout, &mut Vec::new()).expect("the script is valid");
-        let error = ran
-            .result
-            .as_ref()
-            .expect_err("a bare `$v` must be a string");
-        assert_eq!(stdout, b"");
-        writeln!(out, "{value}: {}", print_error(&ran.loaded, error)).unwrap();
-    }
-    expect![[r"
-        2.5: main.trsh: runtime error 34..36 `$v`: a `$` argument on its own must be a string, not a number: quote it to format it as text
-        true: main.trsh: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not a bool: quote it to format it as text
-        null: main.trsh: runtime error 35..37 `$v`: a `$` argument on its own must be a string, not null: quote it to format it as text
-        {a: 1}: main.trsh: runtime error 37..39 `$v`: a `$` argument on its own must be a string, not a map: quote it to format it as text
-        []: main.trsh: runtime error 33..35 `$v`: a `$` argument on its own must be a string, not a list: spread a list with `...`, or quote it to format it as text
-    "]].assert_eq(&out);
+fn a_bare_scalar_passes_as_its_text() {
+    check(
+        indoc! {"
+            let n = 3
+            let f = 2.50
+            let t = true
+            echo $n $f $t ${false}
+        "},
+        &expect![[r"
+            3 2.5 true false
+        "]],
+    );
+}
+
+#[test]
+fn a_bare_value_with_no_text_is_an_error() {
+    check_each(
+        &[
+            "let v = null\necho $v\n",
+            "let v = {a: 1}\necho $v\n",
+            "let v = []\necho $v\n",
+        ],
+        &expect![[r"
+            > let v = null
+            > echo $v
+            main.trsh: runtime error 35..37 `$v`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > let v = {a: 1}
+            > echo $v
+            main.trsh: runtime error 37..39 `$v`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            > let v = []
+            > echo $v
+            main.trsh: runtime error 33..35 `$v`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+        "]],
+    );
+}
+
+#[test]
+fn an_expr_argument_passes_its_value_as_text() {
+    check(
+        indoc! {"
+            let n = 2
+            echo (n * 21) (n > 1) ('a b') ('')
+        "},
+        &expect![[r"
+            42 true a b 
+        "]],
+    );
+}
+
+#[test]
+fn a_spread_passes_each_item_as_an_argument() {
+    check(
+        indoc! {"
+            let xs = ['a b', 1, 2.5, true]
+            echo ...$xs ...([]) end
+        "},
+        &expect![[r"
+            a b 1 2.5 true end
+        "]],
+    );
+}
+
+#[test]
+fn an_expr_or_spread_value_with_no_text_is_an_error() {
+    check_each(
+        &[
+            "echo (null)\n",
+            "echo ...([['nested']])\n",
+            "echo ...('text')\n",
+        ],
+        &expect![[r"
+            > echo (null)
+            main.trsh: runtime error 18..24 `(null)`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > echo ...([['nested']])
+            main.trsh: runtime error 18..35 `...([['nested']])`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > echo ...('text')
+            main.trsh: runtime error 18..29 `...('text')`: `...` must spread a list, not a string
+        "]],
+    );
 }
 
 #[test]

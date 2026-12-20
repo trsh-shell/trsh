@@ -15,10 +15,8 @@ use nix::errno::Errno;
 use tokio::process::Command;
 
 use crate::error::{LooksLike, RuntimeErrorKind, SpawnError};
-use crate::format::TextError;
 use crate::io::Io;
 use crate::run::Interp;
-use crate::value::{Value, ValueKind};
 
 /// The working directory and environment variables that a script's programs run with. The
 /// interpreter never changes its own: it passes these to each child.
@@ -47,22 +45,6 @@ pub(crate) struct Program<'a> {
     pub(crate) env_assigns: &'a [(OsString, OsString)],
     /// What the invocation looks like, for a note if no program has the name.
     pub(crate) looks_like: LooksLike,
-}
-
-/// A value as an external program's argument takes it: a string as it is, a number or a bool
-/// formatted as text, as `"$x"` formats it, and bytes as they are. Any other value has no
-/// text an argument can hold: its kind is the error.
-pub(crate) fn program_text(value: &Value) -> Result<OsString, ValueKind> {
-    match value {
-        Value::Str(text) => Ok(OsString::from(&**text)),
-        Value::Num(_) | Value::Bool(_) => {
-            Ok(OsString::from(value.to_text().unwrap_or_else(
-                |TextError::Bytes| panic!("a scalar holds no bytes"),
-            )))
-        }
-        Value::Bytes(bytes) => Ok(OsStr::from_bytes(bytes).to_owned()),
-        Value::Null | Value::List(_) | Value::Map(_) => Err(value.kind()),
-    }
 }
 
 impl Interp<'_> {
