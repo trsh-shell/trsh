@@ -29,6 +29,7 @@ mod frame;
 mod invocation;
 mod io;
 mod iter;
+mod join;
 mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod pipeline;

@@ -20,6 +20,9 @@ pub struct RuntimeError {
     pub span: Span,
     /// Another span that explains the error, as the definition it is about.
     pub related: Option<Span>,
+    /// For a pipeline's error, the errors of the stages before the one it is that failed
+    /// too, in order.
+    pub also: Box<[RuntimeError]>,
 }
 
 /// A span of a file's source.
@@ -233,6 +236,7 @@ impl RuntimeError {
             kind,
             span,
             related: None,
+            also: Box::default(),
         }
     }
 
@@ -243,6 +247,7 @@ impl RuntimeError {
             kind: RuntimeErrorKind::CommandDefinedBelow(name),
             span,
             related: Some(defined),
+            also: Box::default(),
         }
     }
 

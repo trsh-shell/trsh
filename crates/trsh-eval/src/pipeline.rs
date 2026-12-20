@@ -1,9 +1,14 @@
 //! Running fallback chains and their pipelines.
 
-use trsh_hir::{FallbackChain, Pipeline};
+use std::io;
+use std::os::fd::OwnedFd;
+
+use nix::sys::signal::Signal;
+use trsh_hir::{FallbackChain, Pipe, Pipeline};
 
 use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::io::Io;
+use crate::join::join_all;
 use crate::run::{BodyCx, Interp};
 use crate::streams::Streams;
 use crate::unwind::Unwind;
@@ -21,26 +26,132 @@ impl<'hir> Interp<'hir> {
         self.run_pipeline(cx, pipeline, io).await
     }
 
-    /// Runs `pipeline` with the input and output `io`, and waits for it to end and for its
-    /// output to reach `io`.
+    /// Runs `pipeline`'s invocations at once, with the input and output `io`, each one's
+    /// stdout piped into the next one's stdin, and waits for every one to end and for the
+    /// output to reach `io`. See [`pipeline_outcome`] for when it fails.
     async fn run_pipeline(
         &self,
         cx: BodyCx<'_, 'hir>,
         pipeline: &'hir Pipeline,
         io: &mut Io<'_>,
     ) -> Result<(), Unwind> {
-        let [invocation] = &*pipeline.invocations else {
-            todo!("a pipeline of more than one invocation");
-        };
         let span = pipeline_span(cx, pipeline);
-        let (streams, drains) = Streams::open(io)
-            .map_err(|error| RuntimeError::new(RuntimeErrorKind::Stdio(error), span.clone()))?;
-        let (ran, drained) = tokio::join!(
-            self.run_invocation(cx, *invocation, streams),
-            drains.drain(io)
-        );
+        let stdio_error = |error| RuntimeError::new(RuntimeErrorKind::Stdio(error), span.clone());
+        let (streams, drains) = Streams::open(io).map_err(stdio_error)?;
+        let stages = stage_streams(&pipeline.pipes, streams).map_err(stdio_error)?;
+        let runs = pipeline
+            .invocations
+            .iter()
+            .zip(stages)
+            .map(|(&invocation, streams)| self.run_invocation(cx, invocation, streams))
+            .collect();
+        let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
         drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span))?;
-        ran
+        pipeline_outcome(results)
+    }
+}
+
+/// The streams of each stage of a pipeline whose pipes are `pipes`, from `streams`, the
+/// pipeline's: each stage's stdout, and after `&|` its stderr too, goes into a new pipe that
+/// is the next stage's stdin.
+fn stage_streams(pipes: &[Pipe], streams: Streams) -> io::Result<Vec<Streams>> {
+    let Streams {
+        mut stdin,
+        stdout,
+        stderr,
+    } = streams;
+    let mut stages = Vec::with_capacity(pipes.len() + 1);
+    for pipe in pipes {
+        let (reader, writer) = io::pipe()?;
+        let writer = OwnedFd::from(writer);
+        let stage_stderr = match pipe {
+            Pipe::Out => stderr.try_clone()?,
+            Pipe::All => writer.try_clone()?,
+        };
+        stages.push(Streams {
+            stdin,
+            stdout: writer,
+            stderr: stage_stderr,
+        });
+        stdin = reader.into();
+    }
+    stages.push(Streams {
+        stdin,
+        stdout,
+        stderr,
+    });
+    Ok(stages)
+}
+
+/// What a pipeline whose stages gave `results`, in order, gives. It fails if any stage
+/// failed, as zsh's `pipefail` has it, but for a stage before the last that stopped because
+/// a later one closed its end of the pipe: killed by `SIGPIPE`, or failing to write to it.
+/// The error is the last failing stage's, as `pipefail`'s status is, with the earlier
+/// failing stages' errors.
+fn pipeline_outcome(results: Vec<Result<(), Unwind>>) -> Result<(), Unwind> {
+    let last = results.len() - 1;
+    let mut failed = Vec::new();
+    for (stage, result) in results.into_iter().enumerate() {
+        match result {
+            Ok(()) => {}
+            Err(Unwind::Error(error)) if stage < last && is_broken_pipe(&error.kind) => {}
+            Err(Unwind::Error(error)) => failed.push(error),
+            Err(Unwind::Return(_)) => {
+                panic!("a `return` expression is in a `fn`'s code, which no invocation is")
+            }
+        }
+    }
+    let Some(mut error) = failed.pop() else {
+        return Ok(());
+    };
+    failed.extend(std::mem::take(&mut error.also));
+    error.also = failed.into();
+    Err(error.into())
+}
+
+/// Whether `kind` is the error of a command that stopped because the reader of its output
+/// went away: a program that `SIGPIPE` killed, or a builtin whose write found the pipe
+/// closed.
+fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
+    match kind {
+        RuntimeErrorKind::ProgramKilled { signal, .. } => *signal == Signal::SIGPIPE as i32,
+        RuntimeErrorKind::Write(error) => error.kind() == io::ErrorKind::BrokenPipe,
+        RuntimeErrorKind::Stdio(_)
+        | RuntimeErrorKind::ArgKind(_)
+        | RuntimeErrorKind::EnvValueKind(_)
+        | RuntimeErrorKind::EmptyHead
+        | RuntimeErrorKind::HeadKind(_)
+        | RuntimeErrorKind::CommandDefinedBelow(_)
+        | RuntimeErrorKind::SpreadNotList(_)
+        | RuntimeErrorKind::RedirectTargetKind(_)
+        | RuntimeErrorKind::EmptyRedirectTarget
+        | RuntimeErrorKind::Open { .. }
+        | RuntimeErrorKind::ProgramFailed { .. }
+        | RuntimeErrorKind::Wait { .. }
+        | RuntimeErrorKind::Spawn { .. }
+        | RuntimeErrorKind::OperandKind { .. }
+        | RuntimeErrorKind::JoinKinds { .. }
+        | RuntimeErrorKind::Unordered { .. }
+        | RuntimeErrorKind::IntOverflow(_)
+        | RuntimeErrorKind::DivisionByZero(_)
+        | RuntimeErrorKind::ConditionNotBool(_)
+        | RuntimeErrorKind::NotIterable(_)
+        | RuntimeErrorKind::NoFields(_)
+        | RuntimeErrorKind::NotIndexable(_)
+        | RuntimeErrorKind::ListIndexNotInt(_)
+        | RuntimeErrorKind::ListIndexFloat
+        | RuntimeErrorKind::MapKeyNotString(_)
+        | RuntimeErrorKind::IndexOutOfRange { .. }
+        | RuntimeErrorKind::NotSliceable(_)
+        | RuntimeErrorKind::SliceBoundNotInt { .. }
+        | RuntimeErrorKind::SliceBoundFloat(_)
+        | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+        | RuntimeErrorKind::SliceInsideChar { .. }
+        | RuntimeErrorKind::SliceBackwards { .. }
+        | RuntimeErrorKind::MissingKey(_)
+        | RuntimeErrorKind::CallsTooDeep(_)
+        | RuntimeErrorKind::NoLength(_)
+        | RuntimeErrorKind::NeedleNotString { .. } => false,
     }
 }
 

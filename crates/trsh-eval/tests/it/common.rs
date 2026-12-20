@@ -74,7 +74,8 @@ pub fn run_with(fixture: &str, env: ProcessEnv, io: Io<'_>) -> Result<Ran, Strin
 }
 
 /// `error`, after the file it is in, with the text it points at.
-/// The span related to it, if it has one, follows on a line of its own.
+/// The span related to it, if it has one, follows on a line of its own, then each error it
+/// has [`also`](RuntimeError::also).
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
     let mut out = print_at(loaded, &error.span, "runtime error", error);
     if let Some(related) = &error.related {
@@ -82,6 +83,14 @@ pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
         let range = related.range.start as usize..related.range.end as usize;
         let text = file.tree.text()[range].escape_debug();
         write!(out, "\n  related {:?} `{text}`", related.range).unwrap();
+    }
+    for also in &error.also {
+        write!(
+            out,
+            "\n  also {}",
+            print_at(loaded, &also.span, "runtime error", also)
+        )
+        .unwrap();
     }
     out
 }
