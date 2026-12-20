@@ -665,64 +665,7 @@ impl fmt::Display for Operator {
     }
 }
 
-impl std::error::Error for RuntimeError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match &self.kind {
-            RuntimeErrorKind::Write(error)
-            | RuntimeErrorKind::Stdio(error)
-            | RuntimeErrorKind::Open { error, .. }
-            | RuntimeErrorKind::Wait { error, .. } => Some(error),
-            RuntimeErrorKind::Spawn { error, .. } => error.source(),
-            RuntimeErrorKind::ArgKind(_)
-            | RuntimeErrorKind::SpreadNotList(_)
-            | RuntimeErrorKind::RedirectTargetKind(_)
-            | RuntimeErrorKind::EmptyRedirectTarget
-            | RuntimeErrorKind::HereStringKind(_)
-            | RuntimeErrorKind::HereStringItemKind(_)
-            | RuntimeErrorKind::EnvValueKind(_)
-            | RuntimeErrorKind::EmptyHead
-            | RuntimeErrorKind::HeadKind(_)
-            | RuntimeErrorKind::CommandDefinedBelow(_)
-            | RuntimeErrorKind::ProgramFailed { .. }
-            | RuntimeErrorKind::ProgramKilled { .. }
-            | RuntimeErrorKind::OperandKind { .. }
-            | RuntimeErrorKind::JoinKinds { .. }
-            | RuntimeErrorKind::Unordered { .. }
-            | RuntimeErrorKind::IntOverflow(_)
-            | RuntimeErrorKind::DivisionByZero(_)
-            | RuntimeErrorKind::NeedleNotString { .. }
-            | RuntimeErrorKind::ConditionNotBool(_)
-            | RuntimeErrorKind::NotIterable(_)
-            | RuntimeErrorKind::NoFields(_)
-            | RuntimeErrorKind::NotIndexable(_)
-            | RuntimeErrorKind::ListIndexNotInt(_)
-            | RuntimeErrorKind::ListIndexFloat
-            | RuntimeErrorKind::MapKeyNotString(_)
-            | RuntimeErrorKind::IndexOutOfRange { .. }
-            | RuntimeErrorKind::NotSliceable(_)
-            | RuntimeErrorKind::SliceBoundNotInt { .. }
-            | RuntimeErrorKind::SliceBoundFloat(_)
-            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
-            | RuntimeErrorKind::SliceInsideChar { .. }
-            | RuntimeErrorKind::SliceBackwards { .. }
-            | RuntimeErrorKind::MissingKey(_)
-            | RuntimeErrorKind::CallsTooDeep(_)
-            | RuntimeErrorKind::NoLength(_) => None,
-        }
-    }
-}
-
-impl SpawnError {
-    /// The error starting the program gave, if it was started.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            SpawnError::NotOnPath(_) | SpawnError::EmptyName => None,
-            SpawnError::NoSuchFile(error)
-            | SpawnError::PermissionDenied(error)
-            | SpawnError::IsDirectory(error)
-            | SpawnError::NotExecutable(error)
-            | SpawnError::BadInterpreter { error, .. }
-            | SpawnError::Other(error) => Some(error),
-        }
-    }
-}
+/// A runtime error's message is all a person needs: one caused by an OS error says what that
+/// error says, so it has no [`source`](std::error::Error::source) for a reporter to print
+/// again. The OS error itself is kept in its kind.
+impl std::error::Error for RuntimeError {}
