@@ -9,8 +9,9 @@ use trsh_hir::{Abi, CallArg, DefId, DefKind, ExprId, FnCode, Param, ParamIdx};
 
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::frame::Frame;
+use crate::io::Io;
 use crate::op::OpError;
-use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
 

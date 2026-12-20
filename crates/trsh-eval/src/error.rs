@@ -1,10 +1,15 @@
+use std::ffi::OsStr;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::{fmt, io};
 
-use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
+use nix::sys::signal::Signal;
+
+use trsh_hir::{ArithOp, DefWhat, FileId, LogicOp, LowerErrorKind, OrderOp};
 use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
+use ustr::Ustr;
 
 use crate::value::ValueKind;
 
@@ -13,6 +18,8 @@ use crate::value::ValueKind;
 pub struct RuntimeError {
     pub kind: RuntimeErrorKind,
     pub span: Span,
+    /// Another span that explains the error, as the definition it is about.
+    pub related: Option<Span>,
 }
 
 /// A span of a file's source.
@@ -24,10 +31,34 @@ pub struct Span {
 
 #[derive(Debug)]
 pub enum RuntimeErrorKind {
-    /// An invocation's argument that is only a `$` part, whose value is not a string.
-    ArgNotString(ValueKind),
     /// Writing an invocation's output failed.
     Write(io::Error),
+    /// A command's argument whose value has no text an argument can hold.
+    ArgKind(ValueKind),
+    /// A value of `NAME=value` before an invocation that has no text a variable can hold.
+    EnvValueKind(ValueKind),
+    /// A head known only when it runs, a spread, whose list is empty.
+    EmptyHead,
+    /// A head known only when it runs whose value is neither a string nor bytes.
+    HeadKind(ValueKind),
+    /// A head known only when it runs that names a `cmd` defined below it.
+    CommandDefinedBelow(Ustr),
+    /// A spread argument, `...$xs`, whose value is not a list.
+    SpreadNotList(ValueKind),
+    /// An external program that exited with a status other than 0.
+    ProgramFailed { program: Box<OsStr>, status: i32 },
+    /// Waiting for an external program to exit failed.
+    Wait {
+        program: Box<OsStr>,
+        error: io::Error,
+    },
+    /// An external program that a signal killed.
+    ProgramKilled { program: Box<OsStr>, signal: i32 },
+    /// An external program that couldn't be started.
+    Spawn {
+        program: Box<OsStr>,
+        error: SpawnError,
+    },
     /// An operand of a kind its operator never takes, as in `-'a'` or `1 + true`.
     OperandKind { op: Operator, found: ValueKind },
     /// `+` on values of kinds it takes, but not together, as in `1 + 'a'`.
@@ -96,6 +127,39 @@ pub enum RuntimeErrorKind {
     },
 }
 
+/// Why an external program couldn't be started.
+#[derive(Debug)]
+pub enum SpawnError {
+    /// A name with no `/` that no directory on `PATH` has a file of.
+    NotOnPath(LooksLike),
+    /// An empty name, which names no file.
+    EmptyName,
+    /// A path that names no file.
+    NoSuchFile(io::Error),
+    /// A file that is there, but that names an interpreter on its `#!` line, if it has one,
+    /// or needs some other file, that isn't.
+    BadInterpreter {
+        interpreter: Option<PathBuf>,
+        error: io::Error,
+    },
+    /// A file whose permissions don't let it be executed.
+    PermissionDenied(io::Error),
+    /// A directory.
+    IsDirectory(io::Error),
+    /// A file of no format the system can execute, as a script with no `#!` line.
+    NotExecutable(io::Error),
+    /// Any other failure, as too many processes.
+    Other(io::Error),
+}
+
+/// What an invocation looks like, for a note on what it may have meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LooksLike {
+    Command,
+    /// `x = 5`: its first argument after the head is `=`.
+    Assignment,
+}
+
 /// A slice's start or end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SliceBound {
@@ -140,15 +204,73 @@ pub enum Operator {
 }
 
 impl RuntimeError {
-    pub(crate) fn arg_not_string(found: ValueKind, span: Span) -> RuntimeError {
+    pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
         RuntimeError {
-            kind: RuntimeErrorKind::ArgNotString(found),
+            kind,
             span,
+            related: None,
         }
     }
 
-    pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
-        RuntimeError { kind, span }
+    /// A head known only when it runs, at `span`, that names the `cmd` `name`, defined below
+    /// at `defined`.
+    pub(crate) fn command_defined_below(name: Ustr, span: Span, defined: Span) -> RuntimeError {
+        RuntimeError {
+            kind: RuntimeErrorKind::CommandDefinedBelow(name),
+            span,
+            related: Some(defined),
+        }
+    }
+
+    /// The exit code of a script that stops with this error, as zsh gives: a program's own
+    /// status, 128 and the signal's number for one killed by a signal, 127 for a program that
+    /// isn't there and 126 for one that can't be started; else 1.
+    pub fn exit_code(&self) -> i32 {
+        match &self.kind {
+            RuntimeErrorKind::ProgramFailed { status, .. } => *status,
+            RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
+            RuntimeErrorKind::Spawn { error, .. } => match error {
+                SpawnError::NotOnPath(_)
+                | SpawnError::NoSuchFile(_)
+                | SpawnError::BadInterpreter { .. } => 127,
+                SpawnError::EmptyName
+                | SpawnError::PermissionDenied(_)
+                | SpawnError::IsDirectory(_)
+                | SpawnError::NotExecutable(_)
+                | SpawnError::Other(_) => 126,
+            },
+            RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Wait { .. }
+            | RuntimeErrorKind::ArgKind(_)
+            | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::Unordered { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::NeedleNotString { .. }
+            | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_) => 1,
+        }
     }
 }
 
@@ -161,8 +283,33 @@ impl fmt::Display for RuntimeError {
 impl fmt::Display for RuntimeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
+            RuntimeErrorKind::ArgKind(found) => write_arg_kind(f, *found),
+            RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
+            RuntimeErrorKind::EmptyHead => {
+                f.write_str("a command's head must name a command, but its spread list is empty")
+            }
+            RuntimeErrorKind::HeadKind(found) => {
+                write!(f, "a command's head must be a string or bytes, not {found}")
+            }
+            RuntimeErrorKind::CommandDefinedBelow(name) => LowerErrorKind::DefinedBelow {
+                name: *name,
+                what: DefWhat::Cmd,
+            }
+            .fmt(f),
+            RuntimeErrorKind::SpreadNotList(found) => {
+                write!(f, "`...` must spread a list, not {found}")
+            }
+            RuntimeErrorKind::ProgramFailed { program, status } => {
+                write!(f, "`{}` exited with status {status}", program.display())
+            }
+            RuntimeErrorKind::ProgramKilled { program, signal } => {
+                write_program_killed(f, program, *signal)
+            }
+            RuntimeErrorKind::Spawn { program, error } => write_spawn_error(f, program, error),
+            RuntimeErrorKind::Wait { program, error } => {
+                write!(f, "can't wait for `{}` to exit: {error}", program.display())
+            }
             RuntimeErrorKind::OperandKind { op, found } => write_operand_kind(f, *op, *found),
             RuntimeErrorKind::JoinKinds { lhs, rhs } => write_join_kinds(f, *lhs, *rhs),
             RuntimeErrorKind::Unordered { op, lhs, rhs } => write!(
@@ -235,16 +382,86 @@ impl fmt::Display for RuntimeErrorKind {
     }
 }
 
-fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
-    write!(f, "a `$` argument on its own must be a string, not {found}")?;
+fn write_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "a command's argument must be a string, a number, a bool or bytes, not {found}"
+    )?;
     match found {
         ValueKind::List => {
             f.write_str(": spread a list with `...`, or quote it to format it as text")
         }
-        ValueKind::Num | ValueKind::Bool | ValueKind::Null | ValueKind::Map => {
+        ValueKind::Null | ValueKind::Map => f.write_str(": quote it to format it as text"),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_env_value_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "an environment variable's value must be a string, a number, a bool or bytes, not {found}"
+    )?;
+    match found {
+        ValueKind::List | ValueKind::Null | ValueKind::Map => {
             f.write_str(": quote it to format it as text")
         }
-        ValueKind::Str | ValueKind::Bytes => Ok(()),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_program_killed(f: &mut fmt::Formatter<'_>, program: &OsStr, signal: i32) -> fmt::Result {
+    write!(f, "`{}` was killed by signal {signal}", program.display())?;
+    match Signal::try_from(signal) {
+        Ok(name) => write!(f, " ({name})"),
+        Err(_) => Ok(()),
+    }
+}
+
+fn write_spawn_error(
+    f: &mut fmt::Formatter<'_>,
+    program: &OsStr,
+    error: &SpawnError,
+) -> fmt::Result {
+    let program = program.display();
+    match error {
+        SpawnError::NotOnPath(looks_like) => {
+            write!(f, "no program named `{program}` was found on PATH")?;
+            match looks_like {
+                LooksLike::Command => Ok(()),
+                LooksLike::Assignment => {
+                    write!(f, ": to assign a variable, write `set {program} = …`")
+                }
+            }
+        }
+        SpawnError::EmptyName => f.write_str("a program's name must not be empty"),
+        SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
+        SpawnError::BadInterpreter {
+            interpreter: Some(interpreter),
+            error: _,
+        } => write!(
+            f,
+            "`{program}` names `{}` as its interpreter, which doesn't exist",
+            interpreter.display()
+        ),
+        SpawnError::BadInterpreter {
+            interpreter: None,
+            error,
+        } => write!(
+            f,
+            "`{program}` is there, but a file it needs to run isn't: {error}"
+        ),
+        SpawnError::PermissionDenied(_) => {
+            write!(
+                f,
+                "`{program}` must be executable to run: permission denied"
+            )
+        }
+        SpawnError::IsDirectory(_) => write!(f, "`{program}` is a directory, not a program"),
+        SpawnError::NotExecutable(_) => write!(
+            f,
+            "`{program}` is not a program the system can run: a script must start with a `#!` line"
+        ),
+        SpawnError::Other(error) => write!(f, "`{program}` couldn't be started: {error}"),
     }
 }
 
@@ -365,8 +582,16 @@ impl fmt::Display for Operator {
 impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.kind {
-            RuntimeErrorKind::Write(error) => Some(error),
-            RuntimeErrorKind::ArgNotString(_)
+            RuntimeErrorKind::Write(error) | RuntimeErrorKind::Wait { error, .. } => Some(error),
+            RuntimeErrorKind::Spawn { error, .. } => error.source(),
+            RuntimeErrorKind::ArgKind(_)
+            | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -390,6 +615,21 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
             | RuntimeErrorKind::NoLength(_) => None,
+        }
+    }
+}
+
+impl SpawnError {
+    /// The error starting the program gave, if it was started.
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            SpawnError::NotOnPath(_) | SpawnError::EmptyName => None,
+            SpawnError::NoSuchFile(error)
+            | SpawnError::PermissionDenied(error)
+            | SpawnError::IsDirectory(error)
+            | SpawnError::NotExecutable(error)
+            | SpawnError::BadInterpreter { error, .. }
+            | SpawnError::Other(error) => Some(error),
         }
     }
 }

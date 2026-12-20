@@ -658,7 +658,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
                 self.write(format_args!("{name}@path"))
             }
             HeadTarget::Named(CommandRes::Err(error)) => self.visit_error(cx, error),
-            HeadTarget::Dynamic => self.visit_arg(cx, head.arg),
+            HeadTarget::Dynamic(_) => self.visit_arg(cx, head.arg),
         }
     }
 

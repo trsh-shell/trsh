@@ -1,5 +1,7 @@
 //! Lowering fallback chains, their pipelines and invocations, and their words.
 
+use std::ops::Range;
+
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
 use ustr::ustr;
 
@@ -8,7 +10,7 @@ use super::expr::sq_string_parts;
 use crate::error::LowerErrorKind;
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipeline,
-    Redirect, RedirectOp, Spread, Word, WordPart,
+    Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
 };
 use crate::ids::{ArgId, InvocationId};
 
@@ -72,32 +74,36 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// An invocation's head. One of plain text names a command; any other is known only when it
-    /// runs.
+    /// An invocation's head. A word of fixed text, bare or quoted, names a command; any other
+    /// head is known only when it runs.
     fn lower_head(&mut self, arg: ast::HeadArg<'t>) -> Head {
         let (arg, target) = match arg {
             ast::HeadArg::Word(word) => {
-                let target = self.head_target(word);
-                (self.lower_word_arg(word), target)
+                let lowered = self.lower_word(word.parts());
+                let target = match fixed_text(&lowered) {
+                    Some(text) => self.named_head(&text, word.syntax().range()),
+                    None => self.dynamic_head(),
+                };
+                (self.alloc_arg(Arg::Word(lowered), word.syntax()), target)
             }
-            ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), HeadTarget::Dynamic),
-            ast::HeadArg::Spread(spread) => (self.lower_spread(spread), HeadTarget::Dynamic),
+            ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), self.dynamic_head()),
+            ast::HeadArg::Spread(spread) => (self.lower_spread(spread), self.dynamic_head()),
         };
         Head { arg, target }
     }
 
-    fn head_target(&mut self, word: ast::Word<'t>) -> HeadTarget {
-        let mut parts = word.parts();
-        if let (Some(ast::WordPart::Text(text)), None) = (parts.next(), parts.next()) {
-            let res = self
-                .resolve_command(ustr(text.text()))
-                .unwrap_or_else(|unresolved| {
-                    CommandRes::Err(self.unresolved(unresolved, text.range(), None))
-                });
-            HeadTarget::Named(res)
-        } else {
-            HeadTarget::Dynamic
-        }
+    /// A head of the fixed text `name`, at `range`: the command it names here.
+    fn named_head(&mut self, name: &str, range: Range<u32>) -> HeadTarget {
+        let res = self
+            .resolve_command(ustr(name))
+            .unwrap_or_else(|unresolved| CommandRes::Err(self.unresolved(unresolved, range, None)));
+        HeadTarget::Named(res)
+    }
+
+    /// A head known only when it runs, here: it is looked up among the commands in scope here.
+    fn dynamic_head(&mut self) -> HeadTarget {
+        let scope = self.command_scope();
+        HeadTarget::Dynamic(self.body().command_scopes.push(scope))
     }
 
     fn lower_word_arg(&mut self, word: ast::Word<'t>) -> ArgId {
@@ -202,6 +208,26 @@ impl<'t> Lowerer<'_> {
             parts: lowered.into(),
         }
     }
+}
+
+/// The text of `word`, if it is fixed: it has no `$` part, quoted or not, and no error.
+fn fixed_text(word: &Word) -> Option<String> {
+    let mut text = String::new();
+    for part in &word.parts {
+        match part {
+            WordPart::Bare(bare) => text.push_str(bare),
+            WordPart::String(parts) => {
+                for part in parts {
+                    match part {
+                        StringPart::Text(part) => text.push_str(part),
+                        StringPart::Expr(_) | StringPart::Err(_) => return None,
+                    }
+                }
+            }
+            WordPart::Expr(_) | WordPart::Err(_) => return None,
+        }
+    }
+    Some(text)
 }
 
 /// The digits of a redirect operator `N` followed by `op`.

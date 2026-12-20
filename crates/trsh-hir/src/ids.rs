@@ -31,6 +31,8 @@ ids! {
     ArgId,
     /// A place's place in its [`Body::places`](crate::Body::places).
     PlaceId,
+    /// A dynamic head's commands in scope, in its [`Body::command_scopes`](crate::Body::command_scopes).
+    CommandScopeId,
     /// A parameter's place among its `fn`'s, in its [`DefKind::Fn`](crate::DefKind::Fn).
     ParamIdx,
     /// A loading error's place in its [`LoadedFile::errors`](crate::LoadedFile::errors).

@@ -5,7 +5,9 @@ use std::fmt::{Display, Write as _};
 use expect_test::Expect;
 use indoc::indoc;
 use tokio::io::AsyncWrite;
-use trsh_eval::{Invalid, Io, RuntimeError, Span, UnknownBuiltin, run, validate};
+use trsh_eval::{
+    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, Span, UnknownBuiltin, run, validate,
+};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
 
@@ -24,9 +26,25 @@ pub struct Ran {
     pub result: Result<(), RuntimeError>,
 }
 
-/// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, writing its
-/// output to `stdout`. Gives every diagnostic of the phases before running, or else what ran.
-pub fn run_to(fixture: &str, stdout: &mut (dyn AsyncWrite + Unpin)) -> Result<Ran, String> {
+/// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, with no input,
+/// writing its output to `stdout` and `stderr`. Gives every diagnostic of the phases before
+/// running, or else what ran.
+pub fn run_to(
+    fixture: &str,
+    stdout: &mut (dyn AsyncWrite + Unpin),
+    stderr: &mut (dyn AsyncWrite + Unpin),
+) -> Result<Ran, String> {
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    run_in(fixture, env, stdout, stderr)
+}
+
+/// [`run_to`], with its programs starting in `env`.
+pub fn run_in(
+    fixture: &str,
+    env: ProcessEnv,
+    stdout: &mut (dyn AsyncWrite + Unpin),
+    stderr: &mut (dyn AsyncWrite + Unpin),
+) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -37,13 +55,26 @@ pub fn run_to(fixture: &str, stdout: &mut (dyn AsyncWrite + Unpin)) -> Result<Ra
             return Err(print_unknown_builtins(&loaded, &unknown));
         }
     };
-    let result = run(valid, Io { stdout });
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Writer(stdout),
+        stderr: Output::Writer(stderr),
+    };
+    let result = run(valid, env, io);
     Ok(Ran { loaded, result })
 }
 
 /// `error`, after the file it is in, with the text it points at.
+/// The span related to it, if it has one, follows on a line of its own.
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
-    print_at(loaded, &error.span, "runtime error", error)
+    let mut out = print_at(loaded, &error.span, "runtime error", error);
+    if let Some(related) = &error.related {
+        let file = &loaded.files[related.file];
+        let range = related.range.start as usize..related.range.end as usize;
+        let text = file.tree.text()[range].escape_debug();
+        write!(out, "\n  related {:?} `{text}`", related.range).unwrap();
+    }
+    out
 }
 
 /// `message`, after the file `span` is in, with `what`, the span's range and the text it
@@ -73,19 +104,41 @@ fn print_diagnostics(loaded: &Loaded, lowered: &Lowered) -> String {
     out
 }
 
-/// What running `fixture` prints, then its runtime error, if any; or every diagnostic, if it
-/// has errors.
+/// What running `fixture` prints, then what it prints to stderr, each line marked `[stderr]`,
+/// then its runtime error, if any; or every diagnostic, if it has errors.
 pub fn print(fixture: &str) -> String {
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    print_in(fixture, env).text
+}
+
+/// What [`print`] gives, and the exit code of a script that stopped with an error.
+pub struct Printed {
+    pub text: String,
+    pub exit_code: Option<i32>,
+}
+
+/// What [`print`] gives for `fixture`, its programs starting in `env`, and its exit code.
+pub fn print_in(fixture: &str, env: ProcessEnv) -> Printed {
     let mut stdout = Vec::new();
-    let ran = match run_to(fixture, &mut stdout) {
+    let mut stderr = Vec::new();
+    let ran = match run_in(fixture, env, &mut stdout, &mut stderr) {
         Ok(ran) => ran,
-        Err(diagnostics) => return diagnostics,
+        Err(diagnostics) => {
+            return Printed {
+                text: diagnostics,
+                exit_code: None,
+            };
+        }
     };
-    let mut out = String::from_utf8(stdout).expect("the output is UTF-8");
-    if let Err(error) = &ran.result {
-        writeln!(out, "{}", print_error(&ran.loaded, error)).unwrap();
+    let mut text = String::from_utf8(stdout).expect("the output is UTF-8");
+    for line in String::from_utf8(stderr).expect("stderr is UTF-8").lines() {
+        writeln!(text, "[stderr] {line}").unwrap();
     }
-    out
+    let exit_code = ran.result.as_ref().err().map(|error| {
+        writeln!(text, "{}", print_error(&ran.loaded, error)).unwrap();
+        error.exit_code()
+    });
+    Printed { text, exit_code }
 }
 
 /// Runs `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what [`print`]

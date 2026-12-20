@@ -1,14 +1,46 @@
+//! Running an invocation: evaluating its arguments, then running its command with them, each
+//! argument converted as that kind of command takes it.
+
+use std::ffi::{OsStr, OsString};
 use std::rc::Rc;
 
-use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, DefKind, ExprId, FallbackChain, HeadTarget, Invocation,
-    InvocationId, Word, WordPart,
-};
+use std::os::unix::ffi::OsStrExt as _;
 
-use crate::error::RuntimeError;
-use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use trsh_hir::{
+    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId,
+    FallbackChain, Head, HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word,
+    WordPart,
+};
+use ustr::ustr;
+
+use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
+use crate::format::TextError;
+use crate::io::Io;
+use crate::program::Program;
+use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
-use crate::value::Value;
+use crate::value::{Value, ValueKind};
+
+/// An argument's value, before it is converted to text, and where it is.
+struct ArgValue {
+    value: Value,
+    span: Span,
+}
+
+/// The command an invocation's head names.
+enum Resolved {
+    Def(DefId),
+    /// An external program, by its name as the script gives it.
+    Program(OsString),
+}
+
+/// A word's value.
+enum WordValue {
+    /// The value of a word that is only a `$` part, the expression `expr`.
+    Lone { value: Value, expr: ExprId },
+    /// The text of any other word.
+    Text(Rc<str>),
+}
 
 impl<'hir> Interp<'hir> {
     pub(crate) async fn run_fallback_chain(
@@ -38,19 +70,89 @@ impl<'hir> Interp<'hir> {
             args,
             redirects,
         } = &cx.body.invocations[id];
-        if !env_assigns.is_empty() {
-            todo!("`NAME=value` before an invocation");
-        }
         if !redirects.is_empty() {
             todo!("a redirect");
         }
-        let def = match valid(head.as_ref()).target {
-            HeadTarget::Named(CommandRes::Def(def)) => def,
-            HeadTarget::Named(CommandRes::External(_)) => todo!("an external program"),
+        let env_assigns = self.eval_env_assigns(cx, env_assigns, io).await?;
+        let head = valid(head.as_ref());
+        let (command, mut values) = match head.target {
+            HeadTarget::Named(CommandRes::Def(def)) => (Resolved::Def(def), Vec::new()),
+            HeadTarget::Named(CommandRes::External(name)) => {
+                (Resolved::Program(OsString::from(name.as_str())), Vec::new())
+            }
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
-            HeadTarget::Dynamic => todo!("an invocation whose head is known only when it runs"),
+            HeadTarget::Dynamic(scope) => self.resolve_head(cx, head.arg, scope, io).await?,
         };
-        let words = self.eval_args(cx, args, io).await?;
+        for &arg in args {
+            self.push_arg(cx, arg, &mut values, io).await?;
+        }
+        let args = command_args(values)?;
+        match command {
+            Resolved::Def(def) => self.run_def(cx, id, def, &args, io).await,
+            Resolved::Program(name) => {
+                let program = Program {
+                    name: &name,
+                    args: &args,
+                    env_assigns: &env_assigns,
+                    looks_like: looks_like_assignment(cx, &cx.body.invocations[id]),
+                };
+                let span = cx.arg_span(head.arg);
+                self.run_program(program, io)
+                    .await
+                    .map_err(|kind| RuntimeError::new(kind, span).into())
+            }
+        }
+    }
+
+    /// What `head`, a head known only when it runs, names, looked up as a head of plain text is
+    /// among `scope`, the commands in scope at it; and the arguments after its first that a
+    /// spread there gives.
+    async fn resolve_head(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        head: ArgId,
+        scope: CommandScopeId,
+        io: &mut Io<'_>,
+    ) -> Result<(Resolved, Vec<ArgValue>), Unwind> {
+        let mut values = Vec::new();
+        self.push_arg(cx, head, &mut values, io).await?;
+        if values.is_empty() {
+            let kind = RuntimeErrorKind::EmptyHead;
+            return Err(RuntimeError::new(kind, cx.arg_span(head)).into());
+        }
+        let ArgValue { value, span, .. } = values.remove(0);
+        let resolved = match value {
+            Value::Str(name) => match cx.body.command_scopes[scope].get(&name) {
+                Some(ScopedCommand::Def(def)) => Resolved::Def(def),
+                Some(ScopedCommand::DefinedBelow(def)) => {
+                    let defined = self.def_span(def);
+                    let error = RuntimeError::command_defined_below(ustr(&name), span, defined);
+                    return Err(error.into());
+                }
+                None => Resolved::Program(OsString::from(&*name)),
+            },
+            Value::Bytes(bytes) => Resolved::Program(OsStr::from_bytes(&bytes).to_owned()),
+            value @ (Value::Num(_)
+            | Value::Bool(_)
+            | Value::Null
+            | Value::List(_)
+            | Value::Map(_)) => {
+                let kind = RuntimeErrorKind::HeadKind(value.kind());
+                return Err(RuntimeError::new(kind, span).into());
+            }
+        };
+        Ok((resolved, values))
+    }
+
+    /// Runs `def`, a `cmd`, as the invocation `id` with `args`.
+    async fn run_def(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        def: DefId,
+        args: &[OsString],
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
@@ -60,7 +162,7 @@ impl<'hir> Interp<'hir> {
                     .script
                     .builtins()
                     .cmd(def)
-                    .run(&words, io)
+                    .run(args, io)
                     .await
                     .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
             },
@@ -68,33 +170,51 @@ impl<'hir> Interp<'hir> {
         }
     }
 
-    async fn eval_args(
+    /// Pushes the value of `arg` onto `values`, or for a spread, the value of each item.
+    async fn push_arg(
         &self,
         cx: BodyCx<'_, 'hir>,
-        args: &'hir [ArgId],
+        arg: ArgId,
+        values: &mut Vec<ArgValue>,
         io: &mut Io<'_>,
-    ) -> Result<Vec<Rc<str>>, Unwind> {
-        let mut words = Vec::with_capacity(args.len());
-        for &arg in args {
-            match &cx.body.args[arg] {
-                Arg::Word(word) => words.push(self.eval_word(cx, word, io).await?),
-                Arg::Expr(_) => todo!("an `(expr)` argument"),
-                Arg::Spread(_) => todo!("a spread argument"),
-            }
+    ) -> Result<(), Unwind> {
+        match &cx.body.args[arg] {
+            Arg::Word(word) => values.push(self.eval_word(cx, arg, word, io).await?),
+            Arg::Expr(expr) => values.push(ArgValue {
+                value: self.eval_expr(cx, *expr, io).await?,
+                span: cx.arg_span(arg),
+            }),
+            Arg::Spread(spread) => self.eval_spread(cx, arg, spread, values, io).await?,
         }
-        Ok(words)
+        Ok(())
     }
 
-    /// A word's text. A word that is only a `$` part must be a string; anywhere else, as in
-    /// `file${n}.txt` or inside quotes, a value is formatted as text.
+    /// The value of `word`, the argument `arg`.
     async fn eval_word(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        arg: ArgId,
+        word: &'hir Word,
+        io: &mut Io<'_>,
+    ) -> Result<ArgValue, Unwind> {
+        let (value, span) = match self.eval_word_value(cx, word, io).await? {
+            WordValue::Lone { value, expr } => (value, cx.expr_span(expr)),
+            WordValue::Text(text) => (Value::Str(text), cx.arg_span(arg)),
+        };
+        Ok(ArgValue { value, span })
+    }
+
+    /// The value of `word`. A word that is only a `$` part is that part's value; any other is
+    /// text, each value in it, as in `file${n}.txt` or inside quotes, formatted as text.
+    async fn eval_word_value(
         &self,
         cx: BodyCx<'_, 'hir>,
         word: &'hir Word,
         io: &mut Io<'_>,
-    ) -> Result<Rc<str>, Unwind> {
+    ) -> Result<WordValue, Unwind> {
         if let [WordPart::Expr(expr)] = &*word.parts {
-            return self.eval_bare_arg(cx, *expr, io).await;
+            let value = self.eval_expr(cx, *expr, io).await?;
+            return Ok(WordValue::Lone { value, expr: *expr });
         }
         let mut text = String::new();
         for part in &word.parts {
@@ -105,26 +225,111 @@ impl<'hir> Interp<'hir> {
                 WordPart::Err(error) => no_error(*error),
             }
         }
-        Ok(text.into())
+        Ok(WordValue::Text(text.into()))
     }
 
-    /// A `$x` argument on its own, which must be a string.
-    async fn eval_bare_arg(
+    /// The variables `assigns`, `NAME=value` before an invocation, set, evaluated left to right,
+    /// each value as an external program's argument takes it.
+    async fn eval_env_assigns(
         &self,
         cx: BodyCx<'_, 'hir>,
-        expr: ExprId,
+        assigns: &'hir [EnvAssign],
         io: &mut Io<'_>,
-    ) -> Result<Rc<str>, Unwind> {
-        match self.eval_expr(cx, expr, io).await? {
-            Value::Str(text) => Ok(text),
-            value @ (Value::Num(_)
+    ) -> Result<Vec<(OsString, OsString)>, Unwind> {
+        let mut vars = Vec::with_capacity(assigns.len());
+        for EnvAssign { name, value } in assigns {
+            let value = match value {
+                None => OsString::new(),
+                Some(word) => match self.eval_word_value(cx, word, io).await? {
+                    WordValue::Text(text) => OsString::from(&*text),
+                    WordValue::Lone { value, expr } => arg_text(&value).map_err(|found| {
+                        let kind = RuntimeErrorKind::EnvValueKind(found);
+                        RuntimeError::new(kind, cx.expr_span(expr))
+                    })?,
+                },
+            };
+            vars.push((OsString::from(name.as_str()), value));
+        }
+        Ok(vars)
+    }
+
+    /// Pushes each item of the list `spread`, the argument `arg`, gives onto `values`.
+    async fn eval_spread(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        arg: ArgId,
+        spread: &'hir Spread,
+        values: &mut Vec<ArgValue>,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
+        let span = cx.arg_span(arg);
+        let value = match spread {
+            Spread::Word(word) => self.eval_word(cx, arg, word, io).await?.value,
+            Spread::Expr(expr) => self.eval_expr(cx, *expr, io).await?,
+        };
+        let items = match value {
+            Value::List(items) => items,
+            value @ (Value::Str(_)
+            | Value::Num(_)
             | Value::Bool(_)
             | Value::Null
-            | Value::List(_)
             | Value::Map(_)
             | Value::Bytes(_)) => {
-                Err(RuntimeError::arg_not_string(value.kind(), cx.expr_span(expr)).into())
+                let kind = RuntimeErrorKind::SpreadNotList(value.kind());
+                return Err(RuntimeError::new(kind, span).into());
             }
-        }
+        };
+        values.extend(items.iter().map(|item| ArgValue {
+            value: item.clone(),
+            span: span.clone(),
+        }));
+        Ok(())
     }
+}
+
+/// The arguments a command takes, each as its text.
+fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
+    args.into_iter()
+        .map(|ArgValue { value, span }| {
+            arg_text(&value)
+                .map_err(|found| RuntimeError::new(RuntimeErrorKind::ArgKind(found), span))
+        })
+        .collect()
+}
+
+/// A value as a command's argument takes it: a string as it is, a number or a bool formatted as
+/// text, as `"$x"` formats it, and bytes as they are. Any other value has no text an argument
+/// can hold: its kind is the error.
+fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
+    match value {
+        Value::Str(text) => Ok(OsString::from(&**text)),
+        Value::Num(_) | Value::Bool(_) => {
+            Ok(OsString::from(value.to_text().unwrap_or_else(
+                |TextError::Bytes| panic!("a scalar holds no bytes"),
+            )))
+        }
+        Value::Bytes(bytes) => Ok(OsStr::from_bytes(bytes).to_owned()),
+        Value::Null | Value::List(_) | Value::Map(_) => Err(value.kind()),
+    }
+}
+
+/// Whether `invocation` looks like an assignment, as `x = 5`: its head is a name, and its
+/// first argument after the head is an unquoted `=`.
+fn looks_like_assignment(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
+    if let Ok(Head {
+        target: HeadTarget::Named(_),
+        ..
+    }) = invocation.head
+        && let Some(&first) = invocation.args.first()
+        && let Arg::Word(word) = &cx.body.args[first]
+        && is_unquoted_equals_sign(word)
+    {
+        LooksLike::Assignment
+    } else {
+        LooksLike::Command
+    }
+}
+
+fn is_unquoted_equals_sign(word: &Word) -> bool {
+    matches!(&*word.parts, [WordPart::Bare(text)] if &**text == "=")
 }

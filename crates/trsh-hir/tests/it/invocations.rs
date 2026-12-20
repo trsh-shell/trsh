@@ -90,7 +90,7 @@ fn dynamic_heads() {
                 ${c#0} -l
                 (c#0) -l
                 ...${c#0}
-                "ls" -l
+                ls@path -l
                 ./build.sh@path
                 l${c#0}
         "#]],

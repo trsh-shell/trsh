@@ -3,7 +3,8 @@
 use trsh_hir::{Stmt, StmtId};
 
 use crate::block::Flow;
-use crate::run::{BodyCx, Interp, Io, valid};
+use crate::io::Io;
+use crate::run::{BodyCx, Interp, valid};
 use crate::unwind::Unwind;
 
 impl<'hir> Interp<'hir> {

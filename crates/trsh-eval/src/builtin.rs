@@ -1,14 +1,15 @@
 use std::collections::HashMap;
-use std::rc::Rc;
+use std::ffi::{OsStr, OsString};
+use std::os::unix::ffi::OsStrExt as _;
 
 use index_vec::IndexSlice;
-use tokio::io::AsyncWriteExt as _;
 use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile, ParamIdx};
 
 use crate::error::{RuntimeErrorKind, Span};
 use crate::format::TextError;
+use crate::io::Io;
 use crate::op::OpError;
-use crate::run::{Io, valid};
+use crate::run::valid;
 use crate::validate::UnknownBuiltin;
 use crate::value::{Num, Value};
 
@@ -146,7 +147,7 @@ impl BuiltinCmd {
 
     pub(crate) async fn run(
         self,
-        words: &[Rc<str>],
+        words: &[OsString],
         io: &mut Io<'_>,
     ) -> Result<(), RuntimeErrorKind> {
         match self {
@@ -231,8 +232,9 @@ fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
 }
 
 /// `echo ...words`: its words joined by spaces, and a newline.
-async fn echo(words: &[Rc<str>], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    write_line(words.join(" "), io).await
+async fn echo(words: &[OsString], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
+    let line = words.join(OsStr::new(" "));
+    write_line(line.as_bytes(), io).await
 }
 
 /// `print(value)`: the value as text, as `echo ${value}` writes it, and a newline. Gives
@@ -241,16 +243,17 @@ async fn print(value: &Value, io: &mut Io<'_>) -> Result<Value, RuntimeErrorKind
     let text = value
         .to_text()
         .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
-    write_line(text, io).await?;
+    write_line(text.as_bytes(), io).await?;
     Ok(Value::Null)
 }
 
 /// Writes `line` and a newline to stdout.
-async fn write_line(mut line: String, io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    line.push('\n');
+async fn write_line(line: &[u8], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
+    let mut bytes = Vec::with_capacity(line.len() + 1);
+    bytes.extend_from_slice(line);
+    bytes.push(b'\n');
     io.stdout
-        .write_all(line.as_bytes())
+        .write_all(&bytes)
         .await
-        .map_err(RuntimeErrorKind::Write)?;
-    io.stdout.flush().await.map_err(RuntimeErrorKind::Write)
+        .map_err(RuntimeErrorKind::Write)
 }

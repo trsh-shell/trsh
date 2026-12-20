@@ -139,7 +139,7 @@ fn strings() {
         &DocExample::STRINGS.script(),
         &expect![[r#"
             cmd main@d0
-                "no $interpolation here"
+                no $interpolation here@path
                 "hello ${<error>}"
                 "branch: ${$(git@path branch --show-current)}"
                 "total: ${(<error> + <error>)}"

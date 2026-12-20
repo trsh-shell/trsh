@@ -569,7 +569,7 @@ impl<'hir> Visit<'hir> for HeadTarget {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
             HeadTarget::Named(res) => res.visit_with(cx, v),
-            HeadTarget::Dynamic => ControlFlow::Continue(()),
+            HeadTarget::Dynamic(_) => ControlFlow::Continue(()),
         }
     }
 }

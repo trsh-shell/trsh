@@ -6,10 +6,13 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
+use super::def::def_ids;
 use super::source::Export;
 use super::{CodeIn, Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn, NotFnCode, RunCmd};
-use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
+use crate::hir::{
+    Access, Capture, CommandRes, CommandScope, DefKind, Namespace, ScopedCommand, ValueRes,
+};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
@@ -184,6 +187,46 @@ impl Lowerer<'_> {
         }
     }
 
+    /// The commands in scope here, each name as [`Lowerer::resolve_command`] resolves it: those
+    /// of every scope, and the `cmd`s defined below in the blocks of the `cmd`s around.
+    pub(super) fn command_scope(&self) -> CommandScope {
+        let in_scope = self
+            .scopes
+            .iter()
+            .flat_map(|scope| scope.commands.keys().copied());
+        let below = self
+            .scopes
+            .iter()
+            .filter_map(|scope| scope.unreached.clone())
+            .flat_map(|unreached| &self.defs[unreached])
+            .filter_map(|slot| match slot.scoped_name() {
+                Some((Namespace::Command, name)) => Some(name),
+                Some((Namespace::Value, _)) | None => None,
+            });
+        let names = in_scope
+            .chain(below)
+            .map(|name| {
+                let scoped = match self.resolve_command(name) {
+                    Ok(CommandRes::Def(def)) => ScopedCommand::Def(def),
+                    Err(_) => {
+                        let local = self
+                            .def_below(Namespace::Command, name)
+                            .expect("a command that doesn't resolve is defined below");
+                        ScopedCommand::DefinedBelow(DefId {
+                            file: self.id,
+                            local,
+                        })
+                    }
+                    Ok(CommandRes::External(_) | CommandRes::Err(_)) => {
+                        panic!("a name in scope or defined below names a definition")
+                    }
+                };
+                (name, scoped)
+            })
+            .collect();
+        CommandScope { names }
+    }
+
     /// What `name` is, read here.
     pub(super) fn resolve_value(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
@@ -275,16 +318,7 @@ impl Lowerer<'_> {
     /// enclosing `cmd`'s block, the innermost, if there is one: such a definition is in
     /// scope from where it is defined. The file's definitions are hoisted, so never below.
     fn defined_below(&self, namespace: Namespace, name: Ustr) -> Option<Unresolved> {
-        let slot = self
-            .scopes
-            .iter()
-            .rev()
-            .filter_map(|scope| scope.unreached.clone())
-            .find_map(|unreached| {
-                self.defs[unreached]
-                    .iter()
-                    .find(|slot| slot.scoped_name() == Some((namespace, name)))
-            })?;
+        let slot = &self.defs[self.def_below(namespace, name)?];
         Some(Unresolved {
             kind: LowerErrorKind::DefinedBelow {
                 name,
@@ -292,6 +326,19 @@ impl Lowerer<'_> {
             },
             related: Some(slot.name_range.clone()),
         })
+    }
+
+    /// The definition of `name` in `namespace` below here, in the innermost enclosing `cmd`'s
+    /// block that has one.
+    fn def_below(&self, namespace: Namespace, name: Ustr) -> Option<LocalDefId> {
+        self.scopes
+            .iter()
+            .rev()
+            .filter_map(|scope| scope.unreached.clone())
+            .find_map(|unreached| {
+                def_ids(unreached)
+                    .find(|&local| self.defs[local].scoped_name() == Some((namespace, name)))
+            })
     }
 
     /// The error for a name at `range` that couldn't be resolved: `reported`, if an error is
