@@ -7,9 +7,8 @@ use std::rc::Rc;
 use std::os::unix::ffi::OsStrExt as _;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId,
-    FallbackChain, Head, HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word,
-    WordPart,
+    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId, Head,
+    HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word, WordPart,
 };
 use ustr::ustr;
 
@@ -18,6 +17,7 @@ use crate::format::TextError;
 use crate::io::Io;
 use crate::program::Program;
 use crate::run::{BodyCx, Interp, no_error, valid};
+use crate::streams::Streams;
 use crate::unwind::Unwind;
 use crate::value::{Value, ValueKind};
 
@@ -34,6 +34,14 @@ enum Resolved {
     Program(OsString),
 }
 
+/// An invocation's command and the words it runs with, evaluated.
+struct Evaluated {
+    command: Resolved,
+    args: Vec<OsString>,
+    /// The variables `NAME=value` before it sets.
+    env_assigns: Vec<(OsString, OsString)>,
+}
+
 /// A word's value.
 enum WordValue {
     /// The value of a word that is only a `$` part, the expression `expr`.
@@ -43,27 +51,25 @@ enum WordValue {
 }
 
 impl<'hir> Interp<'hir> {
-    pub(crate) async fn run_fallback_chain(
+    /// Runs the invocation `id` on `streams`: evaluates its words, with input and output over
+    /// `streams`, then runs its command.
+    pub(crate) async fn run_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
-        chain: &'hir FallbackChain,
-        io: &mut Io<'_>,
+        id: InvocationId,
+        streams: Streams,
     ) -> Result<(), Unwind> {
-        let [pipeline] = &*chain.pipelines else {
-            todo!("`||` between pipelines");
-        };
-        let [invocation] = &*pipeline.invocations else {
-            todo!("a pipeline of more than one invocation");
-        };
-        self.run_invocation(cx, *invocation, io).await
+        let evaluated = self.eval_invocation(cx, id, &mut streams.io()).await?;
+        self.run_command(cx, id, evaluated, streams).await
     }
 
-    async fn run_invocation(
+    /// The command the invocation `id` runs, and the words it runs with.
+    async fn eval_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
+    ) -> Result<Evaluated, Unwind> {
         let Invocation {
             env_assigns,
             head,
@@ -86,18 +92,38 @@ impl<'hir> Interp<'hir> {
         for &arg in args {
             self.push_arg(cx, arg, &mut values, io).await?;
         }
-        let args = command_args(values)?;
+        Ok(Evaluated {
+            command,
+            args: command_args(values)?,
+            env_assigns,
+        })
+    }
+
+    /// Runs `evaluated`, the command of the invocation `id` and its words, on `streams`.
+    async fn run_command(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        evaluated: Evaluated,
+        streams: Streams,
+    ) -> Result<(), Unwind> {
+        let Evaluated {
+            command,
+            args,
+            env_assigns,
+        } = evaluated;
         match command {
-            Resolved::Def(def) => self.run_def(cx, id, def, &args, io).await,
+            Resolved::Def(def) => self.run_def(cx, id, def, &args, streams).await,
             Resolved::Program(name) => {
+                let invocation = &cx.body.invocations[id];
                 let program = Program {
                     name: &name,
                     args: &args,
                     env_assigns: &env_assigns,
-                    looks_like: looks_like_assignment(cx, &cx.body.invocations[id]),
+                    looks_like: looks_like_assignment(cx, invocation),
                 };
-                let span = cx.arg_span(head.arg);
-                self.run_program(program, io)
+                let span = cx.arg_span(valid(invocation.head.as_ref()).arg);
+                self.run_program(program, streams)
                     .await
                     .map_err(|kind| RuntimeError::new(kind, span).into())
             }
@@ -144,14 +170,14 @@ impl<'hir> Interp<'hir> {
         Ok((resolved, values))
     }
 
-    /// Runs `def`, a `cmd`, as the invocation `id` with `args`.
+    /// Runs `def`, a `cmd`, as the invocation `id` with `args`, on `streams`.
     async fn run_def(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         def: DefId,
         args: &[OsString],
-        io: &mut Io<'_>,
+        streams: Streams,
     ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
@@ -162,7 +188,7 @@ impl<'hir> Interp<'hir> {
                     .script
                     .builtins()
                     .cmd(def)
-                    .run(args, io)
+                    .run(args, &mut streams.io())
                     .await
                     .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
             },

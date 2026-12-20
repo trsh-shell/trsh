@@ -11,6 +11,7 @@ mod externals;
 mod fn_bodies;
 mod format;
 mod indexing;
+mod io;
 mod logic;
 mod loops;
 mod places;

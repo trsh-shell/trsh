@@ -33,6 +33,9 @@ pub struct Span {
 pub enum RuntimeErrorKind {
     /// Writing an invocation's output failed.
     Write(io::Error),
+    /// Setting up a command's stdin, stdout and stderr failed, as making a pipe or copying a
+    /// file descriptor can when the process has too many open.
+    Stdio(io::Error),
     /// A command's argument whose value has no text an argument can hold.
     ArgKind(ValueKind),
     /// A value of `NAME=value` before an invocation that has no text a variable can hold.
@@ -240,6 +243,7 @@ impl RuntimeError {
                 | SpawnError::Other(_) => 126,
             },
             RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Stdio(_)
             | RuntimeErrorKind::Wait { .. }
             | RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
@@ -284,6 +288,12 @@ impl fmt::Display for RuntimeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
+            RuntimeErrorKind::Stdio(error) => {
+                write!(
+                    f,
+                    "can't set up a command's stdin, stdout and stderr: {error}"
+                )
+            }
             RuntimeErrorKind::ArgKind(found) => write_arg_kind(f, *found),
             RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
             RuntimeErrorKind::EmptyHead => {
@@ -582,7 +592,9 @@ impl fmt::Display for Operator {
 impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.kind {
-            RuntimeErrorKind::Write(error) | RuntimeErrorKind::Wait { error, .. } => Some(error),
+            RuntimeErrorKind::Write(error)
+            | RuntimeErrorKind::Stdio(error)
+            | RuntimeErrorKind::Wait { error, .. } => Some(error),
             RuntimeErrorKind::Spawn { error, .. } => error.source(),
             RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)

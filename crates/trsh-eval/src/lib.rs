@@ -30,11 +30,14 @@ mod invocation;
 mod io;
 mod iter;
 mod op;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod pipeline;
 mod program;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
 mod stack;
 mod stmt;
+mod streams;
 mod unwind;
 mod validate;
 mod value;

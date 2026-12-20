@@ -45,6 +45,16 @@ pub fn run_in(
     stdout: &mut (dyn AsyncWrite + Unpin),
     stderr: &mut (dyn AsyncWrite + Unpin),
 ) -> Result<Ran, String> {
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Writer(stdout),
+        stderr: Output::Writer(stderr),
+    };
+    run_with(fixture, env, io)
+}
+
+/// [`run_in`], with the input and output `io`.
+pub fn run_with(fixture: &str, env: ProcessEnv, io: Io<'_>) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -54,11 +64,6 @@ pub fn run_in(
         Err(Invalid::UnknownBuiltins(unknown)) => {
             return Err(print_unknown_builtins(&loaded, &unknown));
         }
-    };
-    let io = Io {
-        stdin: Input::Null,
-        stdout: Output::Writer(stdout),
-        stderr: Output::Writer(stderr),
     };
     let result = run(valid, env, io);
     Ok(Ran { loaded, result })
