@@ -13,13 +13,13 @@ fn a_local_fn_called_above_its_definition_is_an_error() {
             cmd main
                 echo (double(2))
                 fn double(n)
-                    return n * 2
+                    n * 2
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude (<error>(2))
                 fn double@d1(n#0)
-                    return (n#0 * 2)
+                    { (n#0 * 2) }
             main.trsh: lower error 19..25: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
             main.trsh:   related 37..43
         "]],
@@ -34,13 +34,13 @@ fn a_top_level_fn_is_called_above_its_definition() {
                 echo (double(2))
 
             fn double(n)
-                return n * 2
+                n * 2
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude (double@d1(2))
             fn double@d1(n#0)
-                return (n#0 * 2)
+                { (n#0 * 2) }
         "]],
     );
 }
@@ -53,18 +53,18 @@ fn top_level_fns_call_each_other() {
                 echo (is_even(4))
 
             fn is_even(n)
-                return n == 0 or is_odd(n - 1)
+                n == 0 or is_odd(n - 1)
 
             fn is_odd(n)
-                return n != 0 and is_even(n - 1)
+                n != 0 and is_even(n - 1)
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude (is_even@d1(4))
             fn is_even@d1(n#0)
-                return ((n#0 == 0) or is_odd@d2((n#0 - 1)))
+                { ((n#0 == 0) or is_odd@d2((n#0 - 1))) }
             fn is_odd@d2(n#1)
-                return ((n#1 != 0) and is_even@d1((n#1 - 1)))
+                { ((n#1 != 0) and is_even@d1((n#1 - 1))) }
         "]],
     );
 }
@@ -75,17 +75,17 @@ fn a_local_fn_does_not_see_a_variable_declared_below_it() {
         indoc! {r#"
             cmd main
                 fn greet()
-                    return "hi $name"
+                    "hi $name"
                 let name = "andy"
                 echo (greet())
         "#},
         &expect![[r#"
             cmd main@d0
                 fn greet@d1()
-                    return "hi ${<error>}"
+                    { "hi ${<error>}" }
                 let name#0 = "andy"
                 echo@prelude (greet@d1())
-            main.trsh: lower error 43..48: `name` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 36..41: `name` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -98,7 +98,7 @@ fn a_local_fn_reads_the_variable_above_it_when_shadowed_below() {
             cmd main
                 let x = 1
                 fn show()
-                    return x
+                    x
                 let x = 2
                 echo (show())
         "},
@@ -106,7 +106,7 @@ fn a_local_fn_reads_the_variable_above_it_when_shadowed_below() {
             cmd main@d0
                 let x#0 = 1
                 fn show@d1()  [captures x#0]
-                    return x#0
+                    { x#0 }
                 let x#1 = 2
                 echo@prelude (show@d1())
         "]],
@@ -121,7 +121,7 @@ fn a_local_fn_reads_the_variable_a_later_set_changes() {
             cmd main
                 let x = 1
                 fn show()
-                    return x
+                    x
                 set x = 2
                 echo (show())
         "},
@@ -129,7 +129,7 @@ fn a_local_fn_reads_the_variable_a_later_set_changes() {
             cmd main@d0
                 let x#0 = 1
                 fn show@d1()  [captures x#0]
-                    return x#0
+                    { x#0 }
                 set x#0 = 2
                 echo@prelude (show@d1())
         "]],
@@ -143,17 +143,16 @@ fn a_local_fn_calls_itself() {
             cmd main
                 fn count_down(n)
                     if n > 0
-                        echo $n
                         count_down(n - 1)
-                count_down(3)
+                    else
+                        0
+                echo ${count_down(3)}
         "},
         &expect![[r"
             cmd main@d0
                 fn count_down@d1(n#0)
-                    if (n#0 > 0)
-                        echo@prelude ${n#0}
-                        count_down@d1((n#0 - 1))
-                count_down@d1(3)
+                    { (if (n#0 > 0) then { count_down@d1((n#0 - 1)) } else { 0 }) }
+                echo@prelude ${count_down@d1(3)}
         "]],
     );
 }
@@ -164,20 +163,20 @@ fn local_fns_cannot_call_each_other() {
         indoc! {"
             cmd main
                 fn is_even(n)
-                    return n == 0 or is_odd(n - 1)
+                    n == 0 or is_odd(n - 1)
                 fn is_odd(n)
-                    return n != 0 and is_even(n - 1)
+                    n != 0 and is_even(n - 1)
                 echo (is_even(4))
         "},
         &expect![[r"
             cmd main@d0
                 fn is_even@d1(n#0)
-                    return ((n#0 == 0) or <error>((n#0 - 1)))
+                    { ((n#0 == 0) or <error>((n#0 - 1))) }
                 fn is_odd@d2(n#1)
-                    return ((n#1 != 0) and is_even@d1((n#1 - 1)))
+                    { ((n#1 != 0) and is_even@d1((n#1 - 1))) }
                 echo@prelude (is_even@d1(4))
-            main.trsh: lower error 52..58: `is_odd` is defined below: a `fn` in a `cmd` must be defined before it is used
-            main.trsh:   related 73..79
+            main.trsh: lower error 45..51: `is_odd` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh:   related 66..72
         "]],
     );
 }
@@ -212,21 +211,21 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_use_between() {
         indoc! {"
             cmd main
                 fn f()
-                    return 1
+                    1
                 echo (f())
                 fn f()
-                    return 2
+                    2
                 echo (f())
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 echo@prelude (f@d1())
                 fn f@d2() <duplicate>
-                    return 2
+                    { 2 }
                 echo@prelude (f@d1())
-            main.trsh: lower error 59..60: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            main.trsh: lower error 52..53: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
             main.trsh:   related 16..17
         "]],
     );
@@ -260,14 +259,14 @@ fn a_local_fn_called_in_a_block_above_its_definition_is_an_error() {
                 if true
                     echo (double(2))
                 fn double(n)
-                    return n * 2
+                    n * 2
         "},
         &expect![[r"
             cmd main@d0
                 if true
                     echo@prelude (<error>(2))
                 fn double@d1(n#0)
-                    return (n#0 * 2)
+                    { (n#0 * 2) }
             main.trsh: lower error 35..41: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
             main.trsh:   related 53..59
         "]],
@@ -329,20 +328,20 @@ fn above_a_local_definition_its_name_is_the_one_around_it() {
             cmd main
                 echo (double(2))
                 fn double(n)
-                    return n + n
+                    n + n
                 echo (double(2))
 
             fn double(n)
-                return n * 2
+                n * 2
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude (double@d1(2))
                 fn double@d2(n#0)
-                    return (n#0 + n#0)
+                    { (n#0 + n#0) }
                 echo@prelude (double@d2(2))
             fn double@d1(n#1)
-                return (n#1 * 2)
+                { (n#1 * 2) }
         "]],
     );
 }
@@ -353,19 +352,19 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_variable_between() {
         indoc! {"
             cmd main
                 fn f()
-                    return 1
+                    1
                 let f = 0
                 fn f()
-                    return 2
+                    2
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 let f#0 = 0
                 fn f@d2() <duplicate>
-                    return 2
-            main.trsh: lower error 58..59: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+                    { 2 }
+            main.trsh: lower error 51..52: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
             main.trsh:   related 16..17
         "]],
     );
@@ -405,13 +404,13 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
             cmd main
                 set f = 1
                 fn f()
-                    return 1
+                    1
         "},
         &expect![[r"
             cmd main@d0
                 set <error> = 1
                 fn f@d1()
-                    return 1
+                    { 1 }
             main.trsh: lower error 17..18: `f` is not defined here: a name must be declared before it is used
         "]],
     );
@@ -516,13 +515,13 @@ fn a_local_fn_used_as_a_value_above_its_definition_is_an_error() {
             cmd main
                 let g = f
                 fn f()
-                    return 1
+                    1
         "},
         &expect![[r"
             cmd main@d0
                 let g#0 = <error>
                 fn f@d1()
-                    return 1
+                    { 1 }
             main.trsh: lower error 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
             main.trsh:   related 30..31
         "]],
@@ -591,7 +590,7 @@ fn a_local_fn_shadows_a_variable_of_its_name_from_its_definition() {
                 let f = 1
                 echo (f)
                 fn f()
-                    return 2
+                    2
                 echo (f())
         "},
         &expect![[r"
@@ -599,7 +598,7 @@ fn a_local_fn_shadows_a_variable_of_its_name_from_its_definition() {
                 let f#0 = 1
                 echo@prelude (f#0)
                 fn f@d1()
-                    return 2
+                    { 2 }
                 echo@prelude (f@d1())
         "]],
     );

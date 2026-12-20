@@ -12,7 +12,7 @@ fn undefined_names() {
             echo $x
             let y = y
             let z = f(w)
-            g(1)
+            let a = g(1)
             echo \"$u ${v}\"
             let m = q.r[s]
         "},
@@ -21,18 +21,18 @@ fn undefined_names() {
                 echo@prelude ${<error>}
                 let y#0 = <error>
                 let z#1 = <error>(<error>)
-                <error>(1)
+                let a#2 = <error>(1)
                 echo@prelude "${<error>} ${<error>}"
-                let m#2 = <error>.r[<error>]
+                let m#3 = <error>.r[<error>]
             main.trsh: lower error 18..20: `x` is not defined here: a name must be declared before it is used
             main.trsh: lower error 33..34: `y` is not defined here: a name must be declared before it is used
             main.trsh: lower error 47..48: `f` is not defined here: a name must be declared before it is used
             main.trsh: lower error 49..50: `w` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 56..57: `g` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 71..73: `u` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 76..77: `v` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 92..93: `q` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 96..97: `s` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 64..65: `g` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 79..81: `u` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 84..85: `v` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 100..101: `q` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 104..105: `s` is not defined here: a name must be declared before it is used
         "#]],
     );
 }
@@ -72,15 +72,15 @@ fn a_param_is_undefined_outside_its_fn() {
     check(
         indoc! {"
             fn f(p)
-                return p
+                p
             echo $p
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(p#0)
-                    return p#0
+                    { p#0 }
                 echo@prelude ${<error>}
-            main.trsh: lower error 47..49: `p` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 40..42: `p` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -111,13 +111,13 @@ fn a_fn_is_not_a_command() {
     check(
         indoc! {"
             fn f()
-                return 1
+                1
             f
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 f@path
         "]],
     );
@@ -128,15 +128,15 @@ fn a_variable_declared_below_a_fn_is_not_in_its_scope() {
     check(
         indoc! {"
             fn f()
-                return later
+                later
             let later = 1
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return <error>
+                    { <error> }
                 let later#0 = 1
-            main.trsh: lower error 35..40: `later` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 28..33: `later` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -164,38 +164,38 @@ fn defined_twice() {
     check(
         indoc! {"
             fn f()
-                return 1
+                1
             fn f()
-                return 2
+                2
             fn f()
-                return 3
+                3
             cmd c
                 echo
             cmd c
                 echo
-            f()
+            let x = f()
             c
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 fn f@d2() <duplicate>
-                    return 2
+                    { 2 }
                 fn f@d3() <duplicate>
-                    return 3
+                    { 3 }
                 cmd c@d4
                     echo@prelude
                 cmd c@d5 <duplicate>
                     echo@prelude
-                f@d1()
+                let x#0 = f@d1()
                 c@d4
-            main.trsh: lower error 44..45: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            main.trsh: lower error 37..38: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
             main.trsh:   related 16..17
-            main.trsh: lower error 72..73: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
+            main.trsh: lower error 58..59: this `cmd` already defines a `fn` named `f`: names must be unique in a `cmd`
             main.trsh:   related 16..17
-            main.trsh: lower error 124..125: this `cmd` already defines a `cmd` named `c`: names must be unique in a `cmd`
-            main.trsh:   related 101..102
+            main.trsh: lower error 103..104: this `cmd` already defines a `cmd` named `c`: names must be unique in a `cmd`
+            main.trsh:   related 80..81
         "]],
     );
 }
@@ -229,22 +229,22 @@ fn defined_again_in_a_subcommand_shadows() {
     check(
         indoc! {"
             fn f()
-                return 1
+                1
             cmd c
                 fn f()
-                    return 2
-                f()
-            f()
+                    2
+                let x = f()
+            let y = f()
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 cmd c@d2
                     fn f@d3()
-                        return 2
-                    f@d3()
-                f@d1()
+                        { 2 }
+                    let x#0 = f@d3()
+                let y#1 = f@d1()
         "]],
     );
 }
@@ -254,7 +254,7 @@ fn bound_twice() {
     check(
         indoc! {"
             fn f(a, a, b = 1, b)
-                return a
+                a
             cmd c x x --x
                 echo $x
             cmd d --dry-run --dry_run -v/--verbose --verbose=1
@@ -265,7 +265,7 @@ fn bound_twice() {
         &expect![[r"
             cmd main@d0
                 fn f@d1(a#0, <error>, b#1 = 1, <error>)
-                    return a#0
+                    { a#0 }
                 cmd c@d2 x#2 <error> <error>
                     echo@prelude ${x#2}
                 cmd d@d3 --dry-run:dry_run#3 <error> -v/--verbose:verbose#4 <error>=1
@@ -276,16 +276,16 @@ fn bound_twice() {
             main.trsh:   related 18..19
             main.trsh: lower error 31..32: `b` is already a parameter here: each parameter must bind a name of its own
             main.trsh:   related 24..25
-            main.trsh: lower error 63..64: `x` is already a parameter here: each parameter must bind a name of its own
-            main.trsh:   related 61..62
-            main.trsh: lower error 65..68: `x` is already a parameter here: each parameter must bind a name of its own
-            main.trsh:   related 61..62
-            main.trsh: lower error 105..114: `dry_run` is already a parameter here: each parameter must bind a name of its own
-            main.trsh:   related 95..104
-            main.trsh: lower error 128..137: `verbose` is already a parameter here: each parameter must bind a name of its own
-            main.trsh:   related 118..127
-            main.trsh: lower error 168..169: `s` is already a parameter here: each parameter must bind a name of its own
-            main.trsh:   related 163..164
+            main.trsh: lower error 56..57: `x` is already a parameter here: each parameter must bind a name of its own
+            main.trsh:   related 54..55
+            main.trsh: lower error 58..61: `x` is already a parameter here: each parameter must bind a name of its own
+            main.trsh:   related 54..55
+            main.trsh: lower error 98..107: `dry_run` is already a parameter here: each parameter must bind a name of its own
+            main.trsh:   related 88..97
+            main.trsh: lower error 121..130: `verbose` is already a parameter here: each parameter must bind a name of its own
+            main.trsh:   related 111..120
+            main.trsh: lower error 161..162: `s` is already a parameter here: each parameter must bind a name of its own
+            main.trsh:   related 156..157
         "]],
     );
 }
@@ -295,7 +295,7 @@ fn set_of_what_is_not_a_variable() {
     check(
         indoc! {"
             fn f()
-                return 1
+                1
             set f = 1
             set len = 1
             set len.x[0] = 1
@@ -304,15 +304,15 @@ fn set_of_what_is_not_a_variable() {
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 set <error> = 1
                 set <error> = 1
                 set <error>.x[0] = 1
                 set <error>.x = 1
-            main.trsh: lower error 45..46: `set` must change a variable, and `f` is not one
-            main.trsh: lower error 59..62: `set` must change a variable, and `len` is not one
-            main.trsh: lower error 75..78: `set` must change a variable, and `len` is not one
-            main.trsh: lower error 96..100: `set` must change a variable, and `trim` is not one
+            main.trsh: lower error 38..39: an assignment must change a variable, and `f` is not one
+            main.trsh: lower error 52..55: an assignment must change a variable, and `len` is not one
+            main.trsh: lower error 68..71: an assignment must change a variable, and `len` is not one
+            main.trsh: lower error 89..93: an assignment must change a variable, and `trim` is not one
         "]],
     );
 }
@@ -332,72 +332,142 @@ fn set_of_a_settable_global() {
     );
 }
 
+/// An assignment in a `fn` must be to a variable declared before it: one that isn't gets the
+/// error for any undefined name, and a name that isn't a variable can't be assigned to.
 #[test]
-fn a_fn_must_not_set_an_outer_variable() {
+fn a_fn_must_assign_to_a_declared_variable() {
+    check(
+        indoc! {"
+            fn g()
+                1
+            fn f(xs)
+                y = 1
+                z.a = 2
+                g = 3
+                xs[1:2] = [4]
+                xs
+        "},
+        &expect![[r"
+            cmd main@d0
+                fn g@d1()
+                    { 1 }
+                fn f@d2(xs#0)
+                    { <error> = 1; <error>.a = 2; <error> = 3; xs#0[1:2] = [4]; xs#0 }
+            main.trsh: lower error 51..52: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 65..66: `z` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 81..82: an assignment must change a variable, and `g` is not one
+            main.trsh: lower error 95..102: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs = xs[:1] + ys + xs[3:]`
+        "]],
+    );
+}
+
+/// An assignment's target, with `set` or without, is an expression, which must be a variable, a
+/// field or an index. Any other is one error, with its names resolved, unless its syntax is
+/// in error already.
+#[test]
+fn an_assignment_must_change_a_variable_a_field_or_an_index() {
+    check(
+        indoc! {"
+            let m = {a: 1}
+            set m + 1 = 2
+            set len(m) = 2
+            fn f(x)
+                x + 1 = 2
+                len(x) = 2
+                x.a.b() = 2
+                (x) = 2
+                [x] = 2
+                -x = 2
+                \"x\" = 2
+                y + 1 = 2
+                x + = 2
+                x
+        "},
+        &expect![[r#"
+            cmd main@d0
+                let m#0 = {"a": 1}
+                set (m#0 + 1) = 2
+                set len@prelude(m#0) = 2
+                fn f@d1(x#1)
+                    { (x#1 + 1) = 2; len@prelude(x#1) = 2; <error>() = 2; x#1 = 2; [x#1] = 2; (-x#1) = 2; "x" = 2; (<error> + 1) = 2; (x#1 + <error>) = 2; x#1 }
+            main.trsh: error 226..226: expected an expression, found `=`
+            main.trsh: lower error 36..41: an assignment must change a variable, a field or an index, not `m + 1`
+            main.trsh: lower error 54..60: an assignment must change a variable, a field or an index, not `len(m)`
+            main.trsh: lower error 85..90: an assignment must change a variable, a field or an index, not `x + 1`
+            main.trsh: lower error 103..109: an assignment must change a variable, a field or an index, not `len(x)`
+            main.trsh: lower error 122..127: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 142..145: an assignment must change a variable, a field or an index, not `(x)`
+            main.trsh: lower error 158..161: an assignment must change a variable, a field or an index, not `[x]`
+            main.trsh: lower error 174..176: an assignment must change a variable, a field or an index, not `-x`
+            main.trsh: lower error 189..192: an assignment must change a variable, a field or an index, not `"x"`
+            main.trsh: lower error 205..206: `y` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 205..210: an assignment must change a variable, a field or an index, not `y + 1`
+        "#]],
+    );
+}
+
+#[test]
+fn a_fn_must_not_assign_to_an_outer_variable() {
     check(
         indoc! {"
             let count = 0
             let cfg = {a: 1}
             fn f()
-                set count = 1
-                set cfg.a = 2
+                count = 1
+                cfg.a = 2
+                count
         "},
         &expect![[r#"
             cmd main@d0
                 let count#0 = 0
                 let cfg#1 = {"a": 1}
-                fn f@d1()
-                    set <error> = 1
-                    set <error>.a = 2
-            main.trsh: lower error 71..76: a `fn` must not `set` `count`, a variable declared outside it: return the new value, or use a `cmd`
+                fn f@d1()  [captures count#0]
+                    { <error> = 1; <error>.a = 2; count#0 }
+            main.trsh: lower error 67..72: a `fn` must not assign to `count`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 17..22
-            main.trsh: lower error 93..96: a `fn` must not `set` `cfg`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 85..88: a `fn` must not assign to `cfg`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 35..38
         "#]],
     );
 }
 
 #[test]
-fn a_fn_may_set_its_own_variables_and_params() {
+fn a_fn_may_assign_to_its_own_variables_and_params() {
     check(
         indoc! {"
             fn f(p)
                 let x = 1
-                set x = 2
-                set p = 3
+                x = 2
+                p = 3
                 for i in [1]
-                    set i = 2
-                return x
+                    i = 2
+                x
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(p#0)
-                    let x#1 = 1
-                    set x#1 = 2
-                    set p#0 = 3
-                    for i#2 in [1]
-                        set i#2 = 2
-                    return x#1
+                    { let x#1 = 1; x#1 = 2; p#0 = 3; for i#2 in [1] { i#2 = 2 }; x#1 }
         "]],
     );
 }
 
 #[test]
-fn a_fn_inside_a_cmd_must_not_set_the_cmds_variables() {
+fn a_fn_inside_a_cmd_must_not_assign_to_the_cmds_variables() {
     check(
         indoc! {"
             cmd c
                 let n = 0
                 fn f()
-                    set n = 1
+                    n = 1
+                    n
         "},
         &expect![[r"
             cmd main@d0
                 cmd c@d1
                     let n#0 = 0
-                    fn f@d2()
-                        set <error> = 1
-            main.trsh: lower error 68..69: a `fn` must not `set` `n`, a variable declared outside it: return the new value, or use a `cmd`
+                    fn f@d2()  [captures n#0]
+                        { <error> = 1; n#0 }
+            main.trsh: lower error 64..65: a `fn` must not assign to `n`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
             main.trsh:   related 31..32
         "]],
     );
@@ -412,7 +482,7 @@ fn a_var_where_a_name_belongs_is_reported_once() {
             let y = $nope
             set $nope = 1
             fn f()
-                return 1
+                1
             set $f = 2
             let x = 1
             let z = $x
@@ -422,14 +492,14 @@ fn a_var_where_a_name_belongs_is_reported_once() {
                 let y#0 = <error>
                 set <error> = 1
                 fn f@d1()
-                    return 1
+                    { 1 }
                 set <error> = 2
                 let x#1 = 1
                 let z#2 = x#1
             main.trsh: error 21..26: use a bare name here: write `name`, not `$name`
             main.trsh: error 35..40: use a bare name here: write `name`, not `$name`
-            main.trsh: error 81..83: use a bare name here: write `name`, not `$name`
-            main.trsh: error 114..116: use a bare name here: write `name`, not `$name`
+            main.trsh: error 74..76: use a bare name here: write `name`, not `$name`
+            main.trsh: error 107..109: use a bare name here: write `name`, not `$name`
         "]],
     );
 }
@@ -483,13 +553,13 @@ fn a_redefined_flag_s_uses_resolve_to_the_parent_s() {
 }
 
 #[test]
-fn a_fn_must_not_set_env() {
+fn a_fn_must_not_assign_to_env() {
     check(
         indoc! {"
             set env.A = 1
             fn f()
-                set env.B = 2
-                return env.D
+                env.B = 2
+                env.D
             cmd c
                 set env.E = 3
         "},
@@ -497,11 +567,10 @@ fn a_fn_must_not_set_env() {
             cmd main@d0
                 set env@prelude.A = 1
                 fn f@d1()
-                    set <error>.B = 2
-                    return env@prelude.D
+                    { <error>.B = 2; env@prelude.D }
                 cmd c@d2
                     set env@prelude.E = 3
-            main.trsh: lower error 50..53: a `fn` must not `set` `env`, a variable declared outside it: return the new value, or use a `cmd`
+            main.trsh: lower error 46..49: a `fn` must not assign to `env`, a variable declared outside it: give the new value as the `fn`'s value, or use a `cmd`
         "]],
     );
 }

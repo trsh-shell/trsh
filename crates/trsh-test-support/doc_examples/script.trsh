@@ -3,10 +3,10 @@
 cmd main stage ...hosts --dry -v/--verbose
     # Deploy the app to STAGE.
     for h in hosts
-        deploy_to(h, stage)
+        deploy-to $h $stage
 
     cmd rollback version          # a subcommand: script rollback v1
         echo "rolling back $stage to $version"
 
-fn deploy_to(host, stage)
+cmd deploy-to host stage
     rsync -a ./dist $host:/srv/$stage

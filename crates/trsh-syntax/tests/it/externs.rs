@@ -243,16 +243,17 @@ fn misplaced_extern_with_a_block() {
                                 Ident "x"
                             RParen ")"
                           Newline "\n"
-                        Block
-                          Indent ""
-                          Whitespace "            "
-                          ReturnCommand
-                            ReturnKw "return"
-                            Whitespace " "
-                            Literal
-                              Int "1"
-                            Newline "\n"
-                          Dedent ""
+                          Error -> parse error 0
+                            Block
+                              Indent ""
+                              Whitespace "            "
+                              ReturnCommand
+                                ReturnKw "return"
+                                Whitespace " "
+                                Literal
+                                  Int "1"
+                                Newline "\n"
+                              Dedent ""
                         Whitespace "        "
                         CmdDef
                           CmdKw "cmd"

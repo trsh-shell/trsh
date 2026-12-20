@@ -51,7 +51,7 @@ impl Lexer<'_> {
         assert!(
             matches!(
                 kind,
-                TokenKind::Indent | TokenKind::Dedent | TokenKind::WordEnd
+                TokenKind::Indent | TokenKind::ExprIndent | TokenKind::Dedent | TokenKind::WordEnd
             ) || (kind == TokenKind::Newline && self.cursor.peek().is_none()),
             "{kind:?} can't be zero-width here"
         );

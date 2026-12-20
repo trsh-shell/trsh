@@ -8,7 +8,7 @@ use super::{AstNode, Many, MissingPiece, Part, Piece, Required};
 use crate::{SyntaxElement, SyntaxNode, SyntaxToken};
 
 // A command is at most `MAX_NESTING` blocks deep, well within the recursion budget, so the
-// budget never cuts its expression or fallback chain: `ExprCommand::expr` and `RunCommand::chain`
+// budget never cuts its expression or fallback chain: `ExprLine::expr` and `RunCommand::chain`
 // are always there.
 const _: () = assert!(
     trsh_lexer::MAX_NESTING < trsh_parser::MAX_RECURSION,

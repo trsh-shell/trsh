@@ -195,6 +195,59 @@ impl<'a> ArgError<'a> {
     }
 }
 
+/// The last line of a block in a `fn`, which gives the block's value if it is an expression.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LastLine<'a> {
+    Stmt(Stmt<'a>),
+    /// A line in error: an `Error` node.
+    Error(SyntaxNode<'a>),
+    /// Where the lexer cut the block's lines, after its last statement: a `CutBlock` token,
+    /// which may have taken the line that gives its value.
+    Cut(SyntaxToken<'a>),
+}
+
+impl LastLine<'_> {
+    /// For a line in error, proof that its error was emitted.
+    pub fn emitted(self) -> Option<ErrorEmitted> {
+        match self {
+            LastLine::Stmt(_) => None,
+            LastLine::Error(node) => Some(
+                node.cause()
+                    .expect("an Error node stands for a diagnostic")
+                    .emitted(),
+            ),
+            LastLine::Cut(token) => Some(
+                token
+                    .cause()
+                    .expect("a CutBlock token stands for a diagnostic")
+                    .emitted(),
+            ),
+        }
+    }
+}
+
+impl<'a> BlockExpr<'a> {
+    /// Its last line, a statement or a line in error, or the cut after it. The lexer opens a
+    /// block only at a line, so a block has one.
+    pub fn last_line(self) -> LastLine<'a> {
+        self.syntax()
+            .significant_children()
+            .rev()
+            .find_map(|child| match child {
+                SyntaxElement::Token(token) => {
+                    (token.kind() == TokenKind::CutBlock).then_some(LastLine::Cut(token))
+                }
+                SyntaxElement::Node(node) if node.kind() == NodeKind::Error => {
+                    Some(LastLine::Error(node))
+                }
+                SyntaxElement::Node(node) => {
+                    <Stmt<'a> as AstNode<'a>>::cast(node).map(LastLine::Stmt)
+                }
+            })
+            .expect("a block has a line")
+    }
+}
+
 impl<'a> ArgList<'a> {
     /// Its arguments and the errors among them, in order.
     pub fn items(self) -> impl Iterator<Item = ArgItem<'a>> {

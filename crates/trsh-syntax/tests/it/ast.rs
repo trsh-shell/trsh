@@ -135,13 +135,13 @@ fn values() {
                         key: MapKey kind: Bare "port"
                         value: Literal Int "8080"
                   SetCommand
-                    place: Place target: NameRef "count"
+                    target: NameRef "count"
                     value: BinaryExpr
                       lhs: NameRef "count"
                       op: Add "+"
                       rhs: Literal Int "1"
                   SetCommand
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "cfg"
                       field: "port"
                     value: Literal Int "9090"
@@ -188,7 +188,7 @@ fn environment() {
                       fallback: DqString
                         Text "vi"
                   SetCommand
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "env"
                       field: "RUST_LOG"
                     value: DqString
@@ -762,36 +762,36 @@ fn functions() {
                       Param
                         name: Name "min_age"
                         default: Literal Int "18"
-                    block: Block
-                      ReturnCommand value: ListComp
-                        element: NameRef "u"
-                        clauses:
-                          CompFor
-                            name: Name "u"
-                            iterable: NameRef "users"
-                          CompIf condition: BinaryExpr
-                            lhs: FieldExpr
-                              base: NameRef "u"
-                              field: "age"
-                            op: GtEq ">="
-                            rhs: NameRef "min_age"
+                    body: BlockExpr
+                      statements:
+                        ExprLine expr: ListComp
+                          element: NameRef "u"
+                          clauses:
+                            CompFor
+                              name: Name "u"
+                              iterable: NameRef "users"
+                            CompIf condition: BinaryExpr
+                              lhs: FieldExpr
+                                base: NameRef "u"
+                                field: "age"
+                              op: GtEq ">="
+                              rhs: NameRef "min_age"
                   FnDef
                     name: Name "host_for"
                     params: ParamList
                       Param
                         name: Name "stage"
-                    block: Block
-                      ReturnCommand value: CallExpr
-                        callee: NameRef "trim"
-                        args: ArgList
-                          CommandSubst chain: FallbackChain
-                            Pipeline
-                              Invocation
-                                head: InvocationHead arg: Word
-                                  Text "lookup-host"
-                                args:
-                                  Word
-                                    Var "$stage"
+                    body: CallExpr
+                      callee: NameRef "trim"
+                      args: ArgList
+                        CommandSubst chain: FallbackChain
+                          Pipeline
+                            Invocation
+                              head: InvocationHead arg: Word
+                                Text "lookup-host"
+                              args:
+                                Word
+                                  Var "$stage"
                   LetCommand
                     name: Name "names"
                     value: CallExpr
@@ -826,11 +826,16 @@ fn script() {
                     name: Name "h"
                     iterable: NameRef "hosts"
                     block: Block
-                      ExprCommand expr: CallExpr
-                        callee: NameRef "deploy_to"
-                        args: ArgList
-                          NameRef "h"
-                          NameRef "stage"
+                      RunCommand chain: FallbackChain
+                        Pipeline
+                          Invocation
+                            head: InvocationHead arg: Word
+                              Text "deploy-to"
+                            args:
+                              Word
+                                Var "$h"
+                              Word
+                                Var "$stage"
                   CmdDef
                     name: CmdName "rollback"
                     signature: Signature
@@ -848,13 +853,11 @@ fn script() {
                                   Var "$stage"
                                   Text " to "
                                   Var "$version"
-              FnDef
-                name: Name "deploy_to"
-                params: ParamList
-                  Param
-                    name: Name "host"
-                  Param
-                    name: Name "stage"
+              CmdDef
+                name: CmdName "deploy-to"
+                signature: Signature
+                  PositionalParam "host"
+                  PositionalParam "stage"
                 block: Block
                   RunCommand chain: FallbackChain
                     Pipeline
@@ -971,7 +974,10 @@ fn set_invalid_place() {
                 signature: Signature
                 block: Block
                   SetCommand
-                    place: Missing <- error 17..21: the target must be a name, a field or an index
+                    target: CallExpr
+                      callee: NameRef "f"
+                      args: ArgList
+                        NameRef "x"
                     value: Literal Int "1"
         "#]],
     );
@@ -991,9 +997,9 @@ set a[] = 2
                 signature: Signature
                 block: Block
                   SetCommand
-                    place: Place target: FieldPlace
-                      base: IndexPlace
-                        base: FieldPlace
+                    target: FieldExpr
+                      base: IndexExpr
+                        base: FieldExpr
                           base: NameRef "a"
                           field: "b"
                         index: BinaryExpr
@@ -1003,12 +1009,12 @@ set a[] = 2
                       field: "d"
                     value: Literal Int "1"
                   SetCommand
-                    place: Place target: FieldPlace
+                    target: FieldExpr
                       base: NameRef "a"
                       field: Missing <- error 44..44: expected a field name, found `=`
                     value: Literal Int "1"
                   SetCommand
-                    place: Place target: IndexPlace
+                    target: IndexExpr
                       base: NameRef "a"
                       index: Missing <- error 59..59: expected an expression, found `]`
                     value: Literal Int "2"
@@ -1020,7 +1026,7 @@ set a[] = 2
 fn return_begun_but_broken() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return )
         "},
         &expect![[r#"
@@ -1029,11 +1035,11 @@ fn return_begun_but_broken() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  FnDef
-                    name: Name "f"
-                    params: ParamList
+                  CmdDef
+                    name: CmdName "f"
+                    signature: Signature
                     block: Block
-                      ReturnCommand value: Missing <- lex error 35..36: this `)` doesn't close any open bracket
+                      ReturnCommand value: Missing <- lex error 34..35: this `)` doesn't close any open bracket
         "#]],
     );
 }
@@ -1042,7 +1048,7 @@ fn return_begun_but_broken() {
 fn return_bare() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return
         "},
         &expect![[r#"
@@ -1051,9 +1057,9 @@ fn return_bare() {
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  FnDef
-                    name: Name "f"
-                    params: ParamList
+                  CmdDef
+                    name: CmdName "f"
+                    signature: Signature
                     block: Block
                       ReturnCommand
         "#]],
@@ -1065,7 +1071,7 @@ fn param_default_missing() {
     check(
         indoc! {"
             fn f(a, b = )
-                return a
+                a
         "},
         &expect![[r#"
             SourceFile
@@ -1081,8 +1087,9 @@ fn param_default_missing() {
                       Param
                         name: Name "b"
                         default: Missing <- error 24..24: expected an expression, found `)`
-                    block: Block
-                      ReturnCommand value: NameRef "a"
+                    body: BlockExpr
+                      statements:
+                        ExprLine expr: NameRef "a"
         "#]],
     );
 }
@@ -1231,21 +1238,23 @@ fn list_missing_elements() {
 #[test]
 fn call_missing_args() {
     check(
-        "f(1, , n = )\n",
+        "let x = f(1, , n = )\n",
         &expect![[r#"
             SourceFile
               CmdDef
                 name: CmdName "main"
                 signature: Signature
                 block: Block
-                  ExprCommand expr: CallExpr
-                    callee: NameRef "f"
-                    args: ArgList
-                      Literal Int "1"
-                      Missing <- error 17..17: expected an expression, found `,`
-                      NamedArg
-                        name: ParamRef "n"
-                        value: Missing <- error 23..23: expected an expression, found `)`
+                  LetCommand
+                    name: Name "x"
+                    value: CallExpr
+                      callee: NameRef "f"
+                      args: ArgList
+                        Literal Int "1"
+                        Missing <- error 25..25: expected an expression, found `,`
+                        NamedArg
+                          name: ParamRef "n"
+                          value: Missing <- error 31..31: expected an expression, found `)`
         "#]],
     );
 }

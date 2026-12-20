@@ -36,7 +36,7 @@ fn a_sourced_file_s_definitions_are_in_scope() {
             #- lib.trsh
             extern "builtin" let count
             fn double(x)
-                return x * 2
+                x * 2
             cmd deploy stage
                 echo $stage
         "#},
@@ -44,7 +44,7 @@ fn a_sourced_file_s_definitions_are_in_scope() {
             == f1 lib.trsh
             extern "builtin" let count@d0
             fn double@d1(x#0)
-                return (x#0 * 2)
+                { (x#0 * 2) }
             cmd deploy@d2 stage#1
                 echo@prelude ${stage#1}
             == f2 main.trsh
@@ -66,18 +66,18 @@ fn sourcing_is_not_transitive() {
             #- lib.trsh
             source ./util.trsh
             fn twice(x)
-                return inc(inc(x))
+                inc(inc(x))
             #- util.trsh
             fn inc(x)
-                return x + 1
+                x + 1
         "},
         &expect![[r"
             == f1 util.trsh
             fn inc@d0(x#0)
-                return (x#0 + 1)
+                { (x#0 + 1) }
             == f2 lib.trsh
             fn twice@d0(x#0)
-                return inc@f1.d0(inc@f1.d0(x#0))
+                { inc@f1.d0(inc@f1.d0(x#0)) }
             == f3 main.trsh
             cmd main@d0
                 echo@prelude (twice@f2.d0(1)) (<error>(1))
@@ -93,7 +93,7 @@ fn a_sourced_file_does_not_see_the_file_that_sources_it() {
             #- main.trsh
             source ./lib.trsh
             fn helper()
-                return 1
+                1
             cmd main
                 run
             #- lib.trsh
@@ -107,7 +107,7 @@ fn a_sourced_file_does_not_see_the_file_that_sources_it() {
             lib.trsh: lower error 18..24: `helper` is not defined here: a name must be declared before it is used
             == f2 main.trsh
             fn helper@d0()
-                return 1
+                { 1 }
             cmd main@d1
                 run@f1.d0
         "]],
@@ -121,7 +121,7 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
             #- main.trsh
             source ./lib.trsh
             fn f()
-                return 1
+                1
             cmd deploy
                 echo mine
             cmd main
@@ -129,19 +129,19 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
                 echo (f())
             #- lib.trsh
             fn f()
-                return 2
+                2
             cmd deploy
                 echo theirs
         "},
         &expect![[r"
             == f1 lib.trsh
             fn f@d0()
-                return 2
+                { 2 }
             cmd deploy@d1
                 echo@prelude theirs
             == f2 main.trsh
             fn f@d0()
-                return 1
+                { 1 }
             cmd deploy@d1
                 echo@prelude mine
             cmd main@d2
@@ -150,7 +150,7 @@ fn a_sourced_name_must_not_clash_with_the_file_s_own() {
             main.trsh: lower error 7..17: the file sourced here defines a `fn` named `f`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
             main.trsh:   related 21..22
             main.trsh: lower error 7..17: the file sourced here defines a `cmd` named `deploy`, and this file defines a `cmd` of that name: names at a file's top level, sourced ones included, must be unique
-            main.trsh:   related 42..48
+            main.trsh:   related 35..41
         "]],
     );
 }
@@ -163,7 +163,7 @@ fn a_sourced_name_in_another_namespace_does_not_clash() {
             #- main.trsh
             source ./lib.trsh
             fn deploy()
-                return 1
+                1
             cmd main
                 deploy
                 echo (deploy())
@@ -177,7 +177,7 @@ fn a_sourced_name_in_another_namespace_does_not_clash() {
                 echo@prelude deployed
             == f2 main.trsh
             fn deploy@d0()
-                return 1
+                { 1 }
             cmd main@d1
                 deploy@f1.d0
                 echo@prelude (deploy@d0())
@@ -197,24 +197,24 @@ fn names_from_two_sources_must_not_clash() {
                 echo (f())
             #- a.trsh
             fn f()
-                return 1
+                1
             cmd greet
                 echo a
             #- b.trsh
             fn f()
-                return 2
+                2
             cmd greet
                 echo b
         "},
         &expect![[r"
             == f1 a.trsh
             fn f@d0()
-                return 1
+                { 1 }
             cmd greet@d1
                 echo@prelude a
             == f2 b.trsh
             fn f@d0()
-                return 2
+                { 2 }
             cmd greet@d1
                 echo@prelude b
             == f3 main.trsh
@@ -237,7 +237,7 @@ fn a_sourced_global_clashes_with_a_fn_of_its_name() {
             #- main.trsh
             source ./lib.trsh
             fn count()
-                return 1
+                1
             cmd main
                 echo (count())
             #- lib.trsh
@@ -248,7 +248,7 @@ fn a_sourced_global_clashes_with_a_fn_of_its_name() {
             extern "builtin" let count@d0
             == f2 main.trsh
             fn count@d0()
-                return 1
+                { 1 }
             cmd main@d1
                 echo@prelude (count@d0())
             main.trsh: lower error 7..17: the file sourced here defines a `let` global named `count`, and this file defines a `fn` of that name: names at a file's top level, sourced ones included, must be unique
@@ -294,25 +294,25 @@ fn a_diamond_loads_the_shared_file_once() {
             #- a.trsh
             source ./util.trsh
             fn a()
-                return one()
+                one()
             #- b.trsh
             source ./util.trsh
             fn b()
-                return one()
+                one()
             #- util.trsh
             fn one()
-                return 1
+                1
         "},
         &expect![[r"
             == f1 util.trsh
             fn one@d0()
-                return 1
+                { 1 }
             == f2 a.trsh
             fn a@d0()
-                return one@f1.d0()
+                { one@f1.d0() }
             == f3 b.trsh
             fn b@d0()
-                return one@f1.d0()
+                { one@f1.d0() }
             == f4 main.trsh
             cmd main@d0
                 echo@prelude (a@f2.d0()) (b@f3.d0())
@@ -331,12 +331,12 @@ fn a_file_sourced_twice_does_not_clash_with_itself() {
                 echo (f())
             #- lib.trsh
             fn f()
-                return 1
+                1
         "},
         &expect![[r"
             == f1 lib.trsh
             fn f@d0()
-                return 1
+                { 1 }
             == f2 main.trsh
             cmd main@d0
                 echo@prelude (f@f1.d0())
@@ -356,14 +356,14 @@ fn a_sourced_file_must_not_define_main() {
             cmd main
                 echo lib
             fn main()
-                return 1
+                1
         "},
         &expect![[r"
             == f1 lib.trsh
             cmd main@d0
                 echo@prelude lib
             fn main@d1()
-                return 1
+                { 1 }
             lib.trsh: lower error 4..8: only the script run may define `cmd main`: a sourced file's would never run
             == f2 main.trsh
             cmd main@d0
@@ -384,14 +384,14 @@ fn a_sourced_name_shadows_the_prelude() {
                 exit 0
             #- lib.trsh
             fn len(x)
-                return 0
+                0
             cmd echo ...words
                 exit 1
         "},
         &expect![[r"
             == f1 lib.trsh
             fn len@d0(x#0)
-                return 0
+                { 0 }
             cmd echo@d1 ...words#1
                 exit@prelude 1
             == f2 main.trsh
@@ -432,12 +432,12 @@ fn a_cycle_is_lowered_without_its_closing_line() {
             #- lib.trsh
             source ./main.trsh
             fn f()
-                return 1
+                1
         "},
         &expect![[r"
             == f1 lib.trsh
             fn f@d0()
-                return 1
+                { 1 }
             lib.trsh: load error 7..18: `./main.trsh` sources this file, directly or through others: files must not source each other in a cycle
             == f2 main.trsh
             cmd main@d0
@@ -457,22 +457,22 @@ fn a_sourced_file_s_broken_definitions_are_not_brought_in() {
                 echo (f())
             #- lib.trsh
             fn f()
-                return 1
+                1
             fn f()
-                return 2
+                2
             fn ()
-                return 3
+                3
         "},
         &expect![[r"
             == f1 lib.trsh
             fn f@d0()
-                return 1
+                { 1 }
             fn f@d1() <duplicate>
-                return 2
+                { 2 }
             fn <error>@d2()
-                return 3
-            lib.trsh: error 42..42: expected a name, found `(`
-            lib.trsh: lower error 23..24: this file already defines a `fn` named `f`: names must be unique at the top level
+                { 3 }
+            lib.trsh: error 28..28: expected a name, found `(`
+            lib.trsh: lower error 16..17: this file already defines a `fn` named `f`: names must be unique at the top level
             lib.trsh:   related 3..4
             == f2 main.trsh
             cmd main@d0

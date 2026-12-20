@@ -34,7 +34,7 @@ fn int_literal_range() {
             set xs[9223372036854775808] = 1
             let f = 9223372036854775808.5
             fn g(a = 9223372036854775808)
-                return a
+                a
             cmd c --n=9223372036854775808
                 echo $n
         "#},
@@ -54,7 +54,7 @@ fn int_literal_range() {
                 set xs#6[<error>] = 1
                 let f#9 = 9223372036854775808.5
                 fn g@d1(a#10 = <error>)
-                    return a#10
+                    { a#10 }
                 cmd c@d2 --n:n#11=9223372036854775808
                     echo@prelude ${n#11}
             main.trsh: lower error 58..77: an int must be between -9223372036854775808 and 9223372036854775807
@@ -287,17 +287,17 @@ fn call_args() {
     check(
         indoc! {"
             fn f(a, n = 1)
-                return a
-            f(1, , n = , m = 2)
+                a
+            let x = f(1, , n = , m = 2)
         "},
         &expect![[r"
             cmd main@d0
                 fn f@d1(a#0, n#1 = 1)
-                    return a#0
-                f@d1(1, <error>, n = <error>, m = 2)
-            main.trsh: error 53..53: expected an expression, found `,`
-            main.trsh: error 59..59: expected an expression, found `,`
-            main.trsh: lower error 62..63: `f` has no parameter named `m`: a named argument must name a parameter of the `fn` called
+                    { a#0 }
+                let x#2 = f@d1(1, <error>, n = <error>, m = 2)
+            main.trsh: error 54..54: expected an expression, found `,`
+            main.trsh: error 60..60: expected an expression, found `,`
+            main.trsh: lower error 63..64: `f` has no parameter named `m`: a named argument must name a parameter of the `fn` called
         "]],
     );
 }

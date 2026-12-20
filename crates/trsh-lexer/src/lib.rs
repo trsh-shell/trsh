@@ -2,8 +2,9 @@
 //! against.
 //!
 //! The lexer picks each line's mode (command, expression, signature) from the line
-//! rule and owns layout, so it emits `Newline`, `Indent` and `Dedent`. It is lazy one logical
-//! line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
+//! rule and its block's world (see [`World`]), and owns layout, so it emits `Newline`, `Indent`,
+//! `ExprIndent` and `Dedent`: a block opens with `Indent` in command world and `ExprIndent` in
+//! expression world. It is lazy one logical line at a time: each step lexes the next logical line, with its layout tokens, into a queue.
 
 mod cmd;
 mod cursor;
@@ -20,6 +21,7 @@ mod signature;
 mod source;
 mod strings;
 mod token;
+mod world;
 
 use std::collections::VecDeque;
 use std::ops::Range;
@@ -32,11 +34,12 @@ use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
 pub use frames::Bracket;
-pub use keyword::{CommandKeyword, is_name};
+pub use keyword::{LineKeyword, is_name};
 pub use nesting::MAX_NESTING;
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};
 pub use token::{Token, TokenKind};
+pub use world::World;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LexError {
@@ -217,7 +220,7 @@ impl Iterator for Lexer<'_> {
                 return Some(token);
             }
             match self.progress {
-                Progress::Lines => self.lex_next_line(),
+                Progress::Lines { .. } => self.lex_next_line(),
                 Progress::Done => return None,
             }
         }

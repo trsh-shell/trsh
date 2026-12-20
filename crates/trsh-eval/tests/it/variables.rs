@@ -93,7 +93,7 @@ fn a_local_definition_is_skipped() {
             cmd helper
                 exit 1
             fn f(x)
-                return x
+                x
             echo after
         "},
         &expect![[r"

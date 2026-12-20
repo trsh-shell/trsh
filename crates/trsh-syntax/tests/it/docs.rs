@@ -300,9 +300,8 @@ fn values() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      NameRef
-                        Ident "count"
+                    NameRef
+                      Ident "count"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -319,12 +318,11 @@ fn values() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "cfg"
-                        Dot "."
-                        Ident "port"
+                    FieldExpr
+                      NameRef
+                        Ident "cfg"
+                      Dot "."
+                      Ident "port"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -420,12 +418,11 @@ fn environment() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "env"
-                        Dot "."
-                        Ident "RUST_LOG"
+                    FieldExpr
+                      NameRef
+                        Ident "env"
+                      Dot "."
+                      Ident "RUST_LOG"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1654,12 +1651,10 @@ fn functions() {
                           Int "18"
                       RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         ListComp
                           LBracket "["
                           NameRef
@@ -1706,35 +1701,30 @@ fn functions() {
                         Name
                           Ident "stage"
                       RParen ")"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    CallExpr
+                      NameRef
+                        Ident "trim"
+                      ArgList
+                        LParen "("
+                        CommandSubst
+                          DollarParen "$("
+                          FallbackChain
+                            Pipeline
+                              Invocation
+                                InvocationHead
+                                  Word
+                                    WordText "lookup-host"
+                                    WordEnd ""
+                                Whitespace " "
+                                Word
+                                  Var "$stage"
+                                  WordEnd ""
+                          RParen ")"
+                        RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
-                      Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
-                        CallExpr
-                          NameRef
-                            Ident "trim"
-                          ArgList
-                            LParen "("
-                            CommandSubst
-                              DollarParen "$("
-                              FallbackChain
-                                Pipeline
-                                  Invocation
-                                    InvocationHead
-                                      Word
-                                        WordText "lookup-host"
-                                        WordEnd ""
-                                    Whitespace " "
-                                    Word
-                                      Var "$stage"
-                                      WordEnd ""
-                              RParen ")"
-                            RParen ")"
-                        Newline "\n"
-                      Dedent ""
                   TriviaNewline "\n"
                   Whitespace "    "
                   LetCommand
@@ -1825,19 +1815,22 @@ fn script() {
                     Block
                       Indent ""
                       Whitespace "        "
-                      ExprCommand
-                        CallExpr
-                          NameRef
-                            Ident "deploy_to"
-                          ArgList
-                            LParen "("
-                            NameRef
-                              Ident "h"
-                            Comma ","
-                            Whitespace " "
-                            NameRef
-                              Ident "stage"
-                            RParen ")"
+                      RunCommand
+                        FallbackChain
+                          Pipeline
+                            Invocation
+                              InvocationHead
+                                Word
+                                  WordText "deploy-to"
+                                  WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$h"
+                                WordEnd ""
+                              Whitespace " "
+                              Word
+                                Var "$stage"
+                                WordEnd ""
                         Newline "\n"
                       Dedent ""
                   TriviaNewline "\n"
@@ -1881,22 +1874,21 @@ fn script() {
                       Dedent ""
                   Dedent ""
               TriviaNewline "\n"
-              FnDef
-                FnKw "fn"
+              CmdDef
+                CmdKw "cmd"
                 Whitespace " "
-                Name
-                  Ident "deploy_to"
-                ParamList
-                  LParen "("
-                  Param
-                    Name
-                      Ident "host"
-                  Comma ","
+                CmdName
+                  SigName "deploy-to"
+                  WordEnd ""
+                Whitespace " "
+                Signature
+                  PositionalParam
+                    SigName "host"
+                    WordEnd ""
                   Whitespace " "
-                  Param
-                    Name
-                      Ident "stage"
-                  RParen ")"
+                  PositionalParam
+                    SigName "stage"
+                    WordEnd ""
                 Newline "\n"
                 Block
                   Indent ""

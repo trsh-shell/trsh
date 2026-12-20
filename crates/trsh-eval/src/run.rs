@@ -1,16 +1,16 @@
 use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Block, Body, BodyId, BodyKind, BodySourceMap, Code, Def, DefId, DefKind,
-    ExprId, File, FileId, InvocationId, PlaceId, SourceMap,
+    Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId, File,
+    FileId, InvocationId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
-use crate::command::Flow;
+use crate::block::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
+use crate::unwind::Unwind;
 use crate::validate::Valid;
-use crate::value::Value;
 
 /// Where a script's output goes.
 pub struct Io<'io> {
@@ -70,7 +70,7 @@ impl BodyCx<'_, '_> {
 impl<'hir> Interp<'hir> {
     async fn run_main(&self, io: &mut Io<'_>) -> Result<(), RuntimeError> {
         let main = self.script.main();
-        let DefKind::Cmd(signature) = &self.def(main).kind else {
+        let DefKind::Cmd { signature, code } = &self.def(main).kind else {
             panic!("`main` is a `cmd`");
         };
         if !signature.params.is_empty() {
@@ -78,27 +78,19 @@ impl<'hir> Interp<'hir> {
         }
         let frame = Frame::main(main);
         let cx = self.def_cx(main, &frame);
-        match self.code(main) {
-            Code::Block(block) => {
-                let _value = self.run_block(cx, valid(block.as_ref()), io).await?;
-                Ok(())
+        let block = match code {
+            CmdCode::Block(block) => valid(block.as_ref()),
+            CmdCode::Extern(_) => panic!("`cmd main` is defined in the script"),
+        };
+        match self.exec_block(cx, block, io).await {
+            Ok(Flow::Next | Flow::Exit(_)) => Ok(()),
+            Ok(Flow::Jump(jump)) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+            Err(Unwind::Error(error)) => Err(error),
+            Err(Unwind::Return(_)) => {
+                panic!(
+                    "a `return` expression is in a `fn`'s code, and the call of the `fn` stops it"
+                )
             }
-            Code::Extern(_) => panic!("`cmd main` is defined in the script"),
-        }
-    }
-
-    /// Runs `block`, a definition's, in the frame of a call of it, to its end or a `return`:
-    /// gives the value returned, or `null` if none is.
-    pub(crate) async fn run_block(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        block: &'hir Block,
-        io: &mut Io<'_>,
-    ) -> Result<Value, RuntimeError> {
-        match self.exec_block(cx, block, io).await? {
-            Flow::Next => Ok(Value::Null),
-            Flow::Return(value) => Ok(value),
-            Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
         }
     }
 
@@ -129,11 +121,6 @@ impl<'hir> Interp<'hir> {
         &self.hir(def.file).defs[def.local]
     }
 
-    /// What `def` runs: its block, or what implements it.
-    pub(crate) fn code(&self, def: DefId) -> &'hir Code {
-        code(self.hir(def.file), self.def(def))
-    }
-
     pub(crate) fn binding(&self, file: FileId, binding: BindingId) -> &'hir Binding {
         &self.hir(file).bindings[binding]
     }
@@ -142,14 +129,6 @@ impl<'hir> Interp<'hir> {
     /// own frame, or for a variable declared around it, the frame its static link leads to.
     pub(crate) fn frame_of<'a>(&self, cx: BodyCx<'a, 'hir>, binding: BindingId) -> &'a Frame<'a> {
         cx.frame.enclosing(self.binding(cx.file, binding).def)
-    }
-}
-
-/// What `def`, a definition of `file`, runs.
-pub(crate) fn code<'hir>(file: &'hir File, def: &Def) -> &'hir Code {
-    match &file.bodies[def.body].kind {
-        BodyKind::Def { code, .. } => code,
-        BodyKind::Default { .. } => panic!("a definition's body is not a `default` block"),
     }
 }
 

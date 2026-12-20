@@ -8,8 +8,8 @@ use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
     ArgId, BindingId, BodyId, CommandId, Cx, DefId, ExprId, File, InvocationId, Lowered, PlaceId,
-    Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file, walk_invocation,
-    walk_place,
+    StmtId, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
+    walk_invocation, walk_place, walk_stmt,
 };
 use trsh_syntax::ErrorEmitted;
 use trsh_test_support::{doc_example_with_inserted_text, doc_examples, proptest_config};
@@ -20,6 +20,7 @@ use crate::common::{load, lower};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Node {
     Command(CommandId),
+    Stmt(StmtId),
     Expr(ExprId),
     Invocation(InvocationId),
     Arg(ArgId),
@@ -86,6 +87,10 @@ impl<'hir> Visitor<'hir> for Recorder {
         self.node(cx, Node::Command(id), |v| walk_command(v, cx, id))
     }
 
+    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> ControlFlow<!> {
+        self.node(cx, Node::Stmt(id), |v| walk_stmt(v, cx, id))
+    }
+
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> ControlFlow<!> {
         self.node(cx, Node::Expr(id), |v| walk_expr(v, cx, id))
     }
@@ -144,6 +149,7 @@ fn every_node(file: &File) -> Vec<(BodyId, Node)> {
                 .indices()
                 .map(|command| (id, Node::Command(command))),
         );
+        nodes.extend(body.stmts.indices().map(|stmt| (id, Node::Stmt(stmt))));
         nodes.extend(body.exprs.indices().map(|expr| (id, Node::Expr(expr))));
         nodes.extend(
             body.invocations
@@ -221,7 +227,8 @@ fn a_walk_visits_in_source_order() {
         cmd main --dry-run
             let xs = [1, $nope]
             fn f(a = 1)
-                return a
+                let b = a
+                b
             for x in xs
                 echo "$x" (f(x)) >out
             set xs[0] = 2
@@ -234,9 +241,13 @@ fn a_walk_visits_in_source_order() {
           binding 2
           Expr(0)
         body 0
-          Command(0)
-            Expr(1)
-              binding 2
+          Expr(3)
+            Stmt(0)
+              binding 3
+              Expr(1)
+                binding 2
+            Expr(2)
+              binding 3
         body 1
           Command(0)
             binding 1
@@ -246,7 +257,7 @@ fn a_walk_visits_in_source_order() {
                 error
           Command(1)
           Command(3)
-            binding 3
+            binding 4
             Expr(3)
               binding 1
             Command(2)
@@ -254,11 +265,11 @@ fn a_walk_visits_in_source_order() {
                 Arg(0)
                 Arg(1)
                   Expr(4)
-                    binding 3
+                    binding 4
                 Arg(2)
                   Expr(6)
                     Expr(5)
-                      binding 3
+                      binding 4
                 Arg(3)
           Command(4)
             Place(1)

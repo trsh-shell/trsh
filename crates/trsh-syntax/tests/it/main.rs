@@ -15,6 +15,7 @@ mod docs;
 mod errors;
 mod exprs;
 mod externs;
+mod fns;
 mod invocations;
 mod props;
 mod slices;

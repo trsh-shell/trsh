@@ -53,7 +53,7 @@ fn a_script_with_a_syntax_error_is_not_valid() {
 fn a_script_with_no_main_is_not_valid() {
     let lowered = lower(indoc! {"
         fn f()
-            return 1
+            1
     "});
     let error = validate(&lowered).expect_err("the script has no `cmd main`");
     assert_eq!(lowered.main.map_err(Invalid::Reported), Err(error));

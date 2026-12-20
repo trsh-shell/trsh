@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use index_vec::{Idx, IndexVec};
 use trsh_diag::Diagnostics;
-use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind};
+use trsh_lexer::{LexErrorId, Lexed, MAX_NESTING, TokenIdx, TokenKind, World};
 
 use crate::token_set::TokenSet;
 use crate::{
@@ -48,7 +48,8 @@ index_vec::define_index_type! {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Placement {
     Allowed,
-    Misplaced,
+    /// In the `Error` node of a run of lines, which stands for this error.
+    Misplaced(ErrorCause),
 }
 
 /// A construct the parser is inside of, that the lexer counts toward its nesting budget.
@@ -90,6 +91,9 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Whether the lines being parsed are ones their block doesn't allow.
     placement: Placement,
+    /// The world of the block being parsed, which decides what a line no line keyword
+    /// leads is: the one its opening token says, as the lexer decided.
+    world: World,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.
     open: IndexVec<OpenIdx, Reach>,
     /// The recursion level the parser is at.
@@ -229,6 +233,7 @@ impl Parser {
             last_error_node: None,
             nesting: Vec::new(),
             placement: Placement::Allowed,
+            world: World::Command,
             open: IndexVec::new(),
             level: Level {
                 depth: 1,
@@ -369,27 +374,55 @@ impl Parser {
 
     // Nesting
 
-    /// Parses a block, from its `Indent`, one level deeper. Its lines are placed as its own
-    /// header allows, whatever the lines around it.
+    /// Whether the parser is at a block's opening token, an `Indent` or an `ExprIndent`.
+    pub(crate) fn at_block(&self) -> bool {
+        self.current().and_then(TokenKind::opens_block).is_some()
+    }
+
+    /// Parses a block, from its opening token, one level deeper, in the world that token says.
+    /// Its lines are placed as its own header allows, whatever the lines around it.
     pub(crate) fn in_block<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
-        debug_assert!(self.at(TokenKind::Indent), "a block starts at an Indent");
+        let world = self
+            .current()
+            .and_then(TokenKind::opens_block)
+            .expect("a block starts at an Indent or an ExprIndent");
         assert!(
             self.level.depth <= MAX_NESTING,
             "blocks nest only in blocks, which the lexer keeps within MAX_NESTING"
         );
-        self.placed(Placement::Allowed, |p| {
-            p.nested(Nest::Block, |p| p.next_level(parse))
+        self.in_world(world, |p| {
+            p.placed(Placement::Allowed, |p| {
+                p.nested(Nest::Block, |p| p.next_level(parse))
+            })
         })
     }
 
-    /// Parses lines their block doesn't allow, which an `Error` node reported already.
-    pub(crate) fn misplaced<T>(&mut self, parse: impl FnOnce(&mut Parser) -> T) -> T {
-        self.placed(Placement::Misplaced, parse)
+    /// Parses lines their block doesn't allow, in an `Error` node that stands for `cause`.
+    pub(crate) fn misplaced<T>(
+        &mut self,
+        cause: ErrorCause,
+        parse: impl FnOnce(&mut Parser) -> T,
+    ) -> T {
+        self.placed(Placement::Misplaced(cause), parse)
     }
 
     /// Whether the lines being parsed are ones their block doesn't allow.
     pub(crate) fn placement(&self) -> Placement {
         self.placement
+    }
+
+    /// The world of the block being parsed.
+    pub(crate) fn world(&self) -> World {
+        self.world
+    }
+
+    /// Parses a block in `world`.
+    fn in_world<T>(&mut self, world: World, parse: impl FnOnce(&mut Parser) -> T) -> T {
+        let outer = std::mem::replace(&mut self.world, world);
+        let parsed = parse(self);
+        assert_eq!(self.world, world, "worlds are left innermost first");
+        self.world = outer;
+        parsed
     }
 
     fn placed<T>(&mut self, placement: Placement, parse: impl FnOnce(&mut Parser) -> T) -> T {
@@ -825,12 +858,15 @@ impl Parser {
     /// Consumes an indented block, from its `Indent` to the matching `Dedent`, without parsing
     /// it. Doesn't recurse.
     pub(crate) fn bump_block(&mut self) {
-        assert!(self.at(TokenKind::Indent), "a block starts at an Indent");
+        assert!(
+            self.at_block(),
+            "a block starts at an Indent or an ExprIndent"
+        );
         let mut open: usize = 0;
         let mut progress = Progress::default();
         loop {
             progress.advanced(self);
-            if self.at(TokenKind::Indent) {
+            if self.at_block() {
                 open += 1;
             } else if self.at(TokenKind::Dedent) {
                 open = open.checked_sub(1).expect("a Dedent closes an Indent");

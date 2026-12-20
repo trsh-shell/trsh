@@ -1,8 +1,8 @@
 use trsh_lexer::TokenKind;
 
-use super::command::RESERVED;
+use super::line::RESERVED;
 use super::{ListStep, comma_list, invocation, name, separator, var_in_expression};
-use crate::parser::{CompletedMarker, Marker, Parser, Progress, SignificantIdx};
+use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, Node, NodeKind, ParseErrorKind, Reserved};
 
@@ -26,10 +26,12 @@ const ATOM_START: TokenSet = LITERAL.union(RESERVED).union(TokenSet::new(&[
     TokenKind::SingleQuote,
     TokenKind::DollarParen,
     TokenKind::IfKw,
+    TokenKind::ReturnKw,
 ]));
 
 /// What an operand starts with, prefix operators included.
-const EXPR_START: TokenSet = ATOM_START.union(TokenSet::new(&[TokenKind::NotKw, TokenKind::Minus]));
+pub(super) const EXPR_START: TokenSet =
+    ATOM_START.union(TokenSet::new(&[TokenKind::NotKw, TokenKind::Minus]));
 
 /// What an element of a comma-separated list goes on from.
 const COMMA: TokenSet = TokenSet::new(&[TokenKind::Comma]);
@@ -257,8 +259,12 @@ fn operators(
                 p.skip_too_deep_to_wrap(lhs);
                 break;
             }
-            lhs = postfix(p, lhs);
-            continue;
+            let Stepped { marker, end } = postfix(p, lhs);
+            lhs = marker;
+            match end {
+                StepEnd::Open => continue,
+                StepEnd::Missing => break,
+            }
         }
         if p.at_set(RESERVED) {
             reserved(p);
@@ -335,114 +341,57 @@ fn binary(
 const POSTFIX_START: TokenSet =
     TokenSet::new(&[TokenKind::Dot, TokenKind::LBracket, TokenKind::LParen]);
 
+/// A postfix step's node, and whether the operand can go on after it.
+struct Stepped {
+    marker: CompletedMarker,
+    end: StepEnd,
+}
+
+/// How a postfix step ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StepEnd {
+    /// With its last piece: more operators may follow.
+    Open,
+    /// With a `Missing` piece, as a `.` with no field name after it: the operand ends there,
+    /// and the rest of it is skipped by the recovery after it, as part of that error.
+    Missing,
+}
+
 /// `.name`, `[index]`, `[start:end]` or `(args)` after `lhs`. The caller checks
 /// [`POSTFIX_START`].
-fn postfix(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
+fn postfix(p: &mut Parser, lhs: CompletedMarker) -> Stepped {
     if p.at(TokenKind::Dot) {
-        field(p, lhs, NodeKind::FieldExpr)
+        field(p, lhs)
     } else if p.at(TokenKind::LBracket) {
-        subscript(p, lhs, SubscriptIn::Expr)
-    } else {
-        call(p, lhs)
-    }
-}
-
-/// The target of `set`: a name, a `NameRef`, then `.name`, `[expr]` and `[start:end]` steps,
-/// each a `FieldPlace`, `IndexPlace` or `SlicePlace` around the place before it, inside a
-/// `Place`. A slice can't be set, but it is the shape of a place: lowering reports it. A target
-/// that doesn't start with a name, or goes on with a call, is invalid up to a token in `end` or
-/// the end of the line: it is an `Error` node, then a `Missing` one, with no `Place`. So a
-/// `Place` always holds a valid target. Anything else after the place is left to the
-/// command, so `set x 1` is missing its `=`.
-pub(super) fn place(p: &mut Parser, end: TokenSet) {
-    if p.at_set(end) || p.at_line_end() {
-        p.missing_piece(Expected::Name);
-        return;
-    }
-    let m = p.start();
-    let start = p.position();
-    let steps = if p.at(TokenKind::Ident) || p.at(TokenKind::Var) {
-        place_steps(p)
-    } else {
-        PlaceSteps::Invalid
-    };
-    match steps {
-        PlaceSteps::Valid | PlaceSteps::TooDeep => {
-            m.complete(p, NodeKind::Place);
+        Stepped {
+            marker: subscript(p, lhs),
+            end: StepEnd::Open,
         }
-        PlaceSteps::Invalid => {
-            let error = invalid_place(p, m, start, end);
-            p.missing(error);
+    } else {
+        Stepped {
+            marker: call(p, lhs),
+            end: StepEnd::Open,
         }
     }
 }
 
-/// Whether a place's steps end where the place can end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PlaceSteps {
-    Valid,
-    /// At a `(`, after a step or a `.`: a call, which can't be assigned.
-    Invalid,
-    /// Past the recursion budget: the rest of the line was skipped, and reported.
-    TooDeep,
-}
-
-/// A name, then `.name`, `[expr]` and `[start:end]` steps, up to anything else. A `(` after a
-/// step or a `.` makes the place invalid. Steps past the recursion budget are skipped with the
-/// rest of the line.
-fn place_steps(p: &mut Parser) -> PlaceSteps {
-    let mut target = if p.at(TokenKind::Var) {
-        var_ref(p)
-    } else {
-        token_node(p, NodeKind::NameRef)
-    };
-    let mut progress = Progress::default();
-    loop {
-        progress.advanced(p);
-        let step =
-            (p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen)) || p.at(TokenKind::LBracket);
-        if step && !target.room_to_wrap() {
-            p.skip_too_deep_to_wrap(target);
-            return PlaceSteps::TooDeep;
-        }
-        target = if p.at(TokenKind::Dot) && !p.nth_at(1, TokenKind::LParen) {
-            field(p, target, NodeKind::FieldPlace)
-        } else if p.at(TokenKind::LBracket) {
-            subscript(p, target, SubscriptIn::Place)
-        } else if p.at(TokenKind::LParen) || p.at(TokenKind::Dot) {
-            return PlaceSteps::Invalid;
-        } else {
-            return PlaceSteps::Valid;
-        };
-    }
-}
-
-/// What can't be assigned: the rest of the target, up to a token in `end`, is skipped, and
-/// the whole target, `m` from the token at `start`, becomes an `Error` node. It is reported,
-/// unless something was reported at this spot already, which the skipped tokens then extend.
-/// Returns the error.
-fn invalid_place(p: &mut Parser, m: Marker, start: SignificantIdx, end: TokenSet) -> ErrorCause {
-    let marked = p.marked();
-    let report = |p: &mut Parser, range| {
-        p.continue_or_report(marked, |p| {
-            ErrorCause::Parse(p.error(range, ParseErrorKind::InvalidAssignTarget))
-        })
-    };
-    p.skip_into_error(m, start, |p| p.bump_until(end), report)
-        .cause
-}
-
-/// `.name` after `lhs`, as a `kind` node: a `FieldExpr`, or a `FieldPlace` in a place.
-fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarker {
-    debug_assert!(matches!(kind, NodeKind::FieldExpr | NodeKind::FieldPlace));
+/// `.name` after `lhs`, a `FieldExpr`.
+fn field(p: &mut Parser, lhs: CompletedMarker) -> Stepped {
     let m = wrap_operand(p, lhs);
     p.bump();
-    if p.at_set(WRONG_FIELD_NAME) {
+    let end = if p.at_set(WRONG_FIELD_NAME) {
         p.wrong_piece(Expected::FieldName);
+        StepEnd::Open
+    } else if p.eat(TokenKind::Ident) {
+        StepEnd::Open
     } else {
-        p.expect_piece(TokenKind::Ident, Expected::FieldName);
+        p.missing_piece(Expected::FieldName);
+        StepEnd::Missing
+    };
+    Stepped {
+        marker: m.complete(p, NodeKind::FieldExpr),
+        end,
     }
-    m.complete(p, kind)
 }
 
 /// What can't be a field name but stands for one after a `.`: a number, as in `a.0`, written
@@ -453,13 +402,6 @@ fn field(p: &mut Parser, lhs: CompletedMarker, kind: NodeKind) -> CompletedMarke
 /// can't follow an expression either, but nobody writes them as a field name.
 const WRONG_FIELD_NAME: TokenSet = TokenSet::new(&[TokenKind::Int, TokenKind::Float]);
 
-/// Where a subscript is: in an expression or in a place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SubscriptIn {
-    Expr,
-    Place,
-}
-
 /// What the brackets of a subscript hold: an index, or a slice's ends around a `:`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Subscript {
@@ -467,21 +409,9 @@ enum Subscript {
     Slice,
 }
 
-impl SubscriptIn {
-    fn node_kind(self, subscript: Subscript) -> NodeKind {
-        match (self, subscript) {
-            (SubscriptIn::Expr, Subscript::Index) => NodeKind::IndexExpr,
-            (SubscriptIn::Expr, Subscript::Slice) => NodeKind::SliceExpr,
-            (SubscriptIn::Place, Subscript::Index) => NodeKind::IndexPlace,
-            (SubscriptIn::Place, Subscript::Slice) => NodeKind::SlicePlace,
-        }
-    }
-}
-
-/// `[expr]` or `[start:end]` after `lhs`: an `IndexExpr` or `SliceExpr`, or in a place an
-/// `IndexPlace` or `SlicePlace`. Whether it is a slice is known only at the `:`, after the
-/// start.
-fn subscript(p: &mut Parser, lhs: CompletedMarker, within: SubscriptIn) -> CompletedMarker {
+/// `[expr]` or `[start:end]` after `lhs`: an `IndexExpr` or `SliceExpr`. Whether it is a
+/// slice is known only at the `:`, after the start.
+fn subscript(p: &mut Parser, lhs: CompletedMarker) -> CompletedMarker {
     let m = wrap_operand(p, lhs);
     let subscript = p.in_bracket(TokenKind::RBracket, |p| {
         p.bump();
@@ -489,7 +419,11 @@ fn subscript(p: &mut Parser, lhs: CompletedMarker, within: SubscriptIn) -> Compl
         p.close(TokenKind::RBracket, Expected::CloseBracket);
         subscript
     });
-    m.complete(p, within.node_kind(subscript))
+    let kind = match subscript {
+        Subscript::Index => NodeKind::IndexExpr,
+        Subscript::Slice => NodeKind::SliceExpr,
+    };
+    m.complete(p, kind)
 }
 
 /// An index, or a slice's start, if written, then its `:` and its end, if written, in a
@@ -620,6 +554,8 @@ fn bracket_or_keyword(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
         map(p)
     } else if p.at(TokenKind::IfKw) {
         if_expr(p, stop)
+    } else if p.at(TokenKind::ReturnKw) {
+        return_expr(p, stop)
     } else {
         let error = reserved(p);
         p.missing(error)
@@ -787,6 +723,18 @@ const MAP_KEY_START: TokenSet = TokenSet::new(&[
     TokenKind::SingleQuote,
 ]);
 
+/// `return`, or `return value` if an expression starts after the keyword. The value extends
+/// as far as it can, as an `if`'s branch does: `return a + b` returns the sum. `stop` holds
+/// what the caller goes on from.
+fn return_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
+    let m = p.start();
+    p.bump();
+    if p.at_set(EXPR_START) {
+        expr_before(p, stop);
+    }
+    m.complete(p, NodeKind::ReturnExpr)
+}
+
 /// `if cond then a else b`: `if cond`, a `ThenBranch` and an `ElseBranch`, the keyword of
 /// each branch in its node. Each branch extends as far as it can: `else` is no operator, so
 /// the `then` branch ends at it, and a nested `if` takes the first `else`. `stop` holds what
@@ -795,7 +743,18 @@ const MAP_KEY_START: TokenSet = TokenSet::new(&[
 fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     let m = p.start();
     p.bump();
+    if_condition(p, stop);
+    if_branches(p, stop);
+    m.complete(p, NodeKind::IfExpr)
+}
+
+/// An `if`'s condition, which ends at `then` or a token in `stop`.
+pub(super) fn if_condition(p: &mut Parser, stop: TokenSet) {
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ThenKw])));
+}
+
+/// The `ThenBranch` and `ElseBranch` of a one-line `if` expression, after its condition.
+pub(super) fn if_branches(p: &mut Parser, stop: TokenSet) {
     let then = p.start();
     p.expect(TokenKind::ThenKw, Expected::Then);
     expr_before(p, stop.union(TokenSet::new(&[TokenKind::ElseKw])));
@@ -808,5 +767,4 @@ fn if_expr(p: &mut Parser, stop: TokenSet) -> CompletedMarker {
     } else {
         p.missing_piece(Expected::Else);
     }
-    m.complete(p, NodeKind::IfExpr)
 }

@@ -127,15 +127,35 @@
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
 //!
+//! # Worlds
+//!
+//! Each block is in a world, which decides how a line in it that no line keyword leads is
+//! lexed. The file is in command world, where such a line is a command, except that one whose
+//! first name is followed directly by `(` is lexed as an expression, for the parser to report:
+//! a call must be part of an expression. In expression world, such a line is an expression. A
+//! line a line keyword leads is lexed the same in both worlds.
+//!
+//! A block opened under a line led by `cmd` or `default` is in command world, one under a line
+//! led by `fn` in expression world, and any other block, as an `if`'s or a loop's, in the world
+//! of the block around it. A `fn` after
+//! `extern` doesn't lead its line, so a block under it stays in its world. A block past the
+//! nesting budget stays in the world of the block around it too, since it has no `Indent` and
+//! the parser takes its lines as that block's.
+//!
+//! The token that opens a block says its world: an `Indent` opens one in command world, an
+//! `ExprIndent` one in expression world. The lexer alone decides; the parser parses each block
+//! in the world its opening token says, and the lines of a block past the budget in the world
+//! of the block around it.
+//!
 //! # Extern declarations
 //!
 //! After an `extern` that leads a line come blanks, comments and strings, the ABI as in
 //! `extern "builtin" cmd cd dir`, lexed as in an expression. The first other token is lexed as
-//! if it started the line, if it is a command keyword (`cmd`, `fn`, `let`, …), and the rest
+//! if it started the line, if it is a line keyword (`cmd`, `fn`, `let`, …), and the rest
 //! of the line is in that keyword's mode, so a `cmd`'s signature is lexed as one. Anything else
 //! there starts an expression, which the rest of the line is.
 
-use crate::CommandKeyword;
+use crate::{LineKeyword, World};
 
 /// A token: its kind and its length in bytes. Tokens are contiguous, so a
 /// token's offset is the sum of the lengths before it.
@@ -162,8 +182,12 @@ pub enum TokenKind {
     /// The line break ending a logical line. Zero-width only at the end of input, when the
     /// last line has no line break.
     Newline,
-    /// Zero-width: the next logical line opens a block. See the module docs for placement.
+    /// Zero-width: the next logical line opens a block, in command world. See the module docs
+    /// for placement and worlds.
     Indent,
+    /// Zero-width: the next logical line opens a block, in expression world. Placed as an
+    /// `Indent` is.
+    ExprIndent,
     /// Zero-width, one per closed block. See the module docs for placement.
     Dedent,
     /// Zero-width, in place of the `Indent` of a block the lexer didn't open and reported. See
@@ -294,10 +318,10 @@ pub enum TokenKind {
 }
 
 impl TokenKind {
-    /// The command keyword this token is, if it is one. At the start of a line, such a token
+    /// The line keyword this token is, if it is one. At the start of a line, such a token
     /// leads the command.
-    pub fn command_keyword(self) -> Option<CommandKeyword> {
-        CommandKeyword::from_kind(self)
+    pub fn line_keyword(self) -> Option<LineKeyword> {
+        LineKeyword::from_kind(self)
     }
 
     /// Whether a token of this kind stands for a lexer error, which
@@ -309,6 +333,100 @@ impl TokenKind {
         )
     }
 
+    /// The world of the block this token opens, if it opens one: an `Indent` opens a block in
+    /// command world, an `ExprIndent` one in expression world.
+    pub fn opens_block(self) -> Option<World> {
+        match self {
+            TokenKind::Indent => Some(World::Command),
+            TokenKind::ExprIndent => Some(World::Expression),
+            TokenKind::Whitespace
+            | TokenKind::Comment
+            | TokenKind::LineContinuation
+            | TokenKind::TriviaNewline
+            | TokenKind::Newline
+            | TokenKind::Dedent
+            | TokenKind::CutBlock
+            | TokenKind::WordEnd
+            | TokenKind::Cut
+            | TokenKind::LetKw
+            | TokenKind::SetKw
+            | TokenKind::IfKw
+            | TokenKind::ElifKw
+            | TokenKind::ElseKw
+            | TokenKind::ThenKw
+            | TokenKind::ForKw
+            | TokenKind::InKw
+            | TokenKind::WhileKw
+            | TokenKind::CmdKw
+            | TokenKind::FnKw
+            | TokenKind::ReturnKw
+            | TokenKind::BreakKw
+            | TokenKind::ContinueKw
+            | TokenKind::MatchKw
+            | TokenKind::TryKw
+            | TokenKind::WithKw
+            | TokenKind::FinallyKw
+            | TokenKind::DefaultKw
+            | TokenKind::ExternKw
+            | TokenKind::SourceKw
+            | TokenKind::AndKw
+            | TokenKind::OrKw
+            | TokenKind::NotKw
+            | TokenKind::TrueKw
+            | TokenKind::FalseKw
+            | TokenKind::NullKw
+            | TokenKind::Ident
+            | TokenKind::Int
+            | TokenKind::Float
+            | TokenKind::Var
+            | TokenKind::Plus
+            | TokenKind::Minus
+            | TokenKind::Star
+            | TokenKind::Slash
+            | TokenKind::SlashSlash
+            | TokenKind::Percent
+            | TokenKind::EqEq
+            | TokenKind::BangEq
+            | TokenKind::Lt
+            | TokenKind::LtEq
+            | TokenKind::Gt
+            | TokenKind::GtEq
+            | TokenKind::Eq
+            | TokenKind::Dot
+            | TokenKind::DotDotDot
+            | TokenKind::Comma
+            | TokenKind::Colon
+            | TokenKind::LParen
+            | TokenKind::RParen
+            | TokenKind::LBracket
+            | TokenKind::RBracket
+            | TokenKind::LBrace
+            | TokenKind::RBrace
+            | TokenKind::DollarParen
+            | TokenKind::DollarBrace
+            | TokenKind::DoubleQuote
+            | TokenKind::SingleQuote
+            | TokenKind::StrText
+            | TokenKind::Escape
+            | TokenKind::WordText
+            | TokenKind::EnvName
+            | TokenKind::Pipe
+            | TokenKind::PipePipe
+            | TokenKind::RedirectOut
+            | TokenKind::RedirectAppend
+            | TokenKind::RedirectIn
+            | TokenKind::HereString
+            | TokenKind::RedirectAll
+            | TokenKind::FdRedirectOut
+            | TokenKind::FdRedirectAppend
+            | TokenKind::FdDup
+            | TokenKind::SigName
+            | TokenKind::LongFlag
+            | TokenKind::ShortFlag
+            | TokenKind::Error => None,
+        }
+    }
+
     pub fn is_trivia(self) -> bool {
         match self {
             TokenKind::Whitespace
@@ -317,6 +435,7 @@ impl TokenKind {
             | TokenKind::TriviaNewline => true,
             TokenKind::Newline
             | TokenKind::Indent
+            | TokenKind::ExprIndent
             | TokenKind::Dedent
             | TokenKind::CutBlock
             | TokenKind::WordEnd
@@ -407,7 +526,7 @@ impl TokenKind {
             TokenKind::Comment => "a comment",
             TokenKind::LineContinuation => "a line continuation",
             TokenKind::TriviaNewline | TokenKind::Newline => "the end of the line",
-            TokenKind::Indent => "an indented block",
+            TokenKind::Indent | TokenKind::ExprIndent => "an indented block",
             TokenKind::Dedent => "the end of the block",
             TokenKind::CutBlock => "a block that can't open",
             TokenKind::WordEnd => "the end of the word",

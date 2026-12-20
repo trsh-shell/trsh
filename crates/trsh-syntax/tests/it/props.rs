@@ -400,21 +400,24 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
     use TokenKind as T;
     match kind {
         NodeKind::SourceFile => &[T::CutBlock],
-        NodeKind::Block => &[T::Indent, T::Dedent, T::CutBlock],
-        NodeKind::LetCommand => &[T::LetKw, T::Eq, T::Newline],
+        NodeKind::Block | NodeKind::BlockExpr => {
+            &[T::Indent, T::ExprIndent, T::Dedent, T::CutBlock]
+        }
+        NodeKind::LetCommand | NodeKind::LetStmt => &[T::LetKw, T::Eq, T::Newline],
         NodeKind::SetCommand => &[T::SetKw, T::Eq, T::Newline],
-        NodeKind::ExprCommand | NodeKind::RunCommand => &[T::Newline],
-        NodeKind::IfCommand => &[T::IfKw, T::Newline, T::CutBlock],
-        NodeKind::ElifClause => &[T::ElifKw, T::Newline, T::CutBlock],
-        NodeKind::ElseClause => &[T::ElseKw, T::Newline, T::CutBlock],
-        NodeKind::ForCommand => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
-        NodeKind::WhileCommand => &[T::WhileKw, T::Newline, T::CutBlock],
+        NodeKind::AssignStmt => &[T::Eq, T::Newline],
+        NodeKind::RunCommand | NodeKind::ExprLine => &[T::Newline],
+        NodeKind::IfCommand | NodeKind::IfBlockExpr => &[T::IfKw, T::Newline, T::CutBlock],
+        NodeKind::ElifClause | NodeKind::ElifBlock => &[T::ElifKw, T::Newline, T::CutBlock],
+        NodeKind::ElseClause | NodeKind::ElseBlock => &[T::ElseKw, T::Newline, T::CutBlock],
+        NodeKind::ForCommand | NodeKind::ForStmt => &[T::ForKw, T::InKw, T::Newline, T::CutBlock],
+        NodeKind::WhileCommand | NodeKind::WhileStmt => &[T::WhileKw, T::Newline, T::CutBlock],
         NodeKind::ReturnCommand => &[T::ReturnKw, T::Newline],
-        NodeKind::BreakCommand => &[T::BreakKw, T::Newline],
-        NodeKind::ContinueCommand => &[T::ContinueKw, T::Newline],
+        NodeKind::BreakCommand | NodeKind::BreakStmt => &[T::BreakKw, T::Newline],
+        NodeKind::ContinueCommand | NodeKind::ContinueStmt => &[T::ContinueKw, T::Newline],
         NodeKind::SourceCommand => &[T::SourceKw, T::Newline],
         NodeKind::CmdDef => &[T::CmdKw, T::Newline, T::CutBlock],
-        NodeKind::FnDef => &[T::FnKw, T::Newline, T::CutBlock],
+        NodeKind::FnDef => &[T::FnKw, T::Eq, T::Newline, T::CutBlock],
         NodeKind::DefaultBlock => &[T::DefaultKw, T::Newline, T::CutBlock],
         NodeKind::ExternCmd => &[T::ExternKw, T::CmdKw, T::Newline],
         NodeKind::ExternFn => &[T::ExternKw, T::FnKw, T::Newline],
@@ -436,19 +439,17 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::SqString => &[T::SingleQuote, T::Cut],
         NodeKind::ParenExpr => &[T::LParen, T::RParen, T::Cut],
         NodeKind::ListExpr => &[T::LBracket, T::Comma, T::RBracket, T::Cut],
-        NodeKind::ListComp | NodeKind::IndexExpr | NodeKind::IndexPlace => {
-            &[T::LBracket, T::RBracket, T::Cut]
-        }
-        NodeKind::SliceExpr | NodeKind::SlicePlace => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
+        NodeKind::ListComp | NodeKind::IndexExpr => &[T::LBracket, T::RBracket, T::Cut],
+        NodeKind::SliceExpr => &[T::LBracket, T::Colon, T::RBracket, T::Cut],
         NodeKind::CompFor => &[T::ForKw, T::InKw],
         NodeKind::CompIf | NodeKind::IfExpr => &[T::IfKw],
+        NodeKind::ReturnExpr => &[T::ReturnKw],
         NodeKind::MapExpr => &[T::LBrace, T::Comma, T::RBrace, T::Cut],
         NodeKind::MapEntry => &[T::Colon],
-        NodeKind::FieldExpr | NodeKind::FieldPlace => &[T::Dot],
+        NodeKind::FieldExpr => &[T::Dot],
         NodeKind::ThenBranch => &[T::ThenKw],
         NodeKind::ElseBranch => &[T::ElseKw],
-        NodeKind::Place
-        | NodeKind::Name
+        NodeKind::Name
         | NodeKind::Signature
         | NodeKind::Invocation
         | NodeKind::InvocationHead
@@ -595,6 +596,11 @@ fn every_doc_example() {
 /// misplaced redirect.
 const SHAPES: &[&str] = &[
     "",
+    r"fn f(x)
+    let y = x || return
+    let z = x || return x
+    return try
+",
     r"source ./lib.trsh
 source
 ",
@@ -640,7 +646,48 @@ continue
     echo
 ",
     r"fn f(= 1, a, b = , c = 2)
-    return
+    a
+",
+    r"return 1
+",
+    r"fn f(x) = x
+fn g(x) =
+fn h(x)
+    let y = x
+    let
+    let z =
+    y
+fn k(x)
+    let y = x
+",
+    r"fn f(x)
+    if x
+        1
+    elif x
+        2
+    else
+        3
+fn g(x)
+    if
+    elif
+    else
+fn h(x)
+    if x
+        1
+",
+    r"fn f(xs)
+    for x in xs
+        print(x)
+    for in
+    while
+    while x
+        break
+    y = 1
+    y.a[0] =
+    f(a = 1) = 2
+    set y = 1
+    continue
+    xs
 ",
     r"A=1 >f cmd
 ",

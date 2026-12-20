@@ -1,16 +1,17 @@
 //! Calls of `fn`s. A call evaluates its arguments left to right in the caller's frame, then
-//! runs the `fn` in a frame of its own, linked to the frame of the call of the `cmd` around
+//! evaluates the `fn`'s body in a frame of its own, linked to the frame of the call of the `cmd` around
 //! the `fn`, if there is one. That frame declares each parameter in order: as the argument
 //! that passes it, or else as its default, evaluated in the new frame, so a default can use
 //! the parameters before it.
 
 use index_vec::{IndexSlice, IndexVec};
-use trsh_hir::{Abi, CallArg, Code, DefId, DefKind, ExprId, Param, ParamIdx};
+use trsh_hir::{Abi, CallArg, DefId, DefKind, ExprId, FnCode, Param, ParamIdx};
 
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::frame::Frame;
 use crate::op::OpError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::unwind::Unwind;
 use crate::value::Value;
 
 /// How deep calls may nest; `cmd main` is not a call. The call that would go deeper is an
@@ -39,13 +40,13 @@ impl<'hir> Interp<'hir> {
         callee: DefId,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<Value, RuntimeError> {
+    ) -> Result<Value, Unwind> {
         let params = self.params(callee);
         let arg_values = self.eval_call_args(cx, call, params, args, io).await?;
         let depth = cx.frame.depth() + 1;
         if depth > MAX_CALL_DEPTH {
             let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
-            return Err(RuntimeError::new(kind, cx.expr_span(call)));
+            return Err(RuntimeError::new(kind, cx.expr_span(call)).into());
         }
         let link = self
             .def(callee)
@@ -54,10 +55,13 @@ impl<'hir> Interp<'hir> {
         let frame = Frame::call(callee, link, depth);
         let callee_cx = self.def_cx(callee, &frame);
         let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
-        match self.code(callee) {
-            Code::Block(block) => self.run_block(callee_cx, valid(block.as_ref()), io).await,
-            Code::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => self.call_builtin(cx, call, callee, &bound),
+        match self.fn_code(callee) {
+            FnCode::Expr(body) => match self.eval_expr(callee_cx, *body, io).await {
+                Ok(value) | Err(Unwind::Return(value)) => Ok(value),
+                Err(Unwind::Error(error)) => Err(Unwind::Error(error)),
+            },
+            FnCode::Extern(abi) => match valid(abi.as_ref()) {
+                Abi::Builtin => self.call_builtin(cx, call, callee, &bound, io).await,
             },
         }
     }
@@ -65,8 +69,16 @@ impl<'hir> Interp<'hir> {
     /// The parameters of `def`, a `fn`.
     fn params(&self, def: DefId) -> &'hir IndexSlice<ParamIdx, [Param]> {
         match &self.def(def).kind {
-            DefKind::Fn(params) => IndexSlice::new(valid(params.as_ref())),
-            DefKind::Cmd(_) | DefKind::Global => panic!("a callee is a `fn`"),
+            DefKind::Fn { params, .. } => IndexSlice::new(valid(params.as_ref())),
+            DefKind::Cmd { .. } | DefKind::Global { .. } => panic!("a callee is a `fn`"),
+        }
+    }
+
+    /// What gives the value of `def`, a `fn`.
+    fn fn_code(&self, def: DefId) -> &'hir FnCode {
+        match &self.def(def).kind {
+            DefKind::Fn { code, .. } => code,
+            DefKind::Cmd { .. } | DefKind::Global { .. } => panic!("a callee is a `fn`"),
         }
     }
 
@@ -79,7 +91,7 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         args: &'hir [CallArg],
         io: &mut Io<'_>,
-    ) -> Result<IndexVec<ParamIdx, Option<ArgValue>>, RuntimeError> {
+    ) -> Result<IndexVec<ParamIdx, Option<ArgValue>>, Unwind> {
         let mut arg_values: IndexVec<ParamIdx, Option<ArgValue>> =
             params.iter().map(|_| None).collect();
         let arg_params = &cx.body.call_params[&call];
@@ -108,7 +120,7 @@ impl<'hir> Interp<'hir> {
         params: &'hir IndexSlice<ParamIdx, [Param]>,
         arg_values: IndexVec<ParamIdx, Option<ArgValue>>,
         io: &mut Io<'_>,
-    ) -> Result<Bound, RuntimeError> {
+    ) -> Result<Bound, Unwind> {
         let mut bound = Bound {
             values: IndexVec::with_capacity(params.len()),
             exprs: IndexVec::with_capacity(params.len()),
@@ -132,19 +144,22 @@ impl<'hir> Interp<'hir> {
 
     /// The value of the builtin `fn` `callee`, called by `call` in `cx` with `bound`. An error
     /// points at the argument to blame, or the call if it passes no argument for it.
-    fn call_builtin(
+    async fn call_builtin(
         &self,
         cx: BodyCx<'_, 'hir>,
         call: ExprId,
         callee: DefId,
         bound: &Bound,
-    ) -> Result<Value, RuntimeError> {
+        io: &mut Io<'_>,
+    ) -> Result<Value, Unwind> {
         let builtin = self.script.builtins().func(callee);
-        builtin
-            .call(&bound.values)
+        let value = builtin
+            .call(&bound.values, io)
+            .await
             .map_err(|OpError { kind, blame }| {
                 let expr = bound.exprs[blame].unwrap_or(call);
                 RuntimeError::new(kind, cx.expr_span(expr))
-            })
+            })?;
+        Ok(value)
     }
 }

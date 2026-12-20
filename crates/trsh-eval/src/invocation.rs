@@ -1,12 +1,13 @@
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, Code, CommandRes, ExprId, FallbackChain, HeadTarget, Invocation, InvocationId,
-    Word, WordPart,
+    Abi, Arg, ArgId, CmdCode, CommandRes, DefKind, ExprId, FallbackChain, HeadTarget, Invocation,
+    InvocationId, Word, WordPart,
 };
 
 use crate::error::RuntimeError;
 use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::unwind::Unwind;
 use crate::value::Value;
 
 impl<'hir> Interp<'hir> {
@@ -15,7 +16,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         chain: &'hir FallbackChain,
         io: &mut Io<'_>,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<(), Unwind> {
         let [pipeline] = &*chain.pipelines else {
             todo!("`||` between pipelines");
         };
@@ -30,7 +31,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         io: &mut Io<'_>,
-    ) -> Result<(), RuntimeError> {
+    ) -> Result<(), Unwind> {
         let Invocation {
             env_assigns,
             head,
@@ -50,17 +51,20 @@ impl<'hir> Interp<'hir> {
             HeadTarget::Dynamic => todo!("an invocation whose head is known only when it runs"),
         };
         let words = self.eval_args(cx, args, io).await?;
-        match self.code(def) {
-            Code::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => self
+        let DefKind::Cmd { code, .. } = &self.def(def).kind else {
+            panic!("a command runs a `cmd`");
+        };
+        match code {
+            CmdCode::Extern(abi) => match valid(abi.as_ref()) {
+                Abi::Builtin => Ok(self
                     .script
                     .builtins()
                     .cmd(def)
                     .run(&words, io)
                     .await
-                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id))),
+                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
             },
-            Code::Block(_) => todo!("a call of a `cmd`"),
+            CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
     }
 
@@ -69,7 +73,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         args: &'hir [ArgId],
         io: &mut Io<'_>,
-    ) -> Result<Vec<Rc<str>>, RuntimeError> {
+    ) -> Result<Vec<Rc<str>>, Unwind> {
         let mut words = Vec::with_capacity(args.len());
         for &arg in args {
             match &cx.body.args[arg] {
@@ -88,7 +92,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         word: &'hir Word,
         io: &mut Io<'_>,
-    ) -> Result<Rc<str>, RuntimeError> {
+    ) -> Result<Rc<str>, Unwind> {
         if let [WordPart::Expr(expr)] = &*word.parts {
             return self.eval_bare_arg(cx, *expr, io).await;
         }
@@ -110,7 +114,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         expr: ExprId,
         io: &mut Io<'_>,
-    ) -> Result<Rc<str>, RuntimeError> {
+    ) -> Result<Rc<str>, Unwind> {
         match self.eval_expr(cx, expr, io).await? {
             Value::Str(text) => Ok(text),
             value @ (Value::Num(_)
@@ -118,10 +122,9 @@ impl<'hir> Interp<'hir> {
             | Value::Null
             | Value::List(_)
             | Value::Map(_)
-            | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(
-                value.kind(),
-                cx.expr_span(expr),
-            )),
+            | Value::Bytes(_)) => {
+                Err(RuntimeError::arg_not_string(value.kind(), cx.expr_span(expr)).into())
+            }
         }
     }
 }

@@ -47,11 +47,14 @@ mod visit;
 use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
-pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
+pub use error::{
+    AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
+    NotFnCode, RunCmd,
+};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx,
-    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId,
+    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId, StmtId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
@@ -60,7 +63,7 @@ pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,
-    walk_invocation, walk_place,
+    walk_invocation, walk_place, walk_stmt,
 };
 
 /// A file lowered: its HIR, where each part came from, and what lowering reported in it.

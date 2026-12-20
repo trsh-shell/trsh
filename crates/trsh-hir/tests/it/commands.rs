@@ -136,19 +136,19 @@ fn for_iterable_sees_the_outer_name() {
 fn while_and_return() {
     check(
         indoc! {"
-            fn f(n)
-                while n > 0
-                    set n = n - 1
-                return
-                return n
+            let n = 3
+            while n > 0
+                set n = n - 1
+            return
+            return n
         "},
         &expect![[r"
             cmd main@d0
-                fn f@d1(n#0)
-                    while (n#0 > 0)
-                        set n#0 = (n#0 - 1)
-                    return
-                    return n#0
+                let n#0 = 3
+                while (n#0 > 0)
+                    set n#0 = (n#0 - 1)
+                return
+                return n#0
         "]],
     );
 }
@@ -176,7 +176,7 @@ fn default_at_the_top_level() {
 }
 
 #[test]
-fn expr_command() {
+fn a_call_line_is_reported_and_not_lowered() {
     check(
         indoc! {"
             let xs = [1]
@@ -185,7 +185,7 @@ fn expr_command() {
         &expect![[r"
             cmd main@d0
                 let xs#0 = [1]
-                len@prelude(xs#0)
+            main.trsh: error 30..37: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`
         "]],
     );
 }
@@ -213,7 +213,7 @@ fn missing_pieces() {
                     <error>
                 return <error>
             main.trsh: error 16..16: expected a name, found the end of the line
-            main.trsh: error 24..24: expected a name, found the end of the line
+            main.trsh: error 24..24: expected an expression, found the end of the line
             main.trsh: error 31..31: expected an expression, found the end of the line
             main.trsh: error 32..32: expected an indented block, found `for`
             main.trsh: error 39..39: expected a name, found `in`
@@ -269,13 +269,32 @@ fn error_nodes_in_places() {
         &expect![[r"
             cmd main@d0
                 let a#0 = 1
-                set <error> = 1
+                set <error>() = 1
                 set a#0.b.<error> = 1
                 set a#0[<error>] = 1
-            main.trsh: error 31..34: the target must be a name, a field or an index
             main.trsh: error 51..51: expected a field name, found `=`
             main.trsh: error 66..66: expected an expression, found `]`
+            main.trsh: lower error 31..32: `a` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 17..18
         "]],
+    );
+}
+
+/// The rest of a target missing a field name is part of that error: lowering reports nothing
+/// more.
+#[test]
+fn junk_after_a_missing_field_name_is_one_error() {
+    check(
+        indoc! {"
+            let a = {b: 1}
+            set a. == x
+        "},
+        &expect![[r#"
+            cmd main@d0
+                let a#0 = {"b": 1}
+                set a#0.<error> = <error>
+            main.trsh: error 38..43: expected a field name, found `==`
+        "#]],
     );
 }
 
@@ -300,11 +319,11 @@ fn set_must_not_change_a_slice() {
                 set m#1.a[0:].b = 2
                 set <error>[1:] = <error>
                 set xs#0[0] = 4
-            main.trsh: lower error 66..73: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
-            main.trsh: lower error 88..94: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
-            main.trsh: lower error 110..117: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 66..73: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 88..94: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 110..117: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 132..134: `ys` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 132..138: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 132..138: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 141..150: `undefined` is not defined here: a name must be declared before it is used
         "#]],
     );
@@ -326,11 +345,11 @@ fn a_rejected_slice_place_still_resolves_its_names() {
                 set xs#0[1:][<error>] = 0
                 set xs#0[<error>:(<error> + 1)] = 0
             main.trsh: lower error 40..44: `nope` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 40..56: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 40..56: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 45..54: `undefined` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 69..75: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 69..75: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 76..85: `undefined` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 99..110: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 99..110: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
             main.trsh: lower error 102..103: `i` is not defined here: a name must be declared before it is used
             main.trsh: lower error 104..105: `j` is not defined here: a name must be declared before it is used
         "]],

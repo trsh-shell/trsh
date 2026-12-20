@@ -160,8 +160,8 @@ pub fn deep_nesting() -> impl Strategy<Value = String> {
         .prop_map(|(units, tail)| format!("let x = {}{tail}", units.concat()))
 }
 
-/// `cmd main` and subcommands nested `depth` deep in it, the innermost with a `fn` reading and
-/// setting a variable declared in `main`. Each level is indented one more, so a chain of them
+/// `cmd main` and subcommands nested `depth` deep in it, the innermost with a `fn` reading a
+/// variable declared in `main`, and setting it to what the `fn` gives. Each level is indented one more, so a chain of them
 /// can't be one repeated unit as in [`CHAINS`].
 pub fn nested_cmds(depth: usize) -> String {
     let mut src = String::from("cmd main\n    let x = 1\n");
@@ -169,12 +169,7 @@ pub fn nested_cmds(depth: usize) -> String {
         src.push_str(&"    ".repeat(level));
         src.push_str("cmd c\n");
     }
-    let lines = [
-        (1, "fn f()\n"),
-        (2, "set x = x\n"),
-        (2, "return x\n"),
-        (1, "f()\n"),
-    ];
+    let lines = [(1, "fn f()\n"), (2, "x\n"), (1, "set x = f()\n")];
     for (indent, line) in lines {
         src.push_str(&"    ".repeat(depth + indent));
         src.push_str(line);

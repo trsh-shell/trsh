@@ -105,7 +105,6 @@ impl<'t> Printer<'t> {
             NodeKind::Block => self.block(view(node)),
             NodeKind::LetCommand
             | NodeKind::SetCommand
-            | NodeKind::ExprCommand
             | NodeKind::RunCommand
             | NodeKind::IfCommand
             | NodeKind::ForCommand
@@ -119,12 +118,19 @@ impl<'t> Printer<'t> {
             | NodeKind::ExternCmd
             | NodeKind::ExternFn
             | NodeKind::ExternLet => self.command(view(node)),
+            NodeKind::LetStmt
+            | NodeKind::AssignStmt
+            | NodeKind::ForStmt
+            | NodeKind::WhileStmt
+            | NodeKind::BreakStmt
+            | NodeKind::ContinueStmt => {
+                self.stmt(view(node));
+            }
+            NodeKind::ExprLine => self.expr_line(view(node)),
+            NodeKind::ElifBlock => self.elif_block(view(node)),
+            NodeKind::ElseBlock => self.else_block(view(node)),
             NodeKind::ElifClause => self.elif_clause(view(node)),
             NodeKind::ElseClause => self.else_clause(view(node)),
-            NodeKind::Place => self.place(view(node)),
-            NodeKind::FieldPlace | NodeKind::IndexPlace | NodeKind::SlicePlace => {
-                self.place_target(view(node));
-            }
             NodeKind::Name => self.name(view(node)),
             NodeKind::CmdName => self.cmd_name(view(node)),
             NodeKind::Signature => self.signature(view(node)),
@@ -162,7 +168,10 @@ impl<'t> Printer<'t> {
             | NodeKind::IndexExpr
             | NodeKind::SliceExpr
             | NodeKind::CallExpr
-            | NodeKind::IfExpr => self.expr(view(node)),
+            | NodeKind::IfExpr
+            | NodeKind::BlockExpr
+            | NodeKind::IfBlockExpr
+            | NodeKind::ReturnExpr => self.expr(view(node)),
             NodeKind::CompFor | NodeKind::CompIf => self.comp_clause(view(node)),
             NodeKind::MapEntry => self.map_entry(view(node)),
             NodeKind::MapKey => self.map_key(view(node)),
@@ -354,11 +363,8 @@ impl<'t> Printer<'t> {
                 p.required("value", command.value(), Self::expr);
             }),
             ast::Command::Set(command) => self.node(command, "SetCommand", |p| {
-                p.required("place", command.place(), Self::place);
+                p.required("target", command.target(), Self::expr);
                 p.required("value", command.value(), Self::expr);
-            }),
-            ast::Command::Expr(command) => self.inline(command, "ExprCommand", |p| {
-                p.part("expr", command.expr(), Self::expr);
             }),
             ast::Command::Run(command) => self.inline(command, "RunCommand", |p| {
                 p.part("chain", command.chain(), Self::fallback_chain);
@@ -411,44 +417,6 @@ impl<'t> Printer<'t> {
         });
     }
 
-    fn place(&mut self, place: ast::Place<'t>) {
-        self.inline(place, "Place", |p| {
-            p.part("target", place.target(), Self::place_target);
-        });
-    }
-
-    fn place_target(&mut self, target: ast::PlaceTarget<'t>) {
-        match target {
-            ast::PlaceTarget::Name(name) => self.name_ref(name),
-            ast::PlaceTarget::Var(var) => self.var_ref(var),
-            ast::PlaceTarget::Field(field) => self.field_place(field),
-            ast::PlaceTarget::Index(index) => self.index_place(index),
-            ast::PlaceTarget::Slice(slice) => self.slice_place(slice),
-        }
-    }
-
-    fn field_place(&mut self, place: ast::FieldPlace<'t>) {
-        self.node(place, "FieldPlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.required("field", place.field(), Self::token);
-        });
-    }
-
-    fn index_place(&mut self, place: ast::IndexPlace<'t>) {
-        self.node(place, "IndexPlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.required("index", place.index(), Self::expr);
-        });
-    }
-
-    fn slice_place(&mut self, place: ast::SlicePlace<'t>) {
-        self.node(place, "SlicePlace", |p| {
-            p.part("base", place.base(), Self::place_target);
-            p.optional("start", place.start(), Self::expr);
-            p.optional("end", place.end(), Self::slice_end);
-        });
-    }
-
     fn name(&mut self, name: ast::Name<'t>) {
         self.inline(name, "Name", |p| p.token(name.name()));
     }
@@ -471,7 +439,7 @@ impl<'t> Printer<'t> {
         self.node(def, "FnDef", |p| {
             p.required("name", def.name(), Self::name);
             p.required("params", def.params(), Self::param_list);
-            p.required("block", def.block(), Self::block);
+            p.required("body", def.body(), Self::expr);
         });
     }
 
@@ -692,6 +660,8 @@ impl<'t> Printer<'t> {
             ast::Expr::ListComp(comp) => self.list_comp(comp),
             ast::Expr::Map(map) => self.map_expr(map),
             ast::Expr::If(expr) => self.if_expr(expr),
+            ast::Expr::Block(block) => self.block_expr(block),
+            ast::Expr::IfBlock(expr) => self.if_block_expr(expr),
             ast::Expr::Prefix(expr) => self.node(expr, "PrefixExpr", |p| {
                 p.part("op", expr.op(), Self::token_of);
                 p.required("operand", expr.operand(), Self::expr);
@@ -709,6 +679,9 @@ impl<'t> Printer<'t> {
             ast::Expr::Index(expr) => self.index_expr(expr),
             ast::Expr::Slice(expr) => self.slice_expr(expr),
             ast::Expr::Call(expr) => self.call_expr(expr),
+            ast::Expr::Return(expr) => self.inline(expr, "ReturnExpr", |p| {
+                p.optional_required("value", expr.value(), Self::expr);
+            }),
         }
     }
 
@@ -771,6 +744,65 @@ impl<'t> Printer<'t> {
             p.required("condition", expr.condition(), Self::expr);
             p.part("then_branch", expr.then_branch(), Self::then_branch);
             p.required("else_branch", expr.else_branch(), Self::else_branch);
+        });
+    }
+
+    fn block_expr(&mut self, block: ast::BlockExpr<'t>) {
+        self.node(block, "BlockExpr", |p| {
+            p.many("statements", block.statements(), Self::stmt);
+        });
+    }
+
+    fn stmt(&mut self, stmt: ast::Stmt<'t>) {
+        match stmt {
+            ast::Stmt::Let(stmt) => self.node(stmt, "LetStmt", |p| {
+                p.required("name", stmt.name(), Self::name);
+                p.required("value", stmt.value(), Self::expr);
+            }),
+            ast::Stmt::Assign(stmt) => self.node(stmt, "AssignStmt", |p| {
+                p.part("target", stmt.target(), Self::expr);
+                p.required("value", stmt.value(), Self::expr);
+            }),
+            ast::Stmt::For(stmt) => self.node(stmt, "ForStmt", |p| {
+                p.required("name", stmt.name(), Self::name);
+                p.required("iterable", stmt.iterable(), Self::expr);
+                p.required("block", stmt.block(), Self::block_expr);
+            }),
+            ast::Stmt::While(stmt) => self.node(stmt, "WhileStmt", |p| {
+                p.required("condition", stmt.condition(), Self::expr);
+                p.required("block", stmt.block(), Self::block_expr);
+            }),
+            ast::Stmt::Break(stmt) => self.inline(stmt, "BreakStmt", |_| {}),
+            ast::Stmt::Continue(stmt) => self.inline(stmt, "ContinueStmt", |_| {}),
+            ast::Stmt::Expr(line) => self.expr_line(line),
+        }
+    }
+
+    fn expr_line(&mut self, line: ast::ExprLine<'t>) {
+        self.inline(line, "ExprLine", |p| {
+            p.part("expr", line.expr(), Self::expr);
+        });
+    }
+
+    fn if_block_expr(&mut self, expr: ast::IfBlockExpr<'t>) {
+        self.node(expr, "IfBlockExpr", |p| {
+            p.required("condition", expr.condition(), Self::expr);
+            p.required("block", expr.block(), Self::block_expr);
+            p.many("elif_blocks", expr.elif_blocks(), Self::elif_block);
+            p.optional("else_block", expr.else_block(), Self::else_block);
+        });
+    }
+
+    fn elif_block(&mut self, block: ast::ElifBlock<'t>) {
+        self.node(block, "ElifBlock", |p| {
+            p.required("condition", block.condition(), Self::expr);
+            p.required("block", block.block(), Self::block_expr);
+        });
+    }
+
+    fn else_block(&mut self, block: ast::ElseBlock<'t>) {
+        self.inline(block, "ElseBlock", |p| {
+            p.required("block", block.block(), Self::block_expr);
         });
     }
 

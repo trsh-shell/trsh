@@ -32,7 +32,7 @@ ast! {
         ExternLet(ExternLet),
     }
 
-    /// An indented block, a scope: its commands.
+    /// An indented block in command world, a scope: its commands.
     struct Block {
         commands: Many<Command>,
     }
@@ -41,7 +41,6 @@ ast! {
     enum Command {
         Let(LetCommand),
         Set(SetCommand),
-        Expr(ExprCommand),
         Run(RunCommand),
         If(IfCommand),
         For(ForCommand),
@@ -71,15 +70,25 @@ ast! {
         value: Required<Expr>,
     }
 
-    /// `set place = value`: changes a variable, or a field or element of one.
+    /// `set target = value`: changes a variable, or a field or element of one. The target is
+    /// an expression; lowering checks it is one of those.
     struct SetCommand {
-        place: Required<Place>,
+        target: Required<Expr>,
         value: Required<Expr>,
     }
 
-    /// A line starting with `name(`: an expression, a function call, run for its effects.
-    struct ExprCommand {
-        expr: Expr,
+    /// `let name = value`, in a `fn`: declares a variable.
+    struct LetStmt {
+        /// The variable it declares.
+        name: Required<Name>,
+        value: Required<Expr>,
+    }
+
+    /// `target = value`, in a `fn`: changes a variable, or a field or element of one. The
+    /// target is an expression; lowering checks it is one of those.
+    struct AssignStmt {
+        target: Expr,
+        value: Required<Expr>,
     }
 
     /// A line that runs a fallback chain.
@@ -129,46 +138,21 @@ ast! {
     /// `break`: leaves the innermost loop, a `for` or `while`.
     struct BreakCommand {}
 
+    /// `return`, or `return value`, in an expression: leaves the `fn` it is in with the value,
+    /// or `null`.
+    struct ReturnExpr {
+        /// The value, if an expression starts after `return`.
+        value: Option<Required<Expr>>,
+    }
+
     /// `continue`: goes on with the innermost loop's next pass.
     struct ContinueCommand {}
 
-    /// What `set` changes: a variable, then `.field` and `[index]` steps. It always
-    /// holds a target of that shape: an invalid one is an `Error` node, and the place is
-    /// `Missing`. A `[start:end]` step has the shape too, but can't be set, which lowering
-    /// reports.
-    struct Place {
-        target: PlaceTarget,
-    }
+    /// `break`, in a `fn`: leaves the innermost loop, a `for` or `while`.
+    struct BreakStmt {}
 
-    /// A place: a variable, or a field or element of a place.
-    enum PlaceTarget {
-        Name(NameRef),
-        /// `$name`, which is reported: a place starts with a bare name.
-        Var(VarRef),
-        Field(FieldPlace),
-        Index(IndexPlace),
-        /// `base[start:end]`, which can't be set.
-        Slice(SlicePlace),
-    }
-
-    /// `base.field` in a place.
-    struct FieldPlace {
-        base: PlaceTarget,
-        field: Required<token(Ident)>,
-    }
-
-    /// `base[index]` in a place.
-    struct IndexPlace {
-        base: PlaceTarget,
-        index: Required<Expr>,
-    }
-
-    /// `base[start:end]` in a place, which can't be set.
-    struct SlicePlace {
-        base: PlaceTarget,
-        start: Option<Expr>,
-        end: Option<SliceEnd>,
-    }
+    /// `continue`, in a `fn`: goes on with the innermost loop's next pass.
+    struct ContinueStmt {}
 
     /// A name a command or parameter binds: of `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
@@ -192,11 +176,12 @@ ast! {
         name: token(SigName),
     }
 
-    /// `fn name(params)` and its block: defines a function.
+    /// `fn name(params)` and its body: defines a function, which gives the body's value.
     struct FnDef {
         name: Required<Name>,
         params: Required<ParamList>,
-        block: Required<Block>,
+        /// A `BlockExpr` under the line, or the expression after `=` on it.
+        body: Required<Expr>,
     }
 
     /// `default` and its block: what a `cmd` runs when no subcommand is given.
@@ -441,6 +426,66 @@ ast! {
         text: Option<token(StrText)>,
     }
 
+    // Expression world: a `fn`'s block.
+
+    /// An indented block in a `fn`, a scope: its statements and expression lines. Its value is
+    /// its last line's, which must be an expression.
+    struct BlockExpr {
+        statements: Many<Stmt>,
+    }
+
+    /// A statement in a `fn`: a line, or a compound statement's header line and its blocks.
+    enum Stmt {
+        Let(LetStmt),
+        Assign(AssignStmt),
+        For(ForStmt),
+        While(WhileStmt),
+        Break(BreakStmt),
+        Continue(ContinueStmt),
+        /// An expression, or an indented `if`: the block's value if it is the last line, else
+        /// a statement whose value is dropped.
+        Expr(ExprLine),
+    }
+
+    /// `for name in iterable` and its block, in a `fn`.
+    struct ForStmt {
+        name: Required<Name>,
+        iterable: Required<Expr>,
+        block: Required<BlockExpr>,
+    }
+
+    /// `while condition` and its block, in a `fn`.
+    struct WhileStmt {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+    }
+
+    /// A line that is an expression: an expression, or an indented `if`.
+    struct ExprLine {
+        expr: Expr,
+    }
+
+    /// `if condition` and its block, then `elif` blocks and an `else` block if it has one: as
+    /// a statement, runs the block whose condition holds first; as the last line of a block,
+    /// gives its value, and must have an `else` block.
+    struct IfBlockExpr {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+        elif_blocks: Many<ElifBlock>,
+        else_block: Option<ElseBlock>,
+    }
+
+    /// `elif condition` and its block, in an indented `if` expression.
+    struct ElifBlock {
+        condition: Required<Expr>,
+        block: Required<BlockExpr>,
+    }
+
+    /// `else` and its block, in an indented `if` expression.
+    struct ElseBlock {
+        block: Required<BlockExpr>,
+    }
+
     // Expressions.
 
     /// An expression.
@@ -459,6 +504,10 @@ ast! {
         ListComp(ListComp),
         Map(MapExpr),
         If(IfExpr),
+        /// An indented block in a `fn`.
+        Block(BlockExpr),
+        /// An indented `if` expression, in a `fn`.
+        IfBlock(IfBlockExpr),
         Prefix(PrefixExpr),
         Binary(BinaryExpr),
         Fallback(FallbackExpr),
@@ -466,6 +515,8 @@ ast! {
         Index(IndexExpr),
         Slice(SliceExpr),
         Call(CallExpr),
+        /// `return`, or `return value`: leaves the `fn` it is in.
+        Return(ReturnExpr),
     }
 
     /// A number, `true`, `false` or `null`.

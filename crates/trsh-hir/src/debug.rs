@@ -21,13 +21,13 @@ use ustr::Ustr;
 
 use crate::Lowered;
 use crate::hir::{
-    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, Code, Command, CommandRes,
-    CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, Head, HeadTarget, Literal,
-    MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
-    Signature, Spread, StringPart, ValueRes, Word, WordPart,
+    Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
+    CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget,
+    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId,
+    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId,
 };
 use crate::visit::{Cx, Visit, Visitor};
 
@@ -104,16 +104,28 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
     fn visit_body(&mut self, file: &'hir File, id: BodyId) -> Flow {
         self.bodies += 1;
         let cx = Cx::new(file, id);
-        match &cx.body().kind {
-            BodyKind::Def {
-                code: Code::Block(block),
+        let kind = match &cx.body().kind {
+            BodyKind::Def { def } => &file.defs[def.local].kind,
+            BodyKind::Default { block, .. } => return self.block(cx, block),
+        };
+        match kind {
+            DefKind::Cmd {
+                code: CmdCode::Block(block),
+                ..
+            } => self.block(cx, block),
+            DefKind::Fn {
+                code: FnCode::Expr(expr),
+                ..
+            } => self.fn_body(cx, *expr),
+            DefKind::Cmd {
+                code: CmdCode::Extern(_),
                 ..
             }
-            | BodyKind::Default { block, .. } => self.block(cx, block),
-            BodyKind::Def {
-                code: Code::Extern(_),
+            | DefKind::Fn {
+                code: FnCode::Extern(_),
                 ..
-            } => ControlFlow::Continue(()),
+            }
+            | DefKind::Global { .. } => ControlFlow::Continue(()),
         }
     }
 
@@ -121,8 +133,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         match &cx.body().commands[id] {
             Command::Let { binding, value } => self.line(|v| v.let_command(cx, *binding, *value)),
             Command::Set { place, value } => self.line(|v| v.set_command(cx, *place, *value)),
-            Command::Expr(expr) => self.line(|v| v.visit_expr(cx, *expr)),
-            Command::Run(chain) => self.line(|v| v.fallback_chain(cx, chain)),
+            Command::Run(line) => self.line(|v| v.fallback_chain(cx, line)),
             Command::If {
                 branches,
                 else_block,
@@ -141,6 +152,39 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         }
     }
 
+    /// A statement in a `fn`, on one line, as part of its block's.
+    fn visit_stmt(&mut self, cx: Cx<'hir>, id: StmtId) -> Flow {
+        match &cx.body().stmts[id] {
+            Stmt::Let { binding, value } => self.let_command(cx, *binding, *value),
+            Stmt::Assign { place, value } => self.assign_stmt(cx, *place, *value),
+            Stmt::If {
+                branches,
+                else_block,
+            } => self.if_stmt(cx, branches, else_block.as_ref()),
+            Stmt::For {
+                binding,
+                iterable,
+                block,
+            } => {
+                out!(self, "for ");
+                self.binding_or_err(cx, *binding)?;
+                out!(self, " in ");
+                self.visit_expr(cx, *iterable)?;
+                out!(self, " ");
+                self.stmt_block(cx, block)
+            }
+            Stmt::While { condition, block } => {
+                out!(self, "while ");
+                self.visit_expr(cx, *condition)?;
+                out!(self, " ");
+                self.stmt_block(cx, block)
+            }
+            Stmt::Jump(Ok(jump)) => self.write(format_args!("{}", jump.keyword())),
+            Stmt::Jump(Err(error)) => self.visit_error(cx, *error),
+            Stmt::Expr(expr) => self.visit_expr(cx, *expr),
+        }
+    }
+
     fn visit_expr(&mut self, cx: Cx<'hir>, id: ExprId) -> Flow {
         match &cx.body().exprs[id] {
             Expr::Err(error) => self.visit_error(cx, *error),
@@ -156,6 +200,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
                 then_branch,
                 else_branch,
             } => self.if_expr(cx, *condition, *then_branch, *else_branch),
+            Expr::Block { stmts, tail } => self.block_expr(cx, stmts, *tail),
             Expr::Prefix { op, operand } => self.prefix(cx, *op, *operand),
             Expr::Binary { lhs, op, rhs } => self.binary(cx, *lhs, *op, *rhs),
             Expr::Fallback { value, fallback } => self.fallback(cx, *value, *fallback),
@@ -163,6 +208,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
             Expr::Index { base, index } => self.index(cx, *base, *index),
             Expr::Slice { base, start, end } => self.slice(cx, *base, *start, *end),
             Expr::Call { callee, args } => self.call(cx, *callee, args),
+            Expr::Return { value, allowed } => self.return_expr(cx, *value, *allowed),
         }
     }
 
@@ -219,6 +265,7 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
                 self.visit_place(cx, base)?;
                 self.slice_ends(cx, start, end)
             }
+            Place::Invalid { expr, error: _ } => self.visit_expr(cx, expr),
         }
     }
 
@@ -283,16 +330,13 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     /// `cmd`, `fn` or `let`, its name, its parameters, what it captures, whether it is a
     /// duplicate; after `extern` and its ABI for an `extern` declaration.
     fn header(&mut self, cx: Cx<'hir>, id: DefId, def: &'hir Def) -> Flow {
-        let BodyKind::Def { code, .. } = &cx.body().kind else {
-            panic!("a definition's body is a definition's");
-        };
-        if let Code::Extern(abi) = code {
-            self.extern_abi(cx, *abi)?;
+        if let Some(abi) = def.kind.abi() {
+            self.extern_abi(cx, abi)?;
         }
         match &def.kind {
-            DefKind::Cmd(signature) => self.cmd_header(cx, id, signature)?,
-            DefKind::Fn(params) => self.fn_header(cx, id, params)?,
-            DefKind::Global => {
+            DefKind::Cmd { signature, .. } => self.cmd_header(cx, id, signature)?,
+            DefKind::Fn { params, .. } => self.fn_header(cx, id, params)?,
+            DefKind::Global { .. } => {
                 out!(self, "let ");
                 self.def_name(cx, id)?;
             }
@@ -447,6 +491,14 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         }
     }
 
+    /// A `fn`'s body, the expression it gives, on a line one level deeper.
+    fn fn_body(&mut self, cx: Cx<'hir>, expr: ExprId) -> Flow {
+        self.indent += 1;
+        let flow = self.line(|v| v.visit_expr(cx, expr));
+        self.indent -= 1;
+        flow
+    }
+
     // Commands.
 
     fn let_command(
@@ -468,6 +520,15 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         value: ExprId,
     ) -> Flow {
         out!(self, "set ");
+        self.assign_stmt(cx, place, value)
+    }
+
+    fn assign_stmt(
+        &mut self,
+        cx: Cx<'hir>,
+        place: Result<PlaceId, ErrorEmitted>,
+        value: ExprId,
+    ) -> Flow {
         self.place_or_err(cx, place)?;
         out!(self, " = ");
         self.visit_expr(cx, value)
@@ -477,7 +538,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
     fn if_command(
         &mut self,
         cx: Cx<'hir>,
-        branches: &'hir [Branch],
+        branches: &'hir [Branch<Block>],
         else_block: Option<&'hir Result<Block, ErrorEmitted>>,
     ) -> Flow {
         for (index, branch) in branches.iter().enumerate() {
@@ -771,6 +832,54 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
         self.write(format_args!(")"))
     }
 
+    /// `{ let a = …; set b = …; tail }`, on one line.
+    fn block_expr(&mut self, cx: Cx<'hir>, stmts: &'hir [StmtId], tail: ExprId) -> Flow {
+        out!(self, "{{ ");
+        for &stmt in stmts {
+            self.visit_stmt(cx, stmt)?;
+            out!(self, "; ");
+        }
+        self.visit_expr(cx, tail)?;
+        self.write(format_args!(" }}"))
+    }
+
+    /// A block in a `fn` that gives no value, `{ a; b }`, on one line.
+    fn stmt_block(&mut self, cx: Cx<'hir>, block: &'hir Result<StmtBlock, ErrorEmitted>) -> Flow {
+        let block = match block {
+            Ok(block) => block,
+            Err(error) => return self.visit_error(cx, *error),
+        };
+        if block.stmts.is_empty() {
+            return self.write(format_args!("{{ }}"));
+        }
+        out!(self, "{{ ");
+        self.separated(block.stmts.iter(), "; ", |v, &stmt| v.visit_stmt(cx, stmt))?;
+        self.write(format_args!(" }}"))
+    }
+
+    /// `if c { … } elif d { … } else { … }`, on one line.
+    fn if_stmt(
+        &mut self,
+        cx: Cx<'hir>,
+        branches: &'hir [Branch<StmtBlock>],
+        else_block: Option<&'hir Result<StmtBlock, ErrorEmitted>>,
+    ) -> Flow {
+        for (index, branch) in branches.iter().enumerate() {
+            let keyword = if index == 0 { "if" } else { " elif" };
+            out!(self, "{keyword} ");
+            self.visit_expr(cx, branch.condition)?;
+            out!(self, " ");
+            self.stmt_block(cx, &branch.block)?;
+        }
+        match else_block {
+            Some(block) => {
+                out!(self, " else ");
+                self.stmt_block(cx, block)
+            }
+            None => ControlFlow::Continue(()),
+        }
+    }
+
     fn prefix(&mut self, cx: Cx<'hir>, op: PrefixOpKind, operand: ExprId) -> Flow {
         match op {
             PrefixOpKind::Not => out!(self, "(not "),
@@ -837,6 +946,24 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             self.visit_expr(cx, end)?;
         }
         self.write(format_args!("]"))
+    }
+
+    /// `(return value)` or `(return)`, after the error of one outside a `fn`'s code.
+    fn return_expr(
+        &mut self,
+        cx: Cx<'hir>,
+        value: Option<ExprId>,
+        allowed: Result<(), ErrorEmitted>,
+    ) -> Flow {
+        if let Err(error) = allowed {
+            self.visit_error(cx, error)?;
+        }
+        out!(self, "(return");
+        if let Some(value) = value {
+            out!(self, " ");
+            self.visit_expr(cx, value)?;
+        }
+        self.write(format_args!(")"))
     }
 
     fn call(

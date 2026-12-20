@@ -31,33 +31,47 @@ pub enum NodeKind {
     /// `Indent` commands `Dedent`.
     Block,
 
+    // Expression world, a `fn`'s block. Its lines end as statements do.
+    /// `ExprIndent`, a `fn`'s statements and `ExprLine`s, then `Dedent`. Its value is its
+    /// last line's.
+    BlockExpr,
+    /// A line that is an expression: an expression and its `Newline`, or an `IfBlockExpr`.
+    ExprLine,
+    /// `if`, the condition, its `Newline` and a `BlockExpr`, then `ElifBlock`s and an
+    /// `ElseBlock` if it has one: a statement, or the value of its block if it is the last line.
+    IfBlockExpr,
+    /// `elif`, the condition, its `Newline` and a `BlockExpr`.
+    ElifBlock,
+    /// `else`, its `Newline` and a `BlockExpr`.
+    ElseBlock,
+
     // Commands. A simple command ends with its `Newline`. A compound command's header
     // line ends with its `Newline`, and the command ends with its last block's `Dedent`.
     LetCommand,
     SetCommand,
-    ExprCommand,
+    /// `let name = expr`, in a `fn`.
+    LetStmt,
+    /// `place = expr`, in a `fn`: an assignment, with no `set`.
+    AssignStmt,
     RunCommand,
     IfCommand,
     ElifClause,
     ElseClause,
     ForCommand,
     WhileCommand,
+    /// `for name in expr` and a `BlockExpr`, in a `fn`.
+    ForStmt,
+    /// `while expr` and a `BlockExpr`, in a `fn`.
+    WhileStmt,
     ReturnCommand,
     BreakCommand,
     ContinueCommand,
+    /// `break`, in a `fn`.
+    BreakStmt,
+    /// `continue`, in a `fn`.
+    ContinueStmt,
     /// `source` and its path, a `Word`, or an `Error` node and `Missing`.
     SourceCommand,
-    /// The target of `set`: a `NameRef`, `VarRef`, `FieldPlace`, `IndexPlace` or `SlicePlace`.
-    Place,
-    /// `base.field` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
-    /// `IndexPlace` or `SlicePlace`.
-    FieldPlace,
-    /// `base[index]` in a place: its base is a place's `NameRef`, `VarRef`, `FieldPlace`,
-    /// `IndexPlace` or `SlicePlace`.
-    IndexPlace,
-    /// `base[start:end]` in a place, which lowering reports: its base as an `IndexPlace`'s,
-    /// then `[`, the start if written, `:`, a `SliceEnd` if the end is written, and `]`.
-    SlicePlace,
 
     /// A name a command or parameter binds: `let`, `for`, `fn`, a parameter, a
     /// comprehension's `for`.
@@ -160,6 +174,8 @@ pub enum NodeKind {
     ThenBranch,
     /// `else` and an expression.
     ElseBranch,
+    /// `return`, then its value if it has one.
+    ReturnExpr,
 }
 
 impl NodeKind {

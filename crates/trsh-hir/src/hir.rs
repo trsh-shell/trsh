@@ -10,7 +10,7 @@ use ustr::Ustr;
 
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx,
-    PlaceId,
+    PlaceId, StmtId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -55,8 +55,7 @@ pub struct Def {
     /// The definitions whose parent this one is, in the order they are defined. A `cmd`'s
     /// `cmd`s are its subcommands.
     pub children: Box<[DefId]>,
-    /// Its body, which holds its defaults, and its code: its block, or for an `extern`
-    /// declaration, [`Code::Extern`].
+    /// Its body, which holds its defaults and the code its kind names.
     pub body: BodyId,
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
@@ -66,32 +65,69 @@ pub struct Def {
     pub duplicate: Option<ErrorEmitted>,
 }
 
+/// What a definition is, and its code, in its body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DefKind {
-    /// A `cmd`: its signature, whose defaults are in its body.
-    Cmd(Signature),
-    /// A `fn`: its parameters, whose defaults are in its body.
-    Fn(Result<Box<[Param]>, ErrorEmitted>),
+    /// A `cmd`: its signature, whose defaults are in its body, and what it runs.
+    Cmd { signature: Signature, code: CmdCode },
+    /// A `fn`: its parameters, whose defaults are in its body, and what gives its value.
+    Fn {
+        params: Result<Box<[Param]>, ErrorEmitted>,
+        code: FnCode,
+    },
     /// A variable declared `extern … let`, as the prelude's `env`, which `set` can change
-    /// outside a `fn`.
-    Global,
+    /// outside a `fn`: what its ABI says holds it.
+    Global { abi: Result<Abi, ErrorEmitted> },
 }
 
 impl DefKind {
     pub fn namespace(&self) -> Namespace {
         match self {
-            DefKind::Cmd(_) => Namespace::Command,
-            DefKind::Fn(_) | DefKind::Global => Namespace::Value,
+            DefKind::Cmd { .. } => Namespace::Command,
+            DefKind::Fn { .. } | DefKind::Global { .. } => Namespace::Value,
+        }
+    }
+
+    /// The ABI of an `extern` declaration, whose body holds only its defaults; `None` for a
+    /// definition with code of its own.
+    pub fn abi(&self) -> Option<Result<Abi, ErrorEmitted>> {
+        match self {
+            DefKind::Cmd {
+                code: CmdCode::Extern(abi),
+                ..
+            }
+            | DefKind::Fn {
+                code: FnCode::Extern(abi),
+                ..
+            }
+            | DefKind::Global { abi } => Some(*abi),
+            DefKind::Cmd {
+                code: CmdCode::Block(_),
+                ..
+            }
+            | DefKind::Fn {
+                code: FnCode::Expr(_),
+                ..
+            } => None,
         }
     }
 }
 
-/// What a body runs.
+/// What a `cmd` runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Code {
-    /// Its block: a definition's, or a `default` block's.
+pub enum CmdCode {
+    /// Its block.
     Block(Result<Block, ErrorEmitted>),
-    /// What its ABI says, as an `extern` declaration: the body holds only its defaults.
+    /// What its ABI says, as an `extern` declaration.
+    Extern(Result<Abi, ErrorEmitted>),
+}
+
+/// What gives a `fn`'s value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FnCode {
+    /// Its body, the expression whose value it gives.
+    Expr(ExprId),
+    /// What its ABI says, as an `extern` declaration.
     Extern(Result<Abi, ErrorEmitted>),
 }
 
@@ -140,8 +176,8 @@ pub enum BindingKind {
 /// What a body is, and what it runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BodyKind {
-    /// A definition's body, which holds its defaults too.
-    Def { def: DefId, code: Code },
+    /// A definition's body, which holds its defaults too, and the code its kind names.
+    Def { def: DefId },
     /// A `default` block, in a definition.
     Default {
         def: DefId,
@@ -156,6 +192,7 @@ pub enum BodyKind {
 pub struct Body {
     pub kind: BodyKind,
     pub commands: IndexVec<CommandId, Command>,
+    pub stmts: IndexVec<StmtId, Stmt>,
     pub exprs: IndexVec<ExprId, Expr>,
     pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
@@ -182,11 +219,10 @@ pub enum Command {
         place: Result<PlaceId, ErrorEmitted>,
         value: ExprId,
     },
-    Expr(ExprId),
     Run(FallbackChain),
     /// `if`, then `elif`s: one branch each, in order.
     If {
-        branches: Box<[Branch]>,
+        branches: Box<[Branch<Block>]>,
         else_block: Option<Result<Block, ErrorEmitted>>,
     },
     For {
@@ -226,9 +262,48 @@ impl Jump {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Branch {
+pub struct Branch<B> {
     pub condition: ExprId,
-    pub block: Result<Block, ErrorEmitted>,
+    pub block: Result<B, ErrorEmitted>,
+}
+
+/// The statements of a block in a `fn` that gives no value: a branch of an `if` statement,
+/// or a loop's block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StmtBlock {
+    pub stmts: Box<[StmtId]>,
+}
+
+/// A statement in a `fn`. It changes only the `fn`'s own variables.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stmt {
+    Let {
+        binding: Result<BindingId, ErrorEmitted>,
+        value: ExprId,
+    },
+    /// `place = value`: assigns to a variable the `fn` declares, or a field or index of one.
+    Assign {
+        place: Result<PlaceId, ErrorEmitted>,
+        value: ExprId,
+    },
+    /// `if`, then `elif`s: one branch each, in order. Its value, if it has one, is dropped.
+    If {
+        branches: Box<[Branch<StmtBlock>]>,
+        else_block: Option<Result<StmtBlock, ErrorEmitted>>,
+    },
+    For {
+        binding: Result<BindingId, ErrorEmitted>,
+        iterable: ExprId,
+        block: Result<StmtBlock, ErrorEmitted>,
+    },
+    While {
+        condition: ExprId,
+        block: Result<StmtBlock, ErrorEmitted>,
+    },
+    /// `break` or `continue`, which jumps in the innermost `for` or `while` loop around it.
+    Jump(Result<Jump, ErrorEmitted>),
+    /// An expression whose value is dropped, as `print(x)`.
+    Expr(ExprId),
 }
 
 /// A `cmd`'s parameters.
@@ -273,7 +348,7 @@ pub struct Param {
     pub default: Option<ExprId>,
 }
 
-/// What `set` changes.
+/// What an assignment changes, with `set` or without.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Place {
     /// A variable, or a settable global of the prelude.
@@ -292,6 +367,12 @@ pub enum Place {
         base: PlaceId,
         start: Option<ExprId>,
         end: Option<ExprId>,
+        error: ErrorEmitted,
+    },
+    /// An expression that isn't a variable, a field or an index, which can't be assigned to:
+    /// `error` says so. It is lowered all the same, so that the names in it resolve.
+    Invalid {
+        expr: ExprId,
         error: ErrorEmitted,
     },
 }
@@ -449,10 +530,18 @@ pub enum Expr {
         clauses: Box<[CompClause]>,
     },
     Map(Box<[MapEntry]>),
+    /// A one-line `if` expression, or an indented one, whose branches are blocks: an `elif`
+    /// is an `If` in the `else` branch.
     If {
         condition: ExprId,
         then_branch: ExprId,
         else_branch: ExprId,
+    },
+    /// An indented block in a `fn`: its statements, each `let` in scope in the lines after it,
+    /// then the tail, its last line, whose value the block gives.
+    Block {
+        stmts: Box<[StmtId]>,
+        tail: ExprId,
     },
     Prefix {
         op: PrefixOpKind,
@@ -488,6 +577,52 @@ pub enum Expr {
         callee: Result<DefId, ErrorEmitted>,
         args: Box<[CallArg]>,
     },
+    /// `return value`, or a bare `return`, whose value is `null`: leaves the `fn` whose code
+    /// it is in. `allowed` is the error of one anywhere else, which still has its value.
+    Return {
+        value: Option<ExprId>,
+        allowed: Result<(), ErrorEmitted>,
+    },
+}
+
+impl Expr {
+    /// The error this expression itself stands for, if it does: one reported where it is,
+    /// not in an operand.
+    pub fn own_error(&self) -> Option<ErrorEmitted> {
+        match self {
+            Expr::Err(error)
+            | Expr::Subst(Err(error))
+            | Expr::Field {
+                field: Err(error), ..
+            }
+            | Expr::Call {
+                callee: Err(error), ..
+            }
+            | Expr::Return {
+                allowed: Err(error),
+                ..
+            } => Some(*error),
+            Expr::Literal(_)
+            | Expr::Name(_)
+            | Expr::String(_)
+            | Expr::Subst(Ok(_))
+            | Expr::List(_)
+            | Expr::ListComp { .. }
+            | Expr::Map(_)
+            | Expr::If { .. }
+            | Expr::Block { .. }
+            | Expr::Prefix { .. }
+            | Expr::Binary { .. }
+            | Expr::Fallback { .. }
+            | Expr::Field { field: Ok(_), .. }
+            | Expr::Index { .. }
+            | Expr::Slice { .. }
+            | Expr::Call { callee: Ok(_), .. }
+            | Expr::Return {
+                allowed: Ok(()), ..
+            } => None,
+        }
+    }
 }
 
 /// A binary operator other than `||`, grouped by what it does.

@@ -2,12 +2,12 @@
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, LiteralKind, Many, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, unescape};
+use trsh_syntax::{SyntaxElement, SyntaxPtr, SyntaxToken, TokenKind, unescape};
 use ustr::{Ustr, ustr};
 
-use super::Lowerer;
-use super::command::{ident, var_name};
-use crate::error::LowerErrorKind;
+use super::block::{ident, var_name};
+use super::{CodeIn, Lowerer};
+use crate::error::{LowerErrorKind, NotFnCode};
 use crate::hir::{BindingKind, CallArg, CompClause, Expr, Literal, MapEntry, StringPart};
 use crate::ids::{DefId, ExprId};
 
@@ -33,6 +33,8 @@ impl<'t> Lowerer<'_> {
             ast::Expr::ListComp(comp) => l.lower_list_comp(comp),
             ast::Expr::Map(map) => l.lower_map(map),
             ast::Expr::If(expr) => l.lower_if_expr(expr),
+            ast::Expr::Block(block) => l.lower_block_expr(block),
+            ast::Expr::IfBlock(expr) => l.lower_if_value(expr),
             ast::Expr::Prefix(expr) => l.lower_prefix(expr),
             ast::Expr::Binary(expr) => l.lower_binary(expr),
             ast::Expr::Fallback(expr) => l.lower_fallback(expr),
@@ -40,6 +42,7 @@ impl<'t> Lowerer<'_> {
             ast::Expr::Index(expr) => l.lower_index(expr),
             ast::Expr::Slice(expr) => l.lower_slice(expr),
             ast::Expr::Call(expr) => l.lower_call(expr),
+            ast::Expr::Return(expr) => l.lower_return(expr),
         })
     }
 
@@ -218,13 +221,16 @@ impl<'t> Lowerer<'_> {
             | ast::Expr::ListComp(_)
             | ast::Expr::Map(_)
             | ast::Expr::If(_)
+            | ast::Expr::Block(_)
+            | ast::Expr::IfBlock(_)
             | ast::Expr::Prefix(_)
             | ast::Expr::Binary(_)
             | ast::Expr::Fallback(_)
             | ast::Expr::Field(_)
             | ast::Expr::Index(_)
             | ast::Expr::Slice(_)
-            | ast::Expr::Call(_) => {
+            | ast::Expr::Call(_)
+            | ast::Expr::Return(_) => {
                 let range = callee.syntax().range();
                 return Err(self.report(LowerErrorKind::CalleeNotAName, range, None));
             }
@@ -279,9 +285,30 @@ impl<'t> Lowerer<'_> {
         let chain = subst
             .chain()
             .into_result()
-            .map(|chain| self.lower_fallback_chain(chain))
+            .map(|chain| {
+                self.with_code_in(CodeIn::NotFn(NotFnCode::Subst), |l| {
+                    l.lower_fallback_chain(chain)
+                })
+            })
             .map_err(MissingPiece::emitted);
         self.alloc_expr(Expr::Subst(chain), subst.syntax())
+    }
+
+    /// `return value` or `return`, which must be in a `fn`'s code.
+    fn lower_return(&mut self, expr: ast::ReturnExpr<'t>) -> ExprId {
+        let value = expr.value().map(|value| self.lower_required_expr(value));
+        let allowed = match self.code_in() {
+            CodeIn::Fn => Ok(()),
+            CodeIn::NotFn(code) => {
+                let range = expr
+                    .syntax()
+                    .first_child_token(TokenKind::ReturnKw)
+                    .expect("a `return` expression starts with `return`")
+                    .range();
+                Err(self.report(LowerErrorKind::ReturnOutsideFn(code), range, None))
+            }
+        };
+        self.alloc_expr(Expr::Return { value, allowed }, expr.syntax())
     }
 
     fn lower_dq_string(&mut self, string: ast::DqString<'t>) -> ExprId {

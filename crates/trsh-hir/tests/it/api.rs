@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::expect;
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, Code, DefKind};
+use trsh_hir::{Abi, BodyKind, DefKind};
 use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{load, lower};
@@ -66,9 +66,9 @@ fn a_duplicate_definition_keeps_its_error() {
         cmd main
             echo hi
         fn f()
-            return 1
+            1
         fn f()
-            return 2
+            2
     "}));
     let duplicates: Vec<bool> = lowered
         .root()
@@ -102,7 +102,7 @@ fn every_id_maps_to_its_source() {
           exprs: [Literal@23..24, ListExpr@22..25, NameRef@39..41, Var@55..57, NameRef@59..60, Literal@81..82, Literal@76..77]
           invocations: [Invocation@50..64]
           args: [Word@50..54, Word@55..57, ExprArg@58..61, Word@63..64]
-          places: [NameRef@73..75, IndexPlace@73..78]
+          places: [NameRef@73..75, IndexExpr@73..78]
     "]]
     .assert_eq(&out);
 }
@@ -113,19 +113,15 @@ fn the_prelude() {
     let file = &lowered.files[lowered.prelude].file;
     let mut out = String::new();
     for def in &file.defs {
-        let code = match &file.bodies[def.body].kind {
-            BodyKind::Def { code, .. } => code,
-            BodyKind::Default { .. } => panic!("a definition's body is a definition's"),
-        };
-        assert_eq!(*code, Code::Extern(Ok(Abi::Builtin)));
+        assert_eq!(def.kind.abi(), Some(Ok(Abi::Builtin)));
         let name = def.name.expect("a prelude definition is named");
         let kind = match &def.kind {
-            DefKind::Cmd(signature) => format!("cmd, {} params", signature.params.len()),
-            DefKind::Fn(params) => {
+            DefKind::Cmd { signature, .. } => format!("cmd, {} params", signature.params.len()),
+            DefKind::Fn { params, .. } => {
                 let params = params.as_ref().expect("a prelude fn has its params");
                 format!("fn, {} params", params.len())
             }
-            DefKind::Global => "global".to_owned(),
+            DefKind::Global { .. } => "global".to_owned(),
         };
         writeln!(out, "{name}: {kind}").unwrap();
     }
@@ -134,6 +130,7 @@ fn the_prelude() {
     }
     expect![[r"
         len: fn, 1 params
+        print: fn, 1 params
         lines: fn, 1 params
         trim: fn, 1 params
         num: fn, 1 params

@@ -270,7 +270,7 @@ fn a_source_must_not_be_in_a_fn() {
         indoc! {"
             fn f()
                 source ./lib.trsh
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -283,8 +283,8 @@ fn a_source_must_not_be_in_a_fn() {
                   LParen "("
                   RParen ")"
                 Newline "\n"
-                Block
-                  Indent ""
+                BlockExpr
+                  ExprIndent ""
                   Whitespace "    "
                   Error -> parse error 0
                     SourceCommand
@@ -295,9 +295,7 @@ fn a_source_must_not_be_in_a_fn() {
                         WordEnd ""
                       Newline "\n"
                   Whitespace "    "
-                  ReturnCommand
-                    ReturnKw "return"
-                    Whitespace " "
+                  ExprLine
                     Literal
                       Int "1"
                     Newline "\n"

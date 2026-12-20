@@ -7,8 +7,8 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use super::source::Export;
-use super::{Lowerer, SlotKind};
-use crate::error::{DefWhat, LowerErrorKind, NotAFn};
+use super::{CodeIn, Lowerer, SlotKind};
+use crate::error::{DefWhat, LowerErrorKind, NotAFn, NotFnCode, RunCmd};
 use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
@@ -48,9 +48,9 @@ fn undefined(name: Ustr) -> Unresolved {
 /// What a definition of `kind` is.
 fn what(kind: &DefKind) -> DefWhat {
     match kind {
-        DefKind::Cmd(_) => DefWhat::Cmd,
-        DefKind::Fn(_) => DefWhat::Fn,
-        DefKind::Global => DefWhat::Global,
+        DefKind::Cmd { .. } => DefWhat::Cmd,
+        DefKind::Fn { .. } => DefWhat::Fn,
+        DefKind::Global { .. } => DefWhat::Global,
     }
 }
 
@@ -221,7 +221,13 @@ impl Lowerer<'_> {
     /// can't hold, or a value defined below, or nothing.
     fn unresolved_value(&self, name: Ustr) -> Unresolved {
         if self.lookup_command(name).is_some() {
-            return Unresolved::new(LowerErrorKind::CmdInExpr(name));
+            let run = match self.code_in() {
+                CodeIn::NotFn(NotFnCode::CmdLines) => RunCmd::LineOrSubst,
+                CodeIn::Fn | CodeIn::NotFn(NotFnCode::ParamDefault | NotFnCode::Subst) => {
+                    RunCmd::Subst
+                }
+            };
+            return Unresolved::new(LowerErrorKind::CmdInExpr(name, run));
         }
         self.defined_below(Namespace::Value, name)
             .unwrap_or_else(|| undefined(name))
@@ -236,8 +242,9 @@ impl Lowerer<'_> {
         }
     }
 
-    /// What `set` of `name` here changes: a variable, or a settable global of the prelude.
-    pub(super) fn resolve_settable(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
+    /// What an assignment to `name` here changes: a variable, or a settable global of the
+    /// prelude.
+    pub(super) fn resolve_assignable(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
             // A `fn` defined below isn't settable either, so it isn't mentioned.
             None => Err(undefined(name)),
@@ -245,15 +252,15 @@ impl Lowerer<'_> {
                 Err(Unresolved::new(LowerErrorKind::NotAVariable(name)))
             }
             // A global is never declared in a `fn`, which holds no definitions.
-            Some(ValueRes::Def(_)) if self.sets_from_fn(None) => {
-                Err(Unresolved::new(LowerErrorKind::SetOutsideFn(name)))
+            Some(ValueRes::Def(_)) if self.assigns_from_fn(None) => {
+                Err(Unresolved::new(LowerErrorKind::AssignOutsideFn(name)))
             }
             Some(ValueRes::Def(def)) => Ok(ValueRes::Def(def)),
             Some(ValueRes::Local(binding))
-                if self.sets_from_fn(Some(self.bindings[binding].def)) =>
+                if self.assigns_from_fn(Some(self.bindings[binding].def)) =>
             {
                 Err(Unresolved {
-                    kind: LowerErrorKind::SetOutsideFn(name),
+                    kind: LowerErrorKind::AssignOutsideFn(name),
                     related: Some(self.source_map.bindings[binding].range()),
                 })
             }
@@ -318,10 +325,10 @@ impl Lowerer<'_> {
         what(&self.files[def.file].file.defs[def.local].kind)
     }
 
-    /// Whether setting a variable declared in `declared_in`, or outside every definition if
-    /// `None`, would set it from inside a `fn` it is declared outside of. A `fn` holds no
+    /// Whether assigning to a variable declared in `declared_in`, or outside every definition if
+    /// `None`, would assign to it from inside a `fn` it is declared outside of. A `fn` holds no
     /// definitions, so that `fn` can only be the definition being lowered.
-    fn sets_from_fn(&self, declared_in: Option<DefId>) -> bool {
+    fn assigns_from_fn(&self, declared_in: Option<DefId>) -> bool {
         let def = self.def_lowered();
         match self.defs[def.local].kind {
             SlotKind::Fn => declared_in != Some(def),

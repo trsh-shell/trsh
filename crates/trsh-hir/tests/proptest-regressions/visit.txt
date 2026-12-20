@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc fb94c6bda8786d8c749e5019fbd11e864bd693789dc89deeb181688836b362d8 # shrinks to src = "cmd main\n    cmd deploy -v/--verbose --stage=staging\n        let host = host_for(stage)        # setup: runs before any subcommand\n\n        cmd prod --dry\n            rsync -a dist $host:/srv\n\nfn         cmd rollback version\n            if verbose\n                echo \"rolling back $stage to $version\"\n\n        default\n            echo \"usage: deploy [prod|rollback]\"\n"

@@ -127,6 +127,33 @@ impl<'a> SyntaxNode<'a> {
         std::iter::successors(Some(self), |node| node.parent())
     }
 
+    /// The diagnostic of the first recovery node, `Error` or `Missing`, or token that stands
+    /// for an error, in the node, if it holds one: whether the code it holds is in error.
+    pub fn first_error(self) -> Option<ErrorCause> {
+        self.descendants().find_map(|element| match element {
+            SyntaxElement::Node(node) if node.kind().is_recovery() => node.cause(),
+            SyntaxElement::Node(_) => None,
+            SyntaxElement::Token(token) => token.cause(),
+        })
+    }
+
+    /// The range of the node's first line, without its line end: a header's, for a node with a
+    /// block, or the whole node, for one with no `Newline` in it.
+    pub fn first_line(self) -> Range<u32> {
+        let start = self.range().start;
+        let end = self
+            .descendants()
+            .find_map(|element| match element {
+                SyntaxElement::Token(token) if token.kind() == TokenKind::Newline => {
+                    Some(token.range().start)
+                }
+                SyntaxElement::Token(_) | SyntaxElement::Node(_) => None,
+            })
+            .unwrap_or(self.range().end);
+        assert!(start <= end, "a node's first line ends after it starts");
+        start..end
+    }
+
     /// The node and everything inside it, each before its children, in source order, trivia
     /// included.
     pub fn descendants(self) -> impl Iterator<Item = SyntaxElement<'a>> + Clone + 'a {

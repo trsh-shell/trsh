@@ -5,17 +5,15 @@
 //! source_file    = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
 //! source         = 'source' word Newline           (a word written out, with no expansion)
 //! block          = Indent command* Dedent | CutBlock (a block the lexer didn't open, and reported)
+//!                                                   (in command world)
 //! command        = let | set | if | for | while | return | break | continue | cmd | fn
-//!                | default | extern | expr_command | run_command
+//!                | default | extern | run_command
 //! let            = 'let' name '=' expr Newline
 //! name           = Ident                            (a binding, in a `Name`)
-//! set            = 'set' place '=' expr Newline
-//! place          = name_ref ('.' Ident | '[' subscript ']')*  (in `FieldPlace`, `IndexPlace`
-//!                                                    and `SlicePlace`)
+//! set            = 'set' expr '=' expr Newline      (lowering checks the target is a place)
 //! return         = 'return' expr? Newline
 //! break          = 'break' Newline
 //! continue       = 'continue' Newline
-//! expr_command   = expr Newline                     (a line starting with `name(`)
 //! run_command    = fallback_chain Newline
 //! fallback_chain = pipeline ('||' pipeline)*        (always in a `FallbackChain`)
 //! if             = 'if' expr Newline block elif* else?
@@ -25,7 +23,16 @@
 //! while          = 'while' expr Newline block
 //! cmd            = 'cmd' cmd_name signature Newline block
 //! cmd_name       = SigName WordEnd
-//! fn             = 'fn' name param_list Newline block
+//! fn             = 'fn' name param_list ('=' expr Newline | Newline block_expr)
+//! block_expr     = ExprIndent stmt* Dedent | CutBlock   (in expression world)
+//! stmt           = let | assign | for_stmt | while_stmt | break | continue | expr_line
+//! assign         = expr '=' expr Newline            (an expr_line whose expression `=` follows)
+//! for_stmt       = 'for' name 'in' expr Newline block_expr
+//! while_stmt     = 'while' expr Newline block_expr
+//! expr_line      = expr Newline | if_block_expr
+//! if_block_expr  = 'if' expr Newline block_expr elif_block* else_block?
+//! elif_block     = 'elif' expr Newline block_expr
+//! else_block     = 'else' Newline block_expr
 //! default        = 'default' Newline block
 //! extern         = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
 //! abi            = DqString | SqString
@@ -39,6 +46,7 @@
 //!                                                  (an `else if` chain is parsed in a loop)
 //! then_branch  = 'then' expr
 //! else_branch  = 'else' expr
+//! return_expr  = 'return' expr?                   (the value if an expression starts there)
 //! map_entry    = map_key ':' expr
 //! subscript    = expr | expr? ':' slice_end?           (an `IndexExpr` or a `SliceExpr`)
 //! slice_end    = expr                               (in a `SliceEnd`)
@@ -49,10 +57,9 @@
 //! tokens, may come between them. So each piece is found by its position among the node's
 //! children that aren't `Error`: a `LetCommand`'s are a `Name` or `Missing`, then an expression or
 //! `Missing`. A node made by wrapping an operand already parsed (`BinaryExpr`, `IndexExpr`,
-//! `SliceExpr`, `FieldExpr`, `CallExpr`, and a place's `FieldPlace`, `IndexPlace` and
-//! `SlicePlace`) always has that operand first. Many pieces have a kind of their own as well,
+//! `SliceExpr`, `FieldExpr`, `CallExpr`) always has that operand first. Many pieces have a kind of their own as well,
 //! a node wrapping them if need be: an `if` expression's branches are a `ThenBranch` and an
-//! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a `set` target a `Place`, a
+//! `ElseBranch`, a map key is a `MapKey`, a bound name a `Name`, a
 //! `cmd` name a `CmdName`, a named argument's name a `ParamRef`, a slice's end a `SliceEnd`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
@@ -63,7 +70,7 @@
 //! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
 //! end are both optional, and are told apart by kind too: the start is an expression, never
 //! `Missing`, and the end is in a `SliceEnd`. Three required
-//! pieces are tokens: a `FieldExpr`'s or `FieldPlace`'s name, an `Ident`, a `RestParam`'s
+//! pieces are tokens: a `FieldExpr`'s name, an `Ident`, a `RestParam`'s
 //! name, a `SigName`, and a flag parameter's long flag, a `LongFlag`; a `Missing` node there
 //! stands for the token.
 //!
@@ -89,10 +96,10 @@
 //!
 //! **Missing pieces.** Every piece the grammar requires is there, or a `Missing` node is in its
 //! place, after any tokens skipped where it should be, standing for the error that says it is
-//! missing, as in `let x =`. The required pieces are the name and value of `let`, the place and
+//! missing, as in `let x =`. The required pieces are the name and value of `let`, the target and
 //! value of `set`; the path of `source`; the condition and block of `if`, `elif` and `while`, the block of
 //! `else` and `default`; the name, iterable and block of `for`; the name, parameter list and
-//! block of `fn`; the name and block of `cmd`; the name of what an `extern` declares, and its
+//! body of `fn`, a block expression or an expression after `=`; the name and block of `cmd`; the name of what an `extern` declares, and its
 //! `fn`'s parameter list; an invocation's head and a redirect's target; every expression the
 //! grammar asks for, as an operand, an index, a condition, a value or a list element; a field
 //! name, a parameter's and a comprehension's name, a map entry's key and value, an `if`
@@ -115,8 +122,8 @@
 //! an error on its line, unless the lexer cut a bracket or string at the line's end, which may
 //! have taken the block into it. A `CutBlock`, a block the lexer didn't open and reported, is
 //! never reported here: after a header it is in the header's node, and after any other line in
-//! the enclosing block's. An `extern` declaration, which has no block, takes a block under it
-//! into its own node, in an `Error` node: part of the error its line ended in, or else reported
+//! the enclosing block's. An `extern` declaration or a one-line `fn`, which has no block, takes a
+//! block under it into its own node, in an `Error` node: part of the error its line ended in, or else reported
 //! as a body it must not have.
 //!
 //! **Depth.** The grammar recurses through [`Parser::recurse`] at each fallback chain and
@@ -140,9 +147,21 @@
 //! bound is loose: a level is that wide only through a bracket, which the lexer keeps within
 //! 128, and the deepest tree fuzzing has found is about 1,000 nodes deep.
 //!
+//! **Worlds.** The lexer decides each block's world, and opens a block in command world with an
+//! `Indent`, one in expression world with an `ExprIndent` (see the token contract). The parser
+//! parses each block in the world its opening token says ([`Parser::in_block`]), so it makes no
+//! decision of its own about worlds. In command world, a line a name followed by `(`
+//! starts is a call on a line of its own, parsed and reported: a call must be part of an
+//! expression. In expression world, a line no line keyword leads is an expression, and
+//! `if` starts one; if `=` follows the expression, the line is an assignment to it. A block in expression world is a block expression, the statements a
+//! `fn` allows and expression lines; its value is its last line's. That the last line is an
+//! expression, and that an `if` there has an `else`, depends on where the block is, so
+//! lowering checks it.
+//!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
-//! definitions and `source` lines, a `cmd`'s block holds definitions and commands, and any
-//! other block commands. A line a place doesn't allow, told by its first token, is parsed anyway, so its
+//! definitions and `source` lines, a `cmd`'s block holds definitions and commands, a block
+//! expression the statements a `fn` allows (not `set` or `default`) and expressions, and
+//! any other block commands. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
@@ -155,20 +174,20 @@
 //! is skipped with its block, and so are the `with` and `finally` lines after it; in an
 //! expression, the rest of the construct is skipped. Each gives one error.
 
-mod command;
 mod def;
 mod expr;
 mod invocation;
+mod line;
 
-use trsh_lexer::{LexErrorId, TokenKind};
+use trsh_lexer::{LexErrorId, TokenKind, World};
 
 use crate::parser::{CompletedMarker, Marker, Parser, Progress};
 use crate::token_set::TokenSet;
 use crate::{ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind};
 
-pub(crate) use command::source_file;
+pub(crate) use line::source_file;
 
-/// How a command ended, which decides what an indented block right after it is.
+/// How a line ended, which decides what an indented block right after it is.
 #[derive(Debug, Clone, Copy)]
 enum Outcome {
     Clean,
@@ -195,20 +214,22 @@ enum Body {
     Cmd,
     /// The block of any other header: commands only.
     Other,
-    /// A block that is part of an error, under an orphan clause or a line that ended in one:
-    /// anything, as nothing more is reported there.
-    InError,
+    /// A block in a `fn`, in expression world: statements a `fn` allows, and expressions.
+    Fn,
+    /// A block that is part of this error, under an orphan clause or a line that ended in one:
+    /// anything, as nothing more is reported there. Its lines are misplaced in that error.
+    InError(ErrorCause),
 }
 
-/// A parsed command: its node, and how it ended.
-struct ParsedCommand {
+/// A parsed line, of either world: its node, and how it ended.
+struct ParsedLine {
     marker: CompletedMarker,
     outcome: Outcome,
 }
 
-impl ParsedCommand {
-    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> ParsedCommand {
-        ParsedCommand {
+impl ParsedLine {
+    fn new(p: &mut Parser, m: Marker, kind: NodeKind, outcome: Outcome) -> ParsedLine {
+        ParsedLine {
             marker: m.complete(p, kind),
             outcome,
         }
@@ -223,7 +244,7 @@ impl ParsedCommand {
 /// in its place, after the `CutBlock` if there is one.
 fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     let line = line_end(p);
-    if p.at(TokenKind::Indent) {
+    if p.at_block() {
         return match block(p, body) {
             Some(error) => Outcome::LostBlock(error),
             None => Outcome::Clean,
@@ -254,20 +275,33 @@ fn block_after_header(p: &mut Parser, body: Body) -> Outcome {
     }
 }
 
-/// `Indent` commands `Dedent`, the commands as `body` allows. Gives the error of a header
+/// A block, from its opening token to its `Dedent`, in the world that token says, a `Block` in
+/// command world and a `BlockExpr` in expression world: its lines as `body` allows. Gives the error of a header
 /// reported without a block that the block ends in, if it does.
 fn block(p: &mut Parser, body: Body) -> Option<ParseErrorId> {
     p.in_block(|p| {
         let m = p.start();
         p.bump();
-        let lost = command::commands(p, body, |p| p.at(TokenKind::Dedent) || p.at_eof());
+        let kind = match p.world() {
+            World::Command => NodeKind::Block,
+            World::Expression => NodeKind::BlockExpr,
+        };
+        let lost = match body {
+            Body::InError(cause) => p.misplaced(cause, |p| line::lines(p, body, at_block_end)),
+            Body::File | Body::Cmd | Body::Other | Body::Fn => line::lines(p, body, at_block_end),
+        };
         assert!(
             p.eat(TokenKind::Dedent),
             "the lexer closes every block with a Dedent"
         );
-        m.complete(p, NodeKind::Block);
+        m.complete(p, kind);
         lost
     })
+}
+
+/// Whether the parser is at the end of a block's lines.
+fn at_block_end(p: &Parser) -> bool {
+    p.at(TokenKind::Dedent) || p.at_eof()
 }
 
 /// How a line ended.
@@ -281,7 +315,7 @@ enum LineEnd {
     Cut(LexErrorId),
 }
 
-/// Ends a simple command or a header line: consumes its `Newline`, after skipping and
+/// Ends a simple line or a header line: consumes its `Newline`, after skipping and
 /// reporting anything left on the line.
 fn line_end(p: &mut Parser) -> LineEnd {
     let skipped = if p.at_line_end() {
@@ -300,14 +334,14 @@ fn line_end(p: &mut Parser) -> LineEnd {
     end
 }
 
-/// Ends a simple command with its line, completing its node.
-fn simple_command_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedCommand {
+/// Ends a simple line, one that opens no block, completing its node.
+fn simple_line_end(p: &mut Parser, m: Marker, kind: NodeKind) -> ParsedLine {
     let outcome = line_end(p).outcome();
-    ParsedCommand::new(p, m, kind, outcome)
+    ParsedLine::new(p, m, kind, outcome)
 }
 
 impl LineEnd {
-    /// How a command that ends with the line ended.
+    /// How a line that ends here ended.
     fn outcome(self) -> Outcome {
         match self {
             LineEnd::Clean => Outcome::Clean,

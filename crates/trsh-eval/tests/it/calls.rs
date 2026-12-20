@@ -1,5 +1,5 @@
-//! Calls of `fn`s: arguments and defaults, `return`, variables of the `cmd` around a `fn`,
-//! recursion and how deep it may go, and the builtin `len`.
+//! Calls of `fn`s: arguments and defaults, the value of a `fn`'s body, variables of the `cmd`
+//! around a `fn`, recursion and how deep it may go, and the builtins `len` and `print`.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -10,8 +10,7 @@ use crate::common::{check, check_each, check_file};
 fn arguments_by_position_and_by_name() {
     check(
         indoc! {r#"
-            fn f(a, b, c = 'c')
-                return "$a $b $c"
+            fn f(a, b, c = 'c') = "$a $b $c"
             echo "${f(1, 2)}"
             echo "${f(1, b = 2)}"
             echo "${f(c = 3, b = 2, a = 1)}"
@@ -33,8 +32,7 @@ fn a_default_uses_earlier_parameters_and_is_evaluated_at_each_call() {
     check(
         indoc! {r#"
             let n = 1
-            fn f(a, b = a + n, c = [a, b])
-                return "$a $b $c"
+            fn f(a, b = a + n, c = [a, b]) = "$a $b $c"
             echo "${f(1)}"
             set n = 10
             echo "${f(1)}"
@@ -55,21 +53,17 @@ fn a_default_uses_earlier_parameters_and_is_evaluated_at_each_call() {
 fn a_default_that_calls() {
     check(
         indoc! {r#"
-            fn note(x)
-                echo "note $x"
-                return x
-            fn f(a, b = note(a))
-                return "$a $b"
-            echo "${f(1)}"
+            fn double(x)
+                print("default for $x")
+                x * 2
+            fn f(a, b = double(a)) = "$a $b"
             echo "${f(2, 3)}"
-            echo "${f(4)}"
+            echo "${f(1)}"
         "#},
         &expect![[r"
-            note 1
-            1 1
             2 3
-            note 4
-            4 4
+            default for 1
+            1 2
         "]],
     );
 }
@@ -80,69 +74,59 @@ fn a_default_that_calls() {
 fn the_order_of_evaluation() {
     check(
         indoc! {r#"
-            fn note(x)
-                echo "note $x"
-                return x
-            fn f(a, b = note('default b'), c = 0, d = note('default d'))
-                return "$a $b $c $d"
-            echo "${f(c = note('c'), a = note('a'))}"
+            fn trace(x)
+                print(x)
+                x
+            fn f(a, b = trace('b'), c = 0, d = trace('d')) = [a, b, c, d]
+            echo "${f(c = trace('c'), a = trace('a'))}"
         "#},
-        &expect![[r"
-            note c
-            note a
-            note default b
-            note default d
-            a default b c default d
-        "]],
+        &expect![[r#"
+            c
+            a
+            b
+            d
+            ["a", "b", "c", "d"]
+        "#]],
     );
 }
 
 #[test]
-fn return_leaves_loops_and_ifs() {
+fn a_block_gives_its_last_line_s_value() {
     check(
         indoc! {r#"
             fn find(xs, target)
-                for x in xs
-                    if x == target
-                        return "found $x"
-                    echo "not $x"
-                return 'none'
-            fn first_over(limit)
-                let n = 0
-                while true
-                    let m = 0
-                    while m < 10
-                        set m = m + 1
-                        if n * m > limit
-                            return [n, m]
-                    set n = n + 1
+                let found = target in xs
+                let n = len(xs)
+                if found
+                    let among = "among $n"
+                    "found $target $among"
+                else
+                    'none'
             echo "${find([1, 2, 3], 2)}"
             echo "${find([], 2)}"
-            echo "${first_over(20)}"
         "#},
         &expect![[r"
-            not 1
-            found 2
+            found 2 among 3
             none
-            [3, 7]
         "]],
     );
 }
 
 #[test]
-fn a_fn_without_return_yields_null() {
+fn an_if_expression_gives_the_value_of_the_branch_taken() {
     check(
         indoc! {r#"
-            fn nothing()
-                let x = 1
-            fn bare(x)
-                if x
-                    return
-                return 'not bare'
-            echo "${nothing()} ${bare(true)} ${bare(false)}"
+            fn sign(n)
+                if n < 0
+                    'negative'
+                elif n == 0
+                    'zero'
+                else
+                    'positive'
+            echo "${sign(-2)} ${sign(0)} ${sign(3)}"
         "#},
         &expect![[r"
-            null null not bare
+            negative zero positive
         "]],
     );
 }
@@ -165,21 +149,17 @@ fn return_in_main_ends_it() {
     );
 }
 
-/// A call on a line of its own runs, and its value is thrown away.
+/// A call on a line of its own is reported before the script runs.
 #[test]
-fn a_call_as_a_command() {
+fn a_call_on_a_line_of_its_own() {
     check(
-        indoc! {r#"
-            fn shout(x)
-                echo "$x!"
-                return [x]
+        indoc! {r"
+            fn shout(x) = [x]
+            echo before
             shout('hey')
-            len('ignored')
-            echo done
-        "#},
+        "},
         &expect![[r"
-            hey!
-            done
+            main.trsh: error 51..63: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`
         "]],
     );
 }
@@ -191,13 +171,11 @@ fn a_nested_fn_reads_its_cmd_s_variables() {
     check(
         indoc! {r#"
             let greeting = 'hi'
-            fn greet(name)
-                return "$greeting $name"
+            fn greet(name) = "$greeting $name"
             echo "${greet('a')}"
             set greeting = 'bye'
             echo "${greet('b')}"
-            fn twice(name)
-                return "${greet(name)}, ${greet(name)}"
+            fn twice(name) = "${greet(name)}, ${greet(name)}"
             echo "${twice('c')}"
         "#},
         &expect![[r"
@@ -217,8 +195,9 @@ fn a_nested_fn_that_recurses_reads_its_cmd_s_variables() {
             let base = 'base'
             fn count(n)
                 if n == 0
-                    return base
-                return "$n ${count(n - 1)}"
+                    base
+                else
+                    "$n ${count(n - 1)}"
             echo "${count(3)}"
         "#},
         &expect![[r"
@@ -231,12 +210,12 @@ fn a_nested_fn_that_recurses_reads_its_cmd_s_variables() {
 fn recursion() {
     check_file(
         indoc! {r#"
-            fn fact(n)
-                return if n < 2 then 1 else n * fact(n - 1)
+            fn fact(n) = if n < 2 then 1 else n * fact(n - 1)
             fn fib(n)
                 if n < 2
-                    return n
-                return fib(n - 1) + fib(n - 2)
+                    n
+                else
+                    fib(n - 1) + fib(n - 2)
             cmd main
                 echo "${fact(10)} ${fib(15)}"
         "#},
@@ -251,17 +230,14 @@ fn recursion() {
 fn calls_nest_at_most_1000_deep() {
     check_file(
         indoc! {r#"
-            fn deep(n)
-                if n == 1
-                    return 1
-                return deep(n - 1) + 1
+            fn deep(n) = if n == 1 then 1 else deep(n - 1) + 1
             cmd main
                 echo "${deep(1000)}"
                 echo "${deep(1001)}"
         "#},
         &expect![[r"
             1000
-            main.trsh: runtime error 53..64 `deep(n - 1)`: calls must not nest more than 1000 deep
+            main.trsh: runtime error 35..46 `deep(n - 1)`: calls must not nest more than 1000 deep
         "]],
     );
 }
@@ -273,10 +249,8 @@ fn a_default_reads_variables_where_the_fn_is_defined() {
     check(
         indoc! {r#"
             let n = 'main'
-            fn show(x = n)
-                return x
-            fn caller(n)
-                return show()
+            fn show(x = n) = x
+            fn caller(n) = show()
             echo "${caller('param')}"
         "#},
         &expect![[r"
@@ -285,26 +259,24 @@ fn a_default_reads_variables_where_the_fn_is_defined() {
     );
 }
 
-/// `return` in a loop leaves the `fn`, and the loop its caller is in goes on.
+/// A `let` is in scope from the line after it to the end of its block, and a later `let` of
+/// the same name shadows it there.
 #[test]
-fn return_from_a_loop_in_a_loop_of_the_caller() {
+fn a_let_is_in_scope_to_the_end_of_its_block() {
     check(
         indoc! {r#"
             fn f(x)
-                for y in [1, 2, 3]
-                    if y == x
-                        return y
-                return 0
-            for x in [1, 2, 5]
-                if x == 2
-                    continue
-                echo "${f(x)}"
-            echo done
+                let y = x + 1
+                let y = y * 2
+                if y > 4
+                    let y = 'big'
+                    y
+                else
+                    y
+            echo "${f(1)} ${f(2)}"
         "#},
         &expect![[r"
-            1
-            0
-            done
+            4 big
         "]],
     );
 }
@@ -314,8 +286,7 @@ fn return_from_a_loop_in_a_loop_of_the_caller() {
 fn calls_in_defaults_nest_at_most_1000_deep() {
     check(
         indoc! {r#"
-            fn f(n, x = if n == 0 then 0 else f(n - 1))
-                return x + 1
+            fn f(n, x = if n == 0 then 0 else f(n - 1)) = x + 1
             echo "${f(999)}"
             echo "${f(1000)}"
         "#},
@@ -331,16 +302,13 @@ fn calls_in_defaults_nest_at_most_1000_deep() {
 fn a_builtin_call_counts_toward_the_depth() {
     check(
         indoc! {r#"
-            fn deep(n)
-                if n == 1
-                    return len('ab')
-                return deep(n - 1)
+            fn deep(n) = if n == 1 then len('ab') else deep(n - 1)
             echo "${deep(999)}"
             echo "${deep(1000)}"
         "#},
         &expect![[r"
             2
-            main.trsh: runtime error 61..70 `len('ab')`: calls must not nest more than 1000 deep
+            main.trsh: runtime error 41..50 `len('ab')`: calls must not nest more than 1000 deep
         "]],
     );
 }
@@ -348,14 +316,13 @@ fn a_builtin_call_counts_toward_the_depth() {
 #[test]
 fn endless_recursion() {
     check_file(
-        indoc! {"
-            fn down(n)
-                return down(n + 1)
+        indoc! {r#"
+            fn down(n) = down(n + 1)
             cmd main
-                down(0)
-        "},
+                echo "${down(0)}"
+        "#},
         &expect![[r"
-            main.trsh: runtime error 22..33 `down(n + 1)`: calls must not nest more than 1000 deep
+            main.trsh: runtime error 13..24 `down(n + 1)`: calls must not nest more than 1000 deep
         "]],
     );
 }
@@ -365,12 +332,13 @@ fn an_error_in_a_fn_points_into_it() {
     check_file(
         indoc! {r#"
             fn half(n)
-                return n / 0
+                let d = 0
+                n / d
             cmd main
                 echo "${half(1)}"
         "#},
         &expect![[r"
-            main.trsh: runtime error 26..27 `0`: `/` by zero: a divisor must not be zero
+            main.trsh: runtime error 33..34 `d`: `/` by zero: a divisor must not be zero
         "]],
     );
 }
@@ -413,5 +381,54 @@ fn len_of_a_value_with_no_length() {
             > echo "${len(value = 2 + 3)}"
             main.trsh: runtime error 33..38 `2 + 3`: `len` must take a string, a list or a map, not a number
         "#]],
+    );
+}
+
+/// `print` writes a value as `echo ${value}` would, and a newline, and gives `null`.
+#[test]
+fn print_writes_a_value_as_echo_would() {
+    check(
+        indoc! {r#"
+            let a = print('text')
+            let b = print(1.5)
+            let c = print([1, 'two', [true, null]])
+            let d = print({a: 1, 'b c': 'd'})
+            let e = print(value = null)
+            echo "${[1.5, [1, 'two', [true, null]], {a: 1, 'b c': 'd'}, null]}"
+            echo "${[a, b, c, d, e]}"
+        "#},
+        &expect![[r#"
+            text
+            1.5
+            [1, "two", [true, null]]
+            {a: 1, "b c": "d"}
+            null
+            [1.5, [1, "two", [true, null]], {a: 1, "b c": "d"}, null]
+            [null, null, null, null, null]
+        "#]],
+    );
+}
+
+/// What a `fn` prints comes out when it is called, so before the line of the `echo` whose
+/// argument calls it, and in the order of the calls.
+#[test]
+fn print_in_a_fn_and_echo_in_a_cmd() {
+    check(
+        indoc! {r#"
+            fn inc(x)
+                print("inc $x")
+                x + 1
+            echo before
+            echo "${inc(1)} ${inc(inc(10))}"
+            echo after
+        "#},
+        &expect![[r"
+            before
+            inc 1
+            inc 10
+            inc 11
+            2 12
+            after
+        "]],
     );
 }

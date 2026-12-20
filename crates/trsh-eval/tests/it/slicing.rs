@@ -358,7 +358,7 @@ fn a_slice_with_a_step_or_a_set_of_a_slice_does_not_run() {
             > let xs = [1, 2, 3]
             > set xs[1:] = [0]
             > echo "${xs}"
-            main.trsh: lower error 40..46: `set` must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 40..46: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `set xs = xs[:1] + ys + xs[3:]`
         "#]],
     );
 }

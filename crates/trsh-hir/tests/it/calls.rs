@@ -10,18 +10,18 @@ fn calls_of_fns() {
     check(
         indoc! {"
             fn double(n)
-                return n * 2
+                n * 2
             fn fact(n)
-                return if n < 2 then 1 else n * fact(n - 1)
+                if n < 2 then 1 else n * fact(n - 1)
             let xs = [double(1), fact(3)]
             echo (len(xs))
         "},
         &expect![[r"
             cmd main@d0
                 fn double@d1(n#0)
-                    return (n#0 * 2)
+                    { (n#0 * 2) }
                 fn fact@d2(n#1)
-                    return (if (n#1 < 2) then 1 else (n#1 * fact@d2((n#1 - 1))))
+                    { (if (n#1 < 2) then 1 else (n#1 * fact@d2((n#1 - 1)))) }
                 let xs#2 = [double@d1(1), fact@d2(3)]
                 echo@prelude (len@prelude(xs#2))
         "]],
@@ -33,7 +33,7 @@ fn a_fn_used_as_a_value() {
     check(
         indoc! {r#"
             fn f()
-                return 1
+                1
             let g = f
             let xs = [f, {k: f}]
             let y = f.x + f[0]
@@ -44,25 +44,25 @@ fn a_fn_used_as_a_value() {
         &expect![[r#"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 let g#0 = <error>
                 let xs#1 = [<error>, {"k": <error>}]
                 let y#2 = (<error>.x + <error>[0])
                 let same#3 = (<error> == <error>)
                 echo@prelude ${<error>} "${<error>}" "${<error>}" (<error>)
                 let z#4 = len@prelude(<error>)
-            main.trsh: lower error 49..50: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 42..43: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 58..59: `f` is a `fn` and must be called: a function is not a value
             main.trsh: lower error 65..66: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 72..73: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 88..89: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 94..95: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 114..115: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 119..120: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 130..132: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 134..136: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 141..142: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 146..147: `f` is a `fn` and must be called: a function is not a value
-            main.trsh: lower error 165..166: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 81..82: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 87..88: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 107..108: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 112..113: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 123..125: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 127..129: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 134..135: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 139..140: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 158..159: `f` is a `fn` and must be called: a function is not a value
         "#]],
     );
 }
@@ -72,20 +72,20 @@ fn a_fn_returned() {
     check_file(
         indoc! {"
             fn f()
-                return 1
+                1
             fn g()
-                return f
+                f
             cmd main
                 echo (g())
         "},
         &expect![[r"
             fn f@d0()
-                return 1
+                { 1 }
             fn g@d1()
-                return <error>
+                { <error> }
             cmd main@d2
                 echo@prelude (g@d1())
-            main.trsh: lower error 38..39: `f` is a `fn` and must be called: a function is not a value
+            main.trsh: lower error 24..25: `f` is a `fn` and must be called: a function is not a value
         "]],
     );
 }
@@ -141,17 +141,17 @@ fn a_fn_calls_a_sibling_that_captures() {
         indoc! {"
             let x = 1
             fn f()
-                return x
+                x
             fn g()
-                return f()
+                f()
         "},
         &expect![[r"
             cmd main@d0
                 let x#0 = 1
                 fn f@d1()  [captures x#0]
-                    return x#0
+                    { x#0 }
                 fn g@d2()
-                    return f@d1()
+                    { f@d1() }
         "]],
     );
 }
@@ -163,7 +163,7 @@ fn a_call_of_a_variable() {
             let x = 1
             let y = x()
             fn g(p)
-                return p(1)
+                p(1)
             for i in [1]
                 echo (i())
             let z = env()
@@ -173,17 +173,17 @@ fn a_call_of_a_variable() {
                 let x#0 = 1
                 let y#1 = <error>()
                 fn g@d1(p#2)
-                    return <error>(1)
+                    { <error>(1) }
                 for i#3 in [1]
                     echo@prelude (<error>())
                 let z#4 = <error>()
             main.trsh: lower error 35..36: `x` is a variable, not a `fn`: only a `fn` can be called
             main.trsh:   related 17..18
-            main.trsh: lower error 66..67: `p` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh: lower error 59..60: `p` is a variable, not a `fn`: only a `fn` can be called
             main.trsh:   related 48..49
-            main.trsh: lower error 102..103: `i` is a variable, not a `fn`: only a `fn` can be called
-            main.trsh:   related 79..80
-            main.trsh: lower error 119..122: `env` is a `let` global, not a `fn`: only a `fn` can be called
+            main.trsh: lower error 95..96: `i` is a variable, not a `fn`: only a `fn` can be called
+            main.trsh:   related 72..73
+            main.trsh: lower error 112..115: `env` is a `let` global, not a `fn`: only a `fn` can be called
         "]],
     );
 }
@@ -193,7 +193,7 @@ fn a_call_of_something_other_than_a_name() {
     check(
         indoc! {r#"
             fn f()
-                return 1
+                1
             let xs = [1]
             let a = xs[0](1)
             let b = (f)()
@@ -204,18 +204,18 @@ fn a_call_of_something_other_than_a_name() {
         &expect![[r"
             cmd main@d0
                 fn f@d1()
-                    return 1
+                    { 1 }
                 let xs#0 = [1]
                 let a#1 = <error>(1)
                 let b#2 = <error>()
                 let c#3 = <error>()
                 let d#4 = <error>()
                 let e#5 = <error>()
-            main.trsh: error 123..125: use a bare name here: write `name`, not `$name`
-            main.trsh: lower error 66..71: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            main.trsh: lower error 87..90: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            main.trsh: lower error 105..108: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            main.trsh: lower error 140..143: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: error 116..118: use a bare name here: write `name`, not `$name`
+            main.trsh: lower error 59..64: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 80..83: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 98..101: a call must name the `fn` it calls, as `f(x)`: a function is not a value
+            main.trsh: lower error 133..136: a call must name the `fn` it calls, as `f(x)`: a function is not a value
         "]],
     );
 }
@@ -227,14 +227,14 @@ fn a_call_of_an_undefined_fn_or_one_defined_below() {
             let a = nope(1)
             let b = later(2)
             fn later(n)
-                return n
+                n
         "},
         &expect![[r"
             cmd main@d0
                 let a#0 = <error>(1)
                 let b#1 = <error>(2)
                 fn later@d1(n#2)
-                    return n#2
+                    { n#2 }
             main.trsh: lower error 21..25: `nope` is not defined here: a name must be declared before it is used
             main.trsh: lower error 41..46: `later` is defined below: a `fn` in a `cmd` must be defined before it is used
             main.trsh:   related 57..62
@@ -249,13 +249,13 @@ fn a_top_level_fn_called_from_main() {
             cmd main
                 echo (helper(1))
             fn helper(n)
-                return n
+                n
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude (helper@d1(1))
             fn helper@d1(n#0)
-                return n#0
+                { n#0 }
         "]],
     );
 }

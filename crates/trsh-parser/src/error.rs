@@ -2,7 +2,7 @@ use std::fmt;
 use std::ops::Range;
 
 use trsh_diag::DiagId;
-use trsh_lexer::{CommandKeyword, TokenKind};
+use trsh_lexer::{LineKeyword, TokenKind};
 
 use crate::parser::MAX_RECURSION;
 
@@ -33,8 +33,15 @@ pub enum ParseErrorKind {
     ChainedComparison,
     /// A bool as the left operand of `||`, as in `a == b || c`.
     BooleanFallback,
-    /// `set` of something other than a name, field or index.
-    InvalidAssignTarget,
+    /// A line in command world led by a call, as `f(x)`: a call must be part of an expression.
+    CallLine,
+    /// `set` in a `fn`, which assigns without it.
+    SetInFn,
+    /// A line in a `fn` that is a command, as `echo hi`: a name, then more that doesn't go on
+    /// with an expression.
+    CommandInFn,
+    /// `default` in a `fn`, which has no subcommands.
+    DefaultInFn,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
     SliceStep,
     /// `elif`/`else` with no command to attach to.
@@ -133,29 +140,29 @@ pub enum Reserved {
 }
 
 impl Reserved {
-    /// The reserved keyword a token is, if any. Each is a command keyword, so this is an
-    /// exhaustive match over those: a new command keyword must say whether it is reserved.
+    /// The reserved keyword a token is, if any. Each is a line keyword, so this is an
+    /// exhaustive match over those: a new line keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
-        match kind.command_keyword()? {
-            CommandKeyword::Match => Some(Reserved::Match),
-            CommandKeyword::Try => Some(Reserved::Try),
-            CommandKeyword::With => Some(Reserved::With),
-            CommandKeyword::Finally => Some(Reserved::Finally),
-            CommandKeyword::Let
-            | CommandKeyword::Set
-            | CommandKeyword::If
-            | CommandKeyword::Elif
-            | CommandKeyword::Else
-            | CommandKeyword::For
-            | CommandKeyword::While
-            | CommandKeyword::Cmd
-            | CommandKeyword::Fn
-            | CommandKeyword::Return
-            | CommandKeyword::Break
-            | CommandKeyword::Continue
-            | CommandKeyword::Default
-            | CommandKeyword::Extern
-            | CommandKeyword::Source => None,
+        match kind.line_keyword()? {
+            LineKeyword::Match => Some(Reserved::Match),
+            LineKeyword::Try => Some(Reserved::Try),
+            LineKeyword::With => Some(Reserved::With),
+            LineKeyword::Finally => Some(Reserved::Finally),
+            LineKeyword::Let
+            | LineKeyword::Set
+            | LineKeyword::If
+            | LineKeyword::Elif
+            | LineKeyword::Else
+            | LineKeyword::For
+            | LineKeyword::While
+            | LineKeyword::Cmd
+            | LineKeyword::Fn
+            | LineKeyword::Return
+            | LineKeyword::Break
+            | LineKeyword::Continue
+            | LineKeyword::Default
+            | LineKeyword::Extern
+            | LineKeyword::Source => None,
         }
     }
 
@@ -192,9 +199,18 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::BooleanFallback => {
                 f.write_str("`||` is a failure fallback: use `or` for booleans")
             }
-            ParseErrorKind::InvalidAssignTarget => {
-                f.write_str("the target must be a name, a field or an index")
+            ParseErrorKind::CallLine => f.write_str(
+                "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
+            ),
+            ParseErrorKind::CommandInFn => f.write_str(
+                "a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`",
+            ),
+            ParseErrorKind::SetInFn => {
+                f.write_str("a `fn` must assign without `set`, as in `x = 5`")
             }
+            ParseErrorKind::DefaultInFn => f.write_str(
+                "a `fn` must not have a `default` block: only a `cmd` runs one, when no subcommand is given",
+            ),
             ParseErrorKind::SliceStep => f.write_str(
                 "a slice must not have a step: it takes a start and an end, as in `xs[1:3]`",
             ),

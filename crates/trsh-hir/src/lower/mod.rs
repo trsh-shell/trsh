@@ -24,6 +24,7 @@
 //! Once a file's definitions are lowered, each of its calls is checked against the parameters
 //! of the `fn` it calls (see the `call` module).
 
+mod block;
 mod call;
 mod command;
 mod def;
@@ -31,6 +32,7 @@ mod expr;
 mod invocation;
 mod scope;
 mod source;
+mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};
@@ -43,14 +45,14 @@ use trsh_syntax::ast::{self, AstNode, Required};
 use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxToken, SyntaxTree};
 use ustr::Ustr;
 
-use crate::error::{DefWhat, LowerError, LowerErrorKind};
+use crate::error::{DefWhat, LowerError, LowerErrorKind, NotFnCode};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, Code, Command, Def, DefKind, Expr, File,
-    Invocation, Namespace, Place,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File,
+    Invocation, Namespace, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId,
-    LowerErrorIdx, PlaceId,
+    LowerErrorIdx, PlaceId, StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -211,6 +213,7 @@ impl SlotKind {
 #[derive(Default)]
 struct OpenBody {
     commands: IndexVec<CommandId, Command>,
+    stmts: IndexVec<StmtId, Stmt>,
     exprs: IndexVec<ExprId, Expr>,
     invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
@@ -218,6 +221,24 @@ struct OpenBody {
     map: BodySourceMap,
     /// The ranges of the `for` and `while` loops being lowered, the innermost last.
     loops: Vec<Range<u32>>,
+    /// What code is being lowered: whether a `return` expression there leaves a `fn`.
+    code_in: CodeIn,
+}
+
+/// What code lowering is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CodeIn {
+    /// A `fn`'s code, which a `return` expression leaves.
+    Fn,
+    /// Code no `return` expression can be in.
+    NotFn(NotFnCode),
+}
+
+impl Default for CodeIn {
+    /// A body's code is a `cmd`'s lines, unless lowering says otherwise.
+    fn default() -> Self {
+        CodeIn::NotFn(NotFnCode::CmdLines)
+    }
 }
 
 impl<'t, 'p> Lowerer<'p> {
@@ -345,6 +366,23 @@ impl<'t, 'p> Lowerer<'p> {
         result
     }
 
+    /// Runs `f` lowering code in `code_in`.
+    fn with_code_in<R>(&mut self, code_in: CodeIn, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.body().code_in, code_in);
+        let result = f(self);
+        let inner = std::mem::replace(&mut self.body().code_in, outer);
+        assert_eq!(
+            inner, code_in,
+            "`code_in` is restored by the helper that set it"
+        );
+        result
+    }
+
+    /// What code lowering is in.
+    fn code_in(&self) -> CodeIn {
+        self.open.last().expect("lowering is inside a body").code_in
+    }
+
     /// The range of the innermost loop around the body being lowered, in a body around it.
     /// Only a `default` block can be in a loop: a definition can't.
     fn loop_around_body(&self) -> Option<Range<u32>> {
@@ -381,6 +419,11 @@ impl<'t, 'p> Lowerer<'p> {
     ) -> CommandId {
         let body = self.body();
         alloc(&mut body.commands, &mut body.map.commands, command, from)
+    }
+
+    fn alloc_stmt<'a>(&mut self, stmt: Stmt, from: impl Into<SyntaxElement<'a>>) -> StmtId {
+        let body = self.body();
+        alloc(&mut body.stmts, &mut body.map.stmts, stmt, from)
     }
 
     fn alloc_expr<'a>(&mut self, expr: Expr, from: impl Into<SyntaxElement<'a>>) -> ExprId {
@@ -556,19 +599,10 @@ impl DefSlot {
 impl OpenBody {
     fn finish(self, kind: BodyKind) -> (Body, BodySourceMap) {
         assert!(self.loops.is_empty(), "every loop is left");
-        if let BodyKind::Def {
-            code: Code::Extern(_),
-            ..
-        } = kind
-        {
-            assert!(
-                self.commands.is_empty(),
-                "an `extern`'s body has no commands"
-            );
-        }
         let body = Body {
             kind,
             commands: self.commands,
+            stmts: self.stmts,
             exprs: self.exprs,
             invocations: self.invocations,
             args: self.args,

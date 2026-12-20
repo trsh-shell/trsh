@@ -259,7 +259,7 @@ fn fn_params_and_defaults() {
     check(
         indoc! {"
             fn f(a, b = 1, c = [1, 2],)
-                return a
+                a
         "},
         &expect![[r#"
             SourceFile
@@ -314,12 +314,10 @@ fn fn_params_and_defaults() {
                       Comma ","
                       RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         NameRef
                           Ident "a"
                         Newline "\n"
@@ -334,7 +332,7 @@ fn fn_no_params() {
     check(
         indoc! {"
             fn f()
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -358,12 +356,10 @@ fn fn_no_params() {
                       LParen "("
                       RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         Literal
                           Int "1"
                         Newline "\n"
@@ -544,19 +540,19 @@ fn a_run_of_top_level_commands_is_one_error() {
     expect![[r#"
         [
             "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
-            "error 19..23: `else` must follow an `if` or `elif` block",
-            "lex error 40..41: this `)` doesn't close any open bracket",
+            "error 27..31: `else` must follow an `if` or `elif` block",
+            "lex error 48..49: this `)` doesn't close any open bracket",
         ]
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
         echo a
         echo b
-        f(x)
+        let y = f(x)
         else
             echo
         echo c
         ) junk
         fn f()
-            return 1
+            1
     "}));
 }
 
@@ -568,7 +564,7 @@ fn a_definition_in_a_block_other_than_a_cmd() {
         indoc! {"
             if x
                 fn f()
-                    return 1
+                    1
         "},
         &expect![[r#"
             SourceFile
@@ -602,12 +598,10 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                             LParen "("
                             RParen ")"
                           Newline "\n"
-                          Block
-                            Indent ""
+                          BlockExpr
+                            ExprIndent ""
                             Whitespace "            "
-                            ReturnCommand
-                              ReturnKw "return"
-                              Whitespace " "
+                            ExprLine
                               Literal
                                 Int "1"
                               Newline "\n"
@@ -622,9 +616,9 @@ fn a_definition_in_a_block_other_than_a_cmd() {
             "error 50..53: a definition must be at the top level or directly in a `cmd`, not in another block",
             "error 90..93: a definition must be at the top level or directly in a `cmd`, not in another block",
             "error 137..139: a definition must be at the top level or directly in a `cmd`, not in another block",
-            "error 185..188: a definition must be at the top level or directly in a `cmd`, not in another block",
-            "error 227..229: a definition must be at the top level or directly in a `cmd`, not in another block",
-            "error 292..294: a definition must be at the top level or directly in a `cmd`, not in another block",
+            "error 178..181: a definition must be at the top level or directly in a `cmd`, not in another block",
+            "error 220..222: a definition must be at the top level or directly in a `cmd`, not in another block",
+            "error 271..273: a definition must be at the top level or directly in a `cmd`, not in another block",
         ]
     "#]].assert_debug_eq(&diagnostics(indoc! {"
         if x
@@ -637,20 +631,20 @@ fn a_definition_in_a_block_other_than_a_cmd() {
                 echo
         for i in xs
             fn c()
-                return 1
+                1
         while x
             cmd d
                 echo
         fn e()
             fn g()
-                return 1
-            return 1
+                1
+            1
         default
             fn h()
-                return 1
+                1
         cmd sub
             fn ok()
-                return 1
+                1
             cmd ok
                 echo
     "}));
@@ -662,13 +656,13 @@ fn a_definition_in_a_block_under_an_error_is_not_reported_again() {
     expect![[r#"
         [
             "error 13..17: `else` must follow an `if` or `elif` block",
-            "error 63..71: unexpected indent: only a block header like `if` or `for` opens a block",
+            "error 56..64: unexpected indent: only a block header like `if` or `for` opens a block",
         ]
     "#]]
     .assert_debug_eq(&diagnostics(indoc! {"
         else
             fn f()
-                return 1
+                1
         echo
             cmd c
                 echo
@@ -783,7 +777,7 @@ fn a_definition_in_a_block_under_a_misplaced_line_is_not_reported() {
     "#]].assert_debug_eq(&file_diagnostics(indoc! {"
         echo a
             fn f()
-                return 1
+                1
         cmd main
             echo
     "}));
@@ -802,7 +796,7 @@ fn a_definition_in_a_stray_block_under_a_line_error_is_not_reported() {
         fn f()
             let x = )
                 fn g()
-                    return 1
+                    1
     "}));
 }
 

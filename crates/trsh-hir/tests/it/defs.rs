@@ -16,7 +16,7 @@ fn top_level_definitions_are_called_above_them() {
             cmd greet
                 echo hi
             fn twice(n)
-                return n * 2
+                n * 2
         "},
         &expect![[r"
             cmd main@d0
@@ -25,7 +25,7 @@ fn top_level_definitions_are_called_above_them() {
             cmd greet@d1
                 echo@prelude hi
             fn twice@d2(n#1)
-                return (n#1 * 2)
+                { (n#1 * 2) }
         "]],
     );
 }
@@ -36,16 +36,16 @@ fn a_definition_sees_the_variables_above_it() {
         indoc! {"
             let before = 1
             fn f()
-                return before + after
+                before + after
             let after = 2
         "},
         &expect![[r"
             cmd main@d0
                 let before#0 = 1
                 fn f@d1()  [captures before#0]
-                    return (before#0 + <error>)
+                    { (before#0 + <error>) }
                 let after#1 = 2
-            main.trsh: lower error 63..68: `after` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 56..61: `after` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -57,26 +57,26 @@ fn definitions_are_scoped_to_their_cmd() {
         indoc! {"
             cmd c
                 fn f()
-                    return 1
+                    1
                 cmd d
                     echo
-                f()
+                let x = f()
                 d
-            f()
+            let y = f()
             d
         "},
         &expect![[r"
             cmd main@d0
                 cmd c@d1
                     fn f@d2()
-                        return 1
+                        { 1 }
                     cmd d@d3
                         echo@prelude
-                    f@d2()
+                    let x#0 = f@d2()
                     d@d3
-                <error>()
+                let y#1 = <error>()
                 d@path
-            main.trsh: lower error 112..113: `f` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 121..122: `f` is not defined here: a name must be declared before it is used
         "]],
     );
 }
@@ -88,7 +88,7 @@ fn cmd_and_fn_namespaces_are_separate() {
             cmd x
                 echo cmd
             fn x()
-                return 1
+                1
             x
             let y = x()
         "},
@@ -97,7 +97,7 @@ fn cmd_and_fn_namespaces_are_separate() {
                 cmd x@d1
                     echo@prelude cmd
                 fn x@d2()
-                    return 1
+                    { 1 }
                 x@d1
                 let y#0 = x@d2()
         "]],
@@ -109,7 +109,7 @@ fn a_definition_shadows_the_prelude() {
     check(
         indoc! {"
             fn len(x)
-                return 0
+                0
             cmd echo
                 printf hi
             let n = len([])
@@ -118,7 +118,7 @@ fn a_definition_shadows_the_prelude() {
         &expect![[r"
             cmd main@d0
                 fn len@d1(x#0)
-                    return 0
+                    { 0 }
                 cmd echo@d2
                     printf@path hi
                 let n#1 = len@d1([])
@@ -167,13 +167,13 @@ fn fn_param_defaults() {
         indoc! {"
             let k = 1
             fn f(a, b = a + k, c = b)
-                return c
+                c
         "},
         &expect![[r"
             cmd main@d0
                 let k#0 = 1
                 fn f@d1(a#1, b#2 = (a#1 + k#0), c#3 = b#2)  [captures k#0]
-                    return c#3
+                    { c#3 }
         "]],
     );
 }
@@ -185,13 +185,13 @@ fn a_param_default_reads_the_outer_variable() {
         indoc! {"
             let a = 1
             fn f(a = a)
-                return a
+                a
         "},
         &expect![[r"
             cmd main@d0
                 let a#0 = 1
                 fn f@d1(a#1 = a#0)  [captures a#0]
-                    return a#1
+                    { a#1 }
         "]],
     );
 }
@@ -241,22 +241,22 @@ fn missing_names_and_params() {
             cmd
                 echo
             fn
-                return
+                1
             fn f(= 1, a, b = )
-                return
+                1
         "},
         &expect![[r"
             cmd main@d0
                 cmd <error>@d1
                     echo@prelude
                 fn <error>@d2(<error>)
-                    return
+                    { 1 }
                 fn f@d3(<error> = 1, a#0, b#1 = <error>)
-                    return
+                    { 1 }
             main.trsh: error 16..16: expected a name, found the end of the line
             main.trsh: error 36..36: expected a name, found the end of the line
-            main.trsh: error 61..61: expected a name, found `=`
-            main.trsh: error 72..72: expected an expression, found `)`
+            main.trsh: error 56..56: expected a name, found `=`
+            main.trsh: error 67..67: expected an expression, found `)`
         "]],
     );
 }
@@ -273,7 +273,7 @@ fn subcommands_and_captures() {
                     echo $verbose
                 cmd b
                     fn inner()
-                        return n + len(log)
+                        n + len(log)
                     echo (inner())
                 default
                     echo $n
@@ -288,7 +288,7 @@ fn subcommands_and_captures() {
                         echo@prelude ${verbose#1}
                     cmd b@d3
                         fn inner@d4()  [captures log#0, n#2]
-                            return (n#2 + len@prelude(log#0))
+                            { (n#2 + len@prelude(log#0)) }
                         echo@prelude (inner@d4())
                     default
                         echo@prelude ${n#2}
@@ -356,7 +356,7 @@ fn main_and_its_subcommands() {
             cmd deploy to
                 echo $to
             fn main()
-                return 1
+                1
         "},
         &expect![[r"
             cmd main@d0 stage#0
@@ -366,7 +366,7 @@ fn main_and_its_subcommands() {
             cmd deploy@d1 to#1
                 echo@prelude ${to#1}
             fn main@d2()
-                return 1
+                { 1 }
         "]],
     );
 }
@@ -415,17 +415,17 @@ fn main_must_be_a_cmd() {
     check_file(
         indoc! {"
             fn main()
-                return 1
+                1
             fn main()
-                return 2
+                2
         "},
         &expect![[r"
             fn main@d0()
-                return 1
+                { 1 }
             fn main@d1() <duplicate>
-                return 2
+                { 2 }
             main.trsh: lower error 3..7: `main` must be a `cmd`, not a `fn`: `cmd main` runs the script, and its signature parses the script's arguments
-            main.trsh: lower error 26..30: this file already defines a `fn` named `main`: names must be unique at the top level
+            main.trsh: lower error 19..23: this file already defines a `fn` named `main`: names must be unique at the top level
             main.trsh:   related 3..7
         "]],
     );
@@ -470,13 +470,13 @@ fn no_main_is_reported_when_a_cmd_name_is_an_error() {
             cmd $main
                 echo
             fn main()
-                return 1
+                1
         "},
         &expect![[r"
             cmd <error>@d0
                 echo@prelude
             fn main@d1()
-                return 1
+                { 1 }
             main.trsh: lex error 4..9: unexpected `$` in a signature: each word must be a name, `...name` or a flag
         "]],
     );

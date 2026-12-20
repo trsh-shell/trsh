@@ -63,12 +63,11 @@ fn set_field_and_index() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "cfg"
-                        Dot "."
-                        Ident "port"
+                    FieldExpr
+                      NameRef
+                        Ident "cfg"
+                      Dot "."
+                      Ident "port"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -79,14 +78,13 @@ fn set_field_and_index() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      IndexPlace
-                        NameRef
-                          Ident "xs"
-                        LBracket "["
-                        Literal
-                          Int "0"
-                        RBracket "]"
+                    IndexExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -134,7 +132,7 @@ fn unset_is_a_command() {
 }
 
 #[test]
-fn expr_command_call() {
+fn a_call_line_in_a_cmd_is_an_error() {
     check(
         "print(x, sep = \", \")\n",
         &expect![[r#"
@@ -150,7 +148,7 @@ fn expr_command_call() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  Error -> parse error 0
                     CallExpr
                       NameRef
                         Ident "print"
@@ -173,28 +171,33 @@ fn expr_command_call() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
+            error 13..33: a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`
         "#]],
     );
 }
 
 #[test]
-fn expr_command_chained() {
-    check(
-        "f(x).y[0]\n",
+fn expr_line_chained() {
+    check_file(
+        "fn g(x)\n    f(x).y[0]\n",
         &expect![[r#"
             SourceFile
-              CmdDef
-                CmdKw "cmd"
+              FnDef
+                FnKw "fn"
                 Whitespace " "
-                CmdName
-                  SigName "main"
-                  WordEnd ""
-                Signature
+                Name
+                  Ident "g"
+                ParamList
+                  LParen "("
+                  Param
+                    Name
+                      Ident "x"
+                  RParen ")"
                 Newline "\n"
-                Block
-                  Indent ""
+                BlockExpr
+                  ExprIndent ""
                   Whitespace "    "
-                  ExprCommand
+                  ExprLine
                     IndexExpr
                       FieldExpr
                         CallExpr
@@ -430,9 +433,8 @@ fn while_command() {
                       SetCommand
                         SetKw "set"
                         Whitespace " "
-                        Place
-                          NameRef
-                            Ident "n"
+                        NameRef
+                          Ident "n"
                         Whitespace " "
                         Eq "="
                         Whitespace " "
@@ -455,9 +457,9 @@ fn while_command() {
 fn return_with_and_without_value() {
     check(
         indoc! {"
-            fn f()
+            cmd f
                 return
-            fn g()
+            cmd g
                 return 1
         "},
         &expect![[r#"
@@ -473,14 +475,13 @@ fn return_with_and_without_value() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  FnDef
-                    FnKw "fn"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    Name
-                      Ident "f"
-                    ParamList
-                      LParen "("
-                      RParen ")"
+                    CmdName
+                      SigName "f"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
                     Block
                       Indent ""
@@ -490,14 +491,13 @@ fn return_with_and_without_value() {
                         Newline "\n"
                       Dedent ""
                   Whitespace "    "
-                  FnDef
-                    FnKw "fn"
+                  CmdDef
+                    CmdKw "cmd"
                     Whitespace " "
-                    Name
-                      Ident "g"
-                    ParamList
-                      LParen "("
-                      RParen ")"
+                    CmdName
+                      SigName "g"
+                      WordEnd ""
+                    Signature
                     Newline "\n"
                     Block
                       Indent ""
@@ -643,9 +643,8 @@ echo after
                               SetCommand
                                 SetKw "set"
                                 Whitespace " "
-                                Place
-                                  NameRef
-                                    Ident "x"
+                                NameRef
+                                  Ident "x"
                                 Whitespace " "
                                 Eq "="
                                 Whitespace " "
@@ -1174,26 +1173,25 @@ fn places() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        IndexPlace
-                          FieldPlace
-                            NameRef
-                              Ident "a"
-                            Dot "."
-                            Ident "b"
-                          LBracket "["
-                          BinaryExpr
-                            NameRef
-                              Ident "c"
-                            Whitespace " "
-                            Plus "+"
-                            Whitespace " "
-                            Literal
-                              Int "1"
-                          RBracket "]"
-                        Dot "."
-                        Ident "d"
+                    FieldExpr
+                      IndexExpr
+                        FieldExpr
+                          NameRef
+                            Ident "a"
+                          Dot "."
+                          Ident "b"
+                        LBracket "["
+                        BinaryExpr
+                          NameRef
+                            Ident "c"
+                          Whitespace " "
+                          Plus "+"
+                          Whitespace " "
+                          Literal
+                            Int "1"
+                        RBracket "]"
+                      Dot "."
+                      Ident "d"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -1204,14 +1202,13 @@ fn places() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      IndexPlace
-                        NameRef
-                          Ident "xs"
-                        LBracket "["
-                        Literal
-                          Int "0"
-                        RBracket "]"
+                    IndexExpr
+                      NameRef
+                        Ident "xs"
+                      LBracket "["
+                      Literal
+                        Int "0"
+                      RBracket "]"
                     Whitespace " "
                     Eq "="
                     Whitespace " "

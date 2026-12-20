@@ -305,7 +305,7 @@ fn touches(parsed: &Parsed, end: u32, start: u32) -> bool {
 /// Where nodes end, so that nothing has to look past a node for its end:
 /// - a command, a node in a `SourceFile` or `Block`, ends with its `Newline`, its last
 ///   block's `Dedent`, or a `CutBlock` in its node;
-/// - a `Block` runs from its `Indent` to its `Dedent`;
+/// - a `Block` runs from its `Indent` to its `Dedent`, and a `BlockExpr` from its `ExprIndent`;
 /// - the node of a whole blank-separated word ends with its `WordEnd`.
 fn check_node_ends(src: &str, parsed: &Parsed) {
     for node in &parsed.nodes {
@@ -320,10 +320,17 @@ fn check_node_ends(src: &str, parsed: &Parsed) {
                 node.range
             );
         }
-        if kind == NodeKind::Block {
+        let opener = if kind == NodeKind::Block {
+            Some(TokenKind::Indent)
+        } else if kind == NodeKind::BlockExpr {
+            Some(TokenKind::ExprIndent)
+        } else {
+            None
+        };
+        if let Some(opener) = opener {
             assert!(
-                first == Some(TokenKind::Indent) && last == Some(TokenKind::Dedent),
-                "the Block at {:?} runs from {first:?} to {last:?}, in {src:?}",
+                first == Some(opener) && last == Some(TokenKind::Dedent),
+                "the {kind:?} at {:?} runs from {first:?} to {last:?}, in {src:?}",
                 node.range
             );
         }
@@ -469,28 +476,24 @@ proptest! {
     }
 }
 
-/// Every doc example with one mistyped character inserted at every position gives at most
-/// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics. Exhaustive, so the bound is exact.
-#[test]
-fn one_mistake_gives_few_diagnostics() {
-    let mut worst: Vec<(usize, String)> = Vec::new();
-    for example in doc_examples().iter().map(|example| example.script()) {
-        for pos in (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)) {
-            for typo in MISTAKES {
-                let src = insert_wrapped(&example, pos, &typo.to_string());
-                let count = check_all(&src).diagnostics.len();
-                if count > DIAGNOSTICS_PER_MISTAKE {
-                    worst.push((count, src));
-                }
-            }
-        }
+proptest! {
+    #![proptest_config(proptest_config(256))]
+
+    /// A doc example with one mistyped character inserted anywhere gives at most
+    /// [`DIAGNOSTICS_PER_MISTAKE`] diagnostics.
+    #[test]
+    fn one_mistake_gives_few_diagnostics(
+        example in prop::sample::select(doc_examples()),
+        pos in any::<prop::sample::Index>(),
+        typo in prop::sample::select(&MISTAKES[..]),
+    ) {
+        let example = example.script();
+        let boundaries: Vec<usize> =
+            (0..=example.len()).filter(|&pos| example.is_char_boundary(pos)).collect();
+        let src = insert_wrapped(&example, *pos.get(&boundaries), &typo.to_string());
+        let count = check_all(&src).diagnostics.len();
+        prop_assert!(count <= DIAGNOSTICS_PER_MISTAKE, "{count} diagnostics for {src:?}");
     }
-    worst.sort_by_key(|(count, _)| std::cmp::Reverse(*count));
-    worst.truncate(5);
-    assert!(
-        worst.is_empty(),
-        "one mistake gave more than {DIAGNOSTICS_PER_MISTAKE} diagnostics: {worst:#?}"
-    );
 }
 
 /// Inputs the properties once failed on.

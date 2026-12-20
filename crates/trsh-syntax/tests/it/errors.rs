@@ -629,20 +629,18 @@ fn field_name_is_a_paren() {
                     Whitespace " "
                     Eq "="
                     Whitespace " "
-                    CallExpr
-                      FieldExpr
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Missing -> parse error 0
-                      ArgList
-                        LParen "("
-                        NameRef
-                          Ident "b"
-                        RParen ")"
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Error -> parse error 0
+                      LParen "("
+                      Ident "b"
+                      RParen ")"
                     Newline ""
                   Dedent ""
-            error 23..23: expected a field name, found `(`
+            error 23..26: expected a field name, found `(`
         "#]],
     );
 }
@@ -1965,9 +1963,8 @@ fn set_missing_eq() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      NameRef
-                        Ident "x"
+                    NameRef
+                      Ident "x"
                     Whitespace " "
                     Literal
                       Int "1"
@@ -1976,12 +1973,11 @@ fn set_missing_eq() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "x"
-                        Dot "."
-                        Ident "y"
+                    FieldExpr
+                      NameRef
+                        Ident "x"
+                      Dot "."
+                      Ident "y"
                     Whitespace " "
                     Literal
                       Int "2"
@@ -2013,14 +2009,13 @@ fn set_field_name_is_a_number() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Error -> parse error 0
-                          Int "1"
-                        Missing -> parse error 0
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -2053,14 +2048,13 @@ fn set_field_name_is_a_number_and_missing_eq() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Error -> parse error 0
-                          Int "1"
-                        Missing -> parse error 0
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
                     Whitespace " "
                     Literal
                       Int "2"
@@ -2088,14 +2082,13 @@ fn set_field_name_is_a_number_and_missing_eq() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Error -> parse error 0
-                          Int "1"
-                        Missing -> parse error 0
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
                     Missing -> parse error 1
                     Newline ""
                   Dedent ""
@@ -2184,14 +2177,13 @@ fn set_field_name_is_a_number_then_a_block() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Error -> parse error 0
-                          Int "1"
-                        Missing -> parse error 0
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Error -> parse error 0
+                        Int "1"
+                      Missing -> parse error 0
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -2437,12 +2429,11 @@ fn junk_at_a_marked_spot_joins_its_error() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Missing -> parse error 0
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
                     Whitespace " "
                     Error -> parse error 0
                       EqEq "=="
@@ -2523,12 +2514,11 @@ fn field_name_is_a_number_then_separate_mistakes() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Ident "b"
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Ident "b"
                     Whitespace " "
                     Literal
                       Int "2"
@@ -2567,13 +2557,14 @@ fn invalid_assign_target() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Error -> parse error 0
+                    CallExpr
                       NameRef
                         Ident "f"
-                      LParen "("
-                      Ident "x"
-                      RParen ")"
-                    Missing -> parse error 0
+                      ArgList
+                        LParen "("
+                        NameRef
+                          Ident "x"
+                        RParen ")"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -2584,33 +2575,30 @@ fn invalid_assign_target() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
+                    BinaryExpr
                       NameRef
                         Ident "a"
-                    Whitespace " "
-                    Error -> parse error 1
+                      Whitespace " "
                       Plus "+"
                       Whitespace " "
-                      Ident "b"
-                      Whitespace " "
-                      Eq "="
-                      Whitespace " "
+                      NameRef
+                        Ident "b"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
                       Int "2"
-                    Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Error -> parse error 2
+                    Literal
                       Int "3"
-                    Missing -> parse error 2
-                    Missing -> parse error 2
+                    Missing -> parse error 0
                     Newline "\n"
                   Dedent ""
-            error 17..21: the target must be a name, a field or an index
-            error 35..43: expected `=`, found `+`
-            error 52..53: the target must be a name, a field or an index
+            error 53..53: expected `=`, found the end of the line
         "#]],
     );
 }
@@ -4356,7 +4344,7 @@ fn rest_param_missing_name() {
 #[test]
 fn positional_after_named() {
     check(
-        "f(a = 1, b, c = 2)\n",
+        "let x = f(a = 1, b, c = 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4370,7 +4358,14 @@ fn positional_after_named() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4402,7 +4397,7 @@ fn positional_after_named() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 22..23: positional arguments must come before named arguments
+            error 30..31: positional arguments must come before named arguments
         "#]],
     );
 }
@@ -4410,7 +4405,7 @@ fn positional_after_named() {
 #[test]
 fn call_with_two_args_without_a_comma() {
     check(
-        "f(1 2)\n",
+        "let x = f(1 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4424,7 +4419,14 @@ fn call_with_two_args_without_a_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4438,7 +4440,7 @@ fn call_with_two_args_without_a_comma() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 17..18: expected `,`, found a number
+            error 25..26: expected `,`, found a number
         "#]],
     );
 }
@@ -4446,7 +4448,7 @@ fn call_with_two_args_without_a_comma() {
 #[test]
 fn call_with_a_named_arg_and_no_comma() {
     check(
-        "f(b = 1 2)\n",
+        "let x = f(b = 1 2)\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4460,7 +4462,14 @@ fn call_with_a_named_arg_and_no_comma() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4480,7 +4489,7 @@ fn call_with_a_named_arg_and_no_comma() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 21..22: expected `,`, found a number
+            error 29..30: expected `,`, found a number
         "#]],
     );
 }
@@ -4488,7 +4497,7 @@ fn call_with_a_named_arg_and_no_comma() {
 #[test]
 fn call_never_closed() {
     check(
-        "f(\n",
+        "let x = f(\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -4502,7 +4511,14 @@ fn call_never_closed() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -4511,7 +4527,7 @@ fn call_never_closed() {
                         Cut "" -> lex error 0
                     Newline "\n"
                   Dedent ""
-            lex error 14..15: this `(` must be closed with `)`
+            lex error 22..23: this `(` must be closed with `)`
         "#]],
     );
 }
@@ -4928,7 +4944,7 @@ fn fn_missing_params() {
     check(
         indoc! {"
             fn f
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -4950,12 +4966,10 @@ fn fn_missing_params() {
                       Ident "f"
                     Missing -> parse error 0
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         Literal
                           Int "1"
                         Newline "\n"
@@ -4971,7 +4985,7 @@ fn fn_unclosed_params() {
     check(
         indoc! {"
             fn f(a, b
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -5004,15 +5018,13 @@ fn fn_unclosed_params() {
                       TriviaNewline "\n"
                       Whitespace "        "
                       Error -> parse error 0
-                        Ident "return"
-                        Whitespace " "
                         Int "1"
                       Cut "" -> lex error 0
                     Newline "\n"
                     Missing -> lex error 0
                   Dedent ""
             lex error 17..18: this `(` must be closed with `)`
-            error 31..39: expected `,`, found a name
+            error 31..32: expected `,`, found a number
         "#]],
     );
 }
@@ -5022,7 +5034,7 @@ fn fn_bad_param() {
     check(
         indoc! {"
             fn f(1)
-                return 1
+                1
         "},
         &expect![[r#"
             SourceFile
@@ -5050,12 +5062,10 @@ fn fn_bad_param() {
                         Missing -> parse error 0
                       RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         Literal
                           Int "1"
                         Newline "\n"
@@ -5403,7 +5413,7 @@ fn unclosed_interpolation() {
 fn text_after_a_cut_string_is_not_string_text() {
     check(
         indoc! {r#"
-            f("a
+            let x = f("a
               $x)
         "#},
         &expect![[r#"
@@ -5419,7 +5429,14 @@ fn text_after_a_cut_string_is_not_string_text() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -5436,8 +5453,8 @@ fn text_after_a_cut_string_is_not_string_text() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            lex error 15..16: this string must be closed with a matching quote on the same line
-            error 24..26: expected `,`, found a `$` variable
+            lex error 23..24: this string must be closed with a matching quote on the same line
+            error 32..34: expected `,`, found a `$` variable
         "#]],
     );
 }
@@ -5986,7 +6003,7 @@ echo ok
             error 25..25: expected an expression, found the end of the line
             error 26..26: expected an indented block, found `for`
             error 35..35: expected `in`, found the end of the line
-            error 47..47: expected a name, found `=`
+            error 47..47: expected an expression, found `=`
             error 49..49: expected an expression, found the end of the line
             error 58..63: `match` is not supported yet
             error 71..71: expected a name, found a flag
@@ -7022,18 +7039,18 @@ fn errors_come_in_source_order() {
         [
             "error 13..17: `elif` must follow an `if` or `elif` block",
             "error 20..21: expected the end of the line, found a name",
-            "error 22..22: expected an indented block, found a name",
-            "error 35..36: positional arguments must come before named arguments",
-            "error 37..38: expected `,`, found a name",
-            "error 52..60: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
-            "error 57..58: expected `}`, found a name",
-            "error 65..72: a command must start with its name: put redirects after it, as in `echo hi > out`",
-            "error 70..71: expected `)`, found a name",
+            "error 22..22: expected an indented block, found `let`",
+            "error 43..44: positional arguments must come before named arguments",
+            "error 45..46: expected `,`, found a name",
+            "error 60..68: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word",
+            "error 65..66: expected `}`, found a name",
+            "error 73..80: a command must start with its name: put redirects after it, as in `echo hi > out`",
+            "error 78..79: expected `)`, found a name",
         ]
     "#]].assert_debug_eq(&diagnostics(
         indoc! {r#"
             elif a b
-            f(x = 1, y z)
+            let v = f(x = 1, y z)
             echo (a)"${b c}"
             > (a b) echo
         "#},
@@ -7277,14 +7294,16 @@ fn place_must_start_with_a_name() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Error -> parse error 0
+                    IndexExpr
+                      ListExpr
+                        LBracket "["
+                        Literal
+                          Int "1"
+                        RBracket "]"
                       LBracket "["
-                      Int "1"
+                      Literal
+                        Int "0"
                       RBracket "]"
-                      LBracket "["
-                      Int "0"
-                      RBracket "]"
-                    Missing -> parse error 0
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -7295,47 +7314,48 @@ fn place_must_start_with_a_name() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Error -> parse error 1
-                      NameRef
-                        Ident "f"
-                      LParen "("
-                      Ident "x"
-                      RParen ")"
+                    FieldExpr
+                      CallExpr
+                        NameRef
+                          Ident "f"
+                        ArgList
+                          LParen "("
+                          NameRef
+                            Ident "x"
+                          RParen ")"
                       Dot "."
                       Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetCommand
+                    SetKw "set"
+                    Missing -> parse error 0
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
+                    Literal
+                      Int "1"
+                    Newline "\n"
+                  Whitespace "    "
+                  SetCommand
+                    SetKw "set"
                     Missing -> parse error 1
-                    Whitespace " "
-                    Eq "="
-                    Whitespace " "
-                    Literal
-                      Int "1"
-                    Newline "\n"
-                  Whitespace "    "
-                  SetCommand
-                    SetKw "set"
-                    Missing -> parse error 2
-                    Whitespace " "
-                    Eq "="
-                    Whitespace " "
-                    Literal
-                      Int "1"
-                    Newline "\n"
-                  Whitespace "    "
-                  SetCommand
-                    SetKw "set"
-                    Missing -> parse error 3
-                    Missing -> parse error 3
+                    Missing -> parse error 1
                     Newline "\n"
                   Whitespace "    "
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      FieldPlace
-                        VarRef -> parse error 4
-                          Var "$x"
-                        Dot "."
-                        Ident "y"
+                    FieldExpr
+                      VarRef -> parse error 2
+                        Var "$x"
+                      Dot "."
+                      Ident "y"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -7343,10 +7363,8 @@ fn place_must_start_with_a_name() {
                       Int "1"
                     Newline "\n"
                   Dedent ""
-            error 17..23: the target must be a name, a field or an index
-            error 36..42: the target must be a name, a field or an index
-            error 54..54: expected a name, found `=`
-            error 66..66: expected a name, found the end of the line
+            error 54..54: expected an expression, found `=`
+            error 66..66: expected an expression, found the end of the line
             error 75..77: use a bare name here: write `name`, not `$name`
         "#]],
     );
@@ -7457,10 +7475,10 @@ fn redirect_before_head() {
 fn bad_list_elements() {
     check(
         indoc! {"
-            f(a b)
+            let x = f(a b)
             let m = {a: 1 b: 2}
             let l = [1 2, 3]
-            f(a b(c, d), e)
+            let y = f(a b(c, d), e)
         "},
         &expect![[r#"
             SourceFile
@@ -7475,7 +7493,14 @@ fn bad_list_elements() {
                 Block
                   Indent ""
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "x"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -7537,7 +7562,14 @@ fn bad_list_elements() {
                       RBracket "]"
                     Newline "\n"
                   Whitespace "    "
-                  ExprCommand
+                  LetCommand
+                    LetKw "let"
+                    Whitespace " "
+                    Name
+                      Ident "y"
+                    Whitespace " "
+                    Eq "="
+                    Whitespace " "
                     CallExpr
                       NameRef
                         Ident "f"
@@ -7561,10 +7593,10 @@ fn bad_list_elements() {
                         RParen ")"
                     Newline "\n"
                   Dedent ""
-            error 17..18: expected `,`, found a name
-            error 38..42: expected `,`, found a name
-            error 59..60: expected `,`, found a number
-            error 73..80: expected `,`, found a name
+            error 25..26: expected `,`, found a name
+            error 46..50: expected `,`, found a name
+            error 67..68: expected `,`, found a number
+            error 89..96: expected `,`, found a name
         "#]],
     );
 }
@@ -7707,7 +7739,7 @@ fn bad_param_keeps_its_close_paren() {
     check(
         indoc! {"
             fn f(1, b)
-                return b
+                b
         "},
         &expect![[r#"
             SourceFile
@@ -7740,12 +7772,10 @@ fn bad_param_keeps_its_close_paren() {
                           Ident "b"
                       RParen ")"
                     Newline "\n"
-                    Block
-                      Indent ""
+                    BlockExpr
+                      ExprIndent ""
                       Whitespace "        "
-                      ReturnCommand
-                        ReturnKw "return"
-                        Whitespace " "
+                      ExprLine
                         NameRef
                           Ident "b"
                         Newline "\n"
@@ -7917,9 +7947,8 @@ fn var_where_a_name_belongs() {
                   SetCommand
                     SetKw "set"
                     Whitespace " "
-                    Place
-                      VarRef -> parse error 3
-                        Var "$w"
+                    VarRef -> parse error 3
+                      Var "$w"
                     Whitespace " "
                     Eq "="
                     Whitespace " "
@@ -8016,7 +8045,7 @@ fn malformed_signature_words() {
 }
 
 #[test]
-fn reserved_keywords_are_command_keywords() {
+fn reserved_keywords_are_line_keywords() {
     use trsh_lexer::TokenKind;
     use trsh_parser::Reserved;
     let reserved = [
@@ -8037,24 +8066,24 @@ fn reserved_keywords_are_command_keywords() {
 fn positional_after_named_only_where_an_operand_starts() {
     expect![[r#"
         [
-            "error 21..21: expected an expression, found `,`",
-            "error 24..25: positional arguments must come before named arguments",
+            "error 29..29: expected an expression, found `,`",
+            "error 32..33: positional arguments must come before named arguments",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, , b)\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, , b)\n"));
     expect![[r#"
         [
-            "lex error 22..23: this `]` doesn't close any open bracket",
+            "lex error 30..31: this `]` doesn't close any open bracket",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, ])\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, ])\n"));
     expect![[r#"
         [
-            "error 22..24: positional arguments must come before named arguments",
-            "error 26..31: positional arguments must come before named arguments",
+            "error 30..32: positional arguments must come before named arguments",
+            "error 34..39: positional arguments must come before named arguments",
         ]
     "#]]
-    .assert_debug_eq(&diagnostics("f(a = 1, -b, not c)\n"));
+    .assert_debug_eq(&diagnostics("let x = f(a = 1, -b, not c)\n"));
 }
 
 #[test]
@@ -8096,7 +8125,7 @@ fn one_error_at_a_reserved_field_name() {
     .assert_debug_eq(&diagnostics("let x = a.finally\n"));
     expect![[r#"
         [
-            "error 19..28: expected a field name, found `match`",
+            "error 19..24: expected a field name, found `match`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.match = 1\n"));
@@ -8106,14 +8135,13 @@ fn one_error_at_a_reserved_field_name() {
 fn one_error_for_a_call_in_a_place() {
     expect![[r#"
         [
-            "error 17..22: the target must be a name, a field or an index",
+            "error 19..22: expected a field name, found `(`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.(b) = 1\n"));
     expect![[r#"
         [
             "error 17..19: use a bare name here: write `name`, not `$name`",
-            "error 17..22: the target must be a name, a field or an index",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set $x(1) = 2\n"));

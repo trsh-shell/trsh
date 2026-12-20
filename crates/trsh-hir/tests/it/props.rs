@@ -2,9 +2,10 @@
 
 use std::collections::HashMap;
 
+use indoc::indoc;
 use proptest::prelude::*;
 use trsh_hir::{
-    Arg, BinaryOp, Body, BodySourceMap, CallArg, Command, Expr, ExprId, Lowered, Place,
+    Arg, BinaryOp, Body, BodySourceMap, CallArg, Command, Expr, ExprId, Lowered, Place, Stmt,
 };
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
@@ -35,18 +36,37 @@ fn check_ptr(src: &str, tree: &SyntaxTree, ptr: SyntaxPtr, expected: &[SyntaxKin
     assert_eq!((element.kind(), element.range()), (ptr.kind(), ptr.range()));
 }
 
+fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
+    match stmt {
+        Stmt::Let { .. } => &[NodeKind::LetStmt],
+        Stmt::Assign { .. } => &[NodeKind::AssignStmt],
+        Stmt::If { .. } | Stmt::Expr(_) => &[NodeKind::ExprLine],
+        Stmt::For { .. } => &[NodeKind::ForStmt],
+        Stmt::While { .. } => &[NodeKind::WhileStmt],
+        Stmt::Jump(_) => &[NodeKind::BreakStmt, NodeKind::ContinueStmt],
+    }
+}
+
+/// What a definition is lowered from.
+const DEF_KINDS: &[NodeKind] = &[
+    NodeKind::CmdDef,
+    NodeKind::FnDef,
+    NodeKind::ExternCmd,
+    NodeKind::ExternFn,
+    NodeKind::ExternLet,
+];
+
 fn command_kinds(command: &Command) -> &'static [NodeKind] {
     match command {
         Command::Let { .. } => &[NodeKind::LetCommand],
         Command::Set { .. } => &[NodeKind::SetCommand],
-        Command::Expr(_) => &[NodeKind::ExprCommand],
         Command::Run(_) => &[NodeKind::RunCommand],
         Command::If { .. } => &[NodeKind::IfCommand],
         Command::For { .. } => &[NodeKind::ForCommand],
         Command::While { .. } => &[NodeKind::WhileCommand],
         Command::Return(_) => &[NodeKind::ReturnCommand],
         Command::Jump(_) => &[NodeKind::BreakCommand, NodeKind::ContinueCommand],
-        Command::Def(_) => &[NodeKind::CmdDef, NodeKind::FnDef],
+        Command::Def(_) => DEF_KINDS,
         Command::Default(_) => &[NodeKind::DefaultBlock],
     }
 }
@@ -59,14 +79,22 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         token(TokenKind::Var),
     ];
     match expr {
-        // A missing expression, a name that is undefined, or an int literal outside `i64`.
+        // A missing expression, a name that is undefined, an int literal outside `i64`, a block's
+        // value its last line doesn't give, that line if it is in error, the cut that took it,
+        // or an `if`'s missing `else`.
         Expr::Err(_) => {
             let literal = is_int_outside_i64(tree, ptr).then_some(node(NodeKind::Literal));
-            [node(NodeKind::Missing)]
-                .into_iter()
-                .chain(uses)
-                .chain(literal)
-                .collect()
+            [
+                node(NodeKind::Missing),
+                node(NodeKind::BlockExpr),
+                node(NodeKind::Error),
+                node(NodeKind::IfBlockExpr),
+                token(TokenKind::CutBlock),
+            ]
+            .into_iter()
+            .chain(uses)
+            .chain(literal)
+            .collect()
         }
         Expr::Name(_) => uses.to_vec(),
         Expr::Literal(_) => vec![node(NodeKind::Literal)],
@@ -79,7 +107,12 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::List(_) => vec![node(NodeKind::ListExpr)],
         Expr::ListComp { .. } => vec![node(NodeKind::ListComp)],
         Expr::Map(_) => vec![node(NodeKind::MapExpr)],
-        Expr::If { .. } => vec![node(NodeKind::IfExpr)],
+        Expr::If { .. } => vec![
+            node(NodeKind::IfExpr),
+            node(NodeKind::IfBlockExpr),
+            node(NodeKind::ElifBlock),
+        ],
+        Expr::Block { .. } => vec![node(NodeKind::BlockExpr)],
         Expr::Prefix { .. } => vec![node(NodeKind::PrefixExpr)],
         Expr::Binary { .. } => vec![node(NodeKind::BinaryExpr)],
         Expr::Fallback { .. } => vec![node(NodeKind::FallbackExpr)],
@@ -87,6 +120,7 @@ fn expr_kinds(tree: &SyntaxTree, expr: &Expr, ptr: SyntaxPtr) -> Vec<SyntaxKind>
         Expr::Index { .. } => vec![node(NodeKind::IndexExpr)],
         Expr::Slice { .. } => vec![node(NodeKind::SliceExpr)],
         Expr::Call { .. } => vec![node(NodeKind::CallExpr)],
+        Expr::Return { .. } => vec![node(NodeKind::ReturnExpr)],
     }
 }
 
@@ -114,9 +148,26 @@ fn arg_kind(arg: &Arg) -> NodeKind {
 fn place_kinds(place: &Place) -> &'static [NodeKind] {
     match place {
         Place::Root(_) => &[NodeKind::NameRef, NodeKind::VarRef],
-        Place::Field { .. } => &[NodeKind::FieldPlace],
-        Place::Index { .. } => &[NodeKind::IndexPlace],
-        Place::Slice { .. } => &[NodeKind::SlicePlace],
+        Place::Field { .. } => &[NodeKind::FieldExpr],
+        Place::Index { .. } => &[NodeKind::IndexExpr],
+        Place::Slice { .. } => &[NodeKind::SliceExpr],
+        Place::Invalid { .. } => &[
+            NodeKind::Literal,
+            NodeKind::DqString,
+            NodeKind::SqString,
+            NodeKind::CommandSubst,
+            NodeKind::ParenExpr,
+            NodeKind::ListExpr,
+            NodeKind::ListComp,
+            NodeKind::MapExpr,
+            NodeKind::IfExpr,
+            NodeKind::BlockExpr,
+            NodeKind::IfBlockExpr,
+            NodeKind::PrefixExpr,
+            NodeKind::BinaryExpr,
+            NodeKind::FallbackExpr,
+            NodeKind::CallExpr,
+        ],
     }
 }
 
@@ -127,12 +178,22 @@ fn nodes(kinds: &[NodeKind]) -> Vec<SyntaxKind> {
 /// Each entry of `body` points to an element of a kind it can be lowered from.
 fn check_body(src: &str, tree: &SyntaxTree, body: &Body, map: &BodySourceMap) {
     assert_eq!(body.commands.len(), map.commands.len());
+    assert_eq!(body.stmts.len(), map.stmts.len());
     assert_eq!(body.exprs.len(), map.exprs.len());
     assert_eq!(body.invocations.len(), map.invocations.len());
     assert_eq!(body.args.len(), map.args.len());
     assert_eq!(body.places.len(), map.places.len());
     for (command, &ptr) in body.commands.iter().zip(&map.commands) {
         check_ptr(src, tree, ptr, &nodes(command_kinds(command)), "a command");
+    }
+    for (stmt, &ptr) in body.stmts.iter().zip(&map.stmts) {
+        check_ptr(
+            src,
+            tree,
+            ptr,
+            &nodes(stmt_kinds(stmt)),
+            "a `fn`'s statement",
+        );
     }
     for (expr, &ptr) in body.exprs.iter().zip(&map.exprs) {
         check_ptr(
@@ -222,8 +283,7 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let (script, map) = (&lowered.root().file, &lowered.root().source_map);
     assert_eq!(script.defs.len(), map.defs.len());
     for &ptr in &map.defs {
-        let expected = [node(NodeKind::CmdDef), node(NodeKind::FnDef)];
-        check_ptr(src, tree, ptr, &expected, "a definition");
+        check_ptr(src, tree, ptr, &nodes(DEF_KINDS), "a definition");
     }
     assert_eq!(script.bindings.len(), map.bindings.len());
     for &ptr in &map.bindings {
@@ -376,6 +436,19 @@ fn chains_of_1_000() {
     for (head, unit) in CHAINS {
         check_all(&in_main(&format!("{head}{}", unit.repeat(1_000))));
     }
+}
+
+/// `extern` declarations at the top level and in a `cmd`'s block.
+#[test]
+fn extern_declarations() {
+    check_all(indoc! {r#"
+        extern "builtin" fn e()
+        cmd main
+            extern "builtin" fn f()
+            extern "builtin" cmd g
+            extern "builtin" let h
+            echo
+    "#});
 }
 
 /// Subcommands nested a few levels deep, and far past the lexer's nesting limit.
