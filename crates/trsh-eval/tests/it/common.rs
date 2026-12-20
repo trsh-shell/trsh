@@ -76,16 +76,17 @@ pub fn run_with(fixture: &str, env: ProcessEnv, io: Io<'_>) -> Result<Ran, Strin
 
 /// `error`'s [headline](RuntimeError::headline) error, after the file it is in, with the
 /// text it points at. The span related to it, if it has one, follows on a line of its own;
-/// for a pipeline whose stages failed, then each other failed stage's error, in order.
+/// for a pipeline whose invocations failed, then each other failed invocation's error, in
+/// order.
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
     let headline = error.headline();
     let mut out = print_one(loaded, headline);
-    if let RuntimeErrorKind::StagesFailed { stages } = &error.kind {
-        for stage in stages
+    if let RuntimeErrorKind::InvocationsFailed { invocations } = &error.kind {
+        for invocation in invocations
             .iter()
-            .filter(|stage| !std::ptr::eq(*stage, headline))
+            .filter(|invocation| !std::ptr::eq(*invocation, headline))
         {
-            let also = print_at(loaded, &stage.span, "runtime error", stage);
+            let also = print_at(loaded, &invocation.span, "runtime error", invocation);
             write!(out, "\n  also {also}").unwrap();
         }
     }

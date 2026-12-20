@@ -110,7 +110,7 @@ fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
     let orders: Vec<u32> = ended.iter().map(|ended| ended.order).collect();
     let last = ended.len() - 1;
     let mut failed = Vec::new();
-    for (stage, Ended { result, order }) in ended.into_iter().enumerate() {
+    for (index, Ended { result, order }) in ended.into_iter().enumerate() {
         let error = match result {
             Ok(()) => continue,
             Err(Unwind::Error(error)) => error,
@@ -118,15 +118,15 @@ fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
                 panic!("a `return` expression is in a `fn`'s code, which no invocation is")
             }
         };
-        if stage < last && is_broken_pipe(&error.kind) {
+        if index < last && is_broken_pipe(&error.kind) {
             continue;
         }
-        if stage < last && orders[stage + 1] < order {
+        if index < last && orders[index + 1] < order {
             let exit_code = error.exit_code();
             tracing::debug!(
-                stage,
+                invocation = index,
                 exit_code,
-                "a stage failed after its reader ended: ignored"
+                "an invocation failed after its reader ended: ignored"
             );
             continue;
         }
@@ -135,8 +135,8 @@ fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
     if failed.len() <= 1 {
         return failed.pop().map_or(Ok(()), |error| Err(error.into()));
     }
-    let kind = RuntimeErrorKind::StagesFailed {
-        stages: failed.into(),
+    let kind = RuntimeErrorKind::InvocationsFailed {
+        invocations: failed.into(),
     };
     Err(RuntimeError::new(kind, span).into())
 }
@@ -149,7 +149,7 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         RuntimeErrorKind::ProgramKilled { signal, .. } => *signal == Signal::SIGPIPE as i32,
         RuntimeErrorKind::Write(error) => error.kind() == io::ErrorKind::BrokenPipe,
         RuntimeErrorKind::Stdio(_)
-        | RuntimeErrorKind::StagesFailed { .. }
+        | RuntimeErrorKind::InvocationsFailed { .. }
         | RuntimeErrorKind::ArgKind(_)
         | RuntimeErrorKind::EnvValueKind(_)
         | RuntimeErrorKind::EmptyHead

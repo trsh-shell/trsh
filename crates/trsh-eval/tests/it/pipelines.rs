@@ -397,7 +397,7 @@ fn a_builtin_waiting_on_a_full_pipe_lets_the_rest_of_the_pipeline_run() {
 const WRITER: &str = "sh -c 'trap \"\" PIPE; exec 2>/dev/null; while echo y; do :; done; exit 3'";
 
 #[test]
-fn a_stage_that_fails_after_its_reader_ended_is_cut_off_not_failed() {
+fn an_invocation_that_fails_after_its_reader_ended_is_cut_off_not_failed() {
     check(
         &format!("{WRITER} | head -n 1\n"),
         &expect![[r"
@@ -420,7 +420,7 @@ fn a_stage_that_fails_after_its_reader_ended_is_cut_off_not_failed() {
 }
 
 #[test]
-fn a_stage_that_fails_while_its_reader_still_reads_fails_the_pipeline() {
+fn an_invocation_that_fails_while_its_reader_still_reads_fails_the_pipeline() {
     check(
         "sh -c 'echo a; exit 3' | cat\n",
         &expect![[r"
@@ -440,7 +440,7 @@ fn a_stage_that_fails_while_its_reader_still_reads_fails_the_pipeline() {
 }
 
 #[test]
-fn a_failing_last_stage_fails_the_pipeline_whenever_it_ends() {
+fn a_failing_last_invocation_fails_the_pipeline_whenever_it_ends() {
     check(
         "yes | sh -c 'head -n 1; exit 4'\n",
         &expect![[r"

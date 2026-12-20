@@ -62,8 +62,8 @@ pub enum RuntimeErrorKind {
         open: OpenFor,
         error: io::Error,
     },
-    /// Two or more stages of a pipeline that failed: their errors, in order.
-    StagesFailed { stages: Box<[RuntimeError]> },
+    /// Two or more invocations of a pipeline that failed: their errors, in order.
+    InvocationsFailed { invocations: Box<[RuntimeError]> },
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
     /// Waiting for an external program to exit failed.
@@ -257,7 +257,9 @@ impl RuntimeError {
     /// isn't there and 126 for one that can't be started; else 1.
     pub fn exit_code(&self) -> i32 {
         match &self.kind {
-            RuntimeErrorKind::StagesFailed { stages } => exit_stage(stages).exit_code(),
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                exit_invocation(invocations).exit_code()
+            }
             RuntimeErrorKind::ProgramFailed { status, .. } => *status,
             RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
             RuntimeErrorKind::Spawn { error, .. } => match error {
@@ -312,26 +314,26 @@ impl RuntimeError {
 }
 
 impl RuntimeError {
-    /// The error whose message and span head this one: for failed stages of a pipeline, the
-    /// stage it leads with; else this error itself.
+    /// The error whose message and span head this one: for failed invocations of a pipeline,
+    /// the one it leads with; else this error itself.
     pub fn headline(&self) -> &RuntimeError {
-        let RuntimeErrorKind::StagesFailed { stages } = &self.kind else {
+        let RuntimeErrorKind::InvocationsFailed { invocations } = &self.kind else {
             return self;
         };
-        lead_stage(stages).headline()
+        lead_invocation(invocations).headline()
     }
 }
 
-/// The failed stage, of `stages`, that a pipeline's error leads with: the first, whose
-/// failure may be what made the later ones fail.
-fn lead_stage(stages: &[RuntimeError]) -> &RuntimeError {
-    stages.first().expect("two or more stages failed")
+/// The failed invocation, of `invocations`, that a pipeline's error leads with: the first,
+/// whose failure may be what made the later ones fail.
+fn lead_invocation(invocations: &[RuntimeError]) -> &RuntimeError {
+    invocations.first().expect("two or more invocations failed")
 }
 
-/// The failed stage, of `stages`, whose exit code a pipeline's error has: the last, as
-/// zsh's `pipefail` has it.
-fn exit_stage(stages: &[RuntimeError]) -> &RuntimeError {
-    stages.last().expect("two or more stages failed")
+/// The failed invocation, of `invocations`, whose exit code a pipeline's error has: the
+/// last, as zsh's `pipefail` has it.
+fn exit_invocation(invocations: &[RuntimeError]) -> &RuntimeError {
+    invocations.last().expect("two or more invocations failed")
 }
 
 impl fmt::Display for RuntimeError {
@@ -343,7 +345,9 @@ impl fmt::Display for RuntimeError {
 impl fmt::Display for RuntimeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            RuntimeErrorKind::StagesFailed { stages } => lead_stage(stages).fmt(f),
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                lead_invocation(invocations).fmt(f)
+            }
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
             RuntimeErrorKind::Stdio(error) => {
                 write!(
