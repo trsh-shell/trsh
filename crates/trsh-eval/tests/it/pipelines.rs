@@ -192,10 +192,10 @@ fn a_failing_stage_fails_the_pipeline() {
 #[test]
 fn every_failing_stage_is_reported_and_the_last_gives_the_exit_code() {
     check(
-        "sh -c 'exit 2' | true | sh -c 'exit 3' | cat\n",
+        "sh -c 'exit 2' | cat | sh -c 'cat; exit 3' | cat\n",
         &expect![[r"
             main.trsh: runtime error 13..15 `sh`: `sh` exited with status 2
-              also main.trsh: runtime error 37..39 `sh`: `sh` exited with status 3
+              also main.trsh: runtime error 36..38 `sh`: `sh` exited with status 3
             exit code 3
         "]],
     );
@@ -351,5 +351,64 @@ fn a_stage_that_can_t_start_stops_an_endless_one_before_it() {
     assert!(
         start.elapsed() < Duration::from_secs(5),
         "`yes` stops once its reader can't start"
+    );
+}
+
+/// A program that writes lines until its reader goes away, then fails with status 3: it
+/// ignores `SIGPIPE`, so its write fails instead.
+const WRITER: &str = "sh -c 'trap \"\" PIPE; exec 2>/dev/null; while echo y; do :; done; exit 3'";
+
+#[test]
+fn a_stage_that_fails_after_its_reader_ended_is_cut_off_not_failed() {
+    check(
+        &format!("{WRITER} | head -n 1\n"),
+        &expect![[r"
+        y
+    "]],
+    );
+    check(
+        &format!("{WRITER} | cat | head -n 1\n"),
+        &expect![[r"
+        y
+    "]],
+    );
+    check(
+        &format!("echo x | {WRITER} | head -n 2\n"),
+        &expect![[r"
+        y
+        y
+    "]],
+    );
+}
+
+#[test]
+fn a_stage_that_fails_while_its_reader_still_reads_fails_the_pipeline() {
+    check(
+        "sh -c 'echo a; exit 3' | cat\n",
+        &expect![[r"
+        a
+        main.trsh: runtime error 13..15 `sh`: `sh` exited with status 3
+        exit code 3
+    "]],
+    );
+    check(
+        "sh -c 'echo a; exit 3' | cat | cat\n",
+        &expect![[r"
+        a
+        main.trsh: runtime error 13..15 `sh`: `sh` exited with status 3
+        exit code 3
+    "]],
+    );
+}
+
+#[test]
+fn a_failing_last_stage_fails_the_pipeline_whenever_it_ends() {
+    check(
+        "yes | sh -c 'head -n 1; exit 4'\n",
+        &expect![[r"
+        y
+        main.trsh: runtime error 19..21 `sh`: `sh` exited with status 4
+        exit code 4
+    "]],
     );
 }

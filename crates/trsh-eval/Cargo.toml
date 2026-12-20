@@ -17,6 +17,7 @@ trsh-lexer.workspace = true
 trsh-syntax.workspace = true
 stacker.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 ustr.workspace = true
 
 [dev-dependencies]
