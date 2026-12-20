@@ -2,11 +2,11 @@
 //! of them, or for `<<<`, a pipe a value is fed through.
 
 use std::ffi::OsStr;
-use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::PathBuf;
 
+use tokio::fs::OpenOptions;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{ArgId, InvocationId, Redirect, RedirectOp};
 
@@ -240,8 +240,8 @@ fn stdio_error(cx: BodyCx<'_, '_>, id: InvocationId, error: io::Error) -> Runtim
     RuntimeError::new(RuntimeErrorKind::Stdio(error), cx.invocation_span(id))
 }
 
-/// Opens the file at `path` as `open` says, on a thread that may block: opening a named pipe
-/// waits for its other end.
+/// Opens the file at `path` as `open` says, without blocking the script: opening a named
+/// pipe waits for its other end. A file it makes has the mode 0666, less the umask.
 async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
     let mut options = OpenOptions::new();
     match open {
@@ -249,10 +249,8 @@ async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
         OpenFor::Write => options.write(true).create(true).truncate(true),
         OpenFor::Append => options.append(true).create(true),
     };
-    let file = tokio::task::spawn_blocking(move || options.open(path))
-        .await
-        .expect("opening a file runs to its end")?;
-    Ok(file.into())
+    let file = options.open(path).await?;
+    Ok(file.into_std().await.into())
 }
 
 fn open_error(path: PathBuf, open: OpenFor, error: io::Error, span: Span) -> RuntimeError {
