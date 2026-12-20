@@ -543,6 +543,17 @@ pub enum RedirectOp {
     Dup { from: Fd, to: Fd },
 }
 
+impl RedirectOp {
+    /// Whether its target names a file it opens: for `<<<` the target is the value fed, and
+    /// `N>&M` has none.
+    pub fn opens_file(self) -> bool {
+        match self {
+            RedirectOp::Out(_) | RedirectOp::Append(_) | RedirectOp::In | RedirectOp::All => true,
+            RedirectOp::HereString | RedirectOp::Dup { .. } => false,
+        }
+    }
+}
+
 /// A file descriptor a redirect names, as `2` in `2>`: one of the standard three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fd {

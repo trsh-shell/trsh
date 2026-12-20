@@ -125,6 +125,8 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::SpreadNotList(_)
         | RuntimeErrorKind::RedirectTargetKind(_)
         | RuntimeErrorKind::EmptyRedirectTarget
+        | RuntimeErrorKind::HereStringKind(_)
+        | RuntimeErrorKind::HereStringItemKind(_)
         | RuntimeErrorKind::Open { .. }
         | RuntimeErrorKind::ProgramFailed { .. }
         | RuntimeErrorKind::Wait { .. }

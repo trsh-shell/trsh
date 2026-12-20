@@ -55,6 +55,10 @@ pub enum RuntimeErrorKind {
     RedirectTargetKind(ValueKind),
     /// A redirect's target known only when it runs that is empty, which names no file.
     EmptyRedirectTarget,
+    /// A here-string's value that is neither a list nor has text, as a map.
+    HereStringKind(ValueKind),
+    /// An item of a here-string's list that has no text, as a list.
+    HereStringItemKind(ValueKind),
     /// A redirect's file that couldn't be opened.
     Open {
         path: Box<Path>,
@@ -275,6 +279,8 @@ impl RuntimeError {
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
@@ -346,6 +352,11 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::EmptyRedirectTarget => {
                 fmt::Display::fmt(&LowerErrorKind::EmptyRedirectTarget, f)
             }
+            RuntimeErrorKind::HereStringKind(found) => write_here_string_kind(f, *found),
+            RuntimeErrorKind::HereStringItemKind(found) => write!(
+                f,
+                "each item `<<<` feeds must be a string, a number, a bool or bytes, not {found}"
+            ),
             RuntimeErrorKind::Open { path, open, error } => write_open(f, path, *open, error),
             RuntimeErrorKind::ProgramFailed { program, status } => {
                 write!(f, "`{}` exited with status {status}", program.display())
@@ -440,6 +451,20 @@ fn write_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
         }
         ValueKind::Null | ValueKind::Map => f.write_str(": quote it to format it as text"),
         ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_here_string_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "`<<<` must feed a string, a number, a bool, bytes or a list of them, not {found}"
+    )?;
+    match found {
+        ValueKind::Map => f.write_str(": format a map as text with `to_json`"),
+        ValueKind::Null => f.write_str(": quote it to format it as text"),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes | ValueKind::List => {
+            Ok(())
+        }
     }
 }
 
@@ -652,6 +677,8 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)

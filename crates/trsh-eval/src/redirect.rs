@@ -1,19 +1,37 @@
-//! Redirects: an invocation's stdin, stdout or stderr from or to a file, or a copy of
-//! another of them.
+//! Redirects: an invocation's stdin, stdout or stderr from or to a file, a copy of another
+//! of them, or for `<<<`, a pipe a value is fed through.
 
 use std::fs::OpenOptions;
-use std::os::fd::OwnedFd;
+use std::io;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::PathBuf;
 
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{ArgId, InvocationId, Redirect, RedirectOp};
 
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
-use crate::invocation::arg_text;
-use crate::io::Io;
+use crate::invocation::{ArgValue, arg_text};
+use crate::io::{Io, write_to_fd};
+use crate::join::join_all;
 use crate::run::{BodyCx, Interp, valid};
 use crate::streams::Streams;
 use crate::unwind::Unwind;
+use crate::value::Value;
+
+/// An invocation's streams, redirected, and what its here-strings feed them.
+pub(crate) struct Redirected {
+    pub(crate) streams: Streams,
+    pub(crate) feeds: Vec<Feed>,
+}
+
+/// The bytes a here-string, `<<<`, feeds through a pipe into a command's stdin, and the
+/// pipe's write end.
+pub(crate) struct Feed {
+    writer: OwnedFd,
+    bytes: Vec<u8>,
+    /// The here-string's value.
+    span: Span,
+}
 
 impl<'hir> Interp<'hir> {
     /// `streams`, those of the invocation `id`, with its `redirects` applied left to right:
@@ -26,43 +44,79 @@ impl<'hir> Interp<'hir> {
         redirects: &'hir [Redirect],
         streams: &Streams,
         io: &mut Io<'_>,
-    ) -> Result<Streams, Unwind> {
-        let stdio_error =
-            |error| RuntimeError::new(RuntimeErrorKind::Stdio(error), cx.invocation_span(id));
-        let mut redirected = streams.try_clone().map_err(stdio_error)?;
+    ) -> Result<Redirected, Unwind> {
+        let stdio_error = |error| stdio_error(cx, id, error);
+        let mut redirected = Redirected {
+            streams: streams.try_clone().map_err(stdio_error)?,
+            feeds: Vec::new(),
+        };
         for redirect in redirects {
-            let Redirect { op, target } = redirect;
-            match *op {
-                RedirectOp::Out(fd) => {
-                    *redirected.get_mut(fd) = self
-                        .open_target(cx, target.as_ref(), OpenFor::Write, io)
-                        .await?;
-                }
-                RedirectOp::Append(fd) => {
-                    *redirected.get_mut(fd) = self
-                        .open_target(cx, target.as_ref(), OpenFor::Append, io)
-                        .await?;
-                }
-                RedirectOp::In => {
-                    redirected.stdin = self
-                        .open_target(cx, target.as_ref(), OpenFor::Read, io)
-                        .await?;
-                }
-                RedirectOp::All => {
-                    let file = self
-                        .open_target(cx, target.as_ref(), OpenFor::Write, io)
-                        .await?;
-                    redirected.stderr = file.try_clone().map_err(stdio_error)?;
-                    redirected.stdout = file;
-                }
-                RedirectOp::Dup { from, to } => {
-                    let copy = redirected.get_mut(to).try_clone().map_err(stdio_error)?;
-                    *redirected.get_mut(from) = copy;
-                }
-                RedirectOp::HereString => todo!("`<<<`"),
-            }
+            self.apply_redirect(cx, id, redirect, &mut redirected, io)
+                .await?;
         }
         Ok(redirected)
+    }
+
+    async fn apply_redirect(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        redirect: &'hir Redirect,
+        redirected: &mut Redirected,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
+        let Redirect { op, target } = redirect;
+        let target = target.as_ref();
+        let streams = &mut redirected.streams;
+        match *op {
+            RedirectOp::Out(fd) => {
+                let file = self.open_target(cx, target, OpenFor::Write, io).await?;
+                streams.set(fd, file);
+            }
+            RedirectOp::Append(fd) => {
+                let file = self.open_target(cx, target, OpenFor::Append, io).await?;
+                streams.set(fd, file);
+            }
+            RedirectOp::In => {
+                streams.stdin = self.open_target(cx, target, OpenFor::Read, io).await?;
+            }
+            RedirectOp::All => {
+                let file = self.open_target(cx, target, OpenFor::Write, io).await?;
+                streams
+                    .set_outputs(file)
+                    .map_err(|error| stdio_error(cx, id, error))?;
+            }
+            RedirectOp::Dup { from, to } => {
+                streams
+                    .dup(from, to)
+                    .map_err(|error| stdio_error(cx, id, error))?;
+            }
+            RedirectOp::HereString => {
+                let HereString { reader, feed } = self.here_string(cx, id, target, io).await?;
+                streams.stdin = reader;
+                redirected.feeds.push(feed);
+            }
+        }
+        Ok(())
+    }
+
+    /// The value of `target`, a redirect's target, and where it is.
+    async fn eval_target(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        target: Option<&Result<ArgId, ErrorEmitted>>,
+        io: &mut Io<'_>,
+    ) -> Result<ArgValue, Unwind> {
+        let Some(target) = target else {
+            panic!("a redirect other than `N>&M` has a target");
+        };
+        let mut values = Vec::new();
+        self.push_arg(cx, *valid(target.as_ref()), &mut values, io)
+            .await?;
+        let Ok([value]) = <[ArgValue; 1]>::try_from(values) else {
+            panic!("a redirect's target is one argument");
+        };
+        Ok(value)
     }
 
     /// The file `target`, a redirect's target, names, from the working directory, opened as
@@ -74,17 +128,8 @@ impl<'hir> Interp<'hir> {
         open: OpenFor,
         io: &mut Io<'_>,
     ) -> Result<OwnedFd, Unwind> {
-        let Some(target) = target else {
-            panic!("a redirect to or from a file has a target");
-        };
-        let mut values = Vec::new();
-        self.push_arg(cx, *valid(target.as_ref()), &mut values, io)
-            .await?;
-        let [value] = &*values else {
-            panic!("a redirect's target is one argument");
-        };
-        let span = value.span.clone();
-        let name = arg_text(&value.value).map_err(|found| {
+        let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
+        let name = arg_text(&value).map_err(|found| {
             RuntimeError::new(RuntimeErrorKind::RedirectTargetKind(found), span.clone())
         })?;
         if name.is_empty() {
@@ -95,11 +140,94 @@ impl<'hir> Interp<'hir> {
             .await
             .map_err(|error| open_error(path, open, error, span))?)
     }
+
+    /// A pipe that `<<<`'s target, a value, is fed through: its read end, and the feed.
+    async fn here_string(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        target: Option<&Result<ArgId, ErrorEmitted>>,
+        io: &mut Io<'_>,
+    ) -> Result<HereString, Unwind> {
+        let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
+        let bytes =
+            here_string_bytes(&value).map_err(|kind| RuntimeError::new(kind, span.clone()))?;
+        let (reader, writer) = io::pipe().map_err(|error| stdio_error(cx, id, error))?;
+        Ok(HereString {
+            reader: reader.into(),
+            feed: Feed {
+                writer: writer.into(),
+                bytes,
+                span,
+            },
+        })
+    }
+}
+
+/// A here-string's pipe: its read end, and the feed that writes into it.
+struct HereString {
+    reader: OwnedFd,
+    feed: Feed,
+}
+
+/// Runs `feeds` at once, each writing its bytes and then closing its pipe.
+pub(crate) async fn feed_all(feeds: Vec<Feed>) -> Result<(), RuntimeError> {
+    join_all(feeds.into_iter().map(Feed::run).collect())
+        .await
+        .into_iter()
+        .collect()
+}
+
+impl Feed {
+    /// Writes its bytes into its pipe, then closes it. A command that exits, or closes its
+    /// stdin, without reading them all is no error.
+    async fn run(self) -> Result<(), RuntimeError> {
+        let Feed {
+            writer,
+            bytes,
+            span,
+        } = self;
+        match write_to_fd(writer.as_fd(), &bytes).await {
+            Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
+                Err(RuntimeError::new(RuntimeErrorKind::Write(error), span))
+            }
+            Ok(()) | Err(_) => Ok(()),
+        }
+    }
+}
+
+/// What `<<<` feeds a command for `value`: a scalar's text as it is, or each item of a
+/// list as its text and a newline. A value of any other kind is the error.
+fn here_string_bytes(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
+    match value {
+        Value::List(items) => {
+            let mut bytes = Vec::new();
+            for item in items.iter() {
+                let text = arg_text(item).map_err(RuntimeErrorKind::HereStringItemKind)?;
+                bytes.extend_from_slice(text.as_encoded_bytes());
+                bytes.push(b'\n');
+            }
+            Ok(bytes)
+        }
+        Value::Str(_)
+        | Value::Num(_)
+        | Value::Bool(_)
+        | Value::Bytes(_)
+        | Value::Null
+        | Value::Map(_) => {
+            let text = arg_text(value).map_err(RuntimeErrorKind::HereStringKind)?;
+            Ok(text.into_encoded_bytes())
+        }
+    }
+}
+
+fn stdio_error(cx: BodyCx<'_, '_>, id: InvocationId, error: io::Error) -> RuntimeError {
+    RuntimeError::new(RuntimeErrorKind::Stdio(error), cx.invocation_span(id))
 }
 
 /// Opens the file at `path` as `open` says, on a thread that may block: opening a named pipe
 /// waits for its other end.
-async fn open_file(path: PathBuf, open: OpenFor) -> std::io::Result<OwnedFd> {
+async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
     let mut options = OpenOptions::new();
     match open {
         OpenFor::Read => options.read(true),
@@ -112,7 +240,7 @@ async fn open_file(path: PathBuf, open: OpenFor) -> std::io::Result<OwnedFd> {
     Ok(file.into())
 }
 
-fn open_error(path: PathBuf, open: OpenFor, error: std::io::Error, span: Span) -> RuntimeError {
+fn open_error(path: PathBuf, open: OpenFor, error: io::Error, span: Span) -> RuntimeError {
     let kind = RuntimeErrorKind::Open {
         path: path.into(),
         open,

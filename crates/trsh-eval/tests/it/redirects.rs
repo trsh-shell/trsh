@@ -362,3 +362,127 @@ fn a_redirect_applies_to_its_invocation_only() {
         "]],
     );
 }
+
+#[test]
+fn a_here_string_feeds_a_scalar_as_it_is() {
+    check_in(
+        inherited(),
+        indoc! {"
+            let n = 42
+            cat <<< 'no newline'
+            echo
+            tr a-z A-Z <<< \"x $n\"
+            echo
+            cat <<< (n)
+            echo
+            cat <<< (true)
+            echo
+            cat <<< ''
+            echo end
+        "},
+        &expect![[r"
+            no newline
+            X 42
+            42
+            true
+            end
+        "]],
+    );
+}
+
+#[test]
+fn a_here_string_feeds_a_list_one_item_per_line() {
+    check_in(
+        inherited(),
+        indoc! {"
+            let xs = ['b', 'a', 3]
+            sort <<< $xs
+            wc -l <<< ([]) | tr -d ' '
+        "},
+        &expect![[r"
+            3
+            a
+            b
+            0
+        "]],
+    );
+}
+
+#[test]
+fn a_here_string_takes_the_place_of_a_pipe_and_of_an_earlier_stdin() {
+    let (_dir, path) = temp_dir();
+    write_file(&path, "f", "from the file\n", 0o644);
+    check_in(
+        in_dir(&path),
+        indoc! {"
+            echo from the pipe | cat <<< 'from the here-string'
+            echo
+            cat < f <<< 'last wins'
+            echo
+            cat <<< 'first' < f
+        "},
+        &expect![[r"
+            from the here-string
+            last wins
+            from the file
+        "]],
+    );
+}
+
+#[test]
+fn a_command_that_reads_none_of_a_here_string_is_no_error() {
+    check_in(
+        inherited(),
+        indoc! {"
+            let s = 'x'
+            while len(s) < 1000000
+                set s = s + s
+            true <<< $s
+            echo hi <<< $s
+            head -c 3 <<< $s
+            echo
+            wc -c <<< $s | tr -d ' '
+        "},
+        &expect![[r"
+            hi
+            xxx
+            1048576
+        "]],
+    );
+}
+
+#[test]
+fn a_here_string_must_have_text() {
+    check_in(
+        inherited(),
+        "cat <<< ({a: 1})\n",
+        &expect![[r"
+        main.trsh: runtime error 21..29 `({a: 1})`: `<<<` must feed a string, a number, a bool, bytes or a list of them, not a map: format a map as text with `to_json`
+        exit code 1
+    "]],
+    );
+    check_in(
+        inherited(),
+        "cat <<< (null)\n",
+        &expect![[r"
+        main.trsh: runtime error 21..27 `(null)`: `<<<` must feed a string, a number, a bool, bytes or a list of them, not null: quote it to format it as text
+        exit code 1
+    "]],
+    );
+    check_in(
+        inherited(),
+        "cat <<< ([['nested']])\n",
+        &expect![[r"
+        main.trsh: runtime error 21..35 `([['nested']])`: each item `<<<` feeds must be a string, a number, a bool or bytes, not a list
+        exit code 1
+    "]],
+    );
+    check_in(
+        inherited(),
+        "cat <<< (['a', {b: 1}])\n",
+        &expect![[r"
+        main.trsh: runtime error 21..36 `(['a', {b: 1}])`: each item `<<<` feeds must be a string, a number, a bool or bytes, not a map
+        exit code 1
+    "]],
+    );
+}

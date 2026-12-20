@@ -55,7 +55,7 @@ async fn write_flushed(writer: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> 
 
 /// Writes all of `bytes` to `fd`, on a thread that may block: `fd` may be a pipe that a
 /// child shares, which must stay blocking for it.
-async fn write_to_fd(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
+pub(crate) async fn write_to_fd(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
     let mut file = File::from(fd.try_clone_to_owned()?);
     let bytes = bytes.to_vec();
     tokio::task::spawn_blocking(move || file.write_all(&bytes))

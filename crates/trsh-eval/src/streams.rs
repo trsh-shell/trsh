@@ -61,8 +61,27 @@ impl Streams {
         }
     }
 
+    /// Makes `file` the stream `fd` names.
+    pub(crate) fn set(&mut self, fd: Fd, file: OwnedFd) {
+        *self.get_mut(fd) = file;
+    }
+
+    /// Makes `file` both stdout and stderr.
+    pub(crate) fn set_outputs(&mut self, file: OwnedFd) -> io::Result<()> {
+        self.stderr = file.try_clone()?;
+        self.stdout = file;
+        Ok(())
+    }
+
+    /// Makes the stream `from` names a copy of the one `to` names, as `N>&M` does.
+    pub(crate) fn dup(&mut self, from: Fd, to: Fd) -> io::Result<()> {
+        let copy = self.get_mut(to).try_clone()?;
+        *self.get_mut(from) = copy;
+        Ok(())
+    }
+
     /// The stream `fd` names.
-    pub(crate) fn get_mut(&mut self, fd: Fd) -> &mut OwnedFd {
+    fn get_mut(&mut self, fd: Fd) -> &mut OwnedFd {
         match fd {
             Fd::Stdin => &mut self.stdin,
             Fd::Stdout => &mut self.stdout,

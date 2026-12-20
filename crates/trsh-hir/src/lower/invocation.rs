@@ -148,17 +148,22 @@ impl<'t> Lowerer<'_> {
         let op = self.lower_redirect_op(redirect.op());
         let target = redirect.target().map(|target| {
             match target.into_result().map_err(MissingPiece::emitted)? {
-                ast::RedirectTarget::Word(word) => self.lower_target_word(word),
+                ast::RedirectTarget::Word(word) => self.lower_target_word(word, op),
                 ast::RedirectTarget::Expr(expr) => Ok(self.lower_expr_arg(expr)),
             }
         });
         Redirect { op, target }
     }
 
-    /// A redirect's target that is a word, which names a file: reported if it is empty.
-    fn lower_target_word(&mut self, word: ast::Word<'t>) -> Result<ArgId, ErrorEmitted> {
+    /// The target of a redirect with the operator `op` that is a word: reported if it names
+    /// a file and is empty.
+    fn lower_target_word(
+        &mut self,
+        word: ast::Word<'t>,
+        op: RedirectOp,
+    ) -> Result<ArgId, ErrorEmitted> {
         let lowered = self.lower_word(word.parts());
-        if fixed_text(&lowered).is_some_and(|text| text.is_empty()) {
+        if op.opens_file() && fixed_text(&lowered).is_some_and(|text| text.is_empty()) {
             let range = word.syntax().range();
             return Err(self.report(LowerErrorKind::EmptyRedirectTarget, range, None));
         }

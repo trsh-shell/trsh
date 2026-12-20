@@ -34,7 +34,6 @@ mod op;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod pipeline;
 mod program;
-#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod redirect;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;

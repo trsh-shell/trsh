@@ -190,14 +190,14 @@ fn an_empty_head_names_no_program() {
 #[test]
 fn an_empty_redirect_target_names_no_file() {
     check(
-        "echo > '' 2>> \"\" < ''\"\" &> x\n",
-        &expect![[r"
-        cmd main@d0
-            echo@prelude 1><error> 2>><error> <<error> &>x
-        main.trsh: lower error 20..22: a redirect's target must not be empty
-        main.trsh: lower error 27..29: a redirect's target must not be empty
-        main.trsh: lower error 32..36: a redirect's target must not be empty
-    "]],
+        "echo > '' 2>> \"\" < ''\"\" &> x <<< ''\n",
+        &expect![[r#"
+            cmd main@d0
+                echo@prelude 1><error> 2>><error> <<error> &>x <<<""
+            main.trsh: lower error 20..22: a redirect's target must not be empty
+            main.trsh: lower error 27..29: a redirect's target must not be empty
+            main.trsh: lower error 32..36: a redirect's target must not be empty
+        "#]],
     );
 }
 

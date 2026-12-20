@@ -16,6 +16,7 @@ use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::io::Io;
 use crate::program::Program;
+use crate::redirect::{Redirected, feed_all};
 use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::streams::Streams;
 use crate::unwind::Unwind;
@@ -59,15 +60,29 @@ impl<'hir> Interp<'hir> {
         id: InvocationId,
         streams: Streams,
     ) -> Result<(), Unwind> {
-        let (evaluated, redirected) = {
-            let mut io = streams.io();
-            let evaluated = self.eval_invocation(cx, id, &mut io).await?;
-            let redirects = &cx.body.invocations[id].redirects;
-            let redirected = self.redirect(cx, id, redirects, &streams, &mut io).await?;
-            (evaluated, redirected)
-        };
-        drop(streams);
-        self.run_command(cx, id, evaluated, redirected).await
+        let (evaluated, Redirected { streams, feeds }) =
+            self.prepare_invocation(cx, id, streams).await?;
+        let (ran, fed) = tokio::join!(
+            self.run_command(cx, id, evaluated, streams),
+            feed_all(feeds)
+        );
+        ran?;
+        Ok(fed?)
+    }
+
+    /// The command of the invocation `id` and its words, evaluated with input and output over
+    /// `streams`, and `streams` redirected. Once it is done, it closes `streams`.
+    async fn prepare_invocation(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        streams: Streams,
+    ) -> Result<(Evaluated, Redirected), Unwind> {
+        let mut io = streams.io();
+        let evaluated = self.eval_invocation(cx, id, &mut io).await?;
+        let redirects = &cx.body.invocations[id].redirects;
+        let redirected = self.redirect(cx, id, redirects, &streams, &mut io).await?;
+        Ok((evaluated, redirected))
     }
 
     /// The command the invocation `id` runs, and the words it runs with.
