@@ -92,8 +92,13 @@ impl<'t> Lowerer<'_> {
         Head { arg, target }
     }
 
-    /// A head of the fixed text `name`, at `range`: the command it names here.
+    /// A head of the fixed text `name`, at `range`: the command it names here. An empty name
+    /// names nothing.
     fn named_head(&mut self, name: &str, range: Range<u32>) -> HeadTarget {
+        if name.is_empty() {
+            let error = self.report(LowerErrorKind::EmptyProgramName, range, None);
+            return HeadTarget::Named(CommandRes::Err(error));
+        }
         let res = self
             .resolve_command(ustr(name))
             .unwrap_or_else(|unresolved| CommandRes::Err(self.unresolved(unresolved, range, None)));

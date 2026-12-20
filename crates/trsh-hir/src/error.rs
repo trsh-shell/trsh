@@ -65,6 +65,8 @@ pub enum LowerErrorKind {
     FlagRedefined(Ustr),
     /// `N>` with an `N` past `u32`.
     FdTooLarge,
+    /// An invocation's head of fixed text that is empty, as `''`, which names no program.
+    EmptyProgramName,
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -197,6 +199,7 @@ impl fmt::Display for LowerErrorKind {
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdTooLarge => fd_too_large(),
+            Self::EmptyProgramName => empty_program_name(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
@@ -322,6 +325,10 @@ fn flag_redefined(flag: Ustr) -> String {
 
 fn fd_too_large() -> String {
     format!("a file descriptor must be at most {}", u32::MAX)
+}
+
+fn empty_program_name() -> String {
+    "a program's name must not be empty".to_owned()
 }
 
 fn int_too_large() -> String {

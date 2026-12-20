@@ -819,14 +819,20 @@ fn a_head_known_only_when_it_runs_must_be_a_string() {
 }
 
 #[test]
-fn a_head_must_not_be_an_empty_name() {
+fn an_empty_head_is_an_error_before_anything_runs() {
     check(
-        "'' a\n",
+        indoc! {"
+            printf ran
+            '' a
+        "},
         &expect![[r"
-        main.trsh: runtime error 13..15 `''`: a program's name must not be empty
-        exit code 126
-    "]],
+            main.trsh: lower error 28..30: a program's name must not be empty
+        "]],
     );
+}
+
+#[test]
+fn a_head_must_not_be_an_empty_name() {
     check(
         indoc! {"
             let p = ''

@@ -160,6 +160,26 @@ fn fd_too_large() {
 }
 
 #[test]
+fn an_empty_head_names_no_program() {
+    check(
+        indoc! {r#"
+            '' a
+            "" b
+            ''"" c
+        "#},
+        &expect![[r"
+            cmd main@d0
+                <error> a
+                <error> b
+                <error> c
+            main.trsh: lower error 13..15: a program's name must not be empty
+            main.trsh: lower error 22..24: a program's name must not be empty
+            main.trsh: lower error 31..35: a program's name must not be empty
+        "]],
+    );
+}
+
+#[test]
 fn env_assign_values() {
     check(
         indoc! {"

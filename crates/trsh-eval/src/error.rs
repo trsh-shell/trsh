@@ -433,7 +433,7 @@ fn write_spawn_error(
                 }
             }
         }
-        SpawnError::EmptyName => f.write_str("a program's name must not be empty"),
+        SpawnError::EmptyName => fmt::Display::fmt(&LowerErrorKind::EmptyProgramName, f),
         SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
         SpawnError::BadInterpreter {
             interpreter: Some(interpreter),
