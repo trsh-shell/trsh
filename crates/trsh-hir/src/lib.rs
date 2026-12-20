@@ -47,7 +47,10 @@ mod visit;
 use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
-pub use error::{ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn};
+pub use error::{
+    AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
+    NotFnCode, RunCmd,
+};
 pub use hir::*;
 pub use ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx,

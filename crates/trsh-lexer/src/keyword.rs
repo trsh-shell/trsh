@@ -47,7 +47,8 @@ macro_rules! keywords {
 }
 
 keywords! {
-    /// Keywords that lead a command: a line led by one is that command, by the line rule.
+    /// Keywords that lead a line: a line led by one is the construct the keyword starts, by the
+    /// line rule.
     pub enum LineKeyword {
         Let = "let" => LetKw,
         Set = "set" => SetKw,

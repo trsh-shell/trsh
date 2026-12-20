@@ -629,20 +629,18 @@ fn field_name_is_a_paren() {
                     Whitespace " "
                     Eq "="
                     Whitespace " "
-                    CallExpr
-                      FieldExpr
-                        NameRef
-                          Ident "a"
-                        Dot "."
-                        Missing -> parse error 0
-                      ArgList
-                        LParen "("
-                        NameRef
-                          Ident "b"
-                        RParen ")"
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Error -> parse error 0
+                      LParen "("
+                      Ident "b"
+                      RParen ")"
                     Newline ""
                   Dedent ""
-            error 23..23: expected a field name, found `(`
+            error 23..26: expected a field name, found `(`
         "#]],
     );
 }
@@ -2411,6 +2409,40 @@ fn junk_at_a_marked_spot_joins_its_error() {
                   Dedent ""
             error 21..25: expected a parameter list `(…)`, found `-`
             error 25..25: expected an indented block, found the end of the block
+        "#]],
+    );
+    check(
+        "set a. == x",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  SetCommand
+                    SetKw "set"
+                    Whitespace " "
+                    FieldExpr
+                      NameRef
+                        Ident "a"
+                      Dot "."
+                      Missing -> parse error 0
+                    Whitespace " "
+                    Error -> parse error 0
+                      EqEq "=="
+                      Whitespace " "
+                      Ident "x"
+                    Missing -> parse error 0
+                    Newline ""
+                  Dedent ""
+            error 19..24: expected a field name, found `==`
         "#]],
     );
 }
@@ -8093,7 +8125,7 @@ fn one_error_at_a_reserved_field_name() {
     .assert_debug_eq(&diagnostics("let x = a.finally\n"));
     expect![[r#"
         [
-            "error 19..28: expected a field name, found `match`",
+            "error 19..24: expected a field name, found `match`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.match = 1\n"));
@@ -8103,7 +8135,7 @@ fn one_error_at_a_reserved_field_name() {
 fn one_error_for_a_call_in_a_place() {
     expect![[r#"
         [
-            "error 19..19: expected a field name, found `(`",
+            "error 19..22: expected a field name, found `(`",
         ]
     "#]]
     .assert_debug_eq(&diagnostics("set a.(b) = 1\n"));

@@ -5,7 +5,7 @@ use trsh_syntax::SyntaxNode;
 use trsh_syntax::ast::{self, AstNode, Required};
 
 use super::Lowerer;
-use super::command::{ForParts, IfParts, LowerBlock};
+use super::block::{ForParts, IfParts, LowerBlock};
 use crate::error::LowerErrorKind;
 use crate::hir::{Expr, Jump, Stmt, StmtBlock};
 use crate::ids::{ExprId, StmtId};

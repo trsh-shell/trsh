@@ -91,7 +91,7 @@ pub(crate) struct Parser {
     nesting: Vec<Nest>,
     /// Whether the lines being parsed are ones their block doesn't allow.
     placement: Placement,
-    /// The world of the block being parsed, which decides what a line no command keyword
+    /// The world of the block being parsed, which decides what a line no line keyword
     /// leads is: the one its opening token says, as the lexer decided.
     world: World,
     /// The nodes started and not yet completed, outermost first: the reach of each so far.

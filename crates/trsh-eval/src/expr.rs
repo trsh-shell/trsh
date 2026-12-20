@@ -7,7 +7,7 @@ use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
 use crate::access::{self, AccessPart, SlicePart};
-use crate::command::Flow;
+use crate::block::Flow;
 use crate::error::{Operator, RuntimeError, RuntimeErrorKind, SliceBound};
 use crate::format::TextError;
 use crate::op::{self, BinaryPart, OpError, PrefixPart};

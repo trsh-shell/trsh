@@ -24,6 +24,7 @@
 //! Once a file's definitions are lowered, each of its calls is checked against the parameters
 //! of the `fn` it calls (see the `call` module).
 
+mod block;
 mod call;
 mod command;
 mod def;
@@ -44,7 +45,7 @@ use trsh_syntax::ast::{self, AstNode, Required};
 use trsh_syntax::{MAX_TREE_DEPTH, SyntaxElement, SyntaxPtr, SyntaxToken, SyntaxTree};
 use ustr::Ustr;
 
-use crate::error::{DefWhat, LowerError, LowerErrorKind};
+use crate::error::{DefWhat, LowerError, LowerErrorKind, NotFnCode};
 use crate::hir::{
     Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File,
     Invocation, Namespace, Place, Stmt,
@@ -220,18 +221,24 @@ struct OpenBody {
     map: BodySourceMap,
     /// The ranges of the `for` and `while` loops being lowered, the innermost last.
     loops: Vec<Range<u32>>,
-    /// Whether a `return` expression being lowered may leave the body.
-    returns: Returns,
+    /// What code is being lowered: whether a `return` expression there leaves a `fn`.
+    code_in: CodeIn,
 }
 
-/// Whether a `return` expression may be where lowering is.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-enum Returns {
-    /// Anywhere but a `fn`'s code: in command world, a parameter's default, or `$(…)`.
-    #[default]
-    Rejected,
-    /// In a `fn`'s code, which it leaves.
-    LeaveFn,
+/// What code lowering is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CodeIn {
+    /// A `fn`'s code, which a `return` expression leaves.
+    Fn,
+    /// Code no `return` expression can be in.
+    NotFn(NotFnCode),
+}
+
+impl Default for CodeIn {
+    /// A body's code is a `cmd`'s lines, unless lowering says otherwise.
+    fn default() -> Self {
+        CodeIn::NotFn(NotFnCode::CmdLines)
+    }
 }
 
 impl<'t, 'p> Lowerer<'p> {
@@ -359,16 +366,21 @@ impl<'t, 'p> Lowerer<'p> {
         result
     }
 
-    /// Runs `f` with `returns` saying where a `return` expression may be.
-    fn with_returns<R>(&mut self, returns: Returns, f: impl FnOnce(&mut Self) -> R) -> R {
-        let outer = std::mem::replace(&mut self.body().returns, returns);
+    /// Runs `f` lowering code in `code_in`.
+    fn with_code_in<R>(&mut self, code_in: CodeIn, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.body().code_in, code_in);
         let result = f(self);
-        let inner = std::mem::replace(&mut self.body().returns, outer);
+        let inner = std::mem::replace(&mut self.body().code_in, outer);
         assert_eq!(
-            inner, returns,
-            "`returns` is restored by the helper that set it"
+            inner, code_in,
+            "`code_in` is restored by the helper that set it"
         );
         result
+    }
+
+    /// What code lowering is in.
+    fn code_in(&self) -> CodeIn {
+        self.open.last().expect("lowering is inside a body").code_in
     }
 
     /// The range of the innermost loop around the body being lowered, in a body around it.

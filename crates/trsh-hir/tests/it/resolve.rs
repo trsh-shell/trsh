@@ -356,7 +356,7 @@ fn a_fn_must_assign_to_a_declared_variable() {
             main.trsh: lower error 51..52: `y` is not defined here: a name must be declared before it is used
             main.trsh: lower error 65..66: `z` is not defined here: a name must be declared before it is used
             main.trsh: lower error 81..82: an assignment must change a variable, and `g` is not one
-            main.trsh: lower error 95..102: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`
+            main.trsh: lower error 95..102: an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs = xs[:1] + ys + xs[3:]`
         "]],
     );
 }
@@ -396,7 +396,6 @@ fn an_assignment_must_change_a_variable_a_field_or_an_index() {
             main.trsh: lower error 85..90: an assignment must change a variable, a field or an index, not `x + 1`
             main.trsh: lower error 103..109: an assignment must change a variable, a field or an index, not `len(x)`
             main.trsh: lower error 122..127: a call must name the `fn` it calls, as `f(x)`: a function is not a value
-            main.trsh: lower error 122..129: an assignment must change a variable, a field or an index, not `x.a.b()`
             main.trsh: lower error 142..145: an assignment must change a variable, a field or an index, not `(x)`
             main.trsh: lower error 158..161: an assignment must change a variable, a field or an index, not `[x]`
             main.trsh: lower error 174..176: an assignment must change a variable, a field or an index, not `-x`

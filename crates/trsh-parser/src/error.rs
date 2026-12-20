@@ -34,9 +34,12 @@ pub enum ParseErrorKind {
     /// A bool as the left operand of `||`, as in `a == b || c`.
     BooleanFallback,
     /// A line in command world led by a call, as `f(x)`: a call must be part of an expression.
-    CallStatement,
+    CallLine,
     /// `set` in a `fn`, which assigns without it.
     SetInFn,
+    /// A line in a `fn` that is a command, as `echo hi`: a name, then more that doesn't go on
+    /// with an expression.
+    CommandInFn,
     /// `default` in a `fn`, which has no subcommands.
     DefaultInFn,
     /// A slice with a step, as `xs[::2]` or `xs[a:b:c]`; the step is skipped.
@@ -137,8 +140,8 @@ pub enum Reserved {
 }
 
 impl Reserved {
-    /// The reserved keyword a token is, if any. Each is a command keyword, so this is an
-    /// exhaustive match over those: a new command keyword must say whether it is reserved.
+    /// The reserved keyword a token is, if any. Each is a line keyword, so this is an
+    /// exhaustive match over those: a new line keyword must say whether it is reserved.
     pub fn from_token(kind: TokenKind) -> Option<Reserved> {
         match kind.line_keyword()? {
             LineKeyword::Match => Some(Reserved::Match),
@@ -196,8 +199,11 @@ impl fmt::Display for ParseErrorKind {
             ParseErrorKind::BooleanFallback => {
                 f.write_str("`||` is a failure fallback: use `or` for booleans")
             }
-            ParseErrorKind::CallStatement => f.write_str(
+            ParseErrorKind::CallLine => f.write_str(
                 "a call must be part of an expression, as in `let y = f(x)` or `echo ${f(x)}`",
+            ),
+            ParseErrorKind::CommandInFn => f.write_str(
+                "a line in a `fn` is code, not a command: a command must run in `$(…)`, as in `let out = $(git status)`",
             ),
             ParseErrorKind::SetInFn => {
                 f.write_str("a `fn` must assign without `set`, as in `x = 5`")

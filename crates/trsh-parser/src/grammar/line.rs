@@ -4,7 +4,7 @@ use super::{
     Body, Outcome, ParsedLine, block, block_after_header, def, expr, invocation, line_end, name,
     simple_line_end,
 };
-use crate::parser::{Parser, Progress};
+use crate::parser::{Marker, Parser, Progress, SignificantIdx};
 use crate::token_set::TokenSet;
 use crate::{Clause, ErrorCause, Expected, NodeKind, ParseErrorId, ParseErrorKind, Reserved};
 
@@ -314,7 +314,7 @@ fn line(p: &mut Parser) -> ParsedLine {
     }
 }
 
-/// A line led by a command keyword.
+/// A line led by a line keyword.
 fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
     match keyword {
         LineKeyword::Let => let_line(p),
@@ -350,7 +350,7 @@ fn keyword_line(p: &mut Parser, keyword: LineKeyword) -> ParsedLine {
     }
 }
 
-/// A line not led by a command keyword: by the line rule, in command world a fallback chain,
+/// A line not led by a line keyword: by the line rule, in command world a fallback chain,
 /// or a call, which is reported; in expression world an expression.
 fn other_line(p: &mut Parser) -> ParsedLine {
     match unkeyworded(p) {
@@ -372,7 +372,7 @@ fn other_line(p: &mut Parser) -> ParsedLine {
     }
 }
 
-/// What a line no command keyword leads is, by its first token and its block's world.
+/// What a line no line keyword leads is, by its first token and its block's world.
 #[derive(Debug, Clone, Copy)]
 enum Unkeyworded {
     /// In command world, a fallback chain, run.
@@ -427,9 +427,26 @@ fn set_command(p: &mut Parser) -> ParsedLine {
     let m = p.start();
     p.bump();
     expr::expr_before(p, ASSIGN);
-    p.expect(TokenKind::Eq, Expected::Eq);
+    assign_eq(p);
     expr::expr(p);
     simple_line_end(p, m, NodeKind::SetCommand)
+}
+
+/// The `=` after an assignment's target. If the target ended in an error here, as `a.` with
+/// no field name, the rest of it up to the `=` is skipped as part of that error.
+fn assign_eq(p: &mut Parser) {
+    if p.eat(TokenKind::Eq) {
+        return;
+    }
+    match p.marked() {
+        None => {
+            p.error_missing(Expected::Eq);
+        }
+        Some(_) => {
+            p.recover(Expected::Eq, ASSIGN);
+            p.eat(TokenKind::Eq);
+        }
+    }
 }
 
 /// What ends an assignment's target, with `set` or without: its `=`.
@@ -451,7 +468,7 @@ fn call_line(p: &mut Parser) -> ParsedLine {
     let start = p.position();
     expr::expr(p);
     let range = p.range_since(start);
-    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CallStatement));
+    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CallLine));
     line_end(p);
     ParsedLine {
         marker: m.complete_error(p, error),
@@ -464,7 +481,12 @@ fn call_line(p: &mut Parser) -> ParsedLine {
 /// lowering's to check, as for `set`.
 fn value_line(p: &mut Parser) -> ParsedLine {
     let m = p.start();
+    let start = p.position();
+    let at_name = p.at(TokenKind::Ident);
     expr::expr_before(p, ASSIGN);
+    if at_name && p.position() == start + 1 && goes_on_as_a_command(p) {
+        return command_in_fn(p, m, start);
+    }
     let kind = if p.eat(TokenKind::Eq) {
         expr::expr(p);
         NodeKind::AssignStmt
@@ -472,6 +494,26 @@ fn value_line(p: &mut Parser) -> ParsedLine {
         NodeKind::ExprLine
     };
     simple_line_end(p, m, kind)
+}
+
+/// Whether the line goes on after an expression that is a name alone, other than with `=`, as
+/// in `echo hi`: a command, written in a `fn`. An invalid token is reported already, and is
+/// left to the end of the line.
+fn goes_on_as_a_command(p: &Parser) -> bool {
+    !p.at_line_end() && !p.at(TokenKind::Eq) && !p.at(TokenKind::Error)
+}
+
+/// A line in expression world that is a command, as `echo hi`, from `start`, its name, which
+/// `m` holds: the line is an `Error` node, reported over it all.
+fn command_in_fn(p: &mut Parser, m: Marker, start: SignificantIdx) -> ParsedLine {
+    p.skip_rest_of_line();
+    let range = p.range_since(start);
+    let error = ErrorCause::Parse(p.error(range, ParseErrorKind::CommandInFn));
+    line_end(p);
+    ParsedLine {
+        marker: m.complete_error(p, error),
+        outcome: Outcome::LineError(error),
+    }
 }
 
 /// `if` leading a line in expression world, in an `ExprLine`: `if cond then a else b`, an

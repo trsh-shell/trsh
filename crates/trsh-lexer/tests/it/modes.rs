@@ -1504,7 +1504,7 @@ fn every_keyword_lexes_as_its_token() {
         assert_eq!(
             kind.line_keyword().map(trsh_lexer::LineKeyword::kind),
             Some(kind),
-            "{text} is a command keyword"
+            "{text} is a line keyword"
         );
     }
     let expression = [
@@ -1540,7 +1540,7 @@ fn every_keyword_lexes_as_its_token() {
         assert_eq!(
             kind.line_keyword().is_some(),
             leads_a_command,
-            "{text} is a command keyword only if it leads a command"
+            "{text} is a line keyword only if it leads a line"
         );
     }
 }

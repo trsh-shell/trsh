@@ -37,7 +37,7 @@ pub enum LowerErrorKind {
     /// A call of a name that is a variable or a global, not a `fn`.
     NotAFn(Ustr, NotAFn),
     /// A `cmd`'s name in an expression, as a value or called: a `cmd` runs as a command.
-    CmdInExpr(Ustr),
+    CmdInExpr(Ustr, RunCmd),
     /// A call of something other than a name, as `xs[0](1)`.
     CalleeNotAName,
     /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
@@ -54,7 +54,7 @@ pub enum LowerErrorKind {
     /// An assignment, with `set` or in a `fn`, to something that isn't a variable.
     NotAVariable(Ustr),
     /// An assignment to a slice, or to a place inside one, as `set xs[1:3] = ys`.
-    AssignToSlice,
+    AssignToSlice(AssignIn),
     /// An assignment to this expression, which isn't a variable, a field or an index.
     NotAPlace(Box<str>),
     /// An assignment in a `fn` to a variable declared outside it.
@@ -89,9 +89,8 @@ pub enum LowerErrorKind {
     MainInSourcedFile,
     /// A `break` or `continue` with no loop around it.
     OutsideLoop(Jump),
-    /// A `return` expression outside a `fn`'s code: in a `cmd`, in a parameter's default, or
-    /// in a command substitution.
-    ReturnOutsideFn,
+    /// A `return` expression outside a `fn`'s code.
+    ReturnOutsideFn(NotFnCode),
     /// A `break` or `continue` with no loop around it in its `default` block, which is
     /// inside a loop.
     LoopAroundDefault(Jump),
@@ -113,6 +112,35 @@ pub enum ClashWith {
     Own,
     /// A name an earlier `source` line brought in.
     Source,
+}
+
+/// Code that isn't a `fn`'s, where a `return` expression can't be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum NotFnCode {
+    /// A `cmd`'s lines.
+    CmdLines,
+    /// A parameter's default.
+    ParamDefault,
+    /// A command substitution, `$(…)`.
+    Subst,
+}
+
+/// What code an assignment is a line of, which says how it is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AssignIn {
+    /// A `cmd`'s, with `set`.
+    Cmd,
+    /// A `fn`'s, without it.
+    Fn,
+}
+
+/// Where a `cmd` named in an expression can run instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RunCmd {
+    /// On a line of its own, or in `$(…)`: the expression is in a `cmd`'s lines.
+    LineOrSubst,
+    /// Only in `$(…)`: the expression is in a `fn`'s code, a parameter's default, or `$(…)`.
+    Subst,
 }
 
 /// What a name called is, if it is not a `fn`.
@@ -157,13 +185,13 @@ impl fmt::Display for LowerErrorKind {
             Self::IfWithoutElse => if_without_else(),
             Self::FnNotCalled(name) => fn_not_called(name),
             Self::NotAFn(name, what) => not_a_fn(name, what),
-            Self::CmdInExpr(name) => cmd_in_expr(name),
+            Self::CmdInExpr(name, run) => cmd_in_expr(name, run),
             Self::CalleeNotAName => callee_not_a_name(),
             Self::DefinedBelow { name, what } => defined_below(name, what),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
-            Self::AssignToSlice => assign_to_slice(),
+            Self::AssignToSlice(assign) => assign_to_slice(assign),
             Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
@@ -183,7 +211,7 @@ impl fmt::Display for LowerErrorKind {
             } => sourced_clash(name, what, first, with),
             Self::MainInSourcedFile => main_in_sourced_file(),
             Self::OutsideLoop(jump) => outside_loop(jump),
-            Self::ReturnOutsideFn => return_outside_fn(),
+            Self::ReturnOutsideFn(code) => return_outside_fn(code),
             Self::LoopAroundDefault(jump) => loop_around_default(jump),
             Self::TooManyArgs { callee, params } => too_many_args(callee, params),
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
@@ -218,9 +246,13 @@ fn not_a_fn(name: Ustr, what: NotAFn) -> String {
     format!("`{name}` is {what}, not a `fn`: only a `fn` can be called")
 }
 
-fn cmd_in_expr(name: Ustr) -> String {
+fn cmd_in_expr(name: Ustr, run: RunCmd) -> String {
+    let advice = match run {
+        RunCmd::LineOrSubst => "run it on a line of its own, or capture its output with",
+        RunCmd::Subst => "capture its output with",
+    };
     format!(
-        "`{name}` is a `cmd`, which runs as a command, not in an expression: run it on a line of its own, or capture its output with `$({name} …)`"
+        "`{name}` is a `cmd`, which runs as a command, not in an expression: {advice} `$({name} …)`"
     )
 }
 
@@ -258,8 +290,14 @@ fn not_a_variable(name: Ustr) -> String {
     format!("an assignment must change a variable, and `{name}` is not one")
 }
 
-fn assign_to_slice() -> String {
-    "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `xs[:1] + ys + xs[3:]`".to_owned()
+fn assign_to_slice(assign: AssignIn) -> String {
+    let example = match assign {
+        AssignIn::Cmd => "set xs = xs[:1] + ys + xs[3:]",
+        AssignIn::Fn => "xs = xs[:1] + ys + xs[3:]",
+    };
+    format!(
+        "an assignment must change a variable, a field or an index, not a slice: build a new list instead, as in `{example}`"
+    )
 }
 
 fn not_a_place(target: &str) -> String {
@@ -334,8 +372,13 @@ fn outside_loop(jump: Jump) -> String {
     format!("`{}` must be in a `for` or `while` loop", jump.keyword())
 }
 
-fn return_outside_fn() -> String {
-    "a `return` in an expression must be in a `fn`'s code, outside `$(…)`: a `cmd` returns with a `return` line of its own".to_owned()
+fn return_outside_fn(code: NotFnCode) -> String {
+    match code {
+        NotFnCode::CmdLines => "a `return` in an expression must be in a `fn`'s code: a `cmd` returns with a `return` line of its own",
+        NotFnCode::ParamDefault => "a `return` must be in a `fn`'s code, not in a parameter's default",
+        NotFnCode::Subst => "a `return` must be in a `fn`'s code, not in `$(…)`, whose commands give their output",
+    }
+    .to_owned()
 }
 
 fn loop_around_default(jump: Jump) -> String {

@@ -9,10 +9,10 @@ use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
 use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
-use super::command::name_text;
+use super::block::name_text;
 use super::scope::Scope;
-use super::{DefSlot, Lowerer, Returns, SlotKind, TopLevel};
-use crate::error::{DefPlace, DefWhat, LowerErrorKind};
+use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode};
 use crate::hir::{
     Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName, SigParam,
     Signature,
@@ -214,9 +214,7 @@ impl<'t> Lowerer<'_> {
     fn lower_fn_def(&mut self, def: ast::FnDef<'t>, local: LocalDefId) -> DefId {
         self.lower_def(def.syntax(), local, |l| DefKind::Fn {
             params: l.lower_fn_params(def.params()),
-            code: FnCode::Expr(
-                l.with_returns(Returns::LeaveFn, |l| l.lower_required_expr(def.body())),
-            ),
+            code: FnCode::Expr(l.with_code_in(CodeIn::Fn, |l| l.lower_required_expr(def.body()))),
         })
     }
 
@@ -259,7 +257,7 @@ impl<'t> Lowerer<'_> {
 
     /// Lowers the definition `local`, from `node`, whose kind and code `f` lowers, in a body
     /// of its own, which holds its defaults, and a scope of its own for its parameters. An
-    /// `extern` declaration's body holds no statements.
+    /// `extern` declaration's body holds no code.
     fn lower_def(
         &mut self,
         node: SyntaxNode<'t>,
@@ -279,7 +277,7 @@ impl<'t> Lowerer<'_> {
             let body = &self.bodies[body];
             assert!(
                 body.commands.is_empty() && body.stmts.is_empty(),
-                "an `extern`'s body has no statements"
+                "an `extern`'s body holds no code"
             );
         }
         let slot = &mut self.defs[local];
@@ -353,7 +351,11 @@ impl<'t> Lowerer<'_> {
         param: ast::OptionParam<'t>,
         sig: &mut SigLowering,
     ) -> SigParam {
-        let default = param.default().map(|parts| self.lower_word(parts.parts()));
+        let default = param.default().map(|parts| {
+            self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
+                l.lower_word(parts.parts())
+            })
+        });
         let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
         SigParam::Option {
             short,
@@ -466,9 +468,11 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_param(&mut self, param: ast::Param<'t>, bound: &mut Bound) -> Param {
-        let default = param
-            .default()
-            .map(|default| self.lower_required_expr(default));
+        let default = param.default().map(|default| {
+            self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
+                l.lower_required_expr(default)
+            })
+        });
         let binding = param
             .name()
             .into_result()

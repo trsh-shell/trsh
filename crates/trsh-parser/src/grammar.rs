@@ -152,7 +152,7 @@
 //! parses each block in the world its opening token says ([`Parser::in_block`]), so it makes no
 //! decision of its own about worlds. In command world, a line a name followed by `(`
 //! starts is a call on a line of its own, parsed and reported: a call must be part of an
-//! expression. In expression world, a line no command keyword leads is an expression, and
+//! expression. In expression world, a line no line keyword leads is an expression, and
 //! `if` starts one; if `=` follows the expression, the line is an assignment to it. A block in expression world is a block expression, the statements a
 //! `fn` allows and expression lines; its value is its last line's. That the last line is an
 //! expression, and that an `if` there has an `else`, depends on where the block is, so
