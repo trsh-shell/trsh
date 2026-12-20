@@ -3,7 +3,8 @@
 
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::io;
+use std::fs::File;
+use std::io::{self, Read as _};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
@@ -149,7 +150,12 @@ fn find_program(name: &OsStr, cwd: &Path, vars: &BTreeMap<OsString, OsString>) -
 /// Why the file at `path` couldn't be started, from the error starting it gave.
 fn spawn_failure(error: io::Error, path: &Path) -> SpawnError {
     let errno = error.raw_os_error().map(Errno::from_raw);
-    if errno == Some(Errno::ENOENT) {
+    if errno == Some(Errno::ENOENT) && path.exists() {
+        SpawnError::BadInterpreter {
+            interpreter: shebang_interpreter(path),
+            error,
+        }
+    } else if errno == Some(Errno::ENOENT) {
         SpawnError::NoSuchFile(error)
     } else if errno == Some(Errno::EACCES) && path.is_dir() {
         SpawnError::IsDirectory(error)
@@ -160,6 +166,20 @@ fn spawn_failure(error: io::Error, path: &Path) -> SpawnError {
     } else {
         SpawnError::Other(error)
     }
+}
+
+/// The interpreter the `#!` line of the file at `path` names, if it starts with one that does.
+fn shebang_interpreter(path: &Path) -> Option<PathBuf> {
+    let mut start = [0; 256];
+    let read = File::open(path)
+        .and_then(|mut file| file.read(&mut start))
+        .ok()?;
+    let line = start[..read].split(|&byte| byte == b'\n').next()?;
+    let rest = line.strip_prefix(b"#!")?;
+    let interpreter = rest
+        .split(u8::is_ascii_whitespace)
+        .find(|word| !word.is_empty())?;
+    Some(PathBuf::from(OsStr::from_bytes(interpreter)))
 }
 
 /// Whether the program `name`, which exited with `status`, succeeded: it exited with 0.

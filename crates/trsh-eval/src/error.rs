@@ -1,5 +1,6 @@
 use std::ffi::OsStr;
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::{fmt, io};
 
@@ -128,6 +129,12 @@ pub enum SpawnError {
     NotOnPath(LooksLike),
     /// A path that names no file.
     NoSuchFile(io::Error),
+    /// A file that is there, but that names an interpreter on its `#!` line, if it has one,
+    /// or needs some other file, that isn't.
+    BadInterpreter {
+        interpreter: Option<PathBuf>,
+        error: io::Error,
+    },
     /// A file whose permissions don't let it be executed.
     PermissionDenied(io::Error),
     /// A directory.
@@ -209,7 +216,9 @@ impl RuntimeError {
             RuntimeErrorKind::ProgramFailed { status, .. } => *status,
             RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
             RuntimeErrorKind::Spawn { error, .. } => match error {
-                SpawnError::NotOnPath(_) | SpawnError::NoSuchFile(_) => 127,
+                SpawnError::NotOnPath(_)
+                | SpawnError::NoSuchFile(_)
+                | SpawnError::BadInterpreter { .. } => 127,
                 SpawnError::PermissionDenied(_)
                 | SpawnError::IsDirectory(_)
                 | SpawnError::NotExecutable(_)
@@ -421,6 +430,21 @@ fn write_spawn_error(
             }
         }
         SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
+        SpawnError::BadInterpreter {
+            interpreter: Some(interpreter),
+            error: _,
+        } => write!(
+            f,
+            "`{program}` names `{}` as its interpreter, which doesn't exist",
+            interpreter.display()
+        ),
+        SpawnError::BadInterpreter {
+            interpreter: None,
+            error,
+        } => write!(
+            f,
+            "`{program}` is there, but a file it needs to run isn't: {error}"
+        ),
         SpawnError::PermissionDenied(_) => {
             write!(
                 f,
@@ -600,6 +624,7 @@ impl SpawnError {
             | SpawnError::PermissionDenied(error)
             | SpawnError::IsDirectory(error)
             | SpawnError::NotExecutable(error)
+            | SpawnError::BadInterpreter { error, .. }
             | SpawnError::Other(error) => Some(error),
         }
     }

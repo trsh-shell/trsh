@@ -468,6 +468,47 @@ fn an_empty_entry_on_path_is_the_working_directory() {
     );
 }
 
+/// A script whose interpreter isn't there.
+const BAD_INTERPRETER: &str = indoc! {"
+    #!/nonexistent/interp -x
+    echo never
+"};
+
+#[test]
+fn a_script_whose_interpreter_is_missing_is_an_error() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "bad", BAD_INTERPRETER, 0o755);
+    write_file(&dir, "unreadable", BAD_INTERPRETER, 0o111);
+    let env = ProcessEnv {
+        cwd: dir.clone(),
+        vars: [("PATH".into(), dir.into_os_string())].into(),
+    };
+    check_in(
+        env.clone(),
+        "./bad\n",
+        &expect![[r"
+        main.trsh: runtime error 13..18 `./bad`: `./bad` names `/nonexistent/interp` as its interpreter, which doesn't exist
+        exit code 127
+    "]],
+    );
+    check_in(
+        env.clone(),
+        "bad\n",
+        &expect![[r"
+        main.trsh: runtime error 13..16 `bad`: `bad` names `/nonexistent/interp` as its interpreter, which doesn't exist
+        exit code 127
+    "]],
+    );
+    check_in(
+        env,
+        "./unreadable\n",
+        &expect![[r"
+        main.trsh: runtime error 13..25 `./unreadable`: `./unreadable` is there, but a file it needs to run isn't: No such file or directory (os error 2)
+        exit code 127
+    "]],
+    );
+}
+
 #[test]
 fn with_no_path_only_a_path_runs() {
     let env = ProcessEnv {
