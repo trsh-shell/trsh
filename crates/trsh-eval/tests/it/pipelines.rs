@@ -7,7 +7,7 @@ use indoc::indoc;
 use trsh_eval::ProcessEnv;
 use trsh_test_support::in_main;
 
-use crate::common::{check_exit as check, check_in, inherited, run_to, temp_dir};
+use crate::common::{check_exit as check, check_in, inherited, print_in, run_to, temp_dir};
 
 #[test]
 fn two_programs() {
@@ -291,5 +291,70 @@ fn lines_run_in_order_and_each_pipeline_ends_before_the_next() {
             second
             third
         "]],
+    );
+}
+
+#[test]
+fn a_program_is_given_only_stdin_stdout_and_stderr() {
+    let open_fds = "sh -c 'for fd in $(seq 0 63); do [ -e /dev/fd/$fd ] && echo $fd; done; true'";
+    let body = format!(
+        "{open_fds}\necho piped:\necho | {open_fds} | cat\necho all:\n{open_fds} <<< x &| cat 2> e\n"
+    );
+    let (_dir, path) = temp_dir();
+    check_in(
+        ProcessEnv {
+            cwd: path,
+            ..inherited()
+        },
+        &body,
+        &expect![[r"
+            0
+            1
+            2
+            piped:
+            0
+            1
+            2
+            all:
+            0
+            1
+            2
+        "]],
+    );
+}
+
+#[test]
+fn pipe_all_carries_megabytes_of_stdout_and_stderr_at_once() {
+    check(
+        indoc! {"
+            sh -c 'head -c 3000000 /dev/zero & head -c 3000000 /dev/zero >&2; wait' &| wc -c | tr -d ' '
+        "},
+        &expect![[r"
+            6000000
+        "]],
+    );
+}
+
+#[test]
+fn megabytes_of_stdout_and_stderr_reach_the_script_s_outputs_at_once() {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let src =
+        in_main("sh -c 'head -c 3000000 /dev/zero & head -c 2000000 /dev/zero >&2; wait' | cat\n");
+    let ran = run_to(&src, &mut stdout, &mut stderr).expect("the script is valid");
+    ran.result.expect("the pipeline succeeds");
+    assert_eq!((stdout.len(), stderr.len()), (3_000_000, 2_000_000));
+}
+
+#[test]
+fn a_stage_that_can_t_start_stops_an_endless_one_before_it() {
+    let start = Instant::now();
+    let printed = print_in(&in_main("yes | no-such-program-trsh | cat\n"), inherited());
+    expect![[r"
+        main.trsh: runtime error 19..39 `no-such-program-trsh`: no program named `no-such-program-trsh` was found on PATH
+    "]].assert_eq(&printed.text);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "`yes` stops once its reader can't start"
     );
 }

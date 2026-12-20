@@ -2,6 +2,8 @@
 //! other, from the interpreter's working directory.
 
 use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::process::Command;
 
 use expect_test::expect;
 use indoc::indoc;
@@ -502,6 +504,53 @@ fn a_here_string_must_have_text() {
         &expect![[r"
         main.trsh: runtime error 21..36 `(['a', {b: 1}])`: each item `<<<` feeds must be a string, a number, a bool or bytes, not a map
         exit code 1
+    "]],
+    );
+}
+
+#[test]
+fn a_new_file_s_mode_is_0666_less_the_umask() {
+    let (_dir, path) = temp_dir();
+    let body = format!("echo a > out\necho a >> append\n{BOTH} &> all\n{BOTH} 2> err\n");
+    check_in(
+        in_dir(&path),
+        &body,
+        &expect![[r"
+        out
+    "]],
+    );
+    let umask = Command::new("sh")
+        .args(["-c", "umask"])
+        .output()
+        .expect("`sh` runs");
+    let umask = String::from_utf8(umask.stdout).expect("the umask is text");
+    let umask = u32::from_str_radix(umask.trim(), 8).expect("the umask is octal");
+    for name in ["out", "append", "all", "err"] {
+        let mode = fs::metadata(path.join(name))
+            .expect("the file is there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o666 & !umask, "the mode of `{name}`");
+    }
+}
+
+#[test]
+fn two_stages_appending_to_one_file_lose_nothing() {
+    let (_dir, path) = temp_dir();
+    let lines = |text: &str| {
+        format!("sh -c 'i=0; while [ $i -lt 2000 ]; do echo {text}; i=$((i + 1)); done' >> f")
+    };
+    let body = format!(
+        "{} | {}\nsort f | uniq -c | tr -s ' '\n",
+        lines("aaaaaaaa"),
+        lines("bbbbbbbb")
+    );
+    check_in(
+        in_dir(&path),
+        &body,
+        &expect![[r"
+        2000 aaaaaaaa
+        2000 bbbbbbbb
     "]],
     );
 }
