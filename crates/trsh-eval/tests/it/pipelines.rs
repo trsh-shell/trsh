@@ -56,7 +56,7 @@ fn a_program_into_a_builtin_that_reads_nothing() {
 }
 
 #[test]
-fn each_stage_has_its_own_environment_assignments() {
+fn each_invocation_has_its_own_environment_assignments() {
     check(
         "X=1 sh -c 'echo $X' | X=2 sh -c 'cat; echo $X'\n",
         &expect![[r"
@@ -97,7 +97,7 @@ fn pipe_all_carries_stdout_and_stderr() {
 }
 
 #[test]
-fn a_redirect_in_a_stage_takes_the_place_of_its_pipe() {
+fn a_redirect_in_an_invocation_takes_the_place_of_its_pipe() {
     let (_dir, path) = temp_dir();
     let env = ProcessEnv {
         cwd: path,
@@ -125,7 +125,7 @@ fn a_redirect_in_a_stage_takes_the_place_of_its_pipe() {
 }
 
 #[test]
-fn an_early_exit_downstream_stops_the_stages_before_it() {
+fn an_early_exit_downstream_stops_the_invocations_before_it() {
     let start = Instant::now();
     check(
         "yes | head -n 1\n",
@@ -164,7 +164,7 @@ fn a_builtin_whose_reader_exits_stops_without_an_error() {
 }
 
 #[test]
-fn a_failing_stage_fails_the_pipeline() {
+fn a_failing_invocation_fails_the_pipeline() {
     check(
         "printf 'a\\n' | sh -c 'cat; exit 3' | cat\n",
         &expect![[r"
@@ -190,7 +190,7 @@ fn a_failing_stage_fails_the_pipeline() {
 }
 
 #[test]
-fn every_failing_stage_is_reported_and_the_last_gives_the_exit_code() {
+fn every_failing_invocation_is_reported_and_the_last_gives_the_exit_code() {
     check(
         "sh -c 'exit 2' | true | sh -c 'exit 3' | cat\n",
         &expect![[r"
@@ -202,7 +202,7 @@ fn every_failing_stage_is_reported_and_the_last_gives_the_exit_code() {
 }
 
 #[test]
-fn a_stage_that_can_t_run_fails_the_pipeline() {
+fn an_invocation_that_can_t_run_fails_the_pipeline() {
     check(
         "printf a | no-such-program-trsh | cat\n",
         &expect![[r"
@@ -220,7 +220,7 @@ fn a_stage_that_can_t_run_fails_the_pipeline() {
 }
 
 #[test]
-fn the_last_stage_killed_by_sigpipe_is_an_error() {
+fn the_last_invocation_killed_by_sigpipe_is_an_error() {
     check(
         "sh -c 'kill -PIPE $$'\n",
         &expect![[r"
@@ -238,7 +238,7 @@ fn the_last_stage_killed_by_sigpipe_is_an_error() {
 }
 
 #[test]
-fn a_stage_before_the_last_killed_by_another_signal_is_an_error() {
+fn an_invocation_before_the_last_killed_by_another_signal_is_an_error() {
     check(
         "sh -c 'kill -TERM $$' | cat\n",
         &expect![[r"
@@ -342,7 +342,7 @@ fn megabytes_of_stdout_and_stderr_reach_the_script_s_outputs_at_once() {
 }
 
 #[test]
-fn a_stage_that_can_t_start_stops_an_endless_one_before_it() {
+fn an_invocation_that_can_t_start_stops_an_endless_one_before_it() {
     let start = Instant::now();
     let printed = print_in(&in_main("yes | no-such-program-trsh | cat\n"), inherited());
     expect![[r"

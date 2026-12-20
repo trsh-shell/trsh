@@ -498,7 +498,7 @@ fn a_new_file_s_mode_is_0666_less_the_umask() {
 }
 
 #[test]
-fn two_stages_appending_to_one_file_lose_nothing() {
+fn two_invocations_appending_to_one_file_lose_nothing() {
     let (_dir, path) = temp_dir();
     let lines = |text: &str, to: &str| {
         format!("sh -c 'i=0; while [ $i -lt 2000 ]; do echo {text}{to}; i=$((i + 1)); done'")

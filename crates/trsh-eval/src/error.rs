@@ -20,7 +20,7 @@ pub struct RuntimeError {
     pub span: Span,
     /// Another span that explains the error, as the definition it is about.
     pub related: Option<Span>,
-    /// For a pipeline's error, the errors of the stages before the one it is that failed
+    /// For a pipeline's error, the errors of the invocations before the one it is that failed
     /// too, in order.
     pub also: Box<[RuntimeError]>,
 }

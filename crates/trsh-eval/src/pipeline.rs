@@ -38,11 +38,11 @@ impl<'hir> Interp<'hir> {
         let span = pipeline_span(cx, pipeline);
         let stdio_error = |error| RuntimeError::new(RuntimeErrorKind::Stdio(error), span.clone());
         let (streams, drains) = Streams::open(io).map_err(stdio_error)?;
-        let stages = stage_streams(&pipeline.pipes, streams).map_err(stdio_error)?;
+        let streams = invocation_streams(&pipeline.pipes, streams).map_err(stdio_error)?;
         let runs = pipeline
             .invocations
             .iter()
-            .zip(stages)
+            .zip(streams)
             .map(|(&invocation, streams)| self.run_invocation(cx, invocation, streams))
             .collect();
         let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
@@ -51,50 +51,50 @@ impl<'hir> Interp<'hir> {
     }
 }
 
-/// The streams of each stage of a pipeline whose pipes are `pipes`, from `streams`, the
-/// pipeline's: each stage's stdout, and after `&|` its stderr too, goes into a new pipe that
-/// is the next stage's stdin.
-fn stage_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<Vec<Streams<'io>>> {
+/// The streams of each invocation of a pipeline whose pipes are `pipes`, from `streams`,
+/// the pipeline's: each invocation's stdout, and after `&|` its stderr too, goes into a new
+/// pipe that is the next invocation's stdin.
+fn invocation_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<Vec<Streams<'io>>> {
     let Streams {
         mut stdin,
         stdout,
         stderr,
     } = streams;
-    let mut stages = Vec::with_capacity(pipes.len() + 1);
+    let mut each = Vec::with_capacity(pipes.len() + 1);
     for pipe in pipes {
         let (reader, writer) = io::pipe()?;
         let writer = OwnedFd::from(writer);
-        let stage_stderr = match pipe {
+        let piped_stderr = match pipe {
             Pipe::Out => stderr.try_clone()?,
             Pipe::All => Stream::Owned(writer.try_clone()?),
         };
-        stages.push(Streams {
+        each.push(Streams {
             stdin,
             stdout: Stream::Owned(writer),
-            stderr: stage_stderr,
+            stderr: piped_stderr,
         });
         stdin = Stream::Owned(reader.into());
     }
-    stages.push(Streams {
+    each.push(Streams {
         stdin,
         stdout,
         stderr,
     });
-    Ok(stages)
+    Ok(each)
 }
 
-/// What a pipeline whose stages gave `results`, in order, gives. It fails if any stage
-/// failed, as zsh's `pipefail` has it, but for a stage before the last that stopped because
-/// a later one closed its end of the pipe: killed by `SIGPIPE`, or failing to write to it.
-/// The error is the last failing stage's, as `pipefail`'s status is, with the earlier
-/// failing stages' errors.
+/// What a pipeline whose invocations gave `results`, in order, gives. It fails if any
+/// invocation failed, as zsh's `pipefail` has it, but for one before the last that stopped
+/// because a later one closed its end of the pipe: killed by `SIGPIPE`, or failing to write
+/// to it. The error is the last failing invocation's, as `pipefail`'s status is, with the
+/// earlier failing invocations' errors.
 fn pipeline_outcome(results: Vec<Result<(), Unwind>>) -> Result<(), Unwind> {
     let last = results.len() - 1;
     let mut failed = Vec::new();
-    for (stage, result) in results.into_iter().enumerate() {
+    for (index, result) in results.into_iter().enumerate() {
         match result {
             Ok(()) => {}
-            Err(Unwind::Error(error)) if stage < last && is_broken_pipe(&error.kind) => {}
+            Err(Unwind::Error(error)) if index < last && is_broken_pipe(&error.kind) => {}
             Err(Unwind::Error(error)) => failed.push(error),
             Err(Unwind::Return(_)) => {
                 panic!("a `return` expression is in a `fn`'s code, which no invocation is")

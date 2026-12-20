@@ -284,7 +284,7 @@ ast! {
         pipelines: Many<Pipeline>,
     }
 
-    /// Invocations joined by `|`, each stage's stdout piped to the next's stdin, or by `&|`,
+    /// Invocations joined by `|`, each one's stdout piped to the next one's stdin, or by `&|`,
     /// its stdout and stderr. [`Pipeline::pipes`] gives the pipes.
     struct Pipeline {
         /// One or more.
