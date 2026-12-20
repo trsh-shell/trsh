@@ -78,6 +78,10 @@ fn an_output_must_go_to_one_place() {
             echo hi > a &> b
             echo hi 2> a 2>> b
             echo hi 2> a 2>&1
+            echo x &> f &| cat
+            echo hi 2> a > b &>> c
+            echo hi 2> a &> b
+            echo hi 2> a &> b | cat
         "},
         &expect![[r"
             cmd main@d0
@@ -90,15 +94,17 @@ fn an_output_must_go_to_one_place() {
                 echo@prelude hi 1>a &>b
                 echo@prelude hi 2>a 2>>b
                 echo@prelude hi 2>a 2>&1
+                echo@prelude x &>f &| cat@path
+                echo@prelude hi 2>a 1>b &>>c
+                echo@prelude hi 2>a &>b
+                echo@prelude hi 2>a &>b | cat@path
             main.trsh: lower error 20..23: stdout already goes to the pipe: an output must go to one place
             main.trsh:   related 24..25
             main.trsh: lower error 41..45: stdout already goes to the pipe: an output must go to one place
             main.trsh:   related 46..47
             main.trsh: lower error 63..67: stderr already goes to the pipe: an output must go to one place
             main.trsh:   related 68..70
-            main.trsh: lower error 86..91: stdout already goes to the pipe: an output must go to one place
-            main.trsh:   related 92..94
-            main.trsh: lower error 86..91: stderr already goes to the pipe: an output must go to one place
+            main.trsh: lower error 86..91: stdout and stderr already go to the pipe: an output must go to one place
             main.trsh:   related 92..94
             main.trsh: lower error 110..113: stdout already goes to the pipe: an output must go to one place
             main.trsh:   related 114..115
@@ -110,6 +116,14 @@ fn an_output_must_go_to_one_place() {
             main.trsh:   related 173..177
             main.trsh: lower error 201..205: stderr is already redirected: an output must go to one place
             main.trsh:   related 196..200
+            main.trsh: lower error 217..221: stdout and stderr already go to the pipe: an output must go to one place
+            main.trsh:   related 222..224
+            main.trsh: lower error 250..255: stdout and stderr are already redirected: an output must go to one place
+            main.trsh:   related 241..245
+            main.trsh: lower error 273..277: stderr is already redirected: an output must go to one place
+            main.trsh:   related 268..272
+            main.trsh: lower error 295..299: stdout and stderr are already redirected: an output must go to one place
+            main.trsh:   related 290..294
         "]],
     );
 }

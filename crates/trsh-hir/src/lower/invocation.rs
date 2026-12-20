@@ -8,7 +8,7 @@ use ustr::ustr;
 
 use super::Lowerer;
 use super::expr::sq_string_parts;
-use crate::error::{LowerErrorKind, Output};
+use crate::error::{LowerErrorKind, Outputs};
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
     Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
@@ -170,32 +170,52 @@ impl<'t> Lowerer<'_> {
         });
         if target.as_ref().is_none_or(Result::is_ok) {
             let range = redirect.syntax().range();
-            for output in redirected_outputs(op) {
-                self.send_output(destinations, output, range.clone());
-            }
+            let clashes: Vec<(Output, Destination)> = redirected_outputs(op)
+                .into_iter()
+                .filter_map(|output| {
+                    let first = destinations.send(output, range.clone())?;
+                    Some((output, first))
+                })
+                .collect();
+            self.report_clashes(&clashes, &range);
         }
         Redirect { op, target }
     }
 
-    /// Sends `output` to the redirect at `range`, unless it already goes somewhere: then
-    /// that is reported.
-    fn send_output(&mut self, destinations: &mut Destinations, output: Output, range: Range<u32>) {
-        let slot = destinations.get_mut(output);
-        match slot {
-            None => *slot = Some(Destination::Redirect(range)),
-            Some(Destination::Pipe(pipe)) => {
-                let related = Some(pipe.clone());
-                self.report_rule(LowerErrorKind::OutputPiped(output), range, related);
+    /// Reports `clashes`, the outputs the redirect at `range` sends that already went
+    /// somewhere first, as one error: for both outputs, it points at the place either went
+    /// first, the pipe if both went there.
+    fn report_clashes(&mut self, clashes: &[(Output, Destination)], range: &Range<u32>) {
+        match clashes {
+            [] => {}
+            [(output, first)] => self.report_clash(output.outputs(), first, range.clone()),
+            [(_, first), (_, second)] => {
+                let first = match (first, second) {
+                    (Destination::Pipe(_), Destination::Pipe(_)) => first.clone(),
+                    (
+                        Destination::Redirect(one) | Destination::Pipe(one),
+                        Destination::Redirect(other),
+                    )
+                    | (Destination::Redirect(one), Destination::Pipe(other)) => {
+                        let earlier = if one.start <= other.start { one } else { other };
+                        Destination::Redirect(earlier.clone())
+                    }
+                };
+                self.report_clash(Outputs::Both, &first, range.clone());
             }
-            Some(Destination::Redirect(first)) => {
-                let related = Some(first.clone());
-                self.report_rule(
-                    LowerErrorKind::OutputRedirectedTwice(output),
-                    range,
-                    related,
-                );
-            }
+            [_, _, _, ..] => panic!("a redirect sends at most stdout and stderr"),
         }
+    }
+
+    /// Reports that the redirect at `range` sends `outputs` to a second place, after `first`.
+    fn report_clash(&mut self, outputs: Outputs, first: &Destination, range: Range<u32>) {
+        let (kind, first) = match first {
+            Destination::Pipe(pipe) => (LowerErrorKind::OutputPiped(outputs), pipe),
+            Destination::Redirect(redirect) => {
+                (LowerErrorKind::OutputRedirectedTwice(outputs), redirect)
+            }
+        };
+        self.report_rule(kind, range, Some(first.clone()));
     }
 
     /// The target of a redirect with the operator `op` that is a word: reported if it names
@@ -300,7 +320,24 @@ struct Destinations {
     stderr: Option<Destination>,
 }
 
+/// An invocation's output.
+#[derive(Clone, Copy)]
+enum Output {
+    Stdout,
+    Stderr,
+}
+
+impl Output {
+    fn outputs(self) -> Outputs {
+        match self {
+            Output::Stdout => Outputs::Stdout,
+            Output::Stderr => Outputs::Stderr,
+        }
+    }
+}
+
 /// A place an output goes, by where the script sends it there.
+#[derive(Clone, PartialEq, Eq)]
 enum Destination {
     /// The pipe, `|` or `&|`, after the invocation.
     Pipe(Range<u32>),
@@ -328,10 +365,19 @@ impl Destinations {
         }
     }
 
-    fn get_mut(&mut self, output: Output) -> &mut Option<Destination> {
-        match output {
+    /// Sends `output` to the redirect at `range`, unless it already goes somewhere: then
+    /// where it went first.
+    fn send(&mut self, output: Output, range: Range<u32>) -> Option<Destination> {
+        let slot = match output {
             Output::Stdout => &mut self.stdout,
             Output::Stderr => &mut self.stderr,
+        };
+        match slot {
+            None => {
+                *slot = Some(Destination::Redirect(range));
+                None
+            }
+            Some(first) => Some(first.clone()),
         }
     }
 }

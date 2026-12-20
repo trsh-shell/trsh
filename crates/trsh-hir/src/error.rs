@@ -72,9 +72,9 @@ pub enum LowerErrorKind {
     EmptyRedirectTarget,
     /// A redirect of an output that the pipe after the invocation already takes, as
     /// `echo x > f | cat`.
-    OutputPiped(Output),
+    OutputPiped(Outputs),
     /// A second redirect of one output in an invocation, as `echo x > a > b`.
-    OutputRedirectedTwice(Output),
+    OutputRedirectedTwice(Outputs),
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -115,11 +115,12 @@ pub enum LowerErrorKind {
     MissingArg { callee: Ustr, param: Ustr },
 }
 
-/// An invocation's output, which a pipe or a redirect sends somewhere.
+/// The outputs of an invocation that a redirect sends to a second place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Output {
+pub enum Outputs {
     Stdout,
     Stderr,
+    Both,
 }
 
 /// What a sourced name clashes with.
@@ -353,25 +354,22 @@ fn empty_redirect_target() -> String {
     "a redirect's target must not be empty".to_owned()
 }
 
-fn output_piped(output: Output) -> String {
-    format!(
-        "{} already goes to the pipe: an output must go to one place",
-        output_name(output)
-    )
+fn output_piped(outputs: Outputs) -> String {
+    let goes = match outputs {
+        Outputs::Stdout => "stdout already goes",
+        Outputs::Stderr => "stderr already goes",
+        Outputs::Both => "stdout and stderr already go",
+    };
+    format!("{goes} to the pipe: an output must go to one place")
 }
 
-fn output_redirected_twice(output: Output) -> String {
-    format!(
-        "{} is already redirected: an output must go to one place",
-        output_name(output)
-    )
-}
-
-fn output_name(output: Output) -> &'static str {
-    match output {
-        Output::Stdout => "stdout",
-        Output::Stderr => "stderr",
-    }
+fn output_redirected_twice(outputs: Outputs) -> String {
+    let is = match outputs {
+        Outputs::Stdout => "stdout is",
+        Outputs::Stderr => "stderr is",
+        Outputs::Both => "stdout and stderr are",
+    };
+    format!("{is} already redirected: an output must go to one place")
 }
 
 fn int_too_large() -> String {
