@@ -46,8 +46,8 @@ impl<'hir> Interp<'hir> {
             .map(|(&invocation, streams)| self.run_invocation(cx, invocation, streams))
             .collect();
         let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
-        drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span))?;
-        pipeline_outcome(results)
+        drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span.clone()))?;
+        pipeline_outcome(results, span)
     }
 }
 
@@ -86,9 +86,9 @@ fn stage_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<Vec<S
 /// What a pipeline whose stages gave `results`, in order, gives. It fails if any stage
 /// failed, as zsh's `pipefail` has it, but for a stage before the last that stopped because
 /// a later one closed its end of the pipe: killed by `SIGPIPE`, or failing to write to it.
-/// The error is the last failing stage's, as `pipefail`'s status is, with the earlier
-/// failing stages' errors.
-fn pipeline_outcome(results: Vec<Result<(), Unwind>>) -> Result<(), Unwind> {
+/// The error is the failing stage's, or if two or more failed, theirs, at `span`, the
+/// pipeline's.
+fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), Unwind> {
     let last = results.len() - 1;
     let mut failed = Vec::new();
     for (stage, result) in results.into_iter().enumerate() {
@@ -101,12 +101,13 @@ fn pipeline_outcome(results: Vec<Result<(), Unwind>>) -> Result<(), Unwind> {
             }
         }
     }
-    let Some(mut error) = failed.pop() else {
-        return Ok(());
+    if failed.len() <= 1 {
+        return failed.pop().map_or(Ok(()), |error| Err(error.into()));
+    }
+    let kind = RuntimeErrorKind::StagesFailed {
+        stages: failed.into(),
     };
-    failed.extend(std::mem::take(&mut error.also));
-    error.also = failed.into();
-    Err(error.into())
+    Err(RuntimeError::new(kind, span).into())
 }
 
 /// Whether `kind` is the error of a command that stopped because the reader of its output
@@ -117,6 +118,7 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         RuntimeErrorKind::ProgramKilled { signal, .. } => *signal == Signal::SIGPIPE as i32,
         RuntimeErrorKind::Write(error) => error.kind() == io::ErrorKind::BrokenPipe,
         RuntimeErrorKind::Stdio(_)
+        | RuntimeErrorKind::StagesFailed { .. }
         | RuntimeErrorKind::ArgKind(_)
         | RuntimeErrorKind::EnvValueKind(_)
         | RuntimeErrorKind::EmptyHead

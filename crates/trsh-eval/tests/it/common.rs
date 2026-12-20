@@ -10,7 +10,8 @@ use indoc::indoc;
 use tempfile::TempDir;
 use tokio::io::AsyncWrite;
 use trsh_eval::{
-    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, Span, UnknownBuiltin, run, validate,
+    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, RuntimeErrorKind, Span, UnknownBuiltin,
+    run, validate,
 };
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
@@ -73,24 +74,33 @@ pub fn run_with(fixture: &str, env: ProcessEnv, io: Io<'_>) -> Result<Ran, Strin
     Ok(Ran { loaded, result })
 }
 
-/// `error`, after the file it is in, with the text it points at.
-/// The span related to it, if it has one, follows on a line of its own, then each error it
-/// has [`also`](RuntimeError::also).
+/// `error`'s [headline](RuntimeError::headline) error, after the file it is in, with the
+/// text it points at. The span related to it, if it has one, follows on a line of its own;
+/// for a pipeline whose stages failed, then each other failed stage's error, in order.
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
+    let headline = error.headline();
+    let mut out = print_one(loaded, headline);
+    if let RuntimeErrorKind::StagesFailed { stages } = &error.kind {
+        for stage in stages
+            .iter()
+            .filter(|stage| !std::ptr::eq(*stage, headline))
+        {
+            let also = print_at(loaded, &stage.span, "runtime error", stage);
+            write!(out, "\n  also {also}").unwrap();
+        }
+    }
+    out
+}
+
+/// `error`, after the file it is in, with the text it points at, and the span related to
+/// it, if it has one, on a line of its own.
+fn print_one(loaded: &Loaded, error: &RuntimeError) -> String {
     let mut out = print_at(loaded, &error.span, "runtime error", error);
     if let Some(related) = &error.related {
         let file = &loaded.files[related.file];
         let range = related.range.start as usize..related.range.end as usize;
         let text = file.tree.text()[range].escape_debug();
         write!(out, "\n  related {:?} `{text}`", related.range).unwrap();
-    }
-    for also in &error.also {
-        write!(
-            out,
-            "\n  also {}",
-            print_at(loaded, &also.span, "runtime error", also)
-        )
-        .unwrap();
     }
     out
 }
