@@ -15,6 +15,7 @@ mod io;
 mod logic;
 mod loops;
 mod places;
+mod redirects;
 mod returns;
 mod scripts;
 mod slicing;

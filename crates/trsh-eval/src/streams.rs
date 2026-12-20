@@ -7,8 +7,10 @@ use std::os::fd::{AsFd as _, OwnedFd};
 
 use tokio::io::AsyncWriteExt as _;
 use tokio::net::unix::pipe;
+use trsh_hir::Fd;
 
 use crate::io::{Input, Io, Output};
+use crate::run::no_error;
 
 /// A command's stdin, stdout and stderr, as file descriptors it owns.
 pub(crate) struct Streams {
@@ -42,12 +44,30 @@ impl Streams {
         Ok((streams, drains))
     }
 
+    pub(crate) fn try_clone(&self) -> io::Result<Streams> {
+        Ok(Streams {
+            stdin: self.stdin.try_clone()?,
+            stdout: self.stdout.try_clone()?,
+            stderr: self.stderr.try_clone()?,
+        })
+    }
+
     /// Input and output over these streams, for a builtin.
     pub(crate) fn io(&self) -> Io<'_> {
         Io {
             stdin: Input::Fd(self.stdin.as_fd()),
             stdout: Output::Fd(self.stdout.as_fd()),
             stderr: Output::Fd(self.stderr.as_fd()),
+        }
+    }
+
+    /// The stream `fd` names.
+    pub(crate) fn get_mut(&mut self, fd: Fd) -> &mut OwnedFd {
+        match fd {
+            Fd::Stdin => &mut self.stdin,
+            Fd::Stdout => &mut self.stdout,
+            Fd::Stderr => &mut self.stderr,
+            Fd::Err(error) => no_error(error),
         }
     }
 }

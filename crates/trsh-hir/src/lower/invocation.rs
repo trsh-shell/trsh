@@ -2,6 +2,7 @@
 
 use std::ops::Range;
 
+use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, PipeKind, RedirectKind};
 use ustr::ustr;
 
@@ -146,15 +147,22 @@ impl<'t> Lowerer<'_> {
     fn lower_redirect(&mut self, redirect: ast::Redirect<'t>) -> Redirect {
         let op = self.lower_redirect_op(redirect.op());
         let target = redirect.target().map(|target| {
-            target
-                .into_result()
-                .map(|target| match target {
-                    ast::RedirectTarget::Word(word) => self.lower_word_arg(word),
-                    ast::RedirectTarget::Expr(expr) => self.lower_expr_arg(expr),
-                })
-                .map_err(MissingPiece::emitted)
+            match target.into_result().map_err(MissingPiece::emitted)? {
+                ast::RedirectTarget::Word(word) => self.lower_target_word(word),
+                ast::RedirectTarget::Expr(expr) => Ok(self.lower_expr_arg(expr)),
+            }
         });
         Redirect { op, target }
+    }
+
+    /// A redirect's target that is a word, which names a file: reported if it is empty.
+    fn lower_target_word(&mut self, word: ast::Word<'t>) -> Result<ArgId, ErrorEmitted> {
+        let lowered = self.lower_word(word.parts());
+        if fixed_text(&lowered).is_some_and(|text| text.is_empty()) {
+            let range = word.syntax().range();
+            return Err(self.report(LowerErrorKind::EmptyRedirectTarget, range, None));
+        }
+        Ok(self.alloc_arg(Arg::Word(lowered), word.syntax()))
     }
 
     /// A redirect's operator. `>` and `>>` redirect stdout, file descriptor 1, as `>&2` does.

@@ -22,9 +22,9 @@ use crate::unwind::Unwind;
 use crate::value::{Value, ValueKind};
 
 /// An argument's value, before it is converted to text, and where it is.
-struct ArgValue {
-    value: Value,
-    span: Span,
+pub(crate) struct ArgValue {
+    pub(crate) value: Value,
+    pub(crate) span: Span,
 }
 
 /// The command an invocation's head names.
@@ -52,15 +52,22 @@ enum WordValue {
 
 impl<'hir> Interp<'hir> {
     /// Runs the invocation `id` on `streams`: evaluates its words, with input and output over
-    /// `streams`, then runs its command.
+    /// `streams`, then runs its command on them, redirected.
     pub(crate) async fn run_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         streams: Streams,
     ) -> Result<(), Unwind> {
-        let evaluated = self.eval_invocation(cx, id, &mut streams.io()).await?;
-        self.run_command(cx, id, evaluated, streams).await
+        let (evaluated, redirected) = {
+            let mut io = streams.io();
+            let evaluated = self.eval_invocation(cx, id, &mut io).await?;
+            let redirects = &cx.body.invocations[id].redirects;
+            let redirected = self.redirect(cx, id, redirects, &streams, &mut io).await?;
+            (evaluated, redirected)
+        };
+        drop(streams);
+        self.run_command(cx, id, evaluated, redirected).await
     }
 
     /// The command the invocation `id` runs, and the words it runs with.
@@ -74,11 +81,8 @@ impl<'hir> Interp<'hir> {
             env_assigns,
             head,
             args,
-            redirects,
+            redirects: _,
         } = &cx.body.invocations[id];
-        if !redirects.is_empty() {
-            todo!("a redirect");
-        }
         let env_assigns = self.eval_env_assigns(cx, env_assigns, io).await?;
         let head = valid(head.as_ref());
         let (command, mut values) = match head.target {
@@ -197,7 +201,7 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Pushes the value of `arg` onto `values`, or for a spread, the value of each item.
-    async fn push_arg(
+    pub(crate) async fn push_arg(
         &self,
         cx: BodyCx<'_, 'hir>,
         arg: ArgId,
@@ -326,7 +330,7 @@ fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
 /// A value as a command's argument takes it: a string as it is, a number or a bool formatted as
 /// text, as `"$x"` formats it, and bytes as they are. Any other value has no text an argument
 /// can hold: its kind is the error.
-fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
+pub(crate) fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
     match value {
         Value::Str(text) => Ok(OsString::from(&**text)),
         Value::Num(_) | Value::Bool(_) => {

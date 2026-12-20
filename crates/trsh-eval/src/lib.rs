@@ -34,6 +34,8 @@ mod op;
 mod pipeline;
 mod program;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod redirect;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
 mod stack;
 mod stmt;
@@ -43,8 +45,8 @@ mod validate;
 mod value;
 
 pub use error::{
-    CharAround, LooksLike, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span,
-    SpawnError,
+    CharAround, LooksLike, OpenFor, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound,
+    Span, SpawnError,
 };
 pub use format::TextError;
 pub use io::{Input, Io, Output};

@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::{fmt, io};
 
@@ -48,6 +48,16 @@ pub enum RuntimeErrorKind {
     CommandDefinedBelow(Ustr),
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
+    /// A redirect's target whose value has no text a path can hold.
+    RedirectTargetKind(ValueKind),
+    /// A redirect's target known only when it runs that is empty, which names no file.
+    EmptyRedirectTarget,
+    /// A redirect's file that couldn't be opened.
+    Open {
+        path: Box<Path>,
+        open: OpenFor,
+        error: io::Error,
+    },
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
     /// Waiting for an external program to exit failed.
@@ -155,6 +165,17 @@ pub enum SpawnError {
     Other(io::Error),
 }
 
+/// What a redirect opens its file for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenFor {
+    /// `<`
+    Read,
+    /// `>`, `N>`, `&>`: the file is made if it isn't there, and emptied if it is.
+    Write,
+    /// `>>`, `N>>`: the file is made if it isn't there.
+    Append,
+}
+
 /// What an invocation looks like, for a note on what it may have meant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LooksLike {
@@ -247,6 +268,9 @@ impl RuntimeError {
             | RuntimeErrorKind::Wait { .. }
             | RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::Open { .. }
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)
@@ -310,6 +334,14 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::SpreadNotList(found) => {
                 write!(f, "`...` must spread a list, not {found}")
             }
+            RuntimeErrorKind::RedirectTargetKind(found) => write!(
+                f,
+                "a redirect's target must be a string, a number, a bool or bytes, not {found}"
+            ),
+            RuntimeErrorKind::EmptyRedirectTarget => {
+                fmt::Display::fmt(&LowerErrorKind::EmptyRedirectTarget, f)
+            }
+            RuntimeErrorKind::Open { path, open, error } => write_open(f, path, *open, error),
             RuntimeErrorKind::ProgramFailed { program, status } => {
                 write!(f, "`{}` exited with status {status}", program.display())
             }
@@ -404,6 +436,20 @@ fn write_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
         ValueKind::Null | ValueKind::Map => f.write_str(": quote it to format it as text"),
         ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
     }
+}
+
+fn write_open(
+    f: &mut fmt::Formatter<'_>,
+    path: &Path,
+    open: OpenFor,
+    error: &io::Error,
+) -> fmt::Result {
+    let what = match open {
+        OpenFor::Read => "read it",
+        OpenFor::Write => "write to it",
+        OpenFor::Append => "append to it",
+    };
+    write!(f, "can't open `{}` to {what}: {error}", path.display())
 }
 
 fn write_env_value_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
@@ -594,10 +640,13 @@ impl std::error::Error for RuntimeError {
         match &self.kind {
             RuntimeErrorKind::Write(error)
             | RuntimeErrorKind::Stdio(error)
+            | RuntimeErrorKind::Open { error, .. }
             | RuntimeErrorKind::Wait { error, .. } => Some(error),
             RuntimeErrorKind::Spawn { error, .. } => error.source(),
             RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)

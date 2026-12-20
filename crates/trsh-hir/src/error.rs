@@ -67,6 +67,8 @@ pub enum LowerErrorKind {
     FdNotStandard,
     /// An invocation's head of fixed text that is empty, as `''`, which names no program.
     EmptyProgramName,
+    /// A redirect's target of fixed text that is empty, as `''`, which names no file.
+    EmptyRedirectTarget,
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -200,6 +202,7 @@ impl fmt::Display for LowerErrorKind {
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
+            Self::EmptyRedirectTarget => empty_redirect_target(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
@@ -329,6 +332,10 @@ fn fd_not_standard() -> String {
 
 fn empty_program_name() -> String {
     "a program's name must not be empty".to_owned()
+}
+
+fn empty_redirect_target() -> String {
+    "a redirect's target must not be empty".to_owned()
 }
 
 fn int_too_large() -> String {

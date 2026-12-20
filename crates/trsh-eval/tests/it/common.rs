@@ -1,9 +1,13 @@
 //! Running a script from its source and printing what it gives.
 
 use std::fmt::{Display, Write as _};
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 
 use expect_test::Expect;
 use indoc::indoc;
+use tempfile::TempDir;
 use tokio::io::AsyncWrite;
 use trsh_eval::{
     Input, Invalid, Io, Output, ProcessEnv, RuntimeError, Span, UnknownBuiltin, run, validate,
@@ -169,4 +173,41 @@ pub fn check_each(bodies: &[&str], expect: &Expect) {
 /// compares what [`print`] gives with `expect`.
 pub fn check_file(fixture: &str, expect: &Expect) {
     expect.assert_eq(&print(fixture));
+}
+
+/// Runs `body` [in `cmd main`](in_main), its programs starting in `env`, and compares what
+/// it prints, then its exit code if it fails, with `expect`.
+pub fn check_in(env: ProcessEnv, body: &str, expect: &Expect) {
+    let Printed {
+        mut text,
+        exit_code,
+    } = print_in(&in_main(body), env);
+    if let Some(code) = exit_code {
+        writeln!(text, "exit code {code}").unwrap();
+    }
+    expect.assert_eq(&text);
+}
+
+/// [`check_in`] the test's own working directory and environment.
+pub fn check_exit(body: &str, expect: &Expect) {
+    check_in(inherited(), body, expect);
+}
+
+/// The test's own working directory and environment.
+pub fn inherited() -> ProcessEnv {
+    ProcessEnv::inherit().expect("the test's working directory is there")
+}
+
+/// A new directory, by its path with every symbolic link resolved, as `pwd -P` prints it.
+pub fn temp_dir() -> (TempDir, PathBuf) {
+    let dir = TempDir::new().expect("a temporary directory can be made");
+    let path = dir.path().canonicalize().expect("the directory is there");
+    (dir, path)
+}
+
+/// Writes `text` to the file `name` in `dir`, with the permissions `mode`.
+pub fn write_file(dir: &Path, name: &str, text: &str, mode: u32) {
+    let path = dir.join(name);
+    fs::write(&path, text).expect("the file can be written");
+    fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("its mode can be set");
 }
