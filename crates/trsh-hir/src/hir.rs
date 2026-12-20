@@ -539,6 +539,8 @@ pub enum RedirectOp {
     HereString,
     /// `&>`
     All,
+    /// `&>>`
+    AllAppend,
     /// `N>&M`
     Dup { from: Fd, to: Fd },
 }
@@ -548,7 +550,11 @@ impl RedirectOp {
     /// `N>&M` has none.
     pub fn opens_file(self) -> bool {
         match self {
-            RedirectOp::Out(_) | RedirectOp::Append(_) | RedirectOp::In | RedirectOp::All => true,
+            RedirectOp::Out(_)
+            | RedirectOp::Append(_)
+            | RedirectOp::In
+            | RedirectOp::All
+            | RedirectOp::AllAppend => true,
             RedirectOp::HereString | RedirectOp::Dup { .. } => false,
         }
     }

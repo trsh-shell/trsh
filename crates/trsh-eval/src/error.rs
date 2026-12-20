@@ -179,7 +179,7 @@ pub enum OpenFor {
     Read,
     /// `>`, `N>`, `&>`: the file is made if it isn't there, and emptied if it is.
     Write,
-    /// `>>`, `N>>`: the file is made if it isn't there.
+    /// `>>`, `N>>`, `&>>`: the file is made if it isn't there.
     Append,
 }
 

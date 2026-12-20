@@ -98,12 +98,14 @@ impl Lexer<'_> {
         len
     }
 
-    /// `&>`, `&|`, or an error.
+    /// `&>`, `&>>`, `&|`, or an error.
     fn lex_ampersand(&mut self, state: &mut CmdState) {
         if self.cursor.at("&|") {
             return self.lex_pipe(state);
         }
-        if self.cursor.at("&>") {
+        if self.cursor.at("&>>") {
+            self.bump(TokenKind::RedirectAllAppend, 3);
+        } else if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {
             self.bump_operator_error(2, LexErrorKind::AndAnd(LinePlace::Run));

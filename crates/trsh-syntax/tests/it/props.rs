@@ -697,7 +697,7 @@ fn h(x)
 ",
     r"echo >
 ",
-    r"echo 2>&1 > f >> g < h <<< $x &> i 2> j 2>> k
+    r"echo 2>&1 > f >> g < h <<< $x &> i 2> j 2>> k &>> l
 ",
     r#"echo ...$xs ...(f(1)) (a) a$b"c${d}$(e)\n$f"'' 'g' ${} $(
 "#,

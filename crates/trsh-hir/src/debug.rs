@@ -684,6 +684,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             RedirectOp::In => out!(self, "<"),
             RedirectOp::HereString => out!(self, "<<<"),
             RedirectOp::All => out!(self, "&>"),
+            RedirectOp::AllAppend => out!(self, "&>>"),
             RedirectOp::Dup { from, to } => {
                 self.fd_then(cx, from, ">&")?;
                 self.fd(cx, to)?;

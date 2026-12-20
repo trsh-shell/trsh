@@ -443,6 +443,48 @@ fn pipeline() {
 }
 
 #[test]
+fn redirect_all_append() {
+    check(
+        "echo a &>> f\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectAllAppend "&>>"
+                        Whitespace " "
+                        Word
+                          WordText "f"
+                          WordEnd ""
+                Newline "\n"
+              Dedent ""
+    "#]],
+    );
+}
+
+#[test]
 fn pipe_all() {
     check(
         "make &| grep error | wc&|tr a b\n",

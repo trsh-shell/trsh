@@ -103,6 +103,25 @@ fn all_writes_stdout_and_stderr_to_one_file() {
 }
 
 #[test]
+fn all_append_appends_stdout_and_stderr_to_one_file() {
+    let (_dir, path) = temp_dir();
+    write_file(&path, "f", "before\n", 0o644);
+    let body = format!("{BOTH} &>> f\n{BOTH} &>> f\necho made &>> new\ncat f new\n");
+    check_in(
+        in_dir(&path),
+        &body,
+        &expect![[r"
+        before
+        out
+        err
+        out
+        err
+        made
+    "]],
+    );
+}
+
+#[test]
 fn dups_apply_left_to_right() {
     let (_dir, path) = temp_dir();
     let body = format!(

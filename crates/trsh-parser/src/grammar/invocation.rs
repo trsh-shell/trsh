@@ -29,6 +29,7 @@ const REDIRECT: TokenSet = TokenSet::new(&[
     TokenKind::RedirectIn,
     TokenKind::HereString,
     TokenKind::RedirectAll,
+    TokenKind::RedirectAllAppend,
     TokenKind::FdRedirectOut,
     TokenKind::FdRedirectAppend,
     TokenKind::FdDup,

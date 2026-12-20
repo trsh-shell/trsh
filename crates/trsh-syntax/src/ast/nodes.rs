@@ -380,7 +380,7 @@ ast! {
         /// The file or value; `None` for `N>&M`, which has none.
         target: Option<Required<RedirectTarget>>
             begun by RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
-                | FdRedirectOut | FdRedirectAppend,
+                | RedirectAllAppend | FdRedirectOut | FdRedirectAppend,
     }
 
     /// A redirect's target: a whole word, but not a spread.

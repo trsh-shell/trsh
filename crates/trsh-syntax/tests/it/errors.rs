@@ -5190,6 +5190,42 @@ fn pipe_missing_invocation() {
 }
 
 #[test]
+fn redirect_all_append_missing_target() {
+    check(
+        "echo &>>\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Redirect
+                        RedirectAllAppend "&>>"
+                        Missing -> parse error 0
+                Newline "\n"
+              Dedent ""
+        error 21..21: expected a redirect target, found the end of the line
+    "#]],
+    );
+}
+
+#[test]
 fn pipe_all_missing_invocation() {
     check(
         "a &|\n",

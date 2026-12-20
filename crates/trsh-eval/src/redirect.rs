@@ -86,6 +86,12 @@ impl<'hir> Interp<'hir> {
                     .set_outputs(file)
                     .map_err(|error| stdio_error(cx, id, error))?;
             }
+            RedirectOp::AllAppend => {
+                let file = self.open_target(cx, target, OpenFor::Append, io).await?;
+                streams
+                    .set_outputs(file)
+                    .map_err(|error| stdio_error(cx, id, error))?;
+            }
             RedirectOp::Dup { from, to } => {
                 streams
                     .dup(from, to)

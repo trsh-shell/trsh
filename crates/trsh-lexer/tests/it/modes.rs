@@ -240,6 +240,34 @@ fn cmd_close_paren_is_text_outside_capture() {
 }
 
 #[test]
+fn cmd_redirect_all_append() {
+    check(
+        "echo a&>>f &>> g &>>>h\n",
+        &expect![[r#"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        WordText "a"
+        WordEnd
+        RedirectAllAppend "&>>"
+        WordText "f"
+        WordEnd
+        Whitespace " "
+        RedirectAllAppend "&>>"
+        Whitespace " "
+        WordText "g"
+        WordEnd
+        Whitespace " "
+        RedirectAllAppend "&>>"
+        RedirectOut ">"
+        WordText "h"
+        WordEnd
+        Newline "\n"
+    "#]],
+    );
+}
+
+#[test]
 fn cmd_redirects() {
     check(
         r"sort <in >out >>log <<< $x &>all 2>err 2>>err 10>&1 >&2 a>b

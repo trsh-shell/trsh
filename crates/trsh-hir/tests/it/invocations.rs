@@ -45,12 +45,12 @@ fn redirects() {
     check(
         indoc! {"
             let x = 1
-            echo a 2>&1 > out >> app < in <<< $x &> all 2> err 2>> errs >&2
+            echo a 2>&1 > out >> app < in <<< $x &> all &>> both 2> err 2>> errs >&2
         "},
         &expect![[r"
             cmd main@d0
                 let x#0 = 1
-                echo@prelude a 2>&1 1>out 1>>app <in <<<${x#0} &>all 2>err 2>>errs 1>&2
+                echo@prelude a 2>&1 1>out 1>>app <in <<<${x#0} &>all &>>both 2>err 2>>errs 1>&2
         "]],
     );
 }

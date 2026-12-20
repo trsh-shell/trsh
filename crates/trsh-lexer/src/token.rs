@@ -301,6 +301,8 @@ pub enum TokenKind {
     HereString,
     /// `&>`
     RedirectAll,
+    /// `&>>`
+    RedirectAllAppend,
     /// `N>`
     FdRedirectOut,
     /// `N>>`
@@ -421,6 +423,7 @@ impl TokenKind {
             | TokenKind::RedirectIn
             | TokenKind::HereString
             | TokenKind::RedirectAll
+            | TokenKind::RedirectAllAppend
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup
@@ -514,6 +517,7 @@ impl TokenKind {
             | TokenKind::RedirectIn
             | TokenKind::HereString
             | TokenKind::RedirectAll
+            | TokenKind::RedirectAllAppend
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup
@@ -604,6 +608,7 @@ impl TokenKind {
             | TokenKind::RedirectIn
             | TokenKind::HereString
             | TokenKind::RedirectAll
+            | TokenKind::RedirectAllAppend
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup => "a redirect",

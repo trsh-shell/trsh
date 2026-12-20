@@ -644,7 +644,9 @@ impl<'hir> Visit<'hir> for RedirectOp {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
             RedirectOp::Out(fd) | RedirectOp::Append(fd) => fd.visit_with(cx, v),
-            RedirectOp::In | RedirectOp::HereString | RedirectOp::All => ControlFlow::Continue(()),
+            RedirectOp::In | RedirectOp::HereString | RedirectOp::All | RedirectOp::AllAppend => {
+                ControlFlow::Continue(())
+            }
             RedirectOp::Dup { from, to } => {
                 from.visit_with(cx, v)?;
                 to.visit_with(cx, v)

@@ -180,6 +180,7 @@ impl<'t> Lowerer<'_> {
             RedirectKind::In => RedirectOp::In,
             RedirectKind::HereString => RedirectOp::HereString,
             RedirectKind::All => RedirectOp::All,
+            RedirectKind::AllAppend => RedirectOp::AllAppend,
             RedirectKind::FdOut => RedirectOp::Out(self.fd(digits_before(text, ">"), start)),
             RedirectKind::FdAppend => RedirectOp::Append(self.fd(digits_before(text, ">>"), start)),
             RedirectKind::FdDup => self.lower_fd_dup(text, start),

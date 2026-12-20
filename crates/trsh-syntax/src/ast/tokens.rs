@@ -127,6 +127,8 @@ token_kinds! {
         HereString = HereString,
         /// `&>`: stdout and stderr.
         All = RedirectAll,
+        /// `&>>`: stdout and stderr, appended.
+        AllAppend = RedirectAllAppend,
         /// `N>`
         FdOut = FdRedirectOut,
         /// `N>>`
