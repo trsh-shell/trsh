@@ -5,8 +5,8 @@ use std::ffi::{OsStr, OsString};
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, DefId, DefKind, FallbackChain, HeadTarget, Invocation,
-    InvocationId, Spread, Word, WordPart,
+    Abi, Arg, ArgId, CmdCode, CommandRes, DefId, DefKind, EnvAssign, ExprId, FallbackChain,
+    HeadTarget, Invocation, InvocationId, Spread, Word, WordPart,
 };
 
 use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
@@ -22,6 +22,14 @@ struct ArgValue {
     value: Value,
     span: Span,
     from: ArgFrom,
+}
+
+/// A word's value.
+enum WordValue {
+    /// The value of a word that is only a `$` part, the expression `expr`.
+    Lone { value: Value, expr: ExprId },
+    /// The text of any other word.
+    Text(Rc<str>),
 }
 
 /// What gives an argument's value.
@@ -63,12 +71,10 @@ impl<'hir> Interp<'hir> {
             args,
             redirects,
         } = &cx.body.invocations[id];
-        if !env_assigns.is_empty() {
-            todo!("`NAME=value` before an invocation");
-        }
         if !redirects.is_empty() {
             todo!("a redirect");
         }
+        let env_assigns = self.eval_env_assigns(cx, env_assigns, io).await?;
         let head = valid(head.as_ref());
         match head.target {
             HeadTarget::Named(CommandRes::Def(def)) => {
@@ -80,6 +86,7 @@ impl<'hir> Interp<'hir> {
                 let program = Program {
                     name: OsStr::new(name.as_str()),
                     args: &program_args(args)?,
+                    env_assigns: &env_assigns,
                     looks_like: looks_like(cx, &cx.body.invocations[id]),
                 };
                 let span = cx.arg_span(head.arg);
@@ -143,9 +150,7 @@ impl<'hir> Interp<'hir> {
         Ok(values)
     }
 
-    /// The value of `word`, the argument `arg`. A word that is only a `$` part is that part's
-    /// value; any other is text, each value in it, as in `file${n}.txt` or inside quotes,
-    /// formatted as text.
+    /// The value of `word`, the argument `arg`.
     async fn eval_word(
         &self,
         cx: BodyCx<'_, 'hir>,
@@ -153,14 +158,28 @@ impl<'hir> Interp<'hir> {
         word: &'hir Word,
         io: &mut Io<'_>,
     ) -> Result<ArgValue, Unwind> {
+        let (value, span) = match self.eval_word_value(cx, word, io).await? {
+            WordValue::Lone { value, expr } => (value, cx.expr_span(expr)),
+            WordValue::Text(text) => (Value::Str(text), cx.arg_span(arg)),
+        };
+        Ok(ArgValue {
+            value,
+            span,
+            from: ArgFrom::Word,
+        })
+    }
+
+    /// The value of `word`. A word that is only a `$` part is that part's value; any other is
+    /// text, each value in it, as in `file${n}.txt` or inside quotes, formatted as text.
+    async fn eval_word_value(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        word: &'hir Word,
+        io: &mut Io<'_>,
+    ) -> Result<WordValue, Unwind> {
         if let [WordPart::Expr(expr)] = &*word.parts {
             let value = self.eval_expr(cx, *expr, io).await?;
-            let span = cx.expr_span(*expr);
-            return Ok(ArgValue {
-                value,
-                span,
-                from: ArgFrom::Word,
-            });
+            return Ok(WordValue::Lone { value, expr: *expr });
         }
         let mut text = String::new();
         for part in &word.parts {
@@ -171,11 +190,32 @@ impl<'hir> Interp<'hir> {
                 WordPart::Err(error) => no_error(*error),
             }
         }
-        Ok(ArgValue {
-            value: Value::Str(text.into()),
-            span: cx.arg_span(arg),
-            from: ArgFrom::Word,
-        })
+        Ok(WordValue::Text(text.into()))
+    }
+
+    /// The variables `assigns`, `NAME=value` before an invocation, set, evaluated left to right,
+    /// each value as an external program's argument takes it.
+    async fn eval_env_assigns(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        assigns: &'hir [EnvAssign],
+        io: &mut Io<'_>,
+    ) -> Result<Vec<(OsString, OsString)>, Unwind> {
+        let mut vars = Vec::with_capacity(assigns.len());
+        for EnvAssign { name, value } in assigns {
+            let value = match value {
+                None => OsString::new(),
+                Some(word) => match self.eval_word_value(cx, word, io).await? {
+                    WordValue::Text(text) => OsString::from(&*text),
+                    WordValue::Lone { value, expr } => program_text(&value).map_err(|found| {
+                        let kind = RuntimeErrorKind::EnvValueKind(found);
+                        RuntimeError::new(kind, cx.expr_span(expr))
+                    })?,
+                },
+            };
+            vars.push((OsString::from(name.as_str()), value));
+        }
+        Ok(vars)
     }
 
     /// Pushes each item of the list `spread`, the argument `arg`, gives onto `values`.

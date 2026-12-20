@@ -33,6 +33,8 @@ pub enum RuntimeErrorKind {
     Write(io::Error),
     /// An external program's argument whose value has no text an argument can hold.
     ProgramArgKind(ValueKind),
+    /// A value of `NAME=value` before an invocation that has no text a variable can hold.
+    EnvValueKind(ValueKind),
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
     /// An external program that exited with a status other than 0.
@@ -210,6 +212,7 @@ impl RuntimeError {
             | RuntimeErrorKind::Write(_)
             | RuntimeErrorKind::ProgramArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -249,6 +252,7 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
             RuntimeErrorKind::ProgramArgKind(found) => write_program_arg_kind(f, *found),
+            RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
             RuntimeErrorKind::SpreadNotList(found) => {
                 write!(f, "`...` must spread a list, not {found}")
             }
@@ -354,6 +358,19 @@ fn write_program_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::
             f.write_str(": spread a list with `...`, or quote it to format it as text")
         }
         ValueKind::Null | ValueKind::Map => f.write_str(": quote it to format it as text"),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_env_value_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "an environment variable's value must be a string, a number, a bool or bytes, not {found}"
+    )?;
+    match found {
+        ValueKind::List | ValueKind::Null | ValueKind::Map => {
+            f.write_str(": quote it to format it as text")
+        }
         ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
     }
 }
@@ -520,6 +537,7 @@ impl std::error::Error for RuntimeError {
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::ProgramArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::ProgramFailed { .. }
             | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::OperandKind { .. }

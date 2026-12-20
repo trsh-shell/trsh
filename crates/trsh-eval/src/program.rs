@@ -42,6 +42,8 @@ pub(crate) struct Program<'a> {
     /// Its name as the script gives it, which it gets as its `argv[0]`.
     pub(crate) name: &'a OsStr,
     pub(crate) args: &'a [OsString],
+    /// The variables `NAME=value` before the invocation sets, for this program alone.
+    pub(crate) env_assigns: &'a [(OsString, OsString)],
     /// What the invocation looks like, for a note if no program has the name.
     pub(crate) looks_like: LooksLike,
 }
@@ -74,6 +76,7 @@ impl Interp<'_> {
         let Program {
             name,
             args,
+            env_assigns,
             looks_like,
         } = program;
         let spawn_error = |error| RuntimeErrorKind::Spawn {
@@ -89,6 +92,7 @@ impl Interp<'_> {
             .args(args)
             .env_clear()
             .envs(&env.vars)
+            .envs(env_assigns.iter().map(|(name, value)| (name, value)))
             .current_dir(&env.cwd);
         let child_stdio = || -> io::Result<_> {
             Ok((

@@ -254,6 +254,48 @@ fn a_program_gets_the_interpreters_environment() {
 }
 
 #[test]
+fn an_env_prefix_is_set_for_one_program_alone() {
+    let env = ProcessEnv {
+        vars: [
+            ("TRSH_A".into(), "outer".into()),
+            ("PATH".into(), "/usr/bin:/bin".into()),
+        ]
+        .into(),
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {"
+            let n = 3
+            TRSH_A=inner TRSH_B=\"two words\" TRSH_C= TRSH_N=$n TRSH_F=x$n sh -c 'echo \"[$TRSH_A] [$TRSH_B] [${TRSH_C-unset}] [$TRSH_N] [$TRSH_F]\"'
+            sh -c 'echo \"[$TRSH_A] [${TRSH_B-unset}]\"'
+            TRSH_A=1 TRSH_A=2 sh -c 'echo \"[$TRSH_A]\"'
+            TRSH_A=ignored echo a builtin
+        "},
+        &expect![[r"
+            [inner] [two words] [] [3] [x3]
+            [outer] [unset]
+            [2]
+            a builtin
+        "]],
+    );
+}
+
+#[test]
+fn an_env_prefix_value_with_no_text_is_an_error() {
+    check(
+        indoc! {"
+            let xs = ['a']
+            TRSH_A=$xs true
+        "},
+        &expect![[r"
+            main.trsh: runtime error 39..42 `$xs`: an environment variable's value must be a string, a number, a bool or bytes, not a list: quote it to format it as text
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
 fn output_and_errors_interleave_in_order() {
     check(
         indoc! {"
