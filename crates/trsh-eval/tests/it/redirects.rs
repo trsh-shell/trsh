@@ -370,28 +370,27 @@ fn a_redirect_applies_to_its_invocation_only() {
 }
 
 #[test]
-fn a_here_string_feeds_a_scalar_as_it_is() {
+fn a_here_string_feeds_a_scalar_and_a_newline() {
     check_in(
         inherited(),
         indoc! {"
             let n = 42
-            cat <<< 'no newline'
-            echo
+            cat <<< 'a line'
             tr a-z A-Z <<< \"x $n\"
-            echo
             cat <<< (n)
-            echo
             cat <<< (true)
-            echo
             cat <<< ''
             echo end
+            wc -c <<< 'abc' | tr -d ' '
         "},
         &expect![[r"
-            no newline
+            a line
             X 42
             42
             true
+
             end
+            4
         "]],
     );
 }
@@ -422,9 +421,7 @@ fn a_here_string_takes_the_place_of_a_pipe_and_of_an_earlier_stdin() {
         in_dir(&path),
         indoc! {"
             echo from the pipe | cat <<< 'from the here-string'
-            echo
             cat < f <<< 'last wins'
-            echo
             cat <<< 'first' < f
         "},
         &expect![[r"
@@ -452,7 +449,7 @@ fn a_command_that_reads_none_of_a_here_string_is_no_error() {
         &expect![[r"
             hi
             xxx
-            1048576
+            1048577
         "]],
     );
 }

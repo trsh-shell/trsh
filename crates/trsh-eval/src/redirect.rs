@@ -1,6 +1,7 @@
 //! Redirects: an invocation's stdin, stdout or stderr from or to a file, a copy of another
 //! of them, or for `<<<`, a pipe a value is fed through.
 
+use std::ffi::OsStr;
 use std::fs::OpenOptions;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
@@ -203,16 +204,16 @@ impl Feed {
     }
 }
 
-/// What `<<<` feeds a command for `value`: a scalar's text as it is, or each item of a
-/// list as its text and a newline. A value of any other kind is the error.
+/// What `<<<` feeds a command for `value`: a scalar's text and a newline, as bash and zsh feed
+/// a string, or each item of a list as its text and a newline. A value of any other kind is
+/// the error.
 fn here_string_bytes(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
     match value {
         Value::List(items) => {
             let mut bytes = Vec::new();
             for item in items.iter() {
                 let text = arg_text(item).map_err(RuntimeErrorKind::HereStringItemKind)?;
-                bytes.extend_from_slice(text.as_encoded_bytes());
-                bytes.push(b'\n');
+                push_line(&mut bytes, &text);
             }
             Ok(bytes)
         }
@@ -223,9 +224,16 @@ fn here_string_bytes(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
         | Value::Null
         | Value::Map(_) => {
             let text = arg_text(value).map_err(RuntimeErrorKind::HereStringKind)?;
-            Ok(text.into_encoded_bytes())
+            let mut bytes = Vec::new();
+            push_line(&mut bytes, &text);
+            Ok(bytes)
         }
     }
+}
+
+fn push_line(bytes: &mut Vec<u8>, text: &OsStr) {
+    bytes.extend_from_slice(text.as_encoded_bytes());
+    bytes.push(b'\n');
 }
 
 fn stdio_error(cx: BodyCx<'_, '_>, id: InvocationId, error: io::Error) -> RuntimeError {
