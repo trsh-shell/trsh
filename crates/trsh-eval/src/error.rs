@@ -317,10 +317,51 @@ impl RuntimeError {
     /// The error whose message and span head this one: for failed invocations of a pipeline,
     /// the one it leads with; else this error itself.
     pub fn headline(&self) -> &RuntimeError {
-        let RuntimeErrorKind::InvocationsFailed { invocations } = &self.kind else {
-            return self;
-        };
-        lead_invocation(invocations).headline()
+        match &self.kind {
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                lead_invocation(invocations).headline()
+            }
+            RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Stdio(_)
+            | RuntimeErrorKind::ArgKind(_)
+            | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
+            | RuntimeErrorKind::Open { .. }
+            | RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::Wait { .. }
+            | RuntimeErrorKind::ProgramKilled { .. }
+            | RuntimeErrorKind::Spawn { .. }
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::Unordered { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_)
+            | RuntimeErrorKind::NeedleNotString { .. } => self,
+        }
     }
 }
 
