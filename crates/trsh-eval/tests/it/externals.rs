@@ -1,0 +1,367 @@
+//! External programs: their arguments, working directory, environment and output, and how
+//! they fail.
+
+use std::fmt::Write as _;
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+
+use expect_test::{Expect, expect};
+use indoc::indoc;
+use tempfile::TempDir;
+use trsh_eval::ProcessEnv;
+use trsh_test_support::in_main;
+
+use crate::common::{Printed, print_in};
+
+/// Runs `body` [in `cmd main`](in_main), its programs starting in `env`, and compares what
+/// it prints, then its exit code if it fails, with `expect`.
+fn check_in(env: ProcessEnv, body: &str, expect: &Expect) {
+    let Printed {
+        mut text,
+        exit_code,
+    } = print_in(&in_main(body), env);
+    if let Some(code) = exit_code {
+        writeln!(text, "exit code {code}").unwrap();
+    }
+    expect.assert_eq(&text);
+}
+
+/// [`check_in`] the test's own working directory and environment.
+fn check(body: &str, expect: &Expect) {
+    check_in(inherited(), body, expect);
+}
+
+fn inherited() -> ProcessEnv {
+    ProcessEnv::inherit().expect("the test's working directory is there")
+}
+
+/// A new directory, by its path with every symbolic link resolved, as `pwd -P` prints it.
+fn temp_dir() -> (TempDir, PathBuf) {
+    let dir = TempDir::new().expect("a temporary directory can be made");
+    let path = dir.path().canonicalize().expect("the directory is there");
+    (dir, path)
+}
+
+/// Writes `text` to the file `name` in `dir`, with the permissions `mode`.
+fn write_file(dir: &Path, name: &str, text: &str, mode: u32) {
+    let path = dir.join(name);
+    fs::write(&path, text).expect("the file can be written");
+    fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("its mode can be set");
+}
+
+#[test]
+fn a_program_on_path_runs_with_its_words() {
+    check(
+        indoc! {"
+            printf '[%s]\\n' plain 'two words' '' \"in\"'side' ünïcödé -n --flag
+        "},
+        &expect![[r"
+            [plain]
+            [two words]
+            []
+            [inside]
+            [ünïcödé]
+            [-n]
+            [--flag]
+        "]],
+    );
+}
+
+#[test]
+fn a_lone_scalar_passes_as_its_text() {
+    check(
+        indoc! {"
+            let s = 'a b'
+            let n = 42
+            let f = 2.50
+            let big = 10000000000.0 * 10000000000.0
+            let t = true
+            printf '[%s]\\n' $s $n $f $big $t ${false} file${n}.txt
+        "},
+        &expect![[r"
+            [a b]
+            [42]
+            [2.5]
+            [1e20]
+            [true]
+            [false]
+            [file42.txt]
+        "]],
+    );
+}
+
+#[test]
+fn a_lone_value_with_no_text_is_an_error() {
+    check(
+        indoc! {"
+            let xs = ['a', 'b']
+            printf '%s' $xs
+        "},
+        &expect![[r"
+            main.trsh: runtime error 49..52 `$xs`: an external program's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            exit code 1
+        "]],
+    );
+    check(
+        indoc! {"
+            let m = {a: 1}
+            printf '%s' $m
+        "},
+        &expect![[r"
+            main.trsh: runtime error 44..46 `$m`: an external program's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            exit code 1
+        "]],
+    );
+    check(
+        indoc! {"
+            let nothing = null
+            printf '%s' $nothing
+        "},
+        &expect![[r"
+            main.trsh: runtime error 48..56 `$nothing`: an external program's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_program_runs_in_the_interpreters_working_directory() {
+    let (_dir, path) = temp_dir();
+    let env = ProcessEnv {
+        cwd: path.clone(),
+        ..inherited()
+    };
+    let Printed { text, exit_code } = print_in(&in_main("pwd -P\n"), env);
+    assert_eq!(exit_code, None, "{text}");
+    assert_eq!(text, format!("{}\n", path.display()));
+}
+
+#[test]
+fn a_program_gets_the_interpreters_environment() {
+    let env = ProcessEnv {
+        vars: [("TRSH_TEST_ONLY".into(), "only this".into())].into(),
+        ..inherited()
+    };
+    check_in(
+        env,
+        "/usr/bin/env\n",
+        &expect![[r"
+            TRSH_TEST_ONLY=only this
+        "]],
+    );
+}
+
+#[test]
+fn output_and_errors_interleave_in_order() {
+    check(
+        indoc! {"
+            echo one
+            printf 'two\\n'
+            echo three
+            sh -c 'echo four; echo to-stderr >&2'
+            echo five
+        "},
+        &expect![[r"
+            one
+            two
+            three
+            four
+            five
+            [stderr] to-stderr
+        "]],
+    );
+}
+
+#[test]
+fn a_program_that_exits_with_a_status_other_than_0_fails() {
+    check(
+        indoc! {"
+            true
+            echo after true
+            false
+            echo never
+        "},
+        &expect![[r"
+            after true
+            main.trsh: runtime error 42..47 `false`: `false` exited with status 1
+            exit code 1
+        "]],
+    );
+    check(
+        "sh -c 'exit 42'\n",
+        &expect![[r"
+            main.trsh: runtime error 13..15 `sh`: `sh` exited with status 42
+            exit code 42
+        "]],
+    );
+}
+
+#[test]
+fn a_program_killed_by_a_signal_fails() {
+    check(
+        "sh -c 'kill -9 $$'\n",
+        &expect![[r"
+            main.trsh: runtime error 13..15 `sh`: `sh` was killed by signal 9 (SIGKILL)
+            exit code 137
+        "]],
+    );
+}
+
+#[test]
+fn a_program_not_on_path_is_an_error() {
+    check(
+        "trsh-no-such-program a b\n",
+        &expect![[r"
+            main.trsh: runtime error 13..33 `trsh-no-such-program`: no program named `trsh-no-such-program` was found on PATH
+            exit code 127
+        "]],
+    );
+}
+
+#[test]
+fn a_program_not_on_path_that_looks_like_an_assignment_has_a_note() {
+    check(
+        "x = 5\n",
+        &expect![[r"
+            main.trsh: runtime error 13..14 `x`: no program named `x` was found on PATH: to assign a variable, write `set x = …`
+            exit code 127
+        "]],
+    );
+    check(
+        "x == 5\n",
+        &expect![[r"
+            main.trsh: runtime error 13..14 `x`: no program named `x` was found on PATH
+            exit code 127
+        "]],
+    );
+}
+
+/// A script that prints its arguments.
+const GREET: &str = indoc! {r#"
+    #!/bin/sh
+    echo "greeted:" "$@"
+"#};
+
+/// A script that is never meant to run.
+const NEVER: &str = indoc! {"
+    #!/bin/sh
+    echo never
+"};
+
+#[test]
+fn path_is_the_interpreters_and_is_searched_in_order() {
+    let (_first, first) = temp_dir();
+    let (_second, second) = temp_dir();
+    write_file(&first, "greet", NEVER, 0o644);
+    write_file(&second, "greet", GREET, 0o755);
+    write_file(&first, "unrunnable", NEVER, 0o644);
+    let path = std::env::join_paths([&first, &second]).expect("the paths have no `:`");
+    let env = ProcessEnv {
+        cwd: second.clone(),
+        vars: [("PATH".into(), path)].into(),
+    };
+    check_in(
+        env.clone(),
+        "greet a 'b c'\n",
+        &expect![[r"
+            greeted: a b c
+        "]],
+    );
+    check_in(
+        env.clone(),
+        "unrunnable\n",
+        &expect![[r"
+        main.trsh: runtime error 13..23 `unrunnable`: `unrunnable` must be executable to run: permission denied
+        exit code 126
+    "]],
+    );
+    check_in(
+        env,
+        "printf hi\n",
+        &expect![[r"
+        main.trsh: runtime error 13..19 `printf`: no program named `printf` was found on PATH
+        exit code 127
+    "]],
+    );
+}
+
+#[test]
+fn an_empty_entry_on_path_is_the_working_directory() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "greet", GREET, 0o755);
+    let env = ProcessEnv {
+        cwd: dir,
+        vars: [("PATH".into(), "/nowhere::/nowhere-else".into())].into(),
+    };
+    check_in(
+        env,
+        "greet hi\n",
+        &expect![[r"
+            greeted: hi
+        "]],
+    );
+}
+
+#[test]
+fn with_no_path_only_a_path_runs() {
+    let env = ProcessEnv {
+        vars: [].into(),
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {"
+            /bin/sh -c 'echo by path'
+            sh -c 'echo by name'
+        "},
+        &expect![[r"
+            by path
+            main.trsh: runtime error 43..45 `sh`: no program named `sh` was found on PATH
+            exit code 127
+        "]],
+    );
+}
+
+#[test]
+fn a_head_with_a_slash_is_a_path_from_the_working_directory() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "greet", GREET, 0o755);
+    write_file(&dir, "no-exec", NEVER, 0o644);
+    fs::create_dir(dir.join("sub")).expect("the directory can be made");
+    let env = ProcessEnv {
+        cwd: dir.join("sub"),
+        ..inherited()
+    };
+    let mut out = String::new();
+    for line in [
+        "../greet arg",
+        "./../greet arg",
+        "../no-exec",
+        "../sub",
+        "./missing",
+    ] {
+        let Printed { text, exit_code } = print_in(&in_main(&format!("{line}\n")), env.clone());
+        let text = text.replace(&dir.display().to_string(), "<dir>");
+        writeln!(out, "> {line}").unwrap();
+        out.push_str(&text);
+        if let Some(code) = exit_code {
+            writeln!(out, "exit code {code}").unwrap();
+        }
+    }
+    expect![[r"
+        > ../greet arg
+        greeted: arg
+        > ./../greet arg
+        greeted: arg
+        > ../no-exec
+        main.trsh: runtime error 13..23 `../no-exec`: `../no-exec` must be executable to run: permission denied
+        exit code 126
+        > ../sub
+        main.trsh: runtime error 13..19 `../sub`: `../sub` is a directory, not a program
+        exit code 126
+        > ./missing
+        main.trsh: runtime error 13..22 `./missing`: there is no file `./missing`
+        exit code 127
+    "]].assert_eq(&out);
+}

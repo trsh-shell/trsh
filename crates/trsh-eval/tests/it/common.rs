@@ -5,7 +5,9 @@ use std::fmt::{Display, Write as _};
 use expect_test::Expect;
 use indoc::indoc;
 use tokio::io::AsyncWrite;
-use trsh_eval::{Input, Invalid, Io, Output, RuntimeError, Span, UnknownBuiltin, run, validate};
+use trsh_eval::{
+    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, Span, UnknownBuiltin, run, validate,
+};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
 
@@ -32,6 +34,17 @@ pub fn run_to(
     stdout: &mut (dyn AsyncWrite + Unpin),
     stderr: &mut (dyn AsyncWrite + Unpin),
 ) -> Result<Ran, String> {
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    run_in(fixture, env, stdout, stderr)
+}
+
+/// [`run_to`], with its programs starting in `env`.
+pub fn run_in(
+    fixture: &str,
+    env: ProcessEnv,
+    stdout: &mut (dyn AsyncWrite + Unpin),
+    stderr: &mut (dyn AsyncWrite + Unpin),
+) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -47,7 +60,7 @@ pub fn run_to(
         stdout: Output::Writer(stdout),
         stderr: Output::Writer(stderr),
     };
-    let result = run(valid, io);
+    let result = run(valid, env, io);
     Ok(Ran { loaded, result })
 }
 
@@ -86,20 +99,38 @@ fn print_diagnostics(loaded: &Loaded, lowered: &Lowered) -> String {
 /// What running `fixture` prints, then what it prints to stderr, each line marked `[stderr]`,
 /// then its runtime error, if any; or every diagnostic, if it has errors.
 pub fn print(fixture: &str) -> String {
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    print_in(fixture, env).text
+}
+
+/// What [`print`] gives, and the exit code of a script that stopped with an error.
+pub struct Printed {
+    pub text: String,
+    pub exit_code: Option<i32>,
+}
+
+/// What [`print`] gives for `fixture`, its programs starting in `env`, and its exit code.
+pub fn print_in(fixture: &str, env: ProcessEnv) -> Printed {
     let mut stdout = Vec::new();
     let mut stderr = Vec::new();
-    let ran = match run_to(fixture, &mut stdout, &mut stderr) {
+    let ran = match run_in(fixture, env, &mut stdout, &mut stderr) {
         Ok(ran) => ran,
-        Err(diagnostics) => return diagnostics,
+        Err(diagnostics) => {
+            return Printed {
+                text: diagnostics,
+                exit_code: None,
+            };
+        }
     };
-    let mut out = String::from_utf8(stdout).expect("the output is UTF-8");
+    let mut text = String::from_utf8(stdout).expect("the output is UTF-8");
     for line in String::from_utf8(stderr).expect("stderr is UTF-8").lines() {
-        writeln!(out, "[stderr] {line}").unwrap();
+        writeln!(text, "[stderr] {line}").unwrap();
     }
-    if let Err(error) = &ran.result {
-        writeln!(out, "{}", print_error(&ran.loaded, error)).unwrap();
-    }
-    out
+    let exit_code = ran.result.as_ref().err().map(|error| {
+        writeln!(text, "{}", print_error(&ran.loaded, error)).unwrap();
+        error.exit_code()
+    });
+    Printed { text, exit_code }
 }
 
 /// Runs `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what [`print`]

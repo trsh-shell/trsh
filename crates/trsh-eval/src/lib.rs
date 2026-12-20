@@ -30,6 +30,7 @@ mod invocation;
 mod io;
 mod iter;
 mod op;
+mod program;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
 mod stack;
@@ -38,9 +39,13 @@ mod unwind;
 mod validate;
 mod value;
 
-pub use error::{CharAround, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span};
+pub use error::{
+    CharAround, LooksLike, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span,
+    SpawnError,
+};
 pub use format::TextError;
 pub use io::{Input, Io, Output};
+pub use program::ProcessEnv;
 pub use run::run;
 pub use validate::{Invalid, UnknownBuiltin, Valid, validate};
 pub use value::{List, Map, Num, Value, ValueKind};

@@ -1,6 +1,9 @@
+use std::ffi::OsStr;
 use std::ops::Range;
 use std::rc::Rc;
 use std::{fmt, io};
+
+use nix::sys::signal::Signal;
 
 use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
 use trsh_lexer::quote;
@@ -28,6 +31,17 @@ pub enum RuntimeErrorKind {
     ArgNotString(ValueKind),
     /// Writing an invocation's output failed.
     Write(io::Error),
+    /// An external program's argument whose value has no text an argument can hold.
+    ProgramArgKind(ValueKind),
+    /// An external program that exited with a status other than 0.
+    ProgramFailed { program: Box<OsStr>, status: i32 },
+    /// An external program that a signal killed.
+    ProgramKilled { program: Box<OsStr>, signal: i32 },
+    /// An external program that couldn't be started.
+    Spawn {
+        program: Box<OsStr>,
+        error: SpawnError,
+    },
     /// An operand of a kind its operator never takes, as in `-'a'` or `1 + true`.
     OperandKind { op: Operator, found: ValueKind },
     /// `+` on values of kinds it takes, but not together, as in `1 + 'a'`.
@@ -96,6 +110,31 @@ pub enum RuntimeErrorKind {
     },
 }
 
+/// Why an external program couldn't be started.
+#[derive(Debug)]
+pub enum SpawnError {
+    /// A name with no `/` that no directory on `PATH` has a file of.
+    NotOnPath(LooksLike),
+    /// A path that names no file.
+    NoSuchFile(io::Error),
+    /// A file whose permissions don't let it be executed.
+    PermissionDenied(io::Error),
+    /// A directory.
+    IsDirectory(io::Error),
+    /// A file of no format the system can execute, as a script with no `#!` line.
+    NotExecutable(io::Error),
+    /// Any other failure, as too many processes.
+    Other(io::Error),
+}
+
+/// What an invocation looks like, for a note on what it may have meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LooksLike {
+    Command,
+    /// `x = 5`: its first argument after the head is `=`.
+    Assignment,
+}
+
 /// A slice's start or end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SliceBound {
@@ -150,6 +189,49 @@ impl RuntimeError {
     pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
         RuntimeError { kind, span }
     }
+
+    /// The exit code of a script that stops with this error, as zsh gives: a program's own
+    /// status, 128 and the signal's number for one killed by a signal, 127 for a program that
+    /// isn't there and 126 for one that can't be started; else 1.
+    pub fn exit_code(&self) -> i32 {
+        match &self.kind {
+            RuntimeErrorKind::ProgramFailed { status, .. } => *status,
+            RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
+            RuntimeErrorKind::Spawn { error, .. } => match error {
+                SpawnError::NotOnPath(_) | SpawnError::NoSuchFile(_) => 127,
+                SpawnError::PermissionDenied(_)
+                | SpawnError::IsDirectory(_)
+                | SpawnError::NotExecutable(_)
+                | SpawnError::Other(_) => 126,
+            },
+            RuntimeErrorKind::ArgNotString(_)
+            | RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::ProgramArgKind(_)
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::Unordered { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::NeedleNotString { .. }
+            | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_) => 1,
+        }
+    }
 }
 
 impl fmt::Display for RuntimeError {
@@ -163,6 +245,14 @@ impl fmt::Display for RuntimeErrorKind {
         match self {
             RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
+            RuntimeErrorKind::ProgramArgKind(found) => write_program_arg_kind(f, *found),
+            RuntimeErrorKind::ProgramFailed { program, status } => {
+                write!(f, "`{}` exited with status {status}", program.display())
+            }
+            RuntimeErrorKind::ProgramKilled { program, signal } => {
+                write_program_killed(f, program, *signal)
+            }
+            RuntimeErrorKind::Spawn { program, error } => write_spawn_error(f, program, error),
             RuntimeErrorKind::OperandKind { op, found } => write_operand_kind(f, *op, *found),
             RuntimeErrorKind::JoinKinds { lhs, rhs } => write_join_kinds(f, *lhs, *rhs),
             RuntimeErrorKind::Unordered { op, lhs, rhs } => write!(
@@ -245,6 +335,60 @@ fn write_arg_not_string(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Re
             f.write_str(": quote it to format it as text")
         }
         ValueKind::Str | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_program_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "an external program's argument must be a string, a number, a bool or bytes, not {found}"
+    )?;
+    match found {
+        ValueKind::List => {
+            f.write_str(": spread a list with `...`, or quote it to format it as text")
+        }
+        ValueKind::Null | ValueKind::Map => f.write_str(": quote it to format it as text"),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Ok(()),
+    }
+}
+
+fn write_program_killed(f: &mut fmt::Formatter<'_>, program: &OsStr, signal: i32) -> fmt::Result {
+    write!(f, "`{}` was killed by signal {signal}", program.display())?;
+    match Signal::try_from(signal) {
+        Ok(name) => write!(f, " ({name})"),
+        Err(_) => Ok(()),
+    }
+}
+
+fn write_spawn_error(
+    f: &mut fmt::Formatter<'_>,
+    program: &OsStr,
+    error: &SpawnError,
+) -> fmt::Result {
+    let program = program.display();
+    match error {
+        SpawnError::NotOnPath(looks_like) => {
+            write!(f, "no program named `{program}` was found on PATH")?;
+            match looks_like {
+                LooksLike::Command => Ok(()),
+                LooksLike::Assignment => {
+                    write!(f, ": to assign a variable, write `set {program} = …`")
+                }
+            }
+        }
+        SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
+        SpawnError::PermissionDenied(_) => {
+            write!(
+                f,
+                "`{program}` must be executable to run: permission denied"
+            )
+        }
+        SpawnError::IsDirectory(_) => write!(f, "`{program}` is a directory, not a program"),
+        SpawnError::NotExecutable(_) => write!(
+            f,
+            "`{program}` is not a program the system can run: a script must start with a `#!` line"
+        ),
+        SpawnError::Other(error) => write!(f, "`{program}` couldn't be started: {error}"),
     }
 }
 
@@ -366,7 +510,11 @@ impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.kind {
             RuntimeErrorKind::Write(error) => Some(error),
+            RuntimeErrorKind::Spawn { error, .. } => error.source(),
             RuntimeErrorKind::ArgNotString(_)
+            | RuntimeErrorKind::ProgramArgKind(_)
+            | RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -390,6 +538,20 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
             | RuntimeErrorKind::NoLength(_) => None,
+        }
+    }
+}
+
+impl SpawnError {
+    /// The error starting the program gave, if it was started.
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            SpawnError::NotOnPath(_) => None,
+            SpawnError::NoSuchFile(error)
+            | SpawnError::PermissionDenied(error)
+            | SpawnError::IsDirectory(error)
+            | SpawnError::NotExecutable(error)
+            | SpawnError::Other(error) => Some(error),
         }
     }
 }

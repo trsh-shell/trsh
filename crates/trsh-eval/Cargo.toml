@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 index_vec.workspace = true
 indexmap.workspace = true
+nix.workspace = true
 trsh-diag.workspace = true
 trsh-hir.workspace = true
 trsh-lexer.workspace = true
@@ -21,4 +22,5 @@ ustr.workspace = true
 [dev-dependencies]
 expect-test.workspace = true
 indoc.workspace = true
+tempfile.workspace = true
 trsh-test-support.workspace = true

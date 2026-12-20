@@ -1,15 +1,26 @@
+//! Running an invocation: evaluating its arguments, then running its command with them, each
+//! argument converted as that kind of command takes it.
+
+use std::ffi::{OsStr, OsString};
 use std::rc::Rc;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, DefKind, ExprId, FallbackChain, HeadTarget, Invocation,
+    Abi, Arg, ArgId, CmdCode, CommandRes, DefId, DefKind, FallbackChain, HeadTarget, Invocation,
     InvocationId, Word, WordPart,
 };
 
-use crate::error::RuntimeError;
+use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
 use crate::io::Io;
+use crate::program::{Program, program_text};
 use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
+
+/// An argument's value, before the command it is passed to converts it, and where it is.
+struct ArgValue {
+    value: Value,
+    span: Span,
+}
 
 impl<'hir> Interp<'hir> {
     pub(crate) async fn run_fallback_chain(
@@ -45,57 +56,90 @@ impl<'hir> Interp<'hir> {
         if !redirects.is_empty() {
             todo!("a redirect");
         }
-        let def = match valid(head.as_ref()).target {
-            HeadTarget::Named(CommandRes::Def(def)) => def,
-            HeadTarget::Named(CommandRes::External(_)) => todo!("an external program"),
+        let head = valid(head.as_ref());
+        match head.target {
+            HeadTarget::Named(CommandRes::Def(def)) => {
+                let args = self.eval_args(cx, args, io).await?;
+                self.run_def(cx, id, def, args, io).await
+            }
+            HeadTarget::Named(CommandRes::External(name)) => {
+                let args = self.eval_args(cx, args, io).await?;
+                let program = Program {
+                    name: OsStr::new(name.as_str()),
+                    args: &program_args(args)?,
+                    looks_like: looks_like(cx, &cx.body.invocations[id]),
+                };
+                let span = cx.arg_span(head.arg);
+                self.run_program(program, io)
+                    .await
+                    .map_err(|kind| RuntimeError::new(kind, span).into())
+            }
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
             HeadTarget::Dynamic => todo!("an invocation whose head is known only when it runs"),
-        };
-        let words = self.eval_args(cx, args, io).await?;
+        }
+    }
+
+    /// Runs `def`, a `cmd`, as the invocation `id` with `args`.
+    async fn run_def(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        def: DefId,
+        args: Vec<ArgValue>,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => Ok(self
-                    .script
-                    .builtins()
-                    .cmd(def)
-                    .run(&words, io)
-                    .await
-                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
+                Abi::Builtin => {
+                    let words = builtin_words(args)?;
+                    Ok(self
+                        .script
+                        .builtins()
+                        .cmd(def)
+                        .run(&words, io)
+                        .await
+                        .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?)
+                }
             },
             CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
     }
 
+    /// The values of `args`, evaluated left to right.
     async fn eval_args(
         &self,
         cx: BodyCx<'_, 'hir>,
         args: &'hir [ArgId],
         io: &mut Io<'_>,
-    ) -> Result<Vec<Rc<str>>, Unwind> {
-        let mut words = Vec::with_capacity(args.len());
+    ) -> Result<Vec<ArgValue>, Unwind> {
+        let mut values = Vec::with_capacity(args.len());
         for &arg in args {
             match &cx.body.args[arg] {
-                Arg::Word(word) => words.push(self.eval_word(cx, word, io).await?),
+                Arg::Word(word) => values.push(self.eval_word(cx, arg, word, io).await?),
                 Arg::Expr(_) => todo!("an `(expr)` argument"),
                 Arg::Spread(_) => todo!("a spread argument"),
             }
         }
-        Ok(words)
+        Ok(values)
     }
 
-    /// A word's text. A word that is only a `$` part must be a string; anywhere else, as in
-    /// `file${n}.txt` or inside quotes, a value is formatted as text.
+    /// The value of `word`, the argument `arg`. A word that is only a `$` part is that part's
+    /// value; any other is text, each value in it, as in `file${n}.txt` or inside quotes,
+    /// formatted as text.
     async fn eval_word(
         &self,
         cx: BodyCx<'_, 'hir>,
+        arg: ArgId,
         word: &'hir Word,
         io: &mut Io<'_>,
-    ) -> Result<Rc<str>, Unwind> {
+    ) -> Result<ArgValue, Unwind> {
         if let [WordPart::Expr(expr)] = &*word.parts {
-            return self.eval_bare_arg(cx, *expr, io).await;
+            let value = self.eval_expr(cx, *expr, io).await?;
+            let span = cx.expr_span(*expr);
+            return Ok(ArgValue { value, span });
         }
         let mut text = String::new();
         for part in &word.parts {
@@ -106,26 +150,48 @@ impl<'hir> Interp<'hir> {
                 WordPart::Err(error) => no_error(*error),
             }
         }
-        Ok(text.into())
+        Ok(ArgValue {
+            value: Value::Str(text.into()),
+            span: cx.arg_span(arg),
+        })
     }
+}
 
-    /// A `$x` argument on its own, which must be a string.
-    async fn eval_bare_arg(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        expr: ExprId,
-        io: &mut Io<'_>,
-    ) -> Result<Rc<str>, Unwind> {
-        match self.eval_expr(cx, expr, io).await? {
+/// The words a builtin command takes: each argument must be a string.
+fn builtin_words(args: Vec<ArgValue>) -> Result<Vec<Rc<str>>, RuntimeError> {
+    args.into_iter()
+        .map(|ArgValue { value, span }| match value {
             Value::Str(text) => Ok(text),
             value @ (Value::Num(_)
             | Value::Bool(_)
             | Value::Null
             | Value::List(_)
             | Value::Map(_)
-            | Value::Bytes(_)) => {
-                Err(RuntimeError::arg_not_string(value.kind(), cx.expr_span(expr)).into())
-            }
-        }
+            | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(value.kind(), span)),
+        })
+        .collect()
+}
+
+/// The arguments an external program takes, each as text.
+fn program_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
+    args.into_iter()
+        .map(|ArgValue { value, span }| {
+            program_text(&value)
+                .map_err(|found| RuntimeError::new(RuntimeErrorKind::ProgramArgKind(found), span))
+        })
+        .collect()
+}
+
+/// Whether `invocation` looks like an assignment, as `x = 5`: its first argument after the
+/// head is `=`.
+fn looks_like(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
+    if let Some(&first) = invocation.args.first()
+        && let Arg::Word(Word { parts }) = &cx.body.args[first]
+        && let [WordPart::Bare(text)] = &**parts
+        && &**text == "="
+    {
+        LooksLike::Assignment
+    } else {
+        LooksLike::Command
     }
 }

@@ -1,7 +1,7 @@
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
-    Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId, File,
-    FileId, InvocationId, PlaceId, SourceMap,
+    ArgId, Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId,
+    File, FileId, InvocationId, PlaceId, SourceMap,
 };
 use trsh_syntax::SyntaxPtr;
 
@@ -9,22 +9,31 @@ use crate::block::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::io::Io;
+use crate::program::ProcessEnv;
 use crate::unwind::Unwind;
 use crate::validate::Valid;
 
-/// Runs `script`'s `cmd main`, which takes no arguments, writing its output to `io`. It runs
-/// on a single-threaded runtime of its own.
-pub fn run(script: Valid<'_>, mut io: Io<'_>) -> Result<(), RuntimeError> {
+/// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
+/// programs it runs start in `env`. It runs on a single-threaded runtime of its own.
+pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<(), RuntimeError> {
+    assert!(
+        env.cwd.is_absolute(),
+        "a script's working directory is absolute"
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_io()
         .build()
-        .expect("a runtime with no I/O or time driver builds");
-    let interp = Interp { script };
+        .expect("a runtime with an I/O driver and no time driver builds");
+    let interp = Interp { script, env };
     runtime.block_on(interp.run_main(&mut io))
 }
 
 /// What a script runs with.
 pub(crate) struct Interp<'hir> {
     pub(crate) script: Valid<'hir>,
+    /// The working directory and environment of every program the script runs. When a `cmd`'s
+    /// frame can change its own, as `cd` in a `cmd` does, each frame will carry one.
+    pub(crate) env: ProcessEnv,
 }
 
 /// A body as it runs: its arenas, where they came from, and the frame of the call it runs in.
@@ -47,6 +56,10 @@ impl BodyCx<'_, '_> {
 
     pub(crate) fn invocation_span(self, invocation: InvocationId) -> Span {
         self.span(self.source.invocations[invocation])
+    }
+
+    pub(crate) fn arg_span(self, arg: ArgId) -> Span {
+        self.span(self.source.args[arg])
     }
 
     /// The operator of `expr`, a prefix or binary expression.
