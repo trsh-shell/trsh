@@ -119,11 +119,11 @@ fn an_output_must_go_to_one_place() {
             main.trsh: lower error 217..221: stdout and stderr already go to the pipe: an output must go to one place
             main.trsh:   related 222..224
             main.trsh: lower error 250..255: stdout and stderr are already redirected: an output must go to one place
-            main.trsh:   related 241..245
+            main.trsh:   related 246..249
             main.trsh: lower error 273..277: stderr is already redirected: an output must go to one place
             main.trsh:   related 268..272
-            main.trsh: lower error 295..299: stdout and stderr are already redirected: an output must go to one place
-            main.trsh:   related 290..294
+            main.trsh: lower error 295..299: stdout already goes to the pipe and stderr is already redirected: an output must go to one place
+            main.trsh:   related 300..301
         "]],
     );
 }

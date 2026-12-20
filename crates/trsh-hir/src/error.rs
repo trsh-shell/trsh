@@ -70,11 +70,9 @@ pub enum LowerErrorKind {
     EmptyProgramName,
     /// A redirect's target of fixed text that is empty, as `''`, which names no file.
     EmptyRedirectTarget,
-    /// A redirect of an output that the pipe after the invocation already takes, as
-    /// `echo x > f | cat`.
-    OutputPiped(Outputs),
-    /// A second redirect of one output in an invocation, as `echo x > a > b`.
-    OutputRedirectedTwice(Outputs),
+    /// A redirect of an output that the pipe after the invocation or an earlier redirect
+    /// already takes, as `echo x > f | cat` or `echo x > a > b`.
+    OutputTaken(OutputClash),
     /// A redirect of stdin in an invocation that the pipe before it already gives stdin, as
     /// `echo x | cat < f`.
     InputPiped,
@@ -120,12 +118,22 @@ pub enum LowerErrorKind {
     MissingArg { callee: Ustr, param: Ustr },
 }
 
-/// The outputs of an invocation that a redirect sends to a second place.
+/// The outputs of an invocation that a redirect sends to a second place, and what took each
+/// first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Outputs {
-    Stdout,
-    Stderr,
-    Both,
+pub enum OutputClash {
+    Stdout(Taken),
+    Stderr(Taken),
+    Both { stdout: Taken, stderr: Taken },
+}
+
+/// What first took an invocation's output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Taken {
+    /// The pipe after the invocation.
+    Pipe,
+    /// An earlier redirect.
+    Redirect,
 }
 
 /// What a sourced name clashes with.
@@ -222,8 +230,7 @@ impl fmt::Display for LowerErrorKind {
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
             Self::EmptyRedirectTarget => empty_redirect_target(),
-            Self::OutputPiped(output) => output_piped(output),
-            Self::OutputRedirectedTwice(output) => output_redirected_twice(output),
+            Self::OutputTaken(clash) => output_taken(clash),
             Self::InputPiped => input_piped(),
             Self::InputRedirectedTwice => input_redirected_twice(),
             Self::IntTooLarge => int_too_large(),
@@ -369,22 +376,28 @@ fn input_redirected_twice() -> String {
     "stdin is already redirected: an input must come from one place".to_owned()
 }
 
-fn output_piped(outputs: Outputs) -> String {
-    let goes = match outputs {
-        Outputs::Stdout => "stdout already goes",
-        Outputs::Stderr => "stderr already goes",
-        Outputs::Both => "stdout and stderr already go",
+fn output_taken(clash: OutputClash) -> String {
+    let taken = match clash {
+        OutputClash::Stdout(taken) => output_is_taken("stdout", taken),
+        OutputClash::Stderr(taken) => output_is_taken("stderr", taken),
+        OutputClash::Both { stdout, stderr } if stdout == stderr => match stdout {
+            Taken::Pipe => "stdout and stderr already go to the pipe".to_owned(),
+            Taken::Redirect => "stdout and stderr are already redirected".to_owned(),
+        },
+        OutputClash::Both { stdout, stderr } => format!(
+            "{} and {}",
+            output_is_taken("stdout", stdout),
+            output_is_taken("stderr", stderr)
+        ),
     };
-    format!("{goes} to the pipe: an output must go to one place")
+    format!("{taken}: an output must go to one place")
 }
 
-fn output_redirected_twice(outputs: Outputs) -> String {
-    let is = match outputs {
-        Outputs::Stdout => "stdout is",
-        Outputs::Stderr => "stderr is",
-        Outputs::Both => "stdout and stderr are",
-    };
-    format!("{is} already redirected: an output must go to one place")
+fn output_is_taken(output: &str, taken: Taken) -> String {
+    match taken {
+        Taken::Pipe => format!("{output} already goes to the pipe"),
+        Taken::Redirect => format!("{output} is already redirected"),
+    }
 }
 
 fn int_too_large() -> String {

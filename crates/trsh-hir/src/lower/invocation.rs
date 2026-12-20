@@ -8,7 +8,7 @@ use ustr::ustr;
 
 use super::Lowerer;
 use super::expr::sq_string_parts;
-use crate::error::{LowerErrorKind, Outputs};
+use crate::error::{LowerErrorKind, OutputClash, Taken};
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
     Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
@@ -190,28 +190,23 @@ impl<'t> Lowerer<'_> {
     }
 
     /// Reports `clashes`, the outputs the redirect at `range` sends that already went
-    /// somewhere first, as one error: for both outputs, it points at the place either went
-    /// first, the pipe if both went there.
+    /// somewhere first, as one error, related to the place the first of them went first.
     fn report_clashes(&mut self, clashes: &[(Output, Destination)], range: &Range<u32>) {
-        match clashes {
-            [] => {}
-            [(output, first)] => self.report_clash(output.outputs(), first, range.clone()),
-            [(_, first), (_, second)] => {
-                let first = match (first, second) {
-                    (Destination::Pipe(_), Destination::Pipe(_)) => first.clone(),
-                    (
-                        Destination::Redirect(one) | Destination::Pipe(one),
-                        Destination::Redirect(other),
-                    )
-                    | (Destination::Redirect(one), Destination::Pipe(other)) => {
-                        let earlier = if one.start <= other.start { one } else { other };
-                        Destination::Redirect(earlier.clone())
-                    }
+        let (clash, first) = match clashes {
+            [] => return,
+            [(Output::Stdout, first)] => (OutputClash::Stdout(first.taken()), first),
+            [(Output::Stderr, first)] => (OutputClash::Stderr(first.taken()), first),
+            [(_, stdout), (_, stderr)] => {
+                let clash = OutputClash::Both {
+                    stdout: stdout.taken(),
+                    stderr: stderr.taken(),
                 };
-                self.report_clash(Outputs::Both, &first, range.clone());
+                (clash, stdout)
             }
             [_, _, _, ..] => panic!("a redirect sends at most stdout and stderr"),
-        }
+        };
+        let related = Some(first.range().clone());
+        self.report_rule(LowerErrorKind::OutputTaken(clash), range.clone(), related);
     }
 
     /// Reports that the redirect at `range` takes stdin from a second place, after `first`.
@@ -219,17 +214,6 @@ impl<'t> Lowerer<'_> {
         let (kind, first) = match first {
             Destination::Pipe(pipe) => (LowerErrorKind::InputPiped, pipe),
             Destination::Redirect(redirect) => (LowerErrorKind::InputRedirectedTwice, redirect),
-        };
-        self.report_rule(kind, range, Some(first.clone()));
-    }
-
-    /// Reports that the redirect at `range` sends `outputs` to a second place, after `first`.
-    fn report_clash(&mut self, outputs: Outputs, first: &Destination, range: Range<u32>) {
-        let (kind, first) = match first {
-            Destination::Pipe(pipe) => (LowerErrorKind::OutputPiped(outputs), pipe),
-            Destination::Redirect(redirect) => {
-                (LowerErrorKind::OutputRedirectedTwice(outputs), redirect)
-            }
         };
         self.report_rule(kind, range, Some(first.clone()));
     }
@@ -345,21 +329,27 @@ enum Output {
     Stderr,
 }
 
-impl Output {
-    fn outputs(self) -> Outputs {
-        match self {
-            Output::Stdout => Outputs::Stdout,
-            Output::Stderr => Outputs::Stderr,
-        }
-    }
-}
-
 /// A place an output goes or an input comes from, by where the script connects it.
 #[derive(Clone, PartialEq, Eq)]
 enum Destination {
     /// The pipe, `|` or `&|`, after the invocation, or for stdin, before it.
     Pipe(Range<u32>),
     Redirect(Range<u32>),
+}
+
+impl Destination {
+    fn taken(&self) -> Taken {
+        match self {
+            Destination::Pipe(_) => Taken::Pipe,
+            Destination::Redirect(_) => Taken::Redirect,
+        }
+    }
+
+    fn range(&self) -> &Range<u32> {
+        match self {
+            Destination::Pipe(range) | Destination::Redirect(range) => range,
+        }
+    }
 }
 
 impl Destinations {
