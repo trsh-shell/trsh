@@ -282,6 +282,28 @@ fn an_env_prefix_is_set_for_one_program_alone() {
 }
 
 #[test]
+fn an_env_prefix_path_is_the_path_the_program_is_looked_up_on() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "greet", GREET, 0o755);
+    let env = ProcessEnv {
+        cwd: dir,
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {"
+            PATH=. greet from the prefix PATH
+            PATH=/nonexistent sh -c 'echo never'
+        "},
+        &expect![[r"
+            greeted: from the prefix PATH
+            main.trsh: runtime error 69..71 `sh`: no program named `sh` was found on PATH
+            exit code 127
+        "]],
+    );
+}
+
+#[test]
 fn an_env_prefix_value_with_no_text_is_an_error() {
     check(
         indoc! {"

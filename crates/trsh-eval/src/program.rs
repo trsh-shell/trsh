@@ -83,17 +83,18 @@ impl Interp<'_> {
             program: name.into(),
             error,
         };
-        let env = &self.env;
-        let path = find_program(name, env)
+        let cwd = &self.env.cwd;
+        let mut vars = self.env.vars.clone();
+        vars.extend(env_assigns.iter().cloned());
+        let path = find_program(name, cwd, &vars)
             .ok_or_else(|| spawn_error(SpawnError::NotOnPath(looks_like)))?;
         let mut command = Command::new(&path);
         command
             .arg0(name)
             .args(args)
             .env_clear()
-            .envs(&env.vars)
-            .envs(env_assigns.iter().map(|(name, value)| (name, value)))
-            .current_dir(&env.cwd);
+            .envs(&vars)
+            .current_dir(cwd);
         let child_stdio = || -> io::Result<_> {
             Ok((
                 io.stdin.child_stdio()?,
@@ -121,18 +122,19 @@ impl Interp<'_> {
     }
 }
 
-/// The file the program `name` is. A name with a `/` is a path, from the working directory, as
-/// zsh takes it. Any other is looked up in each directory on `PATH` in turn, an empty one being
-/// the working directory: it is the first file there that may be executed, or else the first
-/// file or directory of its name, which then fails to run with the reason it can't.
-fn find_program(name: &OsStr, env: &ProcessEnv) -> Option<PathBuf> {
+/// The file the program `name` is, run in `cwd` with the environment variables `vars`. A name
+/// with a `/` is a path, from `cwd`, as zsh takes it. Any other is looked up in each directory
+/// on the `PATH` of `vars` in turn, an empty one being `cwd`: it is the first file there that
+/// may be executed, or else the first file or directory of its name, which then fails to run
+/// with the reason it can't.
+fn find_program(name: &OsStr, cwd: &Path, vars: &BTreeMap<OsString, OsString>) -> Option<PathBuf> {
     if name.as_bytes().contains(&b'/') {
-        return Some(env.cwd.join(name));
+        return Some(cwd.join(name));
     }
-    let path = env.vars.get(OsStr::new("PATH"))?;
+    let path = vars.get(OsStr::new("PATH"))?;
     let mut first_found = None;
     for dir in std::env::split_paths(path) {
-        let candidate = env.cwd.join(dir).join(name);
+        let candidate = cwd.join(dir).join(name);
         let Ok(metadata) = candidate.metadata() else {
             continue;
         };
