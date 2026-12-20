@@ -670,6 +670,50 @@ fn a_head_known_only_when_it_runs_names_a_builtin() {
 }
 
 #[test]
+fn a_quoted_head_of_fixed_text_is_named_before_the_script_runs() {
+    check(
+        indoc! {"
+            'echo' a quoted builtin
+            \"pr\"'intf' '[%s]\\n' 'a quoted program'
+        "},
+        &expect![[r"
+            a quoted builtin
+            [a quoted program]
+        "]],
+    );
+    check(
+        indoc! {"
+            echo never runs
+            'later'
+            cmd later
+                echo later
+        "},
+        &expect![[r"
+            main.trsh: lower error 33..40: `later` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env later`
+            main.trsh:   related 49..54
+        "]],
+    );
+}
+
+#[test]
+fn a_quoted_path_head_with_spaces_runs() {
+    let (_dir, dir) = temp_dir();
+    fs::create_dir(dir.join("My App")).expect("the directory can be made");
+    write_file(&dir.join("My App"), "tool", GREET, 0o755);
+    let env = ProcessEnv {
+        cwd: dir,
+        ..inherited()
+    };
+    check_in(
+        env,
+        "\"./My App/tool\" --help\n",
+        &expect![[r"
+        greeted: --help
+    "]],
+    );
+}
+
+#[test]
 fn a_head_known_only_when_it_runs_passes_its_arguments_to_a_builtin() {
     check(
         indoc! {"
