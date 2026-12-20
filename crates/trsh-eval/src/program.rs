@@ -121,7 +121,10 @@ impl Interp<'_> {
         );
         copied_out.map_err(RuntimeErrorKind::Write)?;
         copied_err.map_err(RuntimeErrorKind::Write)?;
-        let status = status.expect("waiting for a child of the interpreter's own succeeds");
+        let status = status.map_err(|error| RuntimeErrorKind::Wait {
+            program: name.into(),
+            error,
+        })?;
         check_exit(name, status)
     }
 }

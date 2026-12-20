@@ -49,6 +49,11 @@ pub enum RuntimeErrorKind {
     SpreadNotList(ValueKind),
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
+    /// Waiting for an external program to exit failed.
+    Wait {
+        program: Box<OsStr>,
+        error: io::Error,
+    },
     /// An external program that a signal killed.
     ProgramKilled { program: Box<OsStr>, signal: i32 },
     /// An external program that couldn't be started.
@@ -242,6 +247,7 @@ impl RuntimeError {
             },
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Wait { .. }
             | RuntimeErrorKind::ProgramArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::EnvValueKind(_)
@@ -309,6 +315,9 @@ impl fmt::Display for RuntimeErrorKind {
                 write_program_killed(f, program, *signal)
             }
             RuntimeErrorKind::Spawn { program, error } => write_spawn_error(f, program, error),
+            RuntimeErrorKind::Wait { program, error } => {
+                write!(f, "can't wait for `{}` to exit: {error}", program.display())
+            }
             RuntimeErrorKind::OperandKind { op, found } => write_operand_kind(f, *op, *found),
             RuntimeErrorKind::JoinKinds { lhs, rhs } => write_join_kinds(f, *lhs, *rhs),
             RuntimeErrorKind::Unordered { op, lhs, rhs } => write!(
@@ -594,7 +603,7 @@ impl fmt::Display for Operator {
 impl std::error::Error for RuntimeError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match &self.kind {
-            RuntimeErrorKind::Write(error) => Some(error),
+            RuntimeErrorKind::Write(error) | RuntimeErrorKind::Wait { error, .. } => Some(error),
             RuntimeErrorKind::Spawn { error, .. } => error.source(),
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::ProgramArgKind(_)
