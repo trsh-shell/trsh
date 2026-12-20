@@ -9,8 +9,8 @@ use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
 use ustr::Ustr;
 
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId, ParamIdx,
-    PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
+    LocalDefId, ParamIdx, PlaceId, StmtId,
 };
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
@@ -197,6 +197,7 @@ pub struct Body {
     pub invocations: IndexVec<InvocationId, Invocation>,
     pub args: IndexVec<ArgId, Arg>,
     pub places: IndexVec<PlaceId, Place>,
+    pub command_scopes: IndexVec<CommandScopeId, CommandScope>,
     /// For each call whose arguments match its `fn`'s parameters, the parameter each argument
     /// passes, in the order of the arguments. A call with a mistake in its arguments, or of a
     /// `fn` whose parameters hold an error, has none: either was reported.
@@ -426,8 +427,33 @@ pub struct Head {
 pub enum HeadTarget {
     /// A head of plain text, looked up among commands.
     Named(CommandRes),
-    /// Any other head, as `$cmd` or `...$argv`, known only when it runs.
-    Dynamic,
+    /// Any other head, as `$cmd` or `...$argv`, known only when it runs. It is looked up then,
+    /// as a head of plain text is when it is lowered, among the commands in scope at it.
+    Dynamic(CommandScopeId),
+}
+
+/// The commands in scope at a head known only when it runs, by name. Any other name is a
+/// program on `PATH`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CommandScope {
+    pub names: HashMap<Ustr, ScopedCommand>,
+}
+
+impl CommandScope {
+    /// What the command `name` is here, if it is not a program on `PATH`.
+    pub fn get(&self, name: &str) -> Option<ScopedCommand> {
+        Ustr::from_existing(name).and_then(|name| self.names.get(&name).copied())
+    }
+}
+
+/// A command's name in a [`CommandScope`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ScopedCommand {
+    /// A definition in scope.
+    Def(DefId),
+    /// A `cmd` defined below, in the block of a `cmd` around, which can't be run before it is
+    /// defined.
+    DefinedBelow,
 }
 
 /// What a command's name is.

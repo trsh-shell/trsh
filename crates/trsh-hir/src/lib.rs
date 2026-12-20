@@ -53,8 +53,8 @@ pub use error::{
 };
 pub use hir::*;
 pub use ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LoadErrorIdx,
-    LocalDefId, LowerErrorIdx, ParamIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
+    LoadErrorIdx, LocalDefId, LowerErrorIdx, ParamIdx, PlaceId, StmtId,
 };
 pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,

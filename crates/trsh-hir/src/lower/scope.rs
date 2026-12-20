@@ -9,7 +9,9 @@ use ustr::Ustr;
 use super::source::Export;
 use super::{CodeIn, Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn, NotFnCode, RunCmd};
-use crate::hir::{Access, Capture, CommandRes, DefKind, Namespace, ValueRes};
+use crate::hir::{
+    Access, Capture, CommandRes, CommandScope, DefKind, Namespace, ScopedCommand, ValueRes,
+};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
@@ -182,6 +184,38 @@ impl Lowerer<'_> {
             Some(below) => Err(below),
             None => Ok(CommandRes::External(name)),
         }
+    }
+
+    /// The commands in scope here, each name as [`Lowerer::resolve_command`] resolves it: those
+    /// of every scope, and the `cmd`s defined below in the blocks of the `cmd`s around.
+    pub(super) fn command_scope(&self) -> CommandScope {
+        let in_scope = self
+            .scopes
+            .iter()
+            .flat_map(|scope| scope.commands.keys().copied());
+        let below = self
+            .scopes
+            .iter()
+            .filter_map(|scope| scope.unreached.clone())
+            .flat_map(|unreached| &self.defs[unreached])
+            .filter_map(|slot| match slot.scoped_name() {
+                Some((Namespace::Command, name)) => Some(name),
+                Some((Namespace::Value, _)) | None => None,
+            });
+        let names = in_scope
+            .chain(below)
+            .map(|name| {
+                let scoped = match self.resolve_command(name) {
+                    Ok(CommandRes::Def(def)) => ScopedCommand::Def(def),
+                    Err(_) => ScopedCommand::DefinedBelow,
+                    Ok(CommandRes::External(_) | CommandRes::Err(_)) => {
+                        panic!("a name in scope or defined below names a definition")
+                    }
+                };
+                (name, scoped)
+            })
+            .collect();
+        CommandScope { names }
     }
 
     /// What `name` is, read here.

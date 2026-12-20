@@ -47,12 +47,12 @@ use ustr::Ustr;
 
 use crate::error::{DefWhat, LowerError, LowerErrorKind, NotFnCode};
 use crate::hir::{
-    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, Def, DefKind, Expr, File,
-    Invocation, Namespace, Place, Stmt,
+    Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, CommandScope, Def, DefKind, Expr,
+    File, Invocation, Namespace, Place, Stmt,
 };
 use crate::ids::{
-    ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, LocalDefId,
-    LowerErrorIdx, PlaceId, StmtId,
+    ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
+    LocalDefId, LowerErrorIdx, PlaceId, StmtId,
 };
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
@@ -218,6 +218,7 @@ struct OpenBody {
     invocations: IndexVec<InvocationId, Invocation>,
     args: IndexVec<ArgId, Arg>,
     places: IndexVec<PlaceId, Place>,
+    command_scopes: IndexVec<CommandScopeId, CommandScope>,
     map: BodySourceMap,
     /// The ranges of the `for` and `while` loops being lowered, the innermost last.
     loops: Vec<Range<u32>>,
@@ -607,6 +608,7 @@ impl OpenBody {
             invocations: self.invocations,
             args: self.args,
             places: self.places,
+            command_scopes: self.command_scopes,
             call_params: HashMap::new(),
         };
         (body, self.map)

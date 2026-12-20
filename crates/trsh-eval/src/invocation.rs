@@ -95,7 +95,7 @@ impl<'hir> Interp<'hir> {
                     .map_err(|kind| RuntimeError::new(kind, span).into())
             }
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
-            HeadTarget::Dynamic => todo!("an invocation whose head is known only when it runs"),
+            HeadTarget::Dynamic(_) => todo!("an invocation whose head is known only when it runs"),
         }
     }
 

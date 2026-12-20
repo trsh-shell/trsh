@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::expect;
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, DefKind};
+use trsh_hir::{Abi, BodyKind, DefKind, HeadTarget, ScopedCommand};
 use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{load, lower};
@@ -142,6 +142,56 @@ fn the_prelude() {
         exit: cmd, 1 params
         fail: cmd, 1 params
         env: global
+    "]]
+    .assert_eq(&out);
+}
+
+#[test]
+fn a_dynamic_head_records_the_commands_in_scope_at_it() {
+    let lowered = lower(&load(indoc! {"
+        cmd top
+            echo top
+        cmd main
+            cmd early
+                echo early
+            let c = 'early'
+            $c
+            cmd later
+                echo later
+    "}));
+    let root = &lowered.root().file;
+    let mut out = String::new();
+    for body in &root.bodies {
+        for invocation in &body.invocations {
+            let Ok(head) = &invocation.head else {
+                panic!("every head is there");
+            };
+            let HeadTarget::Dynamic(scope) = head.target else {
+                continue;
+            };
+            let mut names: Vec<_> = body.command_scopes[scope].names.iter().collect();
+            names.sort_by_key(|(name, _)| name.as_str());
+            for (name, scoped) in names {
+                let what = match scoped {
+                    ScopedCommand::Def(def) if def.file == root.id => {
+                        format!("d{}", def.local.index())
+                    }
+                    ScopedCommand::Def(_) => "the prelude's".to_owned(),
+                    ScopedCommand::DefinedBelow => "defined below".to_owned(),
+                };
+                writeln!(out, "{name}: {what}").unwrap();
+            }
+        }
+    }
+    expect![[r"
+        cd: the prelude's
+        early: d2
+        echo: the prelude's
+        exit: the prelude's
+        fail: the prelude's
+        later: defined below
+        main: d1
+        top: d0
     "]]
     .assert_eq(&out);
 }

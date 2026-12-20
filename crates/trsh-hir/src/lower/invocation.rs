@@ -80,8 +80,8 @@ impl<'t> Lowerer<'_> {
                 let target = self.head_target(word);
                 (self.lower_word_arg(word), target)
             }
-            ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), HeadTarget::Dynamic),
-            ast::HeadArg::Spread(spread) => (self.lower_spread(spread), HeadTarget::Dynamic),
+            ast::HeadArg::Expr(expr) => (self.lower_expr_arg(expr), self.dynamic_head()),
+            ast::HeadArg::Spread(spread) => (self.lower_spread(spread), self.dynamic_head()),
         };
         Head { arg, target }
     }
@@ -96,8 +96,14 @@ impl<'t> Lowerer<'_> {
                 });
             HeadTarget::Named(res)
         } else {
-            HeadTarget::Dynamic
+            self.dynamic_head()
         }
+    }
+
+    /// A head known only when it runs, here: it is looked up among the commands in scope here.
+    fn dynamic_head(&mut self) -> HeadTarget {
+        let scope = self.command_scope();
+        HeadTarget::Dynamic(self.body().command_scopes.push(scope))
     }
 
     fn lower_word_arg(&mut self, word: ast::Word<'t>) -> ArgId {
