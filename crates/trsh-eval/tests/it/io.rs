@@ -105,3 +105,18 @@ fn a_program_after_a_builtin_is_given_only_stdin_stdout_and_stderr() {
     "]]
     .assert_eq(&text);
 }
+
+#[test]
+fn a_failed_write_to_a_file_descriptor_is_an_error() {
+    let (reader, writer) = std::io::pipe().expect("a pipe can be made");
+    drop(reader);
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Fd(writer.as_fd()),
+        stderr: Output::Fd(writer.as_fd()),
+    };
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    let ran = run_with(&in_main("echo hi\n"), env, io).expect("the script is valid");
+    let error = ran.result.expect_err("the pipe has no reader");
+    expect!["can't write the output: Broken pipe (os error 32)"].assert_eq(&error.to_string());
+}

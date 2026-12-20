@@ -1,15 +1,14 @@
 //! Where a builtin writes its output: a pipe end only it holds, written without blocking, or
-//! any other file descriptor, written by one thread of tokio's blocking pool.
+//! any other file descriptor, written as a tokio file, on tokio's blocking pool.
 
 use std::fs::File;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::pin::Pin;
-use std::task::{Context, Poll, ready};
+use std::task::{Context, Poll};
 
 use tokio::io::AsyncWrite;
 use tokio::net::unix::pipe;
-use tokio::sync::{mpsc, oneshot};
 
 /// One of a builtin's outputs.
 pub(crate) enum Sink<'io> {
@@ -21,21 +20,18 @@ pub(crate) enum Sink<'io> {
     Blocking(BlockingWriter<'io>),
 }
 
-/// Writes to a file descriptor that must stay blocking, on one thread of tokio's blocking
-/// pool, started by the first write: each write sends its bytes to the thread, in order, and
-/// waits for them to be written.
+/// Writes to a file descriptor that must stay blocking, as a tokio file does, on tokio's
+/// blocking pool. A borrowed file descriptor is copied by the first write, so one that is
+/// never written may be closed.
 pub(crate) struct BlockingWriter<'io> {
     state: WriterState<'io>,
-    /// The write sent to the thread and not yet done, and its length.
-    pending: Option<(oneshot::Receiver<io::Result<()>>, usize)>,
 }
 
 enum WriterState<'io> {
-    /// No write yet: the file descriptor, owned, or borrowed and copied once when the thread
-    /// starts.
+    /// No write yet.
     Idle(WriterFd<'io>),
-    Running(mpsc::UnboundedSender<Chunk>),
-    /// Starting the thread failed, with an error of this kind.
+    Open(tokio::fs::File),
+    /// Copying the file descriptor failed, with an error of this kind.
     Failed(io::ErrorKind),
 }
 
@@ -45,106 +41,67 @@ pub(crate) enum WriterFd<'io> {
     Borrowed(BorrowedFd<'io>),
 }
 
-/// Bytes to write, and where to send the outcome.
-struct Chunk {
-    bytes: Vec<u8>,
-    written: oneshot::Sender<io::Result<()>>,
-}
-
 impl<'io> BlockingWriter<'io> {
     pub(crate) fn new(fd: WriterFd<'io>) -> BlockingWriter<'io> {
         BlockingWriter {
             state: WriterState::Idle(fd),
-            pending: None,
         }
     }
 
-    /// Sends `bytes` to the thread, starting it if this is the first write.
-    fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
-        let chunks = self.chunks()?;
-        let (written, done) = oneshot::channel();
-        let chunk = Chunk {
-            bytes: bytes.to_vec(),
-            written,
-        };
-        assert!(
-            chunks.send(chunk).is_ok(),
-            "the thread runs while its writer is there"
-        );
-        self.pending = Some((done, bytes.len()));
-        Ok(())
-    }
-
-    /// The channel to the thread, which this starts if it hasn't yet.
-    fn chunks(&mut self) -> io::Result<&mpsc::UnboundedSender<Chunk>> {
-        match &self.state {
-            WriterState::Idle(_) => {
-                let failed = WriterState::Failed(io::ErrorKind::Other);
-                let WriterState::Idle(fd) = std::mem::replace(&mut self.state, failed) else {
-                    unreachable!("the writer is idle");
-                };
-                let chunks = start(fd)
-                    .inspect_err(|error| self.state = WriterState::Failed(error.kind()))?;
-                self.state = WriterState::Running(chunks);
-            }
-            WriterState::Running(_) => {}
-            WriterState::Failed(kind) => return Err((*kind).into()),
+    /// The file it writes to, which this opens if it hasn't yet.
+    fn file(&mut self) -> io::Result<&mut tokio::fs::File> {
+        if let WriterState::Idle(_) = self.state {
+            let failed = WriterState::Failed(io::ErrorKind::Other);
+            let WriterState::Idle(fd) = std::mem::replace(&mut self.state, failed) else {
+                unreachable!("the writer is idle");
+            };
+            let file =
+                open(fd).inspect_err(|error| self.state = WriterState::Failed(error.kind()))?;
+            self.state = WriterState::Open(file);
         }
-        let WriterState::Running(chunks) = &self.state else {
-            unreachable!("the thread is running");
-        };
-        Ok(chunks)
-    }
-
-    /// Waits for the pending write, if there is one: the number of bytes it wrote.
-    fn poll_pending(&mut self, cx: &mut Context<'_>) -> Poll<io::Result<usize>> {
-        let Some((done, len)) = &mut self.pending else {
-            return Poll::Ready(Ok(0));
-        };
-        let written = ready!(Pin::new(done).poll(cx)).expect("the thread answers each write");
-        let len = *len;
-        self.pending = None;
-        Poll::Ready(written.map(|()| len))
+        match &mut self.state {
+            WriterState::Open(file) => Ok(file),
+            WriterState::Failed(kind) => Err((*kind).into()),
+            WriterState::Idle(_) => unreachable!("the writer was just opened"),
+        }
     }
 }
 
-/// Starts a thread that writes each chunk it is sent to `fd`, until the channel closes.
-fn start(fd: WriterFd<'_>) -> io::Result<mpsc::UnboundedSender<Chunk>> {
+/// `fd` as a tokio file, a borrowed one copied.
+fn open(fd: WriterFd<'_>) -> io::Result<tokio::fs::File> {
     let fd = match fd {
         WriterFd::Owned(fd) => fd,
         WriterFd::Borrowed(fd) => fd.try_clone_to_owned()?,
     };
-    let mut file = File::from(fd);
-    let (chunks, mut received) = mpsc::unbounded_channel::<Chunk>();
-    drop(tokio::task::spawn_blocking(move || {
-        while let Some(Chunk { bytes, written }) = received.blocking_recv() {
-            if written.send(file.write_all(&bytes)).is_err() {
-                break;
-            }
-        }
-    }));
-    Ok(chunks)
+    Ok(tokio::fs::File::from_std(File::from(fd)))
 }
 
+/// A tokio file writes behind: a write's error comes from the next write or flush, so each
+/// write path flushes before it reports success.
 impl AsyncWrite for BlockingWriter<'_> {
     fn poll_write(
         self: Pin<&mut Self>,
         cx: &mut Context<'_>,
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
-        let this = self.get_mut();
-        if this.pending.is_none() {
-            this.send(bytes)?;
-        }
-        this.poll_pending(cx)
+        let file = self.get_mut().file()?;
+        Pin::new(file).poll_write(cx, bytes)
     }
 
     fn poll_flush(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.get_mut().poll_pending(cx).map_ok(drop)
+        match &mut self.get_mut().state {
+            WriterState::Idle(_) => Poll::Ready(Ok(())),
+            WriterState::Open(file) => Pin::new(file).poll_flush(cx),
+            WriterState::Failed(kind) => Poll::Ready(Err((*kind).into())),
+        }
     }
 
     fn poll_shutdown(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
-        self.poll_flush(cx)
+        match &mut self.get_mut().state {
+            WriterState::Idle(_) => Poll::Ready(Ok(())),
+            WriterState::Open(file) => Pin::new(file).poll_shutdown(cx),
+            WriterState::Failed(kind) => Poll::Ready(Err((*kind).into())),
+        }
     }
 }
 
