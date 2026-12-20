@@ -700,7 +700,9 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     fn fd(&mut self, cx: Cx<'hir>, fd: Fd) -> Flow {
         match fd {
-            Fd::Number(fd) => out!(self, "{fd}"),
+            Fd::Stdin => out!(self, "0"),
+            Fd::Stdout => out!(self, "1"),
+            Fd::Stderr => out!(self, "2"),
             Fd::Err(error) => self.visit_error(cx, error)?,
         }
         ControlFlow::Continue(())

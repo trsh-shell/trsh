@@ -543,10 +543,15 @@ pub enum RedirectOp {
     Dup { from: Fd, to: Fd },
 }
 
-/// A file descriptor: `2` in `2>`.
+/// A file descriptor a redirect names, as `2` in `2>`: one of the standard three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fd {
-    Number(u32),
+    /// 0
+    Stdin,
+    /// 1
+    Stdout,
+    /// 2
+    Stderr,
     Err(ErrorEmitted),
 }
 

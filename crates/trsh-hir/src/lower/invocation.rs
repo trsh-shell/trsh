@@ -162,8 +162,8 @@ impl<'t> Lowerer<'_> {
         let text = op.text();
         let start = op.range().start;
         match op.kind() {
-            RedirectKind::Out => RedirectOp::Out(Fd::Number(1)),
-            RedirectKind::Append => RedirectOp::Append(Fd::Number(1)),
+            RedirectKind::Out => RedirectOp::Out(Fd::Stdout),
+            RedirectKind::Append => RedirectOp::Append(Fd::Stdout),
             RedirectKind::In => RedirectOp::In,
             RedirectKind::HereString => RedirectOp::HereString,
             RedirectKind::All => RedirectOp::All,
@@ -180,7 +180,7 @@ impl<'t> Lowerer<'_> {
             .expect("a file descriptor duplication has `>&`");
         let to_start = start + (from.len() + ">&".len()) as u32;
         let from = if from.is_empty() {
-            Fd::Number(1)
+            Fd::Stdout
         } else {
             self.fd(from, start)
         };
@@ -190,11 +190,21 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// The file descriptor `digits`, at `start`, names; reported if it is too large.
+    /// The file descriptor `digits`, at `start`, names; reported if it is not one of the
+    /// standard three.
     fn fd(&mut self, digits: &str, start: u32) -> Fd {
-        match self.lower_digits(digits, start, LowerErrorKind::FdTooLarge) {
-            Ok(fd) => Fd::Number(fd),
-            Err(error) => Fd::Err(error),
+        let number = match self.lower_digits(digits, start, LowerErrorKind::FdNotStandard) {
+            Ok(number) => number,
+            Err(error) => return Fd::Err(error),
+        };
+        match number {
+            0u32 => Fd::Stdin,
+            1 => Fd::Stdout,
+            2 => Fd::Stderr,
+            _ => {
+                let range = start..start + digits.len() as u32;
+                Fd::Err(self.report(LowerErrorKind::FdNotStandard, range, None))
+            }
         }
     }
 

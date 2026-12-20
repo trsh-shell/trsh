@@ -152,16 +152,17 @@ fn interp_and_subst_without_content() {
 }
 
 #[test]
-fn fd_too_large() {
+fn a_redirect_fd_must_be_standard() {
     check(
-        "echo 99999999999>f 2>&99999999999 4294967295>g 99999999999>&99999999999 7>>g\n",
+        "echo 0>f 1>>g 2>&1 00>&2 3>f 7>>g 2>&3 4294967296>&1 99999999999>f\n",
         &expect![[r"
             cmd main@d0
-                echo@prelude <error>>f 2>&<error> 4294967295>g <error>>&<error> 7>>g
-            main.trsh: lower error 18..29: a file descriptor must be at most 4294967295
-            main.trsh: lower error 35..46: a file descriptor must be at most 4294967295
-            main.trsh: lower error 60..71: a file descriptor must be at most 4294967295
-            main.trsh: lower error 73..84: a file descriptor must be at most 4294967295
+                echo@prelude 0>f 1>>g 2>&1 0>&2 <error>>f <error>>>g 2>&<error> <error>>&1 <error>>f
+            main.trsh: lower error 38..39: a redirect's file descriptor must be 0, 1 or 2
+            main.trsh: lower error 42..43: a redirect's file descriptor must be 0, 1 or 2
+            main.trsh: lower error 50..51: a redirect's file descriptor must be 0, 1 or 2
+            main.trsh: lower error 52..62: a redirect's file descriptor must be 0, 1 or 2
+            main.trsh: lower error 66..77: a redirect's file descriptor must be 0, 1 or 2
         "]],
     );
 }

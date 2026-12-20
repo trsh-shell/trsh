@@ -656,7 +656,7 @@ impl<'hir> Visit<'hir> for RedirectOp {
 impl<'hir> Visit<'hir> for Fd {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            Fd::Number(_) => ControlFlow::Continue(()),
+            Fd::Stdin | Fd::Stdout | Fd::Stderr => ControlFlow::Continue(()),
             Fd::Err(error) => error.visit_with(cx, v),
         }
     }

@@ -63,8 +63,8 @@ pub enum LowerErrorKind {
     ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
     FlagRedefined(Ustr),
-    /// `N>` with an `N` past `u32`.
-    FdTooLarge,
+    /// `N>` with an `N` other than 0, 1 and 2.
+    FdNotStandard,
     /// An invocation's head of fixed text that is empty, as `''`, which names no program.
     EmptyProgramName,
     /// An int literal outside `i64`.
@@ -198,7 +198,7 @@ impl fmt::Display for LowerErrorKind {
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
-            Self::FdTooLarge => fd_too_large(),
+            Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
@@ -323,8 +323,8 @@ fn flag_redefined(flag: Ustr) -> String {
     )
 }
 
-fn fd_too_large() -> String {
-    format!("a file descriptor must be at most {}", u32::MAX)
+fn fd_not_standard() -> String {
+    "a redirect's file descriptor must be 0, 1 or 2".to_owned()
 }
 
 fn empty_program_name() -> String {
