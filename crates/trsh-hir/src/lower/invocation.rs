@@ -32,7 +32,8 @@ impl<'t> Lowerer<'_> {
             .invocations()
             .enumerate()
             .map(|(index, invocation)| {
-                let destinations = Destinations::piped(pipe_ops.get(index).copied());
+                let before = index.checked_sub(1).map(|before| pipe_ops[before]);
+                let destinations = Destinations::piped(before, pipe_ops.get(index).copied());
                 self.lower_invocation(invocation, destinations)
             })
             .collect();
@@ -51,7 +52,8 @@ impl<'t> Lowerer<'_> {
         Pipeline { invocations, pipes }
     }
 
-    /// An invocation whose outputs already go to `destinations`, the pipe after it.
+    /// An invocation whose input and outputs already go through `destinations`, the pipes
+    /// before and after it.
     fn lower_invocation(
         &mut self,
         invocation: ast::Invocation<'t>,
@@ -178,6 +180,11 @@ impl<'t> Lowerer<'_> {
                 })
                 .collect();
             self.report_clashes(&clashes, &range);
+            if takes_stdin(op)
+                && let Some(first) = destinations.take_stdin(range.clone())
+            {
+                self.report_input_clash(&first, range);
+            }
         }
         Redirect { op, target }
     }
@@ -205,6 +212,15 @@ impl<'t> Lowerer<'_> {
             }
             [_, _, _, ..] => panic!("a redirect sends at most stdout and stderr"),
         }
+    }
+
+    /// Reports that the redirect at `range` takes stdin from a second place, after `first`.
+    fn report_input_clash(&mut self, first: &Destination, range: Range<u32>) {
+        let (kind, first) = match first {
+            Destination::Pipe(pipe) => (LowerErrorKind::InputPiped, pipe),
+            Destination::Redirect(redirect) => (LowerErrorKind::InputRedirectedTwice, redirect),
+        };
+        self.report_rule(kind, range, Some(first.clone()));
     }
 
     /// Reports that the redirect at `range` sends `outputs` to a second place, after `first`.
@@ -314,8 +330,10 @@ impl<'t> Lowerer<'_> {
     }
 }
 
-/// Where an invocation's stdout and stderr go, if a pipe or a redirect sends them somewhere.
+/// Where an invocation's stdin comes from and its stdout and stderr go, if a pipe or a
+/// redirect connects them.
 struct Destinations {
+    stdin: Option<Destination>,
     stdout: Option<Destination>,
     stderr: Option<Destination>,
 }
@@ -336,32 +354,48 @@ impl Output {
     }
 }
 
-/// A place an output goes, by where the script sends it there.
+/// A place an output goes or an input comes from, by where the script connects it.
 #[derive(Clone, PartialEq, Eq)]
 enum Destination {
-    /// The pipe, `|` or `&|`, after the invocation.
+    /// The pipe, `|` or `&|`, after the invocation, or for stdin, before it.
     Pipe(Range<u32>),
     Redirect(Range<u32>),
 }
 
 impl Destinations {
-    /// The destinations of an invocation followed by `pipe`, if it is: `|` takes stdout, and
-    /// `&|` stdout and stderr.
-    fn piped(pipe: Option<ast::PipeOp<'_>>) -> Destinations {
-        let Some(pipe) = pipe else {
+    /// The destinations of an invocation after the pipe `before` and followed by `after`, if
+    /// they are there: a pipe before it gives its stdin, `|` after it takes stdout, and `&|`
+    /// stdout and stderr.
+    fn piped(before: Option<ast::PipeOp<'_>>, after: Option<ast::PipeOp<'_>>) -> Destinations {
+        let stdin = before.map(|pipe| Destination::Pipe(pipe.range()));
+        let Some(after) = after else {
             return Destinations {
+                stdin,
                 stdout: None,
                 stderr: None,
             };
         };
-        let range = pipe.range();
-        let stderr = match pipe.kind() {
+        let range = after.range();
+        let stderr = match after.kind() {
             PipeKind::Out => None,
             PipeKind::All => Some(Destination::Pipe(range.clone())),
         };
         Destinations {
+            stdin,
             stdout: Some(Destination::Pipe(range)),
             stderr,
+        }
+    }
+
+    /// Takes stdin from the redirect at `range`, unless it already comes from somewhere: then
+    /// where it came from first.
+    fn take_stdin(&mut self, range: Range<u32>) -> Option<Destination> {
+        match &self.stdin {
+            None => {
+                self.stdin = Some(Destination::Redirect(range));
+                None
+            }
+            Some(first) => Some(first.clone()),
         }
     }
 
@@ -379,6 +413,18 @@ impl Destinations {
             }
             Some(first) => Some(first.clone()),
         }
+    }
+}
+
+/// Whether `op` gives stdin: `<` and `<<<` do.
+fn takes_stdin(op: RedirectOp) -> bool {
+    match op {
+        RedirectOp::In | RedirectOp::HereString => true,
+        RedirectOp::Out(_)
+        | RedirectOp::Append(_)
+        | RedirectOp::All
+        | RedirectOp::AllAppend
+        | RedirectOp::Dup { .. } => false,
     }
 }
 

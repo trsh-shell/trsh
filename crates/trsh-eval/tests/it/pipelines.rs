@@ -211,11 +211,11 @@ fn a_stage_that_can_t_run_fails_the_pipeline() {
     "]],
     );
     check(
-        "echo a | cat < missing-file-trsh\n",
+        "cat < missing-file-trsh | cat\n",
         &expect![[r"
-        main.trsh: runtime error 28..45 `missing-file-trsh`: can't open `missing-file-trsh` to read it: No such file or directory (os error 2)
-        exit code 1
-    "]],
+            main.trsh: runtime error 19..36 `missing-file-trsh`: can't open `missing-file-trsh` to read it: No such file or directory (os error 2)
+            exit code 1
+        "]],
     );
 }
 

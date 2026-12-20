@@ -75,6 +75,11 @@ pub enum LowerErrorKind {
     OutputPiped(Outputs),
     /// A second redirect of one output in an invocation, as `echo x > a > b`.
     OutputRedirectedTwice(Outputs),
+    /// A redirect of stdin in an invocation that the pipe before it already gives stdin, as
+    /// `echo x | cat < f`.
+    InputPiped,
+    /// A second redirect of stdin in an invocation, as `cat < a < b`.
+    InputRedirectedTwice,
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -219,6 +224,8 @@ impl fmt::Display for LowerErrorKind {
             Self::EmptyRedirectTarget => empty_redirect_target(),
             Self::OutputPiped(output) => output_piped(output),
             Self::OutputRedirectedTwice(output) => output_redirected_twice(output),
+            Self::InputPiped => input_piped(),
+            Self::InputRedirectedTwice => input_redirected_twice(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
@@ -352,6 +359,14 @@ fn empty_program_name() -> String {
 
 fn empty_redirect_target() -> String {
     "a redirect's target must not be empty".to_owned()
+}
+
+fn input_piped() -> String {
+    "stdin already comes from the pipe: an input must come from one place".to_owned()
+}
+
+fn input_redirected_twice() -> String {
+    "stdin is already redirected: an input must come from one place".to_owned()
 }
 
 fn output_piped(outputs: Outputs) -> String {

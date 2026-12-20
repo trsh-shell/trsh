@@ -414,25 +414,6 @@ fn a_here_string_feeds_a_list_one_item_per_line() {
 }
 
 #[test]
-fn a_here_string_takes_the_place_of_a_pipe_and_of_an_earlier_stdin() {
-    let (_dir, path) = temp_dir();
-    write_file(&path, "f", "from the file\n", 0o644);
-    check_in(
-        in_dir(&path),
-        indoc! {"
-            echo from the pipe | cat <<< 'from the here-string'
-            cat < f <<< 'last wins'
-            cat <<< 'first' < f
-        "},
-        &expect![[r"
-            from the here-string
-            last wins
-            from the file
-        "]],
-    );
-}
-
-#[test]
 fn a_command_that_reads_none_of_a_here_string_is_no_error() {
     check_in(
         inherited(),
@@ -549,6 +530,23 @@ fn an_output_sent_to_two_places_stops_the_script_before_it_runs() {
         &expect![[r"
             main.trsh: lower error 39..42: stdout already goes to the pipe: an output must go to one place
             main.trsh:   related 43..44
+        "]],
+    );
+    assert!(!path.join("ran").exists(), "nothing runs");
+}
+
+#[test]
+fn an_input_taken_from_two_places_stops_the_script_before_it_runs() {
+    let (_dir, path) = temp_dir();
+    check_in(
+        in_dir(&path),
+        indoc! {"
+            echo ran > ran
+            echo x | cat <<< y
+        "},
+        &expect![[r"
+            main.trsh: lower error 45..50: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 39..40
         "]],
     );
     assert!(!path.join("ran").exists(), "nothing runs");

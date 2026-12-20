@@ -129,6 +129,47 @@ fn an_output_must_go_to_one_place() {
 }
 
 #[test]
+fn an_input_must_come_from_one_place() {
+    check(
+        indoc! {"
+            echo x | cat <<< y
+            echo x | cat < f
+            echo x &| cat < f | cat
+            cat < a < b
+            cat < a <<< b
+            cat <<< a <<< b
+            echo x | cat < a < b
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude x | cat@path <<<y
+                echo@prelude x | cat@path <f
+                echo@prelude x &| cat@path <f | cat@path
+                cat@path <a <b
+                cat@path <a <<<b
+                cat@path <<<a <<<b
+                echo@prelude x | cat@path <a <b
+            main.trsh: lower error 26..31: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 20..21
+            main.trsh: lower error 49..52: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 43..44
+            main.trsh: lower error 71..74: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 64..66
+            main.trsh: lower error 93..96: stdin is already redirected: an input must come from one place
+            main.trsh:   related 89..92
+            main.trsh: lower error 109..114: stdin is already redirected: an input must come from one place
+            main.trsh:   related 105..108
+            main.trsh: lower error 129..134: stdin is already redirected: an input must come from one place
+            main.trsh:   related 123..128
+            main.trsh: lower error 152..155: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 146..147
+            main.trsh: lower error 156..159: stdin already comes from the pipe: an input must come from one place
+            main.trsh:   related 146..147
+        "]],
+    );
+}
+
+#[test]
 fn an_output_may_go_to_one_place_and_be_copied() {
     check(
         indoc! {"
@@ -137,7 +178,7 @@ fn an_output_may_go_to_one_place_and_be_copied() {
             echo hi > f 2>&1
             echo hi 2>&1 > f
             echo x | cat > f 2> g
-            cat < a < b <<< c
+            cat < a | cat
             echo x > ''  > f
         "},
         &expect![[r"
@@ -147,9 +188,9 @@ fn an_output_may_go_to_one_place_and_be_copied() {
                 echo@prelude hi 1>f 2>&1
                 echo@prelude hi 2>&1 1>f
                 echo@prelude x | cat@path 1>f 2>g
-                cat@path <a <b <<<c
+                cat@path <a | cat@path
                 echo@prelude x 1><error> 1>f
-            main.trsh: lower error 156..158: a redirect's target must not be empty
+            main.trsh: lower error 152..154: a redirect's target must not be empty
         "]],
     );
 }
