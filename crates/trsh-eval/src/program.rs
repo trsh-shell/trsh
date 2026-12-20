@@ -84,6 +84,9 @@ impl Interp<'_> {
             program: name.into(),
             error,
         };
+        if name.is_empty() {
+            return Err(spawn_error(SpawnError::EmptyName));
+        }
         let cwd = &self.env.cwd;
         let mut vars = self.env.vars.clone();
         vars.extend(env_assigns.iter().cloned());

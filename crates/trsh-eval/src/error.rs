@@ -127,6 +127,8 @@ pub enum RuntimeErrorKind {
 pub enum SpawnError {
     /// A name with no `/` that no directory on `PATH` has a file of.
     NotOnPath(LooksLike),
+    /// An empty name, which names no file.
+    EmptyName,
     /// A path that names no file.
     NoSuchFile(io::Error),
     /// A file that is there, but that names an interpreter on its `#!` line, if it has one,
@@ -219,7 +221,8 @@ impl RuntimeError {
                 SpawnError::NotOnPath(_)
                 | SpawnError::NoSuchFile(_)
                 | SpawnError::BadInterpreter { .. } => 127,
-                SpawnError::PermissionDenied(_)
+                SpawnError::EmptyName
+                | SpawnError::PermissionDenied(_)
                 | SpawnError::IsDirectory(_)
                 | SpawnError::NotExecutable(_)
                 | SpawnError::Other(_) => 126,
@@ -429,6 +432,7 @@ fn write_spawn_error(
                 }
             }
         }
+        SpawnError::EmptyName => f.write_str("a program's name must not be empty"),
         SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
         SpawnError::BadInterpreter {
             interpreter: Some(interpreter),
@@ -619,7 +623,7 @@ impl SpawnError {
     /// The error starting the program gave, if it was started.
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            SpawnError::NotOnPath(_) => None,
+            SpawnError::NotOnPath(_) | SpawnError::EmptyName => None,
             SpawnError::NoSuchFile(error)
             | SpawnError::PermissionDenied(error)
             | SpawnError::IsDirectory(error)

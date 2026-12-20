@@ -696,6 +696,27 @@ fn a_head_known_only_when_it_runs_must_be_a_string() {
 }
 
 #[test]
+fn a_head_must_not_be_an_empty_name() {
+    check(
+        "'' a\n",
+        &expect![[r"
+        main.trsh: runtime error 13..15 `''`: a program's name must not be empty
+        exit code 126
+    "]],
+    );
+    check(
+        indoc! {"
+            let p = ''
+            $p a
+        "},
+        &expect![[r"
+            main.trsh: runtime error 28..30 `$p`: a program's name must not be empty
+            exit code 126
+        "]],
+    );
+}
+
+#[test]
 fn a_spread_head_must_not_be_empty() {
     check(
         indoc! {"
