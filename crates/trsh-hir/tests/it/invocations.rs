@@ -14,6 +14,13 @@ fn pipelines_and_fallbacks() {
                 a@path | b@path || c@path | d@path
         "]],
     );
+    check(
+        "a &| b | c || d &| e\n",
+        &expect![[r"
+            cmd main@d0
+                a@path &| b@path | c@path || d@path &| e@path
+        "]],
+    );
 }
 
 #[test]

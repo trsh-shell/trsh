@@ -429,7 +429,6 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ParamList | NodeKind::ArgList => &[T::LParen, T::Comma, T::RParen, T::Cut],
         NodeKind::Param | NodeKind::NamedArg => &[T::Eq],
         NodeKind::FallbackChain | NodeKind::FallbackExpr => &[T::PipePipe],
-        NodeKind::Pipeline => &[T::Pipe],
         NodeKind::EnvAssign => &[T::Eq, T::WordEnd],
         NodeKind::Word | NodeKind::ExprArg => &[T::WordEnd],
         NodeKind::Spread => &[T::DotDotDot, T::WordEnd],
@@ -452,6 +451,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::Name
         | NodeKind::Signature
         | NodeKind::Invocation
+        | NodeKind::Pipeline
         | NodeKind::InvocationHead
         | NodeKind::WordParts
         | NodeKind::Redirect
@@ -704,6 +704,10 @@ fn h(x)
     r#"echo report(1).pdf "a\qb"
 "#,
     r"a | b || c | d
+",
+    r"a &| b | c || d &|
+",
+    r"&| a &| | b
 ",
     r"f(1, , n = , m = 2)
 ",

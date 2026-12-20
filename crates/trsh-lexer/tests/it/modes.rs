@@ -1439,6 +1439,87 @@ fn pipe_pipe_in_commands() {
 }
 
 #[test]
+fn pipe_all_in_commands() {
+    check(
+        "make &| grep error|wc&|X=1 tr a b &|| c & | d '&|'\n",
+        &expect![[r#"
+            WordText "make"
+            WordEnd
+            Whitespace " "
+            PipeAll "&|"
+            Whitespace " "
+            WordText "grep"
+            WordEnd
+            Whitespace " "
+            WordText "error"
+            WordEnd
+            Pipe "|"
+            WordText "wc"
+            WordEnd
+            PipeAll "&|"
+            EnvName "X"
+            Eq "="
+            WordText "1"
+            WordEnd
+            Whitespace " "
+            WordText "tr"
+            WordEnd
+            Whitespace " "
+            WordText "a"
+            WordEnd
+            Whitespace " "
+            WordText "b"
+            WordEnd
+            Whitespace " "
+            PipeAll "&|"
+            Pipe "|"
+            Whitespace " "
+            WordText "c"
+            WordEnd
+            Whitespace " "
+            Error "&"
+            WordEnd
+            Whitespace " "
+            Pipe "|"
+            Whitespace " "
+            WordText "d"
+            WordEnd
+            Whitespace " "
+            SingleQuote "'"
+            StrText "&|"
+            SingleQuote "'"
+            WordEnd
+            Newline "\n"
+            error 40..41: `&` isn't supported: trsh has no background jobs
+        "#]],
+    );
+}
+
+#[test]
+fn pipe_all_in_expressions() {
+    check(
+        "let x = a &| b\n",
+        &expect![[r#"
+        LetKw "let"
+        Whitespace " "
+        Ident "x"
+        Whitespace " "
+        Eq "="
+        Whitespace " "
+        Ident "a"
+        Whitespace " "
+        Error "&"
+        Error "|"
+        Whitespace " "
+        Ident "b"
+        Newline "\n"
+        error 10..11: unexpected character `&`
+        error 11..12: unexpected character `|`
+    "#]],
+    );
+}
+
+#[test]
 fn pipe_pipe_in_expressions() {
     check(
         "let x = a || b | c\n",

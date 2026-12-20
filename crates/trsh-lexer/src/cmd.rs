@@ -41,10 +41,12 @@ impl Lexer<'_> {
         }
     }
 
-    /// `|` or `||`; an invocation starts after either.
+    /// `|`, `&|` or `||`; an invocation starts after each.
     fn lex_pipe(&mut self, state: &mut CmdState) {
         if self.cursor.at("||") {
             self.bump(TokenKind::PipePipe, 2);
+        } else if self.cursor.at("&|") {
+            self.bump(TokenKind::PipeAll, 2);
         } else {
             self.bump(TokenKind::Pipe, 1);
         }
@@ -96,7 +98,11 @@ impl Lexer<'_> {
         len
     }
 
+    /// `&>`, `&|`, or an error.
     fn lex_ampersand(&mut self, state: &mut CmdState) {
+        if self.cursor.at("&|") {
+            return self.lex_pipe(state);
+        }
         if self.cursor.at("&>") {
             self.bump(TokenKind::RedirectAll, 2);
         } else if self.cursor.at("&&") {

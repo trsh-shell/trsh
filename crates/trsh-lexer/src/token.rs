@@ -97,7 +97,7 @@
 //! break, an operator (`|`, `||`, `>`, `<`, `&`, `;`), the end of input, or the innermost frame's
 //! closer (`)` inside `$(`). A `\` and line break inside a word doesn't end it, as in bash:
 //! `foo\`, a newline, then `bar` is one word, with a `LineContinuation` between its two parts.
-//! Operators (`Pipe`, `PipePipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
+//! Operators (`Pipe`, `PipeAll`, `PipePipe`, redirects) are not words and have no `WordEnd`. An operator the lexer
 //! rejects (`;`, `&`, `&&`, or `>&` without a file descriptor number) is a word of its own: an
 //! `Error` and its `WordEnd`. So in an invocation every `Error` token is part of a word.
 //!
@@ -285,7 +285,10 @@ pub enum TokenKind {
     WordText,
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
+    /// `|`: pipes stdout into the next invocation's stdin.
     Pipe,
+    /// `&|`: pipes stdout and stderr into the next invocation's stdin.
+    PipeAll,
     /// `||`: a failure fallback, in fallback chains and expressions.
     PipePipe,
     /// `>`
@@ -411,6 +414,7 @@ impl TokenKind {
             | TokenKind::WordText
             | TokenKind::EnvName
             | TokenKind::Pipe
+            | TokenKind::PipeAll
             | TokenKind::PipePipe
             | TokenKind::RedirectOut
             | TokenKind::RedirectAppend
@@ -503,6 +507,7 @@ impl TokenKind {
             | TokenKind::WordText
             | TokenKind::EnvName
             | TokenKind::Pipe
+            | TokenKind::PipeAll
             | TokenKind::PipePipe
             | TokenKind::RedirectOut
             | TokenKind::RedirectAppend
@@ -592,6 +597,7 @@ impl TokenKind {
             TokenKind::WordText => "a word",
             TokenKind::EnvName => "an environment assignment",
             TokenKind::Pipe => "`|`",
+            TokenKind::PipeAll => "`&|`",
             TokenKind::PipePipe => "`||`",
             TokenKind::RedirectOut
             | TokenKind::RedirectAppend

@@ -16,6 +16,7 @@
 //! continue       = 'continue' Newline
 //! run_command    = fallback_chain Newline
 //! fallback_chain = pipeline ('||' pipeline)*        (always in a `FallbackChain`)
+//! pipeline       = invocation (('|' | '&|') invocation)*      (always in a `Pipeline`)
 //! if             = 'if' expr Newline block elif* else?
 //! elif           = 'elif' expr Newline block
 //! else           = 'else' Newline block

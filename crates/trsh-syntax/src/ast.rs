@@ -54,8 +54,8 @@ use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 
 pub use nodes::*;
 pub use tokens::{
-    BinaryOp, BinaryOpKind, Classify, LiteralKind, LiteralToken, PrefixOp, PrefixOpKind,
-    RedirectKind, RedirectOp, Token,
+    BinaryOp, BinaryOpKind, Classify, LiteralKind, LiteralToken, PipeKind, PipeOp, PrefixOp,
+    PrefixOpKind, RedirectKind, RedirectOp, Token,
 };
 
 /// A typed view of a node of one kind, or an enum of such views.
@@ -245,6 +245,15 @@ impl<'a> BlockExpr<'a> {
                 }
             })
             .expect("a block has a line")
+    }
+}
+
+impl<'a> Pipeline<'a> {
+    /// The pipe between each two of its invocations, in order: one fewer than its invocations.
+    pub fn pipes(self) -> impl Iterator<Item = PipeOp<'a>> {
+        self.syntax()
+            .significant_children()
+            .filter_map(<PipeOp<'a> as Piece<'a>>::cast)
     }
 }
 

@@ -5190,6 +5190,187 @@ fn pipe_missing_invocation() {
 }
 
 #[test]
+fn pipe_all_missing_invocation() {
+    check(
+        "a &|\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    PipeAll "&|"
+                    Invocation
+                      Missing -> parse error 0
+                Newline "\n"
+              Dedent ""
+        error 17..17: expected a command, found the end of the line
+    "#]],
+    );
+    check(
+        "&| a\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              Error -> parse error 0
+                PipeAll "&|"
+                Whitespace " "
+                WordText "a"
+                WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 13..17: expected a statement, found `&|`
+    "#]],
+    );
+    check(
+        "a &| | b\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    PipeAll "&|"
+                    Invocation
+                      Missing -> parse error 0
+                    Whitespace " "
+                    Pipe "|"
+                    Whitespace " "
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 17..17: expected a command, found `|`
+    "#]],
+    );
+    check(
+        "a | &| b\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    Pipe "|"
+                    Invocation
+                      Missing -> parse error 0
+                    Whitespace " "
+                    PipeAll "&|"
+                    Whitespace " "
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 16..16: expected a command, found `&|`
+    "#]],
+    );
+    check(
+        "a &| &| b\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "a"
+                          WordEnd ""
+                    Whitespace " "
+                    PipeAll "&|"
+                    Invocation
+                      Missing -> parse error 0
+                    Whitespace " "
+                    PipeAll "&|"
+                    Whitespace " "
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "b"
+                          WordEnd ""
+                Newline "\n"
+              Dedent ""
+        error 17..17: expected a command, found `&|`
+    "#]],
+    );
+}
+
+#[test]
 fn redirect_missing_target() {
     check(
         "echo >\n",

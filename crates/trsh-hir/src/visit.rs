@@ -529,7 +529,10 @@ impl<'hir> Visit<'hir> for FallbackChain {
 
 impl<'hir> Visit<'hir> for Pipeline {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Pipeline { invocations } = self;
+        let Pipeline {
+            invocations,
+            pipes: _,
+        } = self;
         invocations.visit_with(cx, v)
     }
 }

@@ -396,6 +396,18 @@ pub struct FallbackChain {
 pub struct Pipeline {
     /// One or more.
     pub invocations: Box<[InvocationId]>,
+    /// The pipe after each invocation but the last, into the next: one fewer than
+    /// `invocations`.
+    pub pipes: Box<[Pipe]>,
+}
+
+/// What a pipe between two invocations carries into the next one's stdin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Pipe {
+    /// `|`: stdout.
+    Out,
+    /// `&|`: stdout and stderr.
+    All,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

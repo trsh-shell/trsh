@@ -135,6 +135,14 @@ token_kinds! {
         FdDup = FdDup,
     }
 
+    /// A pipe between two invocations.
+    enum PipeKind {
+        /// `|`: stdout.
+        Out = Pipe,
+        /// `&|`: stdout and stderr.
+        All = PipeAll,
+    }
+
     /// A literal's kind.
     enum LiteralKind {
         Int = Int,
@@ -151,5 +159,7 @@ pub type BinaryOp<'a> = Token<'a, BinaryOpKind>;
 pub type PrefixOp<'a> = Token<'a, PrefixOpKind>;
 /// A redirect's operator: `>`, `2>&1`.
 pub type RedirectOp<'a> = Token<'a, RedirectKind>;
+/// A pipe's operator: `|`, `&|`.
+pub type PipeOp<'a> = Token<'a, PipeKind>;
 /// A literal's token: `3`, `1.5`, `true`, `null`.
 pub type LiteralToken<'a> = Token<'a, LiteralKind>;

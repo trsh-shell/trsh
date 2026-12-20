@@ -2,14 +2,14 @@
 
 use std::ops::Range;
 
-use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, RedirectKind};
+use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, PipeKind, RedirectKind};
 use ustr::ustr;
 
 use super::Lowerer;
 use super::expr::sq_string_parts;
 use crate::error::LowerErrorKind;
 use crate::hir::{
-    Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipeline,
+    Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
     Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
 };
 use crate::ids::{ArgId, InvocationId};
@@ -26,11 +26,23 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>) -> Pipeline {
-        let invocations = pipeline
+        let invocations: Box<[InvocationId]> = pipeline
             .invocations()
             .map(|invocation| self.lower_invocation(invocation))
             .collect();
-        Pipeline { invocations }
+        let pipes: Box<[Pipe]> = pipeline
+            .pipes()
+            .map(|pipe| match pipe.kind() {
+                PipeKind::Out => Pipe::Out,
+                PipeKind::All => Pipe::All,
+            })
+            .collect();
+        assert_eq!(
+            pipes.len() + 1,
+            invocations.len(),
+            "a pipe is between each two invocations"
+        );
+        Pipeline { invocations, pipes }
     }
 
     fn lower_invocation(&mut self, invocation: ast::Invocation<'t>) -> InvocationId {

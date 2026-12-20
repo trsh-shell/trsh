@@ -36,6 +36,9 @@ const REDIRECT: TokenSet = TokenSet::new(&[
 
 const ARG_START: TokenSet = WORD_START.union(REDIRECT);
 
+/// The operators between a pipeline's invocations.
+const PIPE: TokenSet = TokenSet::new(&[TokenKind::Pipe, TokenKind::PipeAll]);
+
 /// The tokens in a word that make it more than written-out text: a variable, a substitution,
 /// an `(expr)` or a spread.
 const EXPANSION: TokenSet = TokenSet::new(&[
@@ -73,12 +76,12 @@ pub(super) fn fallback_chain(p: &mut Parser) {
     });
 }
 
-/// Invocations joined by `|`, always in a `Pipeline`.
+/// Invocations joined by `|` or `&|`, always in a `Pipeline`.
 fn pipeline(p: &mut Parser) {
     let m = p.start();
     invocation(p);
     let mut progress = Progress::default();
-    while p.at(TokenKind::Pipe) {
+    while p.at_set(PIPE) {
         progress.advanced(p);
         p.bump();
         invocation(p);

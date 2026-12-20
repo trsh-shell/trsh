@@ -523,6 +523,7 @@ impl<'t> Printer<'t> {
     fn pipeline(&mut self, pipeline: ast::Pipeline<'t>) {
         self.node(pipeline, "Pipeline", |p| {
             p.items(pipeline.invocations(), Self::invocation);
+            p.many("pipes", pipeline.pipes(), Self::token_of);
         });
     }
 
