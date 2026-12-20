@@ -1,10 +1,11 @@
 //! Where a script reads its input and writes its output.
 
-use std::fs::File;
-use std::io::{self, Write as _};
+use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 
 use tokio::io::{AsyncWrite, AsyncWriteExt as _};
+
+use crate::sink::{BlockingWriter, WriterFd};
 
 /// Where a script reads its input and writes its output.
 pub struct Io<'io> {
@@ -43,7 +44,10 @@ impl Output<'_> {
             Output::Stdout => write_flushed(&mut tokio::io::stdout(), bytes).await,
             Output::Stderr => write_flushed(&mut tokio::io::stderr(), bytes).await,
             Output::Writer(writer) => write_flushed(writer, bytes).await,
-            Output::Fd(fd) => write_to_fd(fd.as_fd(), bytes).await,
+            Output::Fd(fd) => {
+                let mut writer = BlockingWriter::new(WriterFd::Borrowed(fd.as_fd()));
+                write_flushed(&mut writer, bytes).await
+            }
         }
     }
 }
@@ -51,14 +55,4 @@ impl Output<'_> {
 async fn write_flushed(writer: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {
     writer.write_all(bytes).await?;
     writer.flush().await
-}
-
-/// Writes all of `bytes` to `fd`, on a thread that may block: `fd` may be a pipe that a
-/// child shares, which must stay blocking for it.
-pub(crate) async fn write_to_fd(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
-    let mut file = File::from(fd.try_clone_to_owned()?);
-    let bytes = bytes.to_vec();
-    tokio::task::spawn_blocking(move || file.write_all(&bytes))
-        .await
-        .expect("a blocking write runs to its end")
 }

@@ -353,3 +353,41 @@ fn an_invocation_that_can_t_start_stops_an_endless_one_before_it() {
         "`yes` stops once its reader can't start"
     );
 }
+
+/// Lines of a `cmd` body that declare `big`, a string of 4 MiB of `x`.
+const BIG: &str = indoc! {"
+    let big = 'x'
+    while len(big) < 4000000
+        set big = big + big
+"};
+
+#[test]
+fn a_builtin_writing_megabytes_into_an_early_exit_stops_promptly() {
+    let start = Instant::now();
+    check(
+        &format!("{BIG}echo $big | head -c 10\necho\n"),
+        &expect![[r"
+            xxxxxxxxxx
+        "]],
+    );
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "`echo` stops once `head` exits"
+    );
+}
+
+#[test]
+fn a_builtin_waiting_on_a_full_pipe_lets_the_rest_of_the_pipeline_run() {
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let src = in_main(&format!(
+        "{BIG}echo $big | sh -c 'head -c 3000000 /dev/zero; wc -c | tr -d \" \" >&2'\n"
+    ));
+    let ran = run_to(&src, &mut stdout, &mut stderr).expect("the script is valid");
+    ran.result.expect("the pipeline succeeds");
+    assert_eq!(stdout.len(), 3_000_000);
+    assert_eq!(
+        String::from_utf8(stderr).expect("stderr is text"),
+        "4194305\n"
+    );
+}

@@ -42,3 +42,66 @@ fn output_to_a_file_descriptor_and_input_from_one() {
     "]]
     .assert_eq(&format!("{out}[stderr] {err}"));
 }
+
+/// Runs `body` in `cmd main` with its stdout and stderr a file, as a caller's file
+/// descriptors: what it writes there, then its error, if any.
+fn run_to_file(body: &str) -> String {
+    let dir = TempDir::new().expect("a temporary directory can be made");
+    let path = dir.path().join("out");
+    let out = File::create(&path).expect("the output can be made");
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Fd(out.as_fd()),
+        stderr: Output::Fd(out.as_fd()),
+    };
+    let env = ProcessEnv::inherit().expect("the test's working directory is there");
+    let ran = run_with(&in_main(body), env, io).expect("the script is valid");
+    let mut text = fs::read_to_string(&path).expect("the output can be read");
+    if let Err(error) = ran.result {
+        text.push_str(&error.to_string());
+    }
+    text
+}
+
+#[test]
+fn builtins_and_programs_write_to_a_file_descriptor_in_order() {
+    let text = run_to_file(indoc! {"
+        for i in [1, 2, 3, 4, 5]
+            echo builtin $i
+            sh -c 'echo program'
+            echo err $i >&2
+    "});
+    expect![[r"
+        builtin 1
+        program
+        err 1
+        builtin 2
+        program
+        err 2
+        builtin 3
+        program
+        err 3
+        builtin 4
+        program
+        err 4
+        builtin 5
+        program
+        err 5
+    "]]
+    .assert_eq(&text);
+}
+
+#[test]
+fn a_program_after_a_builtin_is_given_only_stdin_stdout_and_stderr() {
+    let text = run_to_file(indoc! {"
+        echo first
+        sh -c 'for fd in $(seq 0 63); do [ -e /dev/fd/$fd ] && echo $fd; done; true'
+    "});
+    expect![[r"
+        first
+        0
+        1
+        2
+    "]]
+    .assert_eq(&text);
+}

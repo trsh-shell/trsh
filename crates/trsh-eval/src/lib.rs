@@ -37,6 +37,7 @@ mod program;
 mod redirect;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
+mod sink;
 mod stack;
 mod stmt;
 mod streams;

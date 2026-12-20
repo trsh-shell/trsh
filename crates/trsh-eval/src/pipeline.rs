@@ -66,11 +66,11 @@ fn invocation_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<
         let writer = OwnedFd::from(writer);
         let piped_stderr = match pipe {
             Pipe::Out => stderr.try_clone()?,
-            Pipe::All => Stream::Owned(writer.try_clone()?),
+            Pipe::All => Stream::Pipe(writer.try_clone()?),
         };
         each.push(Streams {
             stdin,
-            stdout: Stream::Owned(writer),
+            stdout: Stream::Pipe(writer),
             stderr: piped_stderr,
         });
         stdin = Stream::Owned(reader.into());

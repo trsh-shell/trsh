@@ -78,7 +78,8 @@ impl<'hir> Interp<'hir> {
         id: InvocationId,
         streams: Streams<'io>,
     ) -> Result<(Evaluated, Redirected<'io>), Unwind> {
-        let mut io = streams.io();
+        let mut sinks = streams.sinks();
+        let mut io = sinks.io();
         let evaluated = self.eval_invocation(cx, id, &mut io).await?;
         let redirects = &cx.body.invocations[id].redirects;
         let redirected = self.redirect(cx, id, redirects, &streams, &mut io).await?;
@@ -203,13 +204,14 @@ impl<'hir> Interp<'hir> {
         };
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => Ok(self
-                    .script
-                    .builtins()
-                    .cmd(def)
-                    .run(args, &mut streams.io())
-                    .await
-                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
+                Abi::Builtin => {
+                    let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
+                    let mut sinks = streams
+                        .into_sinks()
+                        .map_err(|stdio| error(RuntimeErrorKind::Stdio(stdio)))?;
+                    let builtin = self.script.builtins().cmd(def);
+                    Ok(builtin.run(args, &mut sinks.io()).await.map_err(error)?)
+                }
             },
             CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
