@@ -3,7 +3,8 @@
 use trsh_hir::{Block, Command, CommandId, ExprId};
 
 use crate::block::{BlockFuture, Flow};
-use crate::run::{BodyCx, Interp, Io, valid};
+use crate::io::Io;
+use crate::run::{BodyCx, Interp, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
 

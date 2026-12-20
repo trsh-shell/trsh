@@ -16,7 +16,7 @@ proptest = "1.11"
 stacker = "0.1.25"
 syntree = "0.20.3"
 tempfile = "3.27"
-tokio = { version = "1.54", features = ["io-util", "rt"] }
+tokio = { version = "1.54", features = ["io-std", "io-util", "rt"] }
 trsh-diag = { path = "crates/trsh-diag" }
 trsh-hir = { path = "crates/trsh-hir" }
 trsh-lexer = { path = "crates/trsh-lexer" }

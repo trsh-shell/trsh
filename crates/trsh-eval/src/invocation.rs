@@ -6,7 +6,8 @@ use trsh_hir::{
 };
 
 use crate::error::RuntimeError;
-use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::io::Io;
+use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
 

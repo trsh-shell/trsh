@@ -9,9 +9,10 @@ use trsh_hir::{BindingId, Block, Branch, ExprId, Jump, Place, PlaceId, PlaceRoot
 
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::error::{RuntimeError, Span};
+use crate::io::Io;
 use crate::iter;
 use crate::op::OpError;
-use crate::run::{BodyCx, Interp, Io, no_error, valid};
+use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
 

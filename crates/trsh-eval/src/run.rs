@@ -1,4 +1,3 @@
-use tokio::io::AsyncWrite;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId, File,
@@ -9,13 +8,9 @@ use trsh_syntax::SyntaxPtr;
 use crate::block::Flow;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
+use crate::io::Io;
 use crate::unwind::Unwind;
 use crate::validate::Valid;
-
-/// Where a script's output goes.
-pub struct Io<'io> {
-    pub stdout: &'io mut (dyn AsyncWrite + Unpin),
-}
 
 /// Runs `script`'s `cmd main`, which takes no arguments, writing its output to `io`. It runs
 /// on a single-threaded runtime of its own.

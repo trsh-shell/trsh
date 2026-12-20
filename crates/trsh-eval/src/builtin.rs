@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use index_vec::IndexSlice;
-use tokio::io::AsyncWriteExt as _;
 use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile, ParamIdx};
 
 use crate::error::{RuntimeErrorKind, Span};
 use crate::format::TextError;
+use crate::io::Io;
 use crate::op::OpError;
-use crate::run::{Io, valid};
+use crate::run::valid;
 use crate::validate::UnknownBuiltin;
 use crate::value::{Num, Value};
 
@@ -251,6 +251,5 @@ async fn write_line(mut line: String, io: &mut Io<'_>) -> Result<(), RuntimeErro
     io.stdout
         .write_all(line.as_bytes())
         .await
-        .map_err(RuntimeErrorKind::Write)?;
-    io.stdout.flush().await.map_err(RuntimeErrorKind::Write)
+        .map_err(RuntimeErrorKind::Write)
 }

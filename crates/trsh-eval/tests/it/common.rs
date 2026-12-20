@@ -5,7 +5,7 @@ use std::fmt::{Display, Write as _};
 use expect_test::Expect;
 use indoc::indoc;
 use tokio::io::AsyncWrite;
-use trsh_eval::{Invalid, Io, RuntimeError, Span, UnknownBuiltin, run, validate};
+use trsh_eval::{Input, Invalid, Io, Output, RuntimeError, Span, UnknownBuiltin, run, validate};
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
 
@@ -24,9 +24,14 @@ pub struct Ran {
     pub result: Result<(), RuntimeError>,
 }
 
-/// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, writing its
-/// output to `stdout`. Gives every diagnostic of the phases before running, or else what ran.
-pub fn run_to(fixture: &str, stdout: &mut (dyn AsyncWrite + Unpin)) -> Result<Ran, String> {
+/// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, with no input,
+/// writing its output to `stdout` and `stderr`. Gives every diagnostic of the phases before
+/// running, or else what ran.
+pub fn run_to(
+    fixture: &str,
+    stdout: &mut (dyn AsyncWrite + Unpin),
+    stderr: &mut (dyn AsyncWrite + Unpin),
+) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -37,7 +42,12 @@ pub fn run_to(fixture: &str, stdout: &mut (dyn AsyncWrite + Unpin)) -> Result<Ra
             return Err(print_unknown_builtins(&loaded, &unknown));
         }
     };
-    let result = run(valid, Io { stdout });
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Writer(stdout),
+        stderr: Output::Writer(stderr),
+    };
+    let result = run(valid, io);
     Ok(Ran { loaded, result })
 }
 
@@ -73,15 +83,19 @@ fn print_diagnostics(loaded: &Loaded, lowered: &Lowered) -> String {
     out
 }
 
-/// What running `fixture` prints, then its runtime error, if any; or every diagnostic, if it
-/// has errors.
+/// What running `fixture` prints, then what it prints to stderr, each line marked `[stderr]`,
+/// then its runtime error, if any; or every diagnostic, if it has errors.
 pub fn print(fixture: &str) -> String {
     let mut stdout = Vec::new();
-    let ran = match run_to(fixture, &mut stdout) {
+    let mut stderr = Vec::new();
+    let ran = match run_to(fixture, &mut stdout, &mut stderr) {
         Ok(ran) => ran,
         Err(diagnostics) => return diagnostics,
     };
     let mut out = String::from_utf8(stdout).expect("the output is UTF-8");
+    for line in String::from_utf8(stderr).expect("stderr is UTF-8").lines() {
+        writeln!(out, "[stderr] {line}").unwrap();
+    }
     if let Err(error) = &ran.result {
         writeln!(out, "{}", print_error(&ran.loaded, error)).unwrap();
     }

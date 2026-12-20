@@ -168,7 +168,7 @@ fn a_bare_value_of_each_kind_is_an_error() {
     for value in ["2.5", "true", "null", "{a: 1}", "[]"] {
         let src = in_main(&format!("let v = {value}\necho $v\n"));
         let mut stdout = Vec::new();
-        let ran = run_to(&src, &mut stdout).expect("the script is valid");
+        let ran = run_to(&src, &mut stdout, &mut Vec::new()).expect("the script is valid");
         let error = ran
             .result
             .as_ref()
@@ -204,7 +204,7 @@ fn a_failed_write_is_an_error_at_the_invocation() {
     let src = in_main("echo hi\n");
     let (mut stdout, reader) = duplex(64);
     drop(reader);
-    let ran = run_to(&src, &mut stdout).expect("the script is valid");
+    let ran = run_to(&src, &mut stdout, &mut Vec::new()).expect("the script is valid");
     let error = ran.result.as_ref().expect_err("the reader is gone");
     expect![[r"
         main.trsh: runtime error 13..20 `echo hi`: can't write the output: broken pipe
