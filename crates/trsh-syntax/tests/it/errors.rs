@@ -5190,6 +5190,122 @@ fn pipe_missing_invocation() {
 }
 
 #[test]
+fn unsupported_pipe_and_dup_operators() {
+    check(
+        "echo a |& cat\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        Error "|&" -> lex error 0
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "cat"
+                        WordEnd ""
+                Newline "\n"
+              Dedent ""
+        lex error 20..22: trsh writes `|&` as `&|`: it pipes stdout and stderr
+    "#]],
+    );
+    check(
+        "cat <&0 x\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "cat"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        Error "<&0" -> lex error 0
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "x"
+                        WordEnd ""
+                Newline "\n"
+              Dedent ""
+        lex error 17..20: `<&` isn't supported: read stdin from a file with `< file`, or feed it a value with `<<<`
+    "#]],
+    );
+    check(
+        "echo a 2>>&1\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            CmdKw "cmd"
+            Whitespace " "
+            CmdName
+              SigName "main"
+              WordEnd ""
+            Signature
+            Newline "\n"
+            Block
+              Indent ""
+              Whitespace "    "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
+                        Word
+                          WordText "echo"
+                          WordEnd ""
+                      Whitespace " "
+                      Word
+                        WordText "a"
+                        WordEnd ""
+                      Whitespace " "
+                      Word
+                        Error "2>>&1" -> lex error 0
+                        WordEnd ""
+                Newline "\n"
+              Dedent ""
+        lex error 20..25: `>>&` isn't supported: to copy a file descriptor, write `N>&M`, as in `2>&1`; to append both stdout and stderr to a file, write `&>>file`
+    "#]],
+    );
+}
+
+#[test]
 fn redirect_all_append_missing_target() {
     check(
         "echo &>>\n",

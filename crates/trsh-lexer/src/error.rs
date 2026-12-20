@@ -46,6 +46,9 @@ impl fmt::Display for LexErrorKind {
             Self::InvalidEscape(found) => invalid_escape(found),
             Self::LoneDollar(place) => lone_dollar(place),
             Self::Background => background(),
+            Self::PipeAmpersand => pipe_ampersand(),
+            Self::InputDup => input_dup(),
+            Self::AppendDup => append_dup(),
             Self::BadFdDup => bad_fd_dup(),
             Self::AndAnd(place) => and_and(place),
             Self::Semicolon => semicolon(),
@@ -98,6 +101,19 @@ fn lone_dollar(place: DollarPlace) -> String {
 
 fn background() -> String {
     "`&` isn't supported: trsh has no background jobs".to_owned()
+}
+
+fn pipe_ampersand() -> String {
+    "trsh writes `|&` as `&|`: it pipes stdout and stderr".to_owned()
+}
+
+fn input_dup() -> String {
+    "`<&` isn't supported: read stdin from a file with `< file`, or feed it a value with `<<<`"
+        .to_owned()
+}
+
+fn append_dup() -> String {
+    "`>>&` isn't supported: to copy a file descriptor, write `N>&M`, as in `2>&1`; to append both stdout and stderr to a file, write `&>>file`".to_owned()
 }
 
 fn bad_fd_dup() -> String {

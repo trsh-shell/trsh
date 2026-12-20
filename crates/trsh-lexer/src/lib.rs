@@ -63,6 +63,12 @@ pub enum LexErrorKind {
     LoneDollar(DollarPlace),
     /// A lone `&`.
     Background,
+    /// `|&`, which trsh writes `&|`.
+    PipeAmpersand,
+    /// `<&`, a copy of a file descriptor as stdin.
+    InputDup,
+    /// `>>&` or `N>>&`, appending to a copy of a file descriptor.
+    AppendDup,
     /// `>&` not followed by a file descriptor number that ends the word: `>&file`, `2>&1x`.
     BadFdDup,
     /// `&&`, in a fallback chain or an expression.

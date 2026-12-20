@@ -1325,6 +1325,98 @@ fn bad_fd_dup() {
 }
 
 #[test]
+fn pipe_ampersand() {
+    check(
+        "echo a |& cat\necho a|&cat\n",
+        &expect![[r#"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        WordText "a"
+        WordEnd
+        Whitespace " "
+        Error "|&"
+        WordEnd
+        Whitespace " "
+        WordText "cat"
+        WordEnd
+        Newline "\n"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        WordText "a"
+        WordEnd
+        Error "|&"
+        WordEnd
+        WordText "cat"
+        WordEnd
+        Newline "\n"
+        error 7..9: trsh writes `|&` as `&|`: it pipes stdout and stderr
+        error 20..22: trsh writes `|&` as `&|`: it pipes stdout and stderr
+    "#]],
+    );
+}
+
+#[test]
+fn input_dup() {
+    check(
+        "cat <&0 <&-x\ncat 0<&3\n",
+        &expect![[r#"
+        WordText "cat"
+        WordEnd
+        Whitespace " "
+        Error "<&0"
+        WordEnd
+        Whitespace " "
+        Error "<&-x"
+        WordEnd
+        Newline "\n"
+        WordText "cat"
+        WordEnd
+        Whitespace " "
+        WordText "0"
+        WordEnd
+        Error "<&3"
+        WordEnd
+        Newline "\n"
+        error 4..7: `<&` isn't supported: read stdin from a file with `< file`, or feed it a value with `<<<`
+        error 8..12: `<&` isn't supported: read stdin from a file with `< file`, or feed it a value with `<<<`
+        error 18..21: `<&` isn't supported: read stdin from a file with `< file`, or feed it a value with `<<<`
+    "#]],
+    );
+}
+
+#[test]
+fn append_dup() {
+    check(
+        "echo a 2>>&1 >>&2 >>&file x\n",
+        &expect![[r#"
+        WordText "echo"
+        WordEnd
+        Whitespace " "
+        WordText "a"
+        WordEnd
+        Whitespace " "
+        Error "2>>&1"
+        WordEnd
+        Whitespace " "
+        Error ">>&2"
+        WordEnd
+        Whitespace " "
+        Error ">>&file"
+        WordEnd
+        Whitespace " "
+        WordText "x"
+        WordEnd
+        Newline "\n"
+        error 7..12: `>>&` isn't supported: to copy a file descriptor, write `N>&M`, as in `2>&1`; to append both stdout and stderr to a file, write `&>>file`
+        error 13..17: `>>&` isn't supported: to copy a file descriptor, write `N>&M`, as in `2>&1`; to append both stdout and stderr to a file, write `&>>file`
+        error 18..25: `>>&` isn't supported: to copy a file descriptor, write `N>&M`, as in `2>&1`; to append both stdout and stderr to a file, write `&>>file`
+    "#]],
+    );
+}
+
+#[test]
 fn signature_junk_is_one_error_per_word() {
     check(
         r"cmd f a|b 2>&1 x

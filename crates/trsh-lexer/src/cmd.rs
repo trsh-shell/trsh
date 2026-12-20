@@ -41,10 +41,12 @@ impl Lexer<'_> {
         }
     }
 
-    /// `|`, `&|` or `||`; an invocation starts after each.
+    /// `|`, `&|` or `||`; an invocation starts after each. `|&` is an error.
     fn lex_pipe(&mut self, state: &mut CmdState) {
         if self.cursor.at("||") {
             self.bump(TokenKind::PipePipe, 2);
+        } else if self.cursor.at("|&") {
+            return self.bump_operator_error(2, LexErrorKind::PipeAmpersand);
         } else if self.cursor.at("&|") {
             self.bump(TokenKind::PipeAll, 2);
         } else {
@@ -56,6 +58,10 @@ impl Lexer<'_> {
     fn lex_redirect(&mut self, state: &mut CmdState) {
         if self.cursor.at(">&") {
             self.lex_fd_dup(0);
+        } else if self.cursor.at(">>&") {
+            self.bump_rest_of_word_error(3, LexErrorKind::AppendDup);
+        } else if self.cursor.at("<&") {
+            self.bump_rest_of_word_error(2, LexErrorKind::InputDup);
         } else if self.cursor.at(">>") {
             self.bump(TokenKind::RedirectAppend, 2);
         } else if self.cursor.at(">") {
@@ -76,9 +82,14 @@ impl Lexer<'_> {
         if digits > 0 && self.word_ends_at(target + digits) {
             self.bump(TokenKind::FdDup, target + digits);
         } else {
-            let len = self.rest_of_word_len(target);
-            self.bump_operator_error(len, LexErrorKind::BadFdDup);
+            self.bump_rest_of_word_error(target, LexErrorKind::BadFdDup);
         }
+    }
+
+    /// An operator the lexer rejects, `min` bytes long, and the rest of its word.
+    fn bump_rest_of_word_error(&mut self, min: u32, kind: LexErrorKind) {
+        let len = self.rest_of_word_len(min);
+        self.bump_operator_error(len, kind);
     }
 
     /// An operator the lexer rejects stands as a word of its own, an `Error` and its `WordEnd`,
@@ -123,6 +134,10 @@ impl Lexer<'_> {
         }
         if self.cursor.peek_at(digits + 1) == Some(b'&') {
             self.lex_fd_dup(digits);
+        } else if self.cursor.peek_at(digits + 1) == Some(b'>')
+            && self.cursor.peek_at(digits + 2) == Some(b'&')
+        {
+            self.bump_rest_of_word_error(digits + 3, LexErrorKind::AppendDup);
         } else if self.cursor.peek_at(digits + 1) == Some(b'>') {
             self.bump(TokenKind::FdRedirectAppend, digits + 2);
         } else {
