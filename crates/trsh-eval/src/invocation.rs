@@ -135,9 +135,10 @@ impl<'hir> Interp<'hir> {
         let resolved = match value {
             Value::Str(name) => match cx.body.command_scopes[scope].get(&name) {
                 Some(ScopedCommand::Def(def)) => Resolved::Def(def),
-                Some(ScopedCommand::DefinedBelow) => {
-                    let kind = RuntimeErrorKind::CommandDefinedBelow(ustr(&name));
-                    return Err(RuntimeError::new(kind, span).into());
+                Some(ScopedCommand::DefinedBelow(def)) => {
+                    let defined = self.def_span(def);
+                    let error = RuntimeError::command_defined_below(ustr(&name), span, defined);
+                    return Err(error.into());
                 }
                 None => Resolved::Program(OsString::from(&*name)),
             },

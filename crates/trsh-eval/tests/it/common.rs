@@ -65,8 +65,16 @@ pub fn run_in(
 }
 
 /// `error`, after the file it is in, with the text it points at.
+/// The span related to it, if it has one, follows on a line of its own.
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
-    print_at(loaded, &error.span, "runtime error", error)
+    let mut out = print_at(loaded, &error.span, "runtime error", error);
+    if let Some(related) = &error.related {
+        let file = &loaded.files[related.file];
+        let range = related.range.start as usize..related.range.end as usize;
+        let text = file.tree.text()[range].escape_debug();
+        write!(out, "\n  related {:?} `{text}`", related.range).unwrap();
+    }
+    out
 }
 
 /// `message`, after the file `span` is in, with `what`, the span's range and the text it

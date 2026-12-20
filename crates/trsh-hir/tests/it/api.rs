@@ -177,7 +177,9 @@ fn a_dynamic_head_records_the_commands_in_scope_at_it() {
                         format!("d{}", def.local.index())
                     }
                     ScopedCommand::Def(_) => "the prelude's".to_owned(),
-                    ScopedCommand::DefinedBelow => "defined below".to_owned(),
+                    ScopedCommand::DefinedBelow(def) => {
+                        format!("defined below, d{}", def.local.index())
+                    }
                 };
                 writeln!(out, "{name}: {what}").unwrap();
             }
@@ -189,7 +191,7 @@ fn a_dynamic_head_records_the_commands_in_scope_at_it() {
         echo: the prelude's
         exit: the prelude's
         fail: the prelude's
-        later: defined below
+        later: defined below, d3
         main: d1
         top: d0
     "]]

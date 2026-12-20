@@ -18,6 +18,8 @@ use crate::value::ValueKind;
 pub struct RuntimeError {
     pub kind: RuntimeErrorKind,
     pub span: Span,
+    /// Another span that explains the error, as the definition it is about.
+    pub related: Option<Span>,
 }
 
 /// A span of a file's source.
@@ -200,14 +202,25 @@ pub enum Operator {
 
 impl RuntimeError {
     pub(crate) fn arg_not_string(found: ValueKind, span: Span) -> RuntimeError {
-        RuntimeError {
-            kind: RuntimeErrorKind::ArgNotString(found),
-            span,
-        }
+        RuntimeError::new(RuntimeErrorKind::ArgNotString(found), span)
     }
 
     pub(crate) fn new(kind: RuntimeErrorKind, span: Span) -> RuntimeError {
-        RuntimeError { kind, span }
+        RuntimeError {
+            kind,
+            span,
+            related: None,
+        }
+    }
+
+    /// A head known only when it runs, at `span`, that names the `cmd` `name`, defined below
+    /// at `defined`.
+    pub(crate) fn command_defined_below(name: Ustr, span: Span, defined: Span) -> RuntimeError {
+        RuntimeError {
+            kind: RuntimeErrorKind::CommandDefinedBelow(name),
+            span,
+            related: Some(defined),
+        }
     }
 
     /// The exit code of a script that stops with this error, as zsh gives: a program's own

@@ -125,6 +125,14 @@ impl<'hir> Interp<'hir> {
         &self.script.lowered().files[file].source_map
     }
 
+    /// The span of `def`'s definition.
+    pub(crate) fn def_span(&self, def: DefId) -> Span {
+        Span {
+            file: def.file,
+            range: self.source_map(def.file).defs[def.local].range(),
+        }
+    }
+
     pub(crate) fn def(&self, def: DefId) -> &'hir Def {
         &self.hir(def.file).defs[def.local]
     }

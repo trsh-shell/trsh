@@ -453,7 +453,7 @@ pub enum ScopedCommand {
     Def(DefId),
     /// A `cmd` defined below, in the block of a `cmd` around, which can't be run before it is
     /// defined.
-    DefinedBelow,
+    DefinedBelow(DefId),
 }
 
 /// What a command's name is.
