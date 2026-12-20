@@ -510,6 +510,54 @@ fn a_script_whose_interpreter_is_missing_is_an_error() {
 }
 
 #[test]
+fn an_empty_path_is_the_working_directory() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "greet", GREET, 0o755);
+    let env = ProcessEnv {
+        cwd: dir,
+        vars: [("PATH".into(), "".into())].into(),
+    };
+    check_in(
+        env,
+        "greet from an empty PATH\n",
+        &expect![[r"
+        greeted: from an empty PATH
+    "]],
+    );
+}
+
+#[test]
+fn a_program_that_cant_be_started_for_another_reason_is_an_error() {
+    check(
+        indoc! {"
+            let s = 'a'
+            let i = 0
+            while i < 24
+                set s = s + s
+                set i = i + 1
+            true $s
+        "},
+        &expect![[r"
+            main.trsh: runtime error 104..108 `true`: `true` couldn't be started: Argument list too long (os error 7)
+            exit code 126
+        "]],
+    );
+}
+
+#[test]
+fn a_program_with_no_input_reads_the_end_of_it_at_once() {
+    check(
+        indoc! {"
+            cat
+            echo after cat
+        "},
+        &expect![[r"
+            after cat
+        "]],
+    );
+}
+
+#[test]
 fn with_no_path_only_a_path_runs() {
     let env = ProcessEnv {
         vars: [].into(),
