@@ -194,8 +194,8 @@ fn every_failing_stage_is_reported_and_the_last_gives_the_exit_code() {
     check(
         "sh -c 'exit 2' | true | sh -c 'exit 3' | cat\n",
         &expect![[r"
-            main.trsh: runtime error 37..39 `sh`: `sh` exited with status 3
-              also main.trsh: runtime error 13..15 `sh`: `sh` exited with status 2
+            main.trsh: runtime error 13..15 `sh`: `sh` exited with status 2
+              also main.trsh: runtime error 37..39 `sh`: `sh` exited with status 3
             exit code 3
         "]],
     );

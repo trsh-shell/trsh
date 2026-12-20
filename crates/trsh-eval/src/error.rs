@@ -322,9 +322,10 @@ impl RuntimeError {
     }
 }
 
-/// The failed stage, of `stages`, that a pipeline's error leads with: the last.
+/// The failed stage, of `stages`, that a pipeline's error leads with: the first, whose
+/// failure may be what made the later ones fail.
 fn lead_stage(stages: &[RuntimeError]) -> &RuntimeError {
-    stages.last().expect("two or more stages failed")
+    stages.first().expect("two or more stages failed")
 }
 
 /// The failed stage, of `stages`, whose exit code a pipeline's error has: the last, as
