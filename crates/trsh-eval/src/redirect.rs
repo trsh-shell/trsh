@@ -3,16 +3,18 @@
 
 use std::ffi::OsStr;
 use std::io;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 
 use tokio::fs::OpenOptions;
+use tokio::io::AsyncWriteExt as _;
+use tokio::net::unix::pipe;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{ArgId, InvocationId, Redirect, RedirectOp};
 
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::invocation::{ArgValue, arg_text};
-use crate::io::{Io, write_to_fd};
+use crate::io::Io;
 use crate::join::join_all;
 use crate::run::{BodyCx, Interp, valid};
 use crate::streams::{Stream, Streams};
@@ -26,9 +28,9 @@ pub(crate) struct Redirected<'io> {
 }
 
 /// The bytes a here-string, `<<<`, feeds through a pipe into a command's stdin, and the
-/// pipe's write end.
+/// pipe's write end, which only the interpreter holds, so it writes without blocking.
 pub(crate) struct Feed {
-    writer: OwnedFd,
+    writer: pipe::Sender,
     bytes: Vec<u8>,
     /// The here-string's value.
     span: Span,
@@ -160,11 +162,13 @@ impl<'hir> Interp<'hir> {
         let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
         let bytes =
             here_string_bytes(&value).map_err(|kind| RuntimeError::new(kind, span.clone()))?;
-        let (reader, writer) = io::pipe().map_err(|error| stdio_error(cx, id, error))?;
+        let stdio_error = |error| stdio_error(cx, id, error);
+        let (reader, writer) = io::pipe().map_err(stdio_error)?;
+        let writer = pipe::Sender::from_owned_fd(writer.into()).map_err(stdio_error)?;
         Ok(HereString {
             reader: reader.into(),
             feed: Feed {
-                writer: writer.into(),
+                writer,
                 bytes,
                 span,
             },
@@ -191,11 +195,11 @@ impl Feed {
     /// stdin, without reading them all is no error.
     async fn run(self) -> Result<(), RuntimeError> {
         let Feed {
-            writer,
+            mut writer,
             bytes,
             span,
         } = self;
-        match write_to_fd(writer.as_fd(), &bytes).await {
+        match writer.write_all(&bytes).await {
             Err(error) if error.kind() != io::ErrorKind::BrokenPipe => {
                 Err(RuntimeError::new(RuntimeErrorKind::Write(error), span))
             }

@@ -9,7 +9,9 @@ use expect_test::expect;
 use indoc::indoc;
 use trsh_eval::ProcessEnv;
 
-use crate::common::{check_in, inherited, temp_dir, write_file};
+use trsh_test_support::in_main;
+
+use crate::common::{check_in, inherited, run_to, temp_dir, write_file};
 
 /// The test's environment, with `dir` as the working directory.
 fn in_dir(dir: &std::path::Path) -> ProcessEnv {
@@ -550,4 +552,23 @@ fn an_input_taken_from_two_places_stops_the_script_before_it_runs() {
         "]],
     );
     assert!(!path.join("ran").exists(), "nothing runs");
+}
+
+#[test]
+fn a_here_string_of_megabytes_waits_for_a_program_that_writes_megabytes_first() {
+    let mut stdout = Vec::new();
+    let src = in_main(indoc! {"
+        let s = 'x'
+        while len(s) < 2000000
+            set s = s + s
+        sh -c 'head -c 3000000 /dev/zero; wc -c | tr -d \" \" >&2' <<< $s
+    "});
+    let mut stderr = Vec::new();
+    let ran = run_to(&src, &mut stdout, &mut stderr).expect("the script is valid");
+    ran.result.expect("the invocation succeeds");
+    assert_eq!(stdout.len(), 3_000_000);
+    assert_eq!(
+        String::from_utf8(stderr).expect("stderr is text"),
+        "2097153\n"
+    );
 }
