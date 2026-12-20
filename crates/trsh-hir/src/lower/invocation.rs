@@ -8,7 +8,7 @@ use ustr::ustr;
 
 use super::Lowerer;
 use super::expr::sq_string_parts;
-use crate::error::LowerErrorKind;
+use crate::error::{LowerErrorKind, Output};
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
     Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
@@ -27,12 +27,17 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>) -> Pipeline {
+        let pipe_ops: Vec<ast::PipeOp<'t>> = pipeline.pipes().collect();
         let invocations: Box<[InvocationId]> = pipeline
             .invocations()
-            .map(|invocation| self.lower_invocation(invocation))
+            .enumerate()
+            .map(|(index, invocation)| {
+                let destinations = Destinations::piped(pipe_ops.get(index).copied());
+                self.lower_invocation(invocation, destinations)
+            })
             .collect();
-        let pipes: Box<[Pipe]> = pipeline
-            .pipes()
+        let pipes: Box<[Pipe]> = pipe_ops
+            .iter()
             .map(|pipe| match pipe.kind() {
                 PipeKind::Out => Pipe::Out,
                 PipeKind::All => Pipe::All,
@@ -46,14 +51,19 @@ impl<'t> Lowerer<'_> {
         Pipeline { invocations, pipes }
     }
 
-    fn lower_invocation(&mut self, invocation: ast::Invocation<'t>) -> InvocationId {
+    /// An invocation whose outputs already go to `destinations`, the pipe after it.
+    fn lower_invocation(
+        &mut self,
+        invocation: ast::Invocation<'t>,
+        mut destinations: Destinations,
+    ) -> InvocationId {
         let env_assigns = invocation
             .env_assigns()
             .map(|assign| self.lower_env_assign(assign))
             .collect();
         let mut redirects: Vec<Redirect> = invocation
             .misplaced_redirects()
-            .map(|redirect| self.lower_redirect(redirect))
+            .map(|redirect| self.lower_redirect(redirect, &mut destinations))
             .collect();
         let head = invocation
             .head()
@@ -67,7 +77,7 @@ impl<'t> Lowerer<'_> {
                 ast::InvocationArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
                 ast::InvocationArg::Spread(spread) => args.push(self.lower_spread(spread)),
                 ast::InvocationArg::Redirect(redirect) => {
-                    redirects.push(self.lower_redirect(redirect));
+                    redirects.push(self.lower_redirect(redirect, &mut destinations));
                 }
             }
         }
@@ -144,7 +154,13 @@ impl<'t> Lowerer<'_> {
         self.alloc_arg(Arg::Spread(operand), spread.syntax())
     }
 
-    fn lower_redirect(&mut self, redirect: ast::Redirect<'t>) -> Redirect {
+    /// A redirect of an invocation whose outputs already go to `destinations`, which it adds
+    /// to; reported if it sends an output to a second place.
+    fn lower_redirect(
+        &mut self,
+        redirect: ast::Redirect<'t>,
+        destinations: &mut Destinations,
+    ) -> Redirect {
         let op = self.lower_redirect_op(redirect.op());
         let target = redirect.target().map(|target| {
             match target.into_result().map_err(MissingPiece::emitted)? {
@@ -152,7 +168,34 @@ impl<'t> Lowerer<'_> {
                 ast::RedirectTarget::Expr(expr) => Ok(self.lower_expr_arg(expr)),
             }
         });
+        if target.as_ref().is_none_or(Result::is_ok) {
+            let range = redirect.syntax().range();
+            for output in redirected_outputs(op) {
+                self.send_output(destinations, output, range.clone());
+            }
+        }
         Redirect { op, target }
+    }
+
+    /// Sends `output` to the redirect at `range`, unless it already goes somewhere: then
+    /// that is reported.
+    fn send_output(&mut self, destinations: &mut Destinations, output: Output, range: Range<u32>) {
+        let slot = destinations.get_mut(output);
+        match slot {
+            None => *slot = Some(Destination::Redirect(range)),
+            Some(Destination::Pipe(pipe)) => {
+                let related = Some(pipe.clone());
+                self.report_rule(LowerErrorKind::OutputPiped(output), range, related);
+            }
+            Some(Destination::Redirect(first)) => {
+                let related = Some(first.clone());
+                self.report_rule(
+                    LowerErrorKind::OutputRedirectedTwice(output),
+                    range,
+                    related,
+                );
+            }
+        }
     }
 
     /// The target of a redirect with the operator `op` that is a word: reported if it names
@@ -248,6 +291,66 @@ impl<'t> Lowerer<'_> {
         Word {
             parts: lowered.into(),
         }
+    }
+}
+
+/// Where an invocation's stdout and stderr go, if a pipe or a redirect sends them somewhere.
+struct Destinations {
+    stdout: Option<Destination>,
+    stderr: Option<Destination>,
+}
+
+/// A place an output goes, by where the script sends it there.
+enum Destination {
+    /// The pipe, `|` or `&|`, after the invocation.
+    Pipe(Range<u32>),
+    Redirect(Range<u32>),
+}
+
+impl Destinations {
+    /// The destinations of an invocation followed by `pipe`, if it is: `|` takes stdout, and
+    /// `&|` stdout and stderr.
+    fn piped(pipe: Option<ast::PipeOp<'_>>) -> Destinations {
+        let Some(pipe) = pipe else {
+            return Destinations {
+                stdout: None,
+                stderr: None,
+            };
+        };
+        let range = pipe.range();
+        let stderr = match pipe.kind() {
+            PipeKind::Out => None,
+            PipeKind::All => Some(Destination::Pipe(range.clone())),
+        };
+        Destinations {
+            stdout: Some(Destination::Pipe(range)),
+            stderr,
+        }
+    }
+
+    fn get_mut(&mut self, output: Output) -> &mut Option<Destination> {
+        match output {
+            Output::Stdout => &mut self.stdout,
+            Output::Stderr => &mut self.stderr,
+        }
+    }
+}
+
+/// The outputs `op` sends somewhere. `N>&M` sends `N` to a copy of `M`; a file descriptor
+/// already reported sends nothing.
+fn redirected_outputs(op: RedirectOp) -> Vec<Output> {
+    let output = |fd: Fd| match fd {
+        Fd::Stdout => Some(Output::Stdout),
+        Fd::Stderr => Some(Output::Stderr),
+        Fd::Stdin | Fd::Err(_) => None,
+    };
+    match op {
+        RedirectOp::Out(fd) | RedirectOp::Append(fd) => output(fd).into_iter().collect(),
+        RedirectOp::All | RedirectOp::AllAppend => vec![Output::Stdout, Output::Stderr],
+        RedirectOp::Dup { to: Fd::Err(_), .. } | RedirectOp::In | RedirectOp::HereString => {
+            Vec::new()
+        }
+        RedirectOp::Dup { from, .. } => output(from).into_iter().collect(),
     }
 }
 

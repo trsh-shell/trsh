@@ -108,9 +108,6 @@ fn a_redirect_in_a_stage_takes_the_place_of_its_pipe() {
         indoc! {"
             printf 'x\\n' | cat > f
             cat < f | tr x y
-            echo gone > g | cat
-            echo 'g:'
-            cat g
             sh -c 'echo out; echo err >&2' &| cat 2> e > o
             echo 'o:'
             cat o
@@ -119,8 +116,6 @@ fn a_redirect_in_a_stage_takes_the_place_of_its_pipe() {
         "},
         &expect![[r"
             y
-            g:
-            gone
             o:
             out
             err

@@ -20,7 +20,8 @@ pub struct LowerError {
     /// Another span the error is about: the first definition of a name defined twice, the
     /// definition of a name used above it, the declaration of a variable a `fn` sets, the
     /// parent's flag a subcommand redefines, the argument that already passes a parameter
-    /// passed twice, or the declaration of a parameter a call must pass.
+    /// passed twice, the declaration of a parameter a call must pass, or the pipe or redirect that
+    /// already takes an output redirected again.
     pub related: Option<Range<u32>>,
 }
 
@@ -69,6 +70,11 @@ pub enum LowerErrorKind {
     EmptyProgramName,
     /// A redirect's target of fixed text that is empty, as `''`, which names no file.
     EmptyRedirectTarget,
+    /// A redirect of an output that the pipe after the invocation already takes, as
+    /// `echo x > f | cat`.
+    OutputPiped(Output),
+    /// A second redirect of one output in an invocation, as `echo x > a > b`.
+    OutputRedirectedTwice(Output),
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -107,6 +113,13 @@ pub enum LowerErrorKind {
     PassedTwice(Ustr),
     /// A call that passes nothing for `param`, a parameter of `callee` with no default.
     MissingArg { callee: Ustr, param: Ustr },
+}
+
+/// An invocation's output, which a pipe or a redirect sends somewhere.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Output {
+    Stdout,
+    Stderr,
 }
 
 /// What a sourced name clashes with.
@@ -203,6 +216,8 @@ impl fmt::Display for LowerErrorKind {
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
             Self::EmptyRedirectTarget => empty_redirect_target(),
+            Self::OutputPiped(output) => output_piped(output),
+            Self::OutputRedirectedTwice(output) => output_redirected_twice(output),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
@@ -336,6 +351,27 @@ fn empty_program_name() -> String {
 
 fn empty_redirect_target() -> String {
     "a redirect's target must not be empty".to_owned()
+}
+
+fn output_piped(output: Output) -> String {
+    format!(
+        "{} already goes to the pipe: an output must go to one place",
+        output_name(output)
+    )
+}
+
+fn output_redirected_twice(output: Output) -> String {
+    format!(
+        "{} is already redirected: an output must go to one place",
+        output_name(output)
+    )
+}
+
+fn output_name(output: Output) -> &'static str {
+    match output {
+        Output::Stdout => "stdout",
+        Output::Stderr => "stderr",
+    }
 }
 
 fn int_too_large() -> String {

@@ -45,12 +45,97 @@ fn redirects() {
     check(
         indoc! {"
             let x = 1
-            echo a 2>&1 > out >> app < in <<< $x &> all &>> both 2> err 2>> errs >&2
+            echo a 2>&1 > out < in
+            echo a >> app <<< $x
+            echo a &> all
+            echo a &>> both
+            echo a 2> err >&2
+            echo a 2>> errs
         "},
         &expect![[r"
             cmd main@d0
                 let x#0 = 1
-                echo@prelude a 2>&1 1>out 1>>app <in <<<${x#0} &>all &>>both 2>err 2>>errs 1>&2
+                echo@prelude a 2>&1 1>out <in
+                echo@prelude a 1>>app <<<${x#0}
+                echo@prelude a &>all
+                echo@prelude a &>>both
+                echo@prelude a 2>err 1>&2
+                echo@prelude a 2>>errs
+        "]],
+    );
+}
+
+#[test]
+fn an_output_must_go_to_one_place() {
+    check(
+        indoc! {"
+            echo x > f | cat
+            echo x &> f | cat
+            echo x 2> f &| cat
+            echo x &>> f &| cat
+            echo x >&2 | cat
+            echo hi > a > b
+            echo hi > a &> b
+            echo hi 2> a 2>> b
+            echo hi 2> a 2>&1
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude x 1>f | cat@path
+                echo@prelude x &>f | cat@path
+                echo@prelude x 2>f &| cat@path
+                echo@prelude x &>>f &| cat@path
+                echo@prelude x 1>&2 | cat@path
+                echo@prelude hi 1>a 1>b
+                echo@prelude hi 1>a &>b
+                echo@prelude hi 2>a 2>>b
+                echo@prelude hi 2>a 2>&1
+            main.trsh: lower error 20..23: stdout already goes to the pipe: an output must go to one place
+            main.trsh:   related 24..25
+            main.trsh: lower error 41..45: stdout already goes to the pipe: an output must go to one place
+            main.trsh:   related 46..47
+            main.trsh: lower error 63..67: stderr already goes to the pipe: an output must go to one place
+            main.trsh:   related 68..70
+            main.trsh: lower error 86..91: stdout already goes to the pipe: an output must go to one place
+            main.trsh:   related 92..94
+            main.trsh: lower error 86..91: stderr already goes to the pipe: an output must go to one place
+            main.trsh:   related 92..94
+            main.trsh: lower error 110..113: stdout already goes to the pipe: an output must go to one place
+            main.trsh:   related 114..115
+            main.trsh: lower error 136..139: stdout is already redirected: an output must go to one place
+            main.trsh:   related 132..135
+            main.trsh: lower error 156..160: stdout is already redirected: an output must go to one place
+            main.trsh:   related 152..155
+            main.trsh: lower error 178..183: stderr is already redirected: an output must go to one place
+            main.trsh:   related 173..177
+            main.trsh: lower error 201..205: stderr is already redirected: an output must go to one place
+            main.trsh:   related 196..200
+        "]],
+    );
+}
+
+#[test]
+fn an_output_may_go_to_one_place_and_be_copied() {
+    check(
+        indoc! {"
+            echo x 2> f | cat
+            echo x 2>&1 | cat
+            echo hi > f 2>&1
+            echo hi 2>&1 > f
+            echo x | cat > f 2> g
+            cat < a < b <<< c
+            echo x > ''  > f
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude x 2>f | cat@path
+                echo@prelude x 2>&1 | cat@path
+                echo@prelude hi 1>f 2>&1
+                echo@prelude hi 2>&1 1>f
+                echo@prelude x | cat@path 1>f 2>g
+                cat@path <a <b <<<c
+                echo@prelude x 1><error> 1>f
+            main.trsh: lower error 156..158: a redirect's target must not be empty
         "]],
     );
 }

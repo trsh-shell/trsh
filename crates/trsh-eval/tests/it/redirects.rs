@@ -163,21 +163,6 @@ fn a_dup_onto_stderr_and_back() {
 }
 
 #[test]
-fn the_last_redirect_of_a_stream_wins_and_earlier_files_are_still_made() {
-    let (_dir, path) = temp_dir();
-    check_in(
-        in_dir(&path),
-        indoc! {"
-            echo hi > a > b
-            cat a b
-        "},
-        &expect![[r"
-            hi
-        "]],
-    );
-}
-
-#[test]
 fn a_relative_target_is_from_the_interpreter_s_working_directory() {
     let (_dir, path) = temp_dir();
     fs::create_dir(path.join("sub")).expect("the directory can be made");
@@ -537,20 +522,37 @@ fn a_new_file_s_mode_is_0666_less_the_umask() {
 #[test]
 fn two_stages_appending_to_one_file_lose_nothing() {
     let (_dir, path) = temp_dir();
-    let lines = |text: &str| {
-        format!("sh -c 'i=0; while [ $i -lt 2000 ]; do echo {text}; i=$((i + 1)); done' >> f")
+    let lines = |text: &str, to: &str| {
+        format!("sh -c 'i=0; while [ $i -lt 2000 ]; do echo {text}{to}; i=$((i + 1)); done'")
     };
     let body = format!(
-        "{} | {}\nsort f | uniq -c | tr -s ' '\n",
-        lines("aaaaaaaa"),
-        lines("bbbbbbbb")
+        "{} 2>> f | {} >> f\nsort f | uniq -c | tr -s ' '\n",
+        lines("aaaaaaaa", " >&2"),
+        lines("bbbbbbbb", "")
     );
     check_in(
         in_dir(&path),
         &body,
         &expect![[r"
-        2000 aaaaaaaa
-        2000 bbbbbbbb
-    "]],
+            2000 aaaaaaaa
+            2000 bbbbbbbb
+        "]],
     );
+}
+
+#[test]
+fn an_output_sent_to_two_places_stops_the_script_before_it_runs() {
+    let (_dir, path) = temp_dir();
+    check_in(
+        in_dir(&path),
+        indoc! {"
+            echo ran > ran
+            echo x > f | cat
+        "},
+        &expect![[r"
+            main.trsh: lower error 39..42: stdout already goes to the pipe: an output must go to one place
+            main.trsh:   related 43..44
+        "]],
+    );
+    assert!(!path.join("ran").exists(), "nothing runs");
 }
