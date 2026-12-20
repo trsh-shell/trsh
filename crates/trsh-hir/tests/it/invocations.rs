@@ -82,6 +82,7 @@ fn an_output_must_go_to_one_place() {
             echo hi 2> a > b &>> c
             echo hi 2> a &> b
             echo hi 2> a &> b | cat
+            echo hi > a > b > c
         "},
         &expect![[r"
             cmd main@d0
@@ -98,6 +99,7 @@ fn an_output_must_go_to_one_place() {
                 echo@prelude hi 2>a 1>b &>>c
                 echo@prelude hi 2>a &>b
                 echo@prelude hi 2>a &>b | cat@path
+                echo@prelude hi 1>a 1>b 1>c
             main.trsh: lower error 20..23: stdout already goes to the pipe: an output must go to one place
             main.trsh:   related 24..25
             main.trsh: lower error 41..45: stdout already goes to the pipe: an output must go to one place
@@ -124,6 +126,8 @@ fn an_output_must_go_to_one_place() {
             main.trsh:   related 268..272
             main.trsh: lower error 295..299: stdout already goes to the pipe and stderr is already redirected: an output must go to one place
             main.trsh:   related 300..301
+            main.trsh: lower error 322..325: stdout is already redirected: an output must go to one place
+            main.trsh:   related 318..321
         "]],
     );
 }
@@ -162,8 +166,6 @@ fn an_input_must_come_from_one_place() {
             main.trsh: lower error 129..134: stdin is already redirected: an input must come from one place
             main.trsh:   related 123..128
             main.trsh: lower error 152..155: stdin already comes from the pipe: an input must come from one place
-            main.trsh:   related 146..147
-            main.trsh: lower error 156..159: stdin already comes from the pipe: an input must come from one place
             main.trsh:   related 146..147
         "]],
     );

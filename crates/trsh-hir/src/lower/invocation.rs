@@ -317,9 +317,32 @@ impl<'t> Lowerer<'_> {
 /// Where an invocation's stdin comes from and its stdout and stderr go, if a pipe or a
 /// redirect connects them.
 struct Destinations {
-    stdin: Option<Destination>,
-    stdout: Option<Destination>,
-    stderr: Option<Destination>,
+    stdin: Slot,
+    stdout: Slot,
+    stderr: Slot,
+}
+
+/// Where one of an invocation's streams is connected.
+enum Slot {
+    Free,
+    Taken(Destination),
+    /// Taken, and connected again: that was reported, and is reported only once.
+    Clashed,
+}
+
+impl Slot {
+    /// Connects the stream to the redirect at `range`, if it is free; else where it was
+    /// connected first, unless that clash was already reported.
+    fn connect(&mut self, range: Range<u32>) -> Option<Destination> {
+        match std::mem::replace(self, Slot::Clashed) {
+            Slot::Free => {
+                *self = Slot::Taken(Destination::Redirect(range));
+                None
+            }
+            Slot::Taken(first) => Some(first),
+            Slot::Clashed => None,
+        }
+    }
 }
 
 /// An invocation's output.
@@ -357,51 +380,40 @@ impl Destinations {
     /// they are there: a pipe before it gives its stdin, `|` after it takes stdout, and `&|`
     /// stdout and stderr.
     fn piped(before: Option<ast::PipeOp<'_>>, after: Option<ast::PipeOp<'_>>) -> Destinations {
-        let stdin = before.map(|pipe| Destination::Pipe(pipe.range()));
+        let stdin = before.map_or(Slot::Free, |pipe| {
+            Slot::Taken(Destination::Pipe(pipe.range()))
+        });
         let Some(after) = after else {
             return Destinations {
                 stdin,
-                stdout: None,
-                stderr: None,
+                stdout: Slot::Free,
+                stderr: Slot::Free,
             };
         };
         let range = after.range();
         let stderr = match after.kind() {
-            PipeKind::Out => None,
-            PipeKind::All => Some(Destination::Pipe(range.clone())),
+            PipeKind::Out => Slot::Free,
+            PipeKind::All => Slot::Taken(Destination::Pipe(range.clone())),
         };
         Destinations {
             stdin,
-            stdout: Some(Destination::Pipe(range)),
+            stdout: Slot::Taken(Destination::Pipe(range)),
             stderr,
         }
     }
 
     /// Takes stdin from the redirect at `range`, unless it already comes from somewhere: then
-    /// where it came from first.
+    /// where it came from first, the first time.
     fn take_stdin(&mut self, range: Range<u32>) -> Option<Destination> {
-        match &self.stdin {
-            None => {
-                self.stdin = Some(Destination::Redirect(range));
-                None
-            }
-            Some(first) => Some(first.clone()),
-        }
+        self.stdin.connect(range)
     }
 
     /// Sends `output` to the redirect at `range`, unless it already goes somewhere: then
-    /// where it went first.
+    /// where it went first, the first time.
     fn send(&mut self, output: Output, range: Range<u32>) -> Option<Destination> {
-        let slot = match output {
-            Output::Stdout => &mut self.stdout,
-            Output::Stderr => &mut self.stderr,
-        };
-        match slot {
-            None => {
-                *slot = Some(Destination::Redirect(range));
-                None
-            }
-            Some(first) => Some(first.clone()),
+        match output {
+            Output::Stdout => self.stdout.connect(range),
+            Output::Stderr => self.stderr.connect(range),
         }
     }
 }
