@@ -508,3 +508,140 @@ fn a_head_with_a_slash_is_a_path_from_the_working_directory() {
         exit code 127
     "]].assert_eq(&out);
 }
+
+#[test]
+fn a_head_known_only_when_it_runs_names_a_program() {
+    check(
+        indoc! {"
+            let p = 'printf'
+            let argv = ['printf', '[%s]\\n', 'from a spread']
+            $p '[%s]\\n' 'from a variable'
+            'printf' '[%s]\\n' 'from a string'
+            (p) '[%s]\\n' 'from an expression'
+            ...$argv
+            pr${'intf'} '[%s]\\n' 'from a word'
+        "},
+        &expect![[r"
+            [from a variable]
+            [from a string]
+            [from an expression]
+            [from a spread]
+            [from a word]
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_names_a_builtin() {
+    check(
+        indoc! {"
+            let c = 'echo'
+            $c the builtin
+        "},
+        &expect![[r"
+            the builtin
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_with_a_slash_is_a_path() {
+    let (_dir, dir) = temp_dir();
+    write_file(&dir, "greet", GREET, 0o755);
+    let env = ProcessEnv {
+        cwd: dir,
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {"
+            let p = './greet'
+            $p by a variable
+        "},
+        &expect![[r"
+            greeted: by a variable
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_fails_as_any_head() {
+    check(
+        indoc! {"
+            let c = 'trsh-no-such-program'
+            $c = 5
+        "},
+        &expect![[r"
+            main.trsh: runtime error 48..50 `$c`: no program named `trsh-no-such-program` was found on PATH
+            exit code 127
+        "]],
+    );
+    check(
+        indoc! {"
+            let c = 'false'
+            $c
+        "},
+        &expect![[r"
+            main.trsh: runtime error 33..35 `$c`: `false` exited with status 1
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_must_not_name_a_cmd_defined_below() {
+    check(
+        indoc! {"
+            let c = 'later'
+            $c
+            cmd later
+                echo later
+        "},
+        &expect![[r"
+            main.trsh: runtime error 33..35 `$c`: `later` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env later`
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_must_be_a_string() {
+    check(
+        "(5) a\n",
+        &expect![[r"
+        main.trsh: runtime error 13..16 `(5)`: a command's head must be a string, not a number
+        exit code 1
+    "]],
+    );
+    check(
+        "(['printf', 'x']) a\n",
+        &expect![[r"
+        main.trsh: runtime error 13..30 `(['printf', 'x'])`: a command's head must be a string, not a list
+        exit code 1
+    "]],
+    );
+    check(
+        indoc! {"
+            let argv = [['printf'], 'x']
+            ...$argv
+        "},
+        &expect![[r"
+            main.trsh: runtime error 46..54 `...$argv`: a command's head must be a string, not a list
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_spread_head_must_not_be_empty() {
+    check(
+        indoc! {"
+            let argv = []
+            ...$argv a
+        "},
+        &expect![[r"
+            main.trsh: runtime error 31..39 `...$argv`: a command's head must name a command, but its spread list is empty
+            exit code 1
+        "]],
+    );
+}

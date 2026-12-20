@@ -5,9 +5,10 @@ use std::{fmt, io};
 
 use nix::sys::signal::Signal;
 
-use trsh_hir::{ArithOp, FileId, LogicOp, OrderOp};
+use trsh_hir::{ArithOp, DefWhat, FileId, LogicOp, LowerErrorKind, OrderOp};
 use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
+use ustr::Ustr;
 
 use crate::value::ValueKind;
 
@@ -35,6 +36,12 @@ pub enum RuntimeErrorKind {
     ProgramArgKind(ValueKind),
     /// A value of `NAME=value` before an invocation that has no text a variable can hold.
     EnvValueKind(ValueKind),
+    /// A head known only when it runs, a spread, whose list is empty.
+    EmptyHead,
+    /// A head known only when it runs whose value is neither a string nor bytes.
+    HeadKind(ValueKind),
+    /// A head known only when it runs that names a `cmd` defined below it.
+    CommandDefinedBelow(Ustr),
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
     /// An external program that exited with a status other than 0.
@@ -213,6 +220,9 @@ impl RuntimeError {
             | RuntimeErrorKind::ProgramArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -253,6 +263,17 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
             RuntimeErrorKind::ProgramArgKind(found) => write_program_arg_kind(f, *found),
             RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
+            RuntimeErrorKind::EmptyHead => {
+                f.write_str("a command's head must name a command, but its spread list is empty")
+            }
+            RuntimeErrorKind::HeadKind(found) => {
+                write!(f, "a command's head must be a string, not {found}")
+            }
+            RuntimeErrorKind::CommandDefinedBelow(name) => LowerErrorKind::DefinedBelow {
+                name: *name,
+                what: DefWhat::Cmd,
+            }
+            .fmt(f),
             RuntimeErrorKind::SpreadNotList(found) => {
                 write!(f, "`...` must spread a list, not {found}")
             }
@@ -538,6 +559,9 @@ impl std::error::Error for RuntimeError {
             | RuntimeErrorKind::ProgramArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
             | RuntimeErrorKind::ProgramFailed { .. }
             | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::OperandKind { .. }

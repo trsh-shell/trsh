@@ -4,10 +4,14 @@
 use std::ffi::{OsStr, OsString};
 use std::rc::Rc;
 
+use std::os::unix::ffi::OsStrExt as _;
+
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, DefId, DefKind, EnvAssign, ExprId, FallbackChain,
-    HeadTarget, Invocation, InvocationId, Spread, Word, WordPart,
+    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId,
+    FallbackChain, Head, HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word,
+    WordPart,
 };
+use ustr::ustr;
 
 use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
 use crate::io::Io;
@@ -22,6 +26,13 @@ struct ArgValue {
     value: Value,
     span: Span,
     from: ArgFrom,
+}
+
+/// The command an invocation's head names.
+enum Resolved {
+    Def(DefId),
+    /// An external program, by its name as the script gives it.
+    Program(OsString),
 }
 
 /// A word's value.
@@ -76,16 +87,23 @@ impl<'hir> Interp<'hir> {
         }
         let env_assigns = self.eval_env_assigns(cx, env_assigns, io).await?;
         let head = valid(head.as_ref());
-        match head.target {
-            HeadTarget::Named(CommandRes::Def(def)) => {
-                let args = self.eval_args(cx, args, io).await?;
-                self.run_def(cx, id, def, args, io).await
-            }
+        let (command, mut values) = match head.target {
+            HeadTarget::Named(CommandRes::Def(def)) => (Resolved::Def(def), Vec::new()),
             HeadTarget::Named(CommandRes::External(name)) => {
-                let args = self.eval_args(cx, args, io).await?;
+                (Resolved::Program(OsString::from(name.as_str())), Vec::new())
+            }
+            HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
+            HeadTarget::Dynamic(scope) => self.resolve_head(cx, head.arg, scope, io).await?,
+        };
+        for &arg in args {
+            self.push_arg(cx, arg, &mut values, io).await?;
+        }
+        match command {
+            Resolved::Def(def) => self.run_def(cx, id, def, values, io).await,
+            Resolved::Program(name) => {
                 let program = Program {
-                    name: OsStr::new(name.as_str()),
-                    args: &program_args(args)?,
+                    name: &name,
+                    args: &program_args(values)?,
                     env_assigns: &env_assigns,
                     looks_like: looks_like(cx, &cx.body.invocations[id]),
                 };
@@ -94,9 +112,46 @@ impl<'hir> Interp<'hir> {
                     .await
                     .map_err(|kind| RuntimeError::new(kind, span).into())
             }
-            HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
-            HeadTarget::Dynamic(_) => todo!("an invocation whose head is known only when it runs"),
         }
+    }
+
+    /// What `head`, a head known only when it runs, names, looked up as a head of plain text is
+    /// among `scope`, the commands in scope at it; and the arguments after its first that a
+    /// spread there gives.
+    async fn resolve_head(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        head: ArgId,
+        scope: CommandScopeId,
+        io: &mut Io<'_>,
+    ) -> Result<(Resolved, Vec<ArgValue>), Unwind> {
+        let mut values = Vec::new();
+        self.push_arg(cx, head, &mut values, io).await?;
+        if values.is_empty() {
+            let kind = RuntimeErrorKind::EmptyHead;
+            return Err(RuntimeError::new(kind, cx.arg_span(head)).into());
+        }
+        let ArgValue { value, span, .. } = values.remove(0);
+        let resolved = match value {
+            Value::Str(name) => match cx.body.command_scopes[scope].get(&name) {
+                Some(ScopedCommand::Def(def)) => Resolved::Def(def),
+                Some(ScopedCommand::DefinedBelow) => {
+                    let kind = RuntimeErrorKind::CommandDefinedBelow(ustr(&name));
+                    return Err(RuntimeError::new(kind, span).into());
+                }
+                None => Resolved::Program(OsString::from(&*name)),
+            },
+            Value::Bytes(bytes) => Resolved::Program(OsStr::from_bytes(&bytes).to_owned()),
+            value @ (Value::Num(_)
+            | Value::Bool(_)
+            | Value::Null
+            | Value::List(_)
+            | Value::Map(_)) => {
+                let kind = RuntimeErrorKind::HeadKind(value.kind());
+                return Err(RuntimeError::new(kind, span).into());
+            }
+        };
+        Ok((resolved, values))
     }
 
     /// Runs `def`, a `cmd`, as the invocation `id` with `args`.
@@ -128,26 +183,24 @@ impl<'hir> Interp<'hir> {
         }
     }
 
-    /// The values of `args`, evaluated left to right.
-    async fn eval_args(
+    /// Pushes the value of `arg` onto `values`, or for a spread, the value of each item.
+    async fn push_arg(
         &self,
         cx: BodyCx<'_, 'hir>,
-        args: &'hir [ArgId],
+        arg: ArgId,
+        values: &mut Vec<ArgValue>,
         io: &mut Io<'_>,
-    ) -> Result<Vec<ArgValue>, Unwind> {
-        let mut values = Vec::with_capacity(args.len());
-        for &arg in args {
-            match &cx.body.args[arg] {
-                Arg::Word(word) => values.push(self.eval_word(cx, arg, word, io).await?),
-                Arg::Expr(expr) => values.push(ArgValue {
-                    value: self.eval_expr(cx, *expr, io).await?,
-                    span: cx.arg_span(arg),
-                    from: ArgFrom::Expr,
-                }),
-                Arg::Spread(spread) => self.eval_spread(cx, arg, spread, &mut values, io).await?,
-            }
+    ) -> Result<(), Unwind> {
+        match &cx.body.args[arg] {
+            Arg::Word(word) => values.push(self.eval_word(cx, arg, word, io).await?),
+            Arg::Expr(expr) => values.push(ArgValue {
+                value: self.eval_expr(cx, *expr, io).await?,
+                span: cx.arg_span(arg),
+                from: ArgFrom::Expr,
+            }),
+            Arg::Spread(spread) => self.eval_spread(cx, arg, spread, values, io).await?,
         }
-        Ok(values)
+        Ok(())
     }
 
     /// The value of `word`, the argument `arg`.
@@ -290,10 +343,14 @@ fn program_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
         .collect()
 }
 
-/// Whether `invocation` looks like an assignment, as `x = 5`: its first argument after the
-/// head is `=`.
+/// Whether `invocation` looks like an assignment, as `x = 5`: its head is a name, and its
+/// first argument after the head is `=`.
 fn looks_like(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
-    if let Some(&first) = invocation.args.first()
+    if let Ok(Head {
+        target: HeadTarget::Named(_),
+        ..
+    }) = invocation.head
+        && let Some(&first) = invocation.args.first()
         && let Arg::Word(Word { parts }) = &cx.body.args[first]
         && let [WordPart::Bare(text)] = &**parts
         && &**text == "="
