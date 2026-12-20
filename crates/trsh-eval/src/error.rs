@@ -279,7 +279,7 @@ impl fmt::Display for RuntimeErrorKind {
                 f.write_str("a command's head must name a command, but its spread list is empty")
             }
             RuntimeErrorKind::HeadKind(found) => {
-                write!(f, "a command's head must be a string, not {found}")
+                write!(f, "a command's head must be a string or bytes, not {found}")
             }
             RuntimeErrorKind::CommandDefinedBelow(name) => LowerErrorKind::DefinedBelow {
                 name: *name,

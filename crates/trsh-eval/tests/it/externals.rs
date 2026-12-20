@@ -672,16 +672,16 @@ fn a_head_known_only_when_it_runs_must_be_a_string() {
     check(
         "(5) a\n",
         &expect![[r"
-        main.trsh: runtime error 13..16 `(5)`: a command's head must be a string, not a number
-        exit code 1
-    "]],
+            main.trsh: runtime error 13..16 `(5)`: a command's head must be a string or bytes, not a number
+            exit code 1
+        "]],
     );
     check(
         "(['printf', 'x']) a\n",
         &expect![[r"
-        main.trsh: runtime error 13..30 `(['printf', 'x'])`: a command's head must be a string, not a list
-        exit code 1
-    "]],
+            main.trsh: runtime error 13..30 `(['printf', 'x'])`: a command's head must be a string or bytes, not a list
+            exit code 1
+        "]],
     );
     check(
         indoc! {"
@@ -689,7 +689,7 @@ fn a_head_known_only_when_it_runs_must_be_a_string() {
             ...$argv
         "},
         &expect![[r"
-            main.trsh: runtime error 46..54 `...$argv`: a command's head must be a string, not a list
+            main.trsh: runtime error 46..54 `...$argv`: a command's head must be a string or bytes, not a list
             exit code 1
         "]],
     );
