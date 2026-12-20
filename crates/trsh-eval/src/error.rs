@@ -33,6 +33,8 @@ pub enum RuntimeErrorKind {
     Write(io::Error),
     /// An external program's argument whose value has no text an argument can hold.
     ProgramArgKind(ValueKind),
+    /// A spread argument, `...$xs`, whose value is not a list.
+    SpreadNotList(ValueKind),
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
     /// An external program that a signal killed.
@@ -207,6 +209,7 @@ impl RuntimeError {
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::Write(_)
             | RuntimeErrorKind::ProgramArgKind(_)
+            | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -246,6 +249,9 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::ArgNotString(found) => write_arg_not_string(f, *found),
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
             RuntimeErrorKind::ProgramArgKind(found) => write_program_arg_kind(f, *found),
+            RuntimeErrorKind::SpreadNotList(found) => {
+                write!(f, "`...` must spread a list, not {found}")
+            }
             RuntimeErrorKind::ProgramFailed { program, status } => {
                 write!(f, "`{}` exited with status {status}", program.display())
             }
@@ -513,6 +519,7 @@ impl std::error::Error for RuntimeError {
             RuntimeErrorKind::Spawn { error, .. } => error.source(),
             RuntimeErrorKind::ArgNotString(_)
             | RuntimeErrorKind::ProgramArgKind(_)
+            | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::ProgramFailed { .. }
             | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::OperandKind { .. }

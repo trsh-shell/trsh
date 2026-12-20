@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use trsh_hir::{
     Abi, Arg, ArgId, CmdCode, CommandRes, DefId, DefKind, FallbackChain, HeadTarget, Invocation,
-    InvocationId, Word, WordPart,
+    InvocationId, Spread, Word, WordPart,
 };
 
 use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
@@ -16,10 +16,23 @@ use crate::run::{BodyCx, Interp, no_error, valid};
 use crate::unwind::Unwind;
 use crate::value::Value;
 
-/// An argument's value, before the command it is passed to converts it, and where it is.
+/// An argument's value, before the command it is passed to converts it, where it is, and what
+/// gave it.
 struct ArgValue {
     value: Value,
     span: Span,
+    from: ArgFrom,
+}
+
+/// What gives an argument's value.
+#[derive(Clone, Copy)]
+enum ArgFrom {
+    /// A word.
+    Word,
+    /// `(expr)`.
+    Expr,
+    /// An item of a spread list.
+    Spread,
 }
 
 impl<'hir> Interp<'hir> {
@@ -119,8 +132,12 @@ impl<'hir> Interp<'hir> {
         for &arg in args {
             match &cx.body.args[arg] {
                 Arg::Word(word) => values.push(self.eval_word(cx, arg, word, io).await?),
-                Arg::Expr(_) => todo!("an `(expr)` argument"),
-                Arg::Spread(_) => todo!("a spread argument"),
+                Arg::Expr(expr) => values.push(ArgValue {
+                    value: self.eval_expr(cx, *expr, io).await?,
+                    span: cx.arg_span(arg),
+                    from: ArgFrom::Expr,
+                }),
+                Arg::Spread(spread) => self.eval_spread(cx, arg, spread, &mut values, io).await?,
             }
         }
         Ok(values)
@@ -139,7 +156,11 @@ impl<'hir> Interp<'hir> {
         if let [WordPart::Expr(expr)] = &*word.parts {
             let value = self.eval_expr(cx, *expr, io).await?;
             let span = cx.expr_span(*expr);
-            return Ok(ArgValue { value, span });
+            return Ok(ArgValue {
+                value,
+                span,
+                from: ArgFrom::Word,
+            });
         }
         let mut text = String::new();
         for part in &word.parts {
@@ -153,21 +174,61 @@ impl<'hir> Interp<'hir> {
         Ok(ArgValue {
             value: Value::Str(text.into()),
             span: cx.arg_span(arg),
+            from: ArgFrom::Word,
         })
+    }
+
+    /// Pushes each item of the list `spread`, the argument `arg`, gives onto `values`.
+    async fn eval_spread(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        arg: ArgId,
+        spread: &'hir Spread,
+        values: &mut Vec<ArgValue>,
+        io: &mut Io<'_>,
+    ) -> Result<(), Unwind> {
+        let span = cx.arg_span(arg);
+        let value = match spread {
+            Spread::Word(word) => self.eval_word(cx, arg, word, io).await?.value,
+            Spread::Expr(expr) => self.eval_expr(cx, *expr, io).await?,
+        };
+        let items = match value {
+            Value::List(items) => items,
+            value @ (Value::Str(_)
+            | Value::Num(_)
+            | Value::Bool(_)
+            | Value::Null
+            | Value::Map(_)
+            | Value::Bytes(_)) => {
+                let kind = RuntimeErrorKind::SpreadNotList(value.kind());
+                return Err(RuntimeError::new(kind, span).into());
+            }
+        };
+        values.extend(items.iter().map(|item| ArgValue {
+            value: item.clone(),
+            span: span.clone(),
+            from: ArgFrom::Spread,
+        }));
+        Ok(())
     }
 }
 
 /// The words a builtin command takes: each argument must be a string.
 fn builtin_words(args: Vec<ArgValue>) -> Result<Vec<Rc<str>>, RuntimeError> {
     args.into_iter()
-        .map(|ArgValue { value, span }| match value {
-            Value::Str(text) => Ok(text),
-            value @ (Value::Num(_)
-            | Value::Bool(_)
-            | Value::Null
-            | Value::List(_)
-            | Value::Map(_)
-            | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(value.kind(), span)),
+        .map(|ArgValue { value, span, from }| match (from, value) {
+            (ArgFrom::Expr | ArgFrom::Spread, _) => {
+                todo!("an `(expr)` or spread argument of a builtin command")
+            }
+            (ArgFrom::Word, value) => match value {
+                Value::Str(text) => Ok(text),
+                value @ (Value::Num(_)
+                | Value::Bool(_)
+                | Value::Null
+                | Value::List(_)
+                | Value::Map(_)
+                | Value::Bytes(_)) => Err(RuntimeError::arg_not_string(value.kind(), span)),
+            },
         })
         .collect()
 }
@@ -175,10 +236,17 @@ fn builtin_words(args: Vec<ArgValue>) -> Result<Vec<Rc<str>>, RuntimeError> {
 /// The arguments an external program takes, each as text.
 fn program_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
     args.into_iter()
-        .map(|ArgValue { value, span }| {
-            program_text(&value)
-                .map_err(|found| RuntimeError::new(RuntimeErrorKind::ProgramArgKind(found), span))
-        })
+        .map(
+            |ArgValue {
+                 value,
+                 span,
+                 from: _,
+             }| {
+                program_text(&value).map_err(|found| {
+                    RuntimeError::new(RuntimeErrorKind::ProgramArgKind(found), span)
+                })
+            },
+        )
         .collect()
 }
 

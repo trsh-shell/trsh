@@ -126,6 +126,107 @@ fn a_lone_value_with_no_text_is_an_error() {
 }
 
 #[test]
+fn an_expr_argument_passes_its_value_as_one_argument() {
+    check(
+        indoc! {"
+            let n = 2
+            let words = 'a b'
+            printf '[%s]\\n' (n * 21) (words) (n > 1) (1 / 4) ('x' + 'y') ('')
+        "},
+        &expect![[r"
+            [42]
+            [a b]
+            [true]
+            [0.25]
+            [xy]
+            []
+        "]],
+    );
+}
+
+#[test]
+fn a_spread_passes_each_item_as_an_argument() {
+    check(
+        indoc! {"
+            let xs = ['a b', 1, 2.5, true, '']
+            let none = []
+            printf '[%s]\\n' ...$xs ...$none ...(['c'] + ['d']) end
+            printf '[%s]\\n' ...$none
+        "},
+        &expect![[r"
+            [a b]
+            [1]
+            [2.5]
+            [true]
+            []
+            [c]
+            [d]
+            [end]
+            []
+        "]],
+    );
+}
+
+#[test]
+fn a_spread_of_a_long_list_passes_every_item() {
+    check(
+        indoc! {"
+            let xs = []
+            let i = 0
+            while i < 1000
+                set xs = xs + ['item']
+                set i = i + 1
+            sh -c 'echo $# \"$1\" \"${1000}\"' sh ...$xs
+        "},
+        &expect![[r"
+            1000 item item
+        "]],
+    );
+}
+
+#[test]
+fn a_spread_of_a_value_that_is_not_a_list_is_an_error() {
+    check(
+        indoc! {"
+            let s = 'a b'
+            printf '%s' ...$s
+        "},
+        &expect![[r"
+            main.trsh: runtime error 43..48 `...$s`: `...` must spread a list, not a string
+            exit code 1
+        "]],
+    );
+    check(
+        "printf '%s' ...({a: 1})\n",
+        &expect![[r"
+        main.trsh: runtime error 25..36 `...({a: 1})`: `...` must spread a list, not a map
+        exit code 1
+    "]],
+    );
+}
+
+#[test]
+fn an_item_with_no_text_is_an_error_at_its_argument() {
+    check(
+        indoc! {"
+            let xs = ['a', ['nested']]
+            printf '%s' ...$xs
+        "},
+        &expect![[r"
+            main.trsh: runtime error 56..62 `...$xs`: an external program's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            exit code 1
+        "]],
+    );
+    check(
+        "printf '%s' (null)\n",
+        &expect![[r"
+        main.trsh: runtime error 25..31 `(null)`: an external program's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+        exit code 1
+    "]],
+    );
+}
+
+#[test]
 fn a_program_runs_in_the_interpreters_working_directory() {
     let (_dir, path) = temp_dir();
     let env = ProcessEnv {
