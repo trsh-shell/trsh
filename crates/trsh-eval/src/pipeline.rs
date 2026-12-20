@@ -10,7 +10,7 @@ use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::io::Io;
 use crate::join::join_all;
 use crate::run::{BodyCx, Interp};
-use crate::streams::Streams;
+use crate::streams::{Stream, Streams};
 use crate::unwind::Unwind;
 
 impl<'hir> Interp<'hir> {
@@ -54,7 +54,7 @@ impl<'hir> Interp<'hir> {
 /// The streams of each stage of a pipeline whose pipes are `pipes`, from `streams`, the
 /// pipeline's: each stage's stdout, and after `&|` its stderr too, goes into a new pipe that
 /// is the next stage's stdin.
-fn stage_streams(pipes: &[Pipe], streams: Streams) -> io::Result<Vec<Streams>> {
+fn stage_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<Vec<Streams<'io>>> {
     let Streams {
         mut stdin,
         stdout,
@@ -66,14 +66,14 @@ fn stage_streams(pipes: &[Pipe], streams: Streams) -> io::Result<Vec<Streams>> {
         let writer = OwnedFd::from(writer);
         let stage_stderr = match pipe {
             Pipe::Out => stderr.try_clone()?,
-            Pipe::All => writer.try_clone()?,
+            Pipe::All => Stream::Owned(writer.try_clone()?),
         };
         stages.push(Streams {
             stdin,
-            stdout: writer,
+            stdout: Stream::Owned(writer),
             stderr: stage_stderr,
         });
-        stdin = reader.into();
+        stdin = Stream::Owned(reader.into());
     }
     stages.push(Streams {
         stdin,

@@ -3,7 +3,8 @@
 
 use std::fs::File;
 use std::io;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::sync::LazyLock;
 
 use tokio::io::AsyncWriteExt as _;
 use tokio::net::unix::pipe;
@@ -12,11 +13,19 @@ use trsh_hir::Fd;
 use crate::io::{Input, Io, Output};
 use crate::run::no_error;
 
-/// A command's stdin, stdout and stderr, as file descriptors it owns.
-pub(crate) struct Streams {
-    pub(crate) stdin: OwnedFd,
-    pub(crate) stdout: OwnedFd,
-    pub(crate) stderr: OwnedFd,
+/// A command's stdin, stdout and stderr.
+pub(crate) struct Streams<'io> {
+    pub(crate) stdin: Stream<'io>,
+    pub(crate) stdout: Stream<'io>,
+    pub(crate) stderr: Stream<'io>,
+}
+
+/// One of a command's streams: a file descriptor it owns, or one of the script's own, which is
+/// copied only for a program, so that a script whose stdin is closed can still run commands
+/// that don't take it.
+pub(crate) enum Stream<'io> {
+    Owned(OwnedFd),
+    Script(BorrowedFd<'io>),
 }
 
 /// The read end of a pipe for each output of a script that is a writer: what commands write
@@ -26,10 +35,10 @@ pub(crate) struct Drains {
     stderr: Option<pipe::Receiver>,
 }
 
-impl Streams {
-    /// The streams of `io`: copies of its file descriptors, and for each writer, a pipe's write
-    /// end, whose read end the [`Drains`] hold.
-    pub(crate) fn open(io: &Io<'_>) -> io::Result<(Streams, Drains)> {
+impl<'io> Streams<'io> {
+    /// The streams of `io`: its file descriptors, and for each writer, a pipe's write end,
+    /// whose read end the [`Drains`] hold.
+    pub(crate) fn open(io: &Io<'io>) -> io::Result<(Streams<'io>, Drains)> {
         let (stdout, drain_stdout) = output_fd(&io.stdout)?;
         let (stderr, drain_stderr) = output_fd(&io.stderr)?;
         let streams = Streams {
@@ -44,7 +53,7 @@ impl Streams {
         Ok((streams, drains))
     }
 
-    pub(crate) fn try_clone(&self) -> io::Result<Streams> {
+    pub(crate) fn try_clone(&self) -> io::Result<Streams<'io>> {
         Ok(Streams {
             stdin: self.stdin.try_clone()?,
             stdout: self.stdout.try_clone()?,
@@ -63,13 +72,13 @@ impl Streams {
 
     /// Makes `file` the stream `fd` names.
     pub(crate) fn set(&mut self, fd: Fd, file: OwnedFd) {
-        *self.get_mut(fd) = file;
+        *self.get_mut(fd) = Stream::Owned(file);
     }
 
     /// Makes `file` both stdout and stderr.
     pub(crate) fn set_outputs(&mut self, file: OwnedFd) -> io::Result<()> {
-        self.stderr = file.try_clone()?;
-        self.stdout = file;
+        self.stderr = Stream::Owned(file.try_clone()?);
+        self.stdout = Stream::Owned(file);
         Ok(())
     }
 
@@ -81,7 +90,7 @@ impl Streams {
     }
 
     /// The stream `fd` names.
-    fn get_mut(&mut self, fd: Fd) -> &mut OwnedFd {
+    fn get_mut(&mut self, fd: Fd) -> &mut Stream<'io> {
         match fd {
             Fd::Stdin => &mut self.stdin,
             Fd::Stdout => &mut self.stdout,
@@ -91,25 +100,56 @@ impl Streams {
     }
 }
 
-fn input_fd(input: Input<'_>) -> io::Result<OwnedFd> {
-    match input {
-        Input::Stdin => io::stdin().as_fd().try_clone_to_owned(),
-        Input::Null => Ok(File::open("/dev/null")?.into()),
-        Input::Fd(fd) => fd.try_clone_to_owned(),
+impl<'io> Stream<'io> {
+    pub(crate) fn try_clone(&self) -> io::Result<Stream<'io>> {
+        match self {
+            Stream::Owned(fd) => Ok(Stream::Owned(fd.try_clone()?)),
+            Stream::Script(fd) => Ok(Stream::Script(*fd)),
+        }
+    }
+
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        match self {
+            Stream::Owned(fd) => fd.as_fd(),
+            Stream::Script(fd) => *fd,
+        }
+    }
+
+    /// The stream as a file descriptor of its own, for a program: a script's is copied, which
+    /// fails if it is closed.
+    pub(crate) fn into_owned(self) -> io::Result<OwnedFd> {
+        match self {
+            Stream::Owned(fd) => Ok(fd),
+            Stream::Script(fd) => fd.try_clone_to_owned(),
+        }
     }
 }
 
-/// The file descriptor commands write `output` to, and for a writer, the read end of the pipe
-/// it is the write end of.
-fn output_fd(output: &Output<'_>) -> io::Result<(OwnedFd, Option<pipe::Receiver>)> {
+/// The interpreter process's own streams, as handles that live as long as it does, so that
+/// their file descriptors can be borrowed for as long as any script runs.
+static STDIN: LazyLock<io::Stdin> = LazyLock::new(io::stdin);
+static STDOUT: LazyLock<io::Stdout> = LazyLock::new(io::stdout);
+static STDERR: LazyLock<io::Stderr> = LazyLock::new(io::stderr);
+
+fn input_fd(input: Input<'_>) -> io::Result<Stream<'_>> {
+    match input {
+        Input::Stdin => Ok(Stream::Script(STDIN.as_fd())),
+        Input::Null => Ok(Stream::Owned(File::open("/dev/null")?.into())),
+        Input::Fd(fd) => Ok(Stream::Script(fd)),
+    }
+}
+
+/// The stream commands write `output` to, and for a writer, the read end of the pipe it is the
+/// write end of.
+fn output_fd<'io>(output: &Output<'io>) -> io::Result<(Stream<'io>, Option<pipe::Receiver>)> {
     match output {
-        Output::Stdout => Ok((io::stdout().as_fd().try_clone_to_owned()?, None)),
-        Output::Stderr => Ok((io::stderr().as_fd().try_clone_to_owned()?, None)),
-        Output::Fd(fd) => Ok((fd.try_clone_to_owned()?, None)),
+        Output::Stdout => Ok((Stream::Script(STDOUT.as_fd()), None)),
+        Output::Stderr => Ok((Stream::Script(STDERR.as_fd()), None)),
+        Output::Fd(fd) => Ok((Stream::Script(*fd), None)),
         Output::Writer(_) => {
             let (reader, writer) = io::pipe()?;
             let reader = pipe::Receiver::from_owned_fd(reader.into())?;
-            Ok((writer.into(), Some(reader)))
+            Ok((Stream::Owned(writer.into()), Some(reader)))
         }
     }
 }

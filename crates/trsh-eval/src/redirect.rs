@@ -14,13 +14,13 @@ use crate::invocation::{ArgValue, arg_text};
 use crate::io::{Io, write_to_fd};
 use crate::join::join_all;
 use crate::run::{BodyCx, Interp, valid};
-use crate::streams::Streams;
+use crate::streams::{Stream, Streams};
 use crate::unwind::Unwind;
 use crate::value::Value;
 
 /// An invocation's streams, redirected, and what its here-strings feed them.
-pub(crate) struct Redirected {
-    pub(crate) streams: Streams,
+pub(crate) struct Redirected<'io> {
+    pub(crate) streams: Streams<'io>,
     pub(crate) feeds: Vec<Feed>,
 }
 
@@ -37,14 +37,14 @@ impl<'hir> Interp<'hir> {
     /// `streams`, those of the invocation `id`, with its `redirects` applied left to right:
     /// `> f 2>&1` sends both outputs to `f`, and `2>&1 > f` only stdout. Their targets are
     /// evaluated with `io`.
-    pub(crate) async fn redirect(
+    pub(crate) async fn redirect<'io>(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         redirects: &'hir [Redirect],
-        streams: &Streams,
+        streams: &Streams<'io>,
         io: &mut Io<'_>,
-    ) -> Result<Redirected, Unwind> {
+    ) -> Result<Redirected<'io>, Unwind> {
         let stdio_error = |error| stdio_error(cx, id, error);
         let mut redirected = Redirected {
             streams: streams.try_clone().map_err(stdio_error)?,
@@ -62,7 +62,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         redirect: &'hir Redirect,
-        redirected: &mut Redirected,
+        redirected: &mut Redirected<'_>,
         io: &mut Io<'_>,
     ) -> Result<(), Unwind> {
         let Redirect { op, target } = redirect;
@@ -78,7 +78,8 @@ impl<'hir> Interp<'hir> {
                 streams.set(fd, file);
             }
             RedirectOp::In => {
-                streams.stdin = self.open_target(cx, target, OpenFor::Read, io).await?;
+                let file = self.open_target(cx, target, OpenFor::Read, io).await?;
+                streams.stdin = Stream::Owned(file);
             }
             RedirectOp::All => {
                 let file = self.open_target(cx, target, OpenFor::Write, io).await?;
@@ -99,7 +100,7 @@ impl<'hir> Interp<'hir> {
             }
             RedirectOp::HereString => {
                 let HereString { reader, feed } = self.here_string(cx, id, target, io).await?;
-                streams.stdin = reader;
+                streams.stdin = Stream::Owned(reader);
                 redirected.feeds.push(feed);
             }
         }

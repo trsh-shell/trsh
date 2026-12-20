@@ -58,7 +58,7 @@ impl<'hir> Interp<'hir> {
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
-        streams: Streams,
+        streams: Streams<'_>,
     ) -> Result<(), Unwind> {
         let (evaluated, Redirected { streams, feeds }) =
             self.prepare_invocation(cx, id, streams).await?;
@@ -72,12 +72,12 @@ impl<'hir> Interp<'hir> {
 
     /// The command of the invocation `id` and its words, evaluated with input and output over
     /// `streams`, and `streams` redirected. Once it is done, it closes `streams`.
-    async fn prepare_invocation(
+    async fn prepare_invocation<'io>(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
-        streams: Streams,
-    ) -> Result<(Evaluated, Redirected), Unwind> {
+        streams: Streams<'io>,
+    ) -> Result<(Evaluated, Redirected<'io>), Unwind> {
         let mut io = streams.io();
         let evaluated = self.eval_invocation(cx, id, &mut io).await?;
         let redirects = &cx.body.invocations[id].redirects;
@@ -124,7 +124,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         evaluated: Evaluated,
-        streams: Streams,
+        streams: Streams<'_>,
     ) -> Result<(), Unwind> {
         let Evaluated {
             command,
@@ -196,7 +196,7 @@ impl<'hir> Interp<'hir> {
         id: InvocationId,
         def: DefId,
         args: &[OsString],
-        streams: Streams,
+        streams: Streams<'_>,
     ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");

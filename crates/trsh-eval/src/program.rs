@@ -16,7 +16,7 @@ use tokio::process::Command;
 
 use crate::error::{LooksLike, RuntimeErrorKind, SpawnError};
 use crate::run::Interp;
-use crate::streams::Streams;
+use crate::streams::{Stream, Streams};
 
 /// The working directory and environment variables that a script's programs run with. The
 /// interpreter never changes its own: it passes these to each child.
@@ -55,7 +55,7 @@ impl Interp<'_> {
     pub(crate) async fn run_program(
         &self,
         program: Program<'_>,
-        streams: Streams,
+        streams: Streams<'_>,
     ) -> Result<(), RuntimeErrorKind> {
         let Program {
             name,
@@ -80,6 +80,8 @@ impl Interp<'_> {
             stdout,
             stderr,
         } = streams;
+        let own = |stream: Stream<'_>| stream.into_owned().map_err(RuntimeErrorKind::Stdio);
+        let (stdin, stdout, stderr) = (own(stdin)?, own(stdout)?, own(stderr)?);
         let mut command = Command::new(&path);
         command
             .arg0(name)
