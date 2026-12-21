@@ -4,7 +4,9 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::check_exit as check;
+use trsh_eval::ProcessEnv;
+
+use crate::common::{check_exit as check, check_in, inherited, temp_dir};
 
 #[test]
 fn a_command_s_output_as_a_string() {
@@ -292,6 +294,254 @@ fn a_failed_capture_in_a_word_fails_its_invocation() {
         "},
         &expect![[r"
             fell back
+        "]],
+    );
+}
+
+/// Output past a pipe's buffer, and a program writing megabytes to stdout and stderr at once, both
+/// captured, finish without blocking.
+#[test]
+fn megabytes_of_output() {
+    check(
+        indoc! {r"
+            let s = $(head -c 3000000 /dev/zero | tr '\0' a)
+            echo ${len(s)}
+            let both = $(sh -c 'head -c 3000000 /dev/zero >&2 & head -c 3000000 /dev/zero; wait' 2>&1)
+            echo ${len(both)}
+        "},
+        &expect![[r"
+            3000000
+            6000000
+        "]],
+    );
+}
+
+#[test]
+fn only_one_newline_and_not_a_carriage_return() {
+    check(
+        indoc! {r"
+            echo ${len($(printf 'a\r\n'))}
+            echo ${len($(printf '\n\n'))}
+        "},
+        &expect![[r"
+            2
+            1
+        "]],
+    );
+}
+
+#[test]
+fn reads_nothing_when_the_script_has_no_input() {
+    check(
+        indoc! {r#"
+            echo "[$(cat)]"
+        "#},
+        &expect![[r"
+            []
+        "]],
+    );
+}
+
+#[test]
+fn nothing_it_runs_reaches_the_script_s_stdout() {
+    check(
+        indoc! {r"
+            echo before
+            let x = $(sh -c 'echo hidden; echo also hidden')
+            echo after
+            echo $(echo a) | tr a b
+        "},
+        &expect![[r"
+            before
+            after
+            b
+        "]],
+    );
+}
+
+/// A capture can give an environment value, a head, a here-string and arguments.
+#[test]
+fn in_each_part_of_an_invocation() {
+    check(
+        indoc! {r"
+            X=$(echo v) sh -c 'echo $X'
+            $(echo echo) head
+            cat <<< $(echo here)
+            echo $(echo inside) $(echo two)
+        "},
+        &expect![[r"
+            v
+            head
+            here
+            inside two
+        "]],
+    );
+}
+
+#[test]
+fn inside_has_its_own_environment_assignments_and_here_strings() {
+    check(
+        indoc! {r"
+            echo $(X=1 sh -c 'echo $X')
+            echo $(cat <<< 'fed')
+        "},
+        &expect![[r"
+            1
+            fed
+        "]],
+    );
+}
+
+#[test]
+fn a_redirect_target() {
+    let (_dir, path) = temp_dir();
+    let env = ProcessEnv {
+        cwd: path,
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {r"
+            echo hi > $(echo f)
+            cat f
+        "},
+        &expect![[r"
+            hi
+        "]],
+    );
+}
+
+#[test]
+fn is_a_string_not_a_number() {
+    check(
+        indoc! {r"
+            echo ${$(echo 1) == '1'}
+            echo ${$(echo 1) == 1}
+        "},
+        &expect![[r"
+            true
+            false
+        "]],
+    );
+}
+
+#[test]
+fn bytes_compare_by_their_bytes() {
+    check(
+        indoc! {r"
+            let a = $(printf '\377')
+            let b = $(printf '\377')
+            let c = $(printf '\376')
+            echo ${a == b}
+            echo ${a == c}
+            echo ${a == 'x'}
+        "},
+        &expect![[r"
+            true
+            false
+            false
+        "]],
+    );
+}
+
+/// Bytes name a program as they are.
+#[test]
+fn bytes_as_a_head() {
+    check(
+        indoc! {r"
+            let head = $(printf 'no-such-\377')
+            $head
+        "},
+        &expect![[r"
+            main.trsh: runtime error 53..58 `$head`: no program named `no-such-�` was found on PATH
+            exit code 127
+        "]],
+    );
+}
+
+#[test]
+fn a_program_killed_by_a_signal() {
+    check(
+        indoc! {r"
+            let x = $(sh -c 'kill -TERM $$')
+            echo unreached
+        "},
+        &expect![[r"
+            main.trsh: runtime error 23..25 `sh`: `sh` was killed by signal 15 (SIGTERM)
+            exit code 143
+        "]],
+    );
+}
+
+#[test]
+fn a_failure_inside_a_nested_capture() {
+    check(
+        indoc! {r"
+            echo $(echo $(sh -c 'exit 4'))
+            echo unreached
+        "},
+        &expect![[r"
+            main.trsh: runtime error 27..29 `sh`: `sh` exited with status 4
+            exit code 4
+        "]],
+    );
+}
+
+#[test]
+fn a_failure_in_a_condition() {
+    check(
+        indoc! {r"
+            if $(false) == ''
+                echo unreached
+            echo unreached
+        "},
+        &expect![[r"
+            main.trsh: runtime error 18..23 `false`: `false` exited with status 1
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_failure_in_a_fn_stops_its_caller() {
+    check(
+        indoc! {r#"
+            fn branch() = $(sh -c 'exit 5')
+            echo "${branch()}"
+            echo unreached
+        "#},
+        &expect![[r"
+            main.trsh: runtime error 29..31 `sh`: `sh` exited with status 5
+            exit code 5
+        "]],
+    );
+}
+
+#[test]
+fn an_error_in_the_script_inside_is_not_caught_by_a_fallback_value() {
+    check(
+        indoc! {r"
+            let s = 'x'
+            let v = $(echo ...$s) || 'fallback'
+            echo unreached
+        "},
+        &expect![[r"
+            main.trsh: runtime error 44..49 `...$s`: `...` must spread a list, not a string
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_redirect_file_that_cannot_be_opened_inside() {
+    check(
+        indoc! {r"
+            let v = $(cat < /no/such/trsh-file) || 'fallback'
+            echo unreached
+        "},
+        &expect![[r"
+            main.trsh: runtime error 29..47 `/no/such/trsh-file`: can't open `/no/such/trsh-file` to read it: No such file or directory (os error 2)
+            exit code 1
         "]],
     );
 }
