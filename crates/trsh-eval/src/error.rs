@@ -365,6 +365,60 @@ impl RuntimeError {
     }
 }
 
+impl RuntimeError {
+    /// Whether this is the failure of a program, which `||` falls back from: one that exited
+    /// with a status other than 0, that a signal killed, or that couldn't be found or started;
+    /// for failed invocations of a pipeline, whether each is. Anything else, as an argument of
+    /// the wrong kind or a redirect's file that can't be opened, is an error in the script.
+    pub(crate) fn is_program_failure(&self) -> bool {
+        match &self.kind {
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                invocations.iter().all(RuntimeError::is_program_failure)
+            }
+            RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::ProgramKilled { .. }
+            | RuntimeErrorKind::Spawn { .. } => true,
+            RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Stdio(_)
+            | RuntimeErrorKind::ArgKind(_)
+            | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
+            | RuntimeErrorKind::Open { .. }
+            | RuntimeErrorKind::Wait { .. }
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::Unordered { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_)
+            | RuntimeErrorKind::NeedleNotString { .. } => false,
+        }
+    }
+}
+
 /// The failed invocation, of `invocations`, that a pipeline's error leads with: the first,
 /// whose failure may be what made the later ones fail.
 fn lead_invocation(invocations: &[RuntimeError]) -> &RuntimeError {

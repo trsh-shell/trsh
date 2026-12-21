@@ -23,6 +23,7 @@ mod command;
 mod error;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod expr;
+mod fallback;
 mod format;
 mod frame;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
@@ -30,7 +31,6 @@ mod invocation;
 mod io;
 mod iter;
 mod op;
-#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod pipeline;
 mod program;
 mod redirect;

@@ -63,7 +63,9 @@ impl<'hir> Interp<'hir> {
             Expr::Block { stmts, tail } => self.eval_block(cx, stmts, *tail, io).await,
             Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand, io).await,
             Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs, io).await,
-            Expr::Fallback { .. } => todo!("`||` in an expression"),
+            Expr::Fallback { value, fallback } => {
+                self.eval_fallback(cx, *value, *fallback, io).await
+            }
             Expr::Field { base, field } => {
                 self.eval_field(cx, expr, *base, *valid(field.as_ref()), io)
                     .await

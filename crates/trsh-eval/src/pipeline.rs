@@ -8,6 +8,7 @@ use nix::sys::signal::Signal;
 use trsh_hir::{FallbackChain, Pipe, Pipeline};
 
 use crate::error::{RuntimeError, RuntimeErrorKind, Span};
+use crate::fallback::falls_back;
 use crate::io::Io;
 use crate::run::{BodyCx, Interp};
 use crate::streams::{Stream, Streams};
@@ -15,16 +16,25 @@ use crate::unwind::Unwind;
 use futures_util::future::join_all;
 
 impl<'hir> Interp<'hir> {
+    /// Runs `chain`'s pipelines in order, up to the first that doesn't
+    /// [fall back](falls_back): what it gives, or the last pipeline's.
     pub(crate) async fn run_fallback_chain(
         &self,
         cx: BodyCx<'_, 'hir>,
         chain: &'hir FallbackChain,
         io: &mut Io<'_>,
     ) -> Result<(), Unwind> {
-        let [pipeline] = &*chain.pipelines else {
-            todo!("`||` between pipelines");
-        };
-        self.run_pipeline(cx, pipeline, io).await
+        let (last, before) = chain
+            .pipelines
+            .split_last()
+            .expect("a fallback chain has a pipeline");
+        for pipeline in before {
+            let outcome = self.run_pipeline(cx, pipeline, io).await;
+            if !falls_back(&outcome) {
+                return outcome;
+            }
+        }
+        self.run_pipeline(cx, last, io).await
     }
 
     /// Runs `pipeline`'s invocations at once, with the input and output `io`, each one's
