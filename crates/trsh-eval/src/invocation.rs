@@ -38,9 +38,9 @@ enum Resolved {
 /// An invocation's command and the words it runs with, evaluated.
 struct Evaluated {
     command: Resolved,
-    args: Vec<OsString>,
+    args: Box<[OsString]>,
     /// The variables `NAME=value` before it sets.
-    env_assigns: Vec<(OsString, OsString)>,
+    env_assigns: Box<[(OsString, OsString)]>,
 }
 
 /// A word's value.
@@ -282,7 +282,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         assigns: &'hir [EnvAssign],
         io: &mut Io<'_>,
-    ) -> Result<Vec<(OsString, OsString)>, Unwind> {
+    ) -> Result<Box<[(OsString, OsString)]>, Unwind> {
         let mut vars = Vec::with_capacity(assigns.len());
         for EnvAssign { name, value } in assigns {
             let value = match value {
@@ -297,7 +297,7 @@ impl<'hir> Interp<'hir> {
             };
             vars.push((OsString::from(name.as_str()), value));
         }
-        Ok(vars)
+        Ok(vars.into_boxed_slice())
     }
 
     /// Pushes each item of the list `spread`, the argument `arg`, gives onto `values`.
@@ -335,7 +335,7 @@ impl<'hir> Interp<'hir> {
 }
 
 /// The arguments a command takes, each as its text.
-fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
+fn command_args(args: Vec<ArgValue>) -> Result<Box<[OsString]>, RuntimeError> {
     args.into_iter()
         .map(|ArgValue { value, span }| {
             arg_text(&value)
