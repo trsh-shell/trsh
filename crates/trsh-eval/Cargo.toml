@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+futures-util.workspace = true
 index_vec.workspace = true
 indexmap.workspace = true
 nix.workspace = true
@@ -17,6 +18,7 @@ trsh-lexer.workspace = true
 trsh-syntax.workspace = true
 stacker.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 ustr.workspace = true
 
 [dev-dependencies]

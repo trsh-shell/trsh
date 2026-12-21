@@ -1,6 +1,6 @@
 use std::ffi::OsStr;
 use std::ops::Range;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::{fmt, io};
 
@@ -33,6 +33,9 @@ pub struct Span {
 pub enum RuntimeErrorKind {
     /// Writing an invocation's output failed.
     Write(io::Error),
+    /// Setting up a command's stdin, stdout and stderr failed, as making a pipe or copying a
+    /// file descriptor can when the process has too many open.
+    Stdio(io::Error),
     /// A command's argument whose value has no text an argument can hold.
     ArgKind(ValueKind),
     /// A value of `NAME=value` before an invocation that has no text a variable can hold.
@@ -45,6 +48,22 @@ pub enum RuntimeErrorKind {
     CommandDefinedBelow(Ustr),
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
+    /// A redirect's target whose value has no text a path can hold.
+    RedirectTargetKind(ValueKind),
+    /// A redirect's target known only when it runs that is empty, which names no file.
+    EmptyRedirectTarget,
+    /// A here-string's value that is neither a list nor has text, as a map.
+    HereStringKind(ValueKind),
+    /// An item of a here-string's list that has no text, as a list.
+    HereStringItemKind(ValueKind),
+    /// A redirect's file that couldn't be opened.
+    Open {
+        path: Box<Path>,
+        open: OpenFor,
+        error: io::Error,
+    },
+    /// Two or more invocations of a pipeline that failed: their errors, in order.
+    InvocationsFailed { invocations: Box<[RuntimeError]> },
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
     /// Waiting for an external program to exit failed.
@@ -152,6 +171,17 @@ pub enum SpawnError {
     Other(io::Error),
 }
 
+/// What a redirect opens its file for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenFor {
+    /// `<`
+    Read,
+    /// `>`, `N>`, `&>`: the file is made if it isn't there, and emptied if it is.
+    Write,
+    /// `>>`, `N>>`, `&>>`: the file is made if it isn't there.
+    Append,
+}
+
 /// What an invocation looks like, for a note on what it may have meant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LooksLike {
@@ -227,6 +257,9 @@ impl RuntimeError {
     /// isn't there and 126 for one that can't be started; else 1.
     pub fn exit_code(&self) -> i32 {
         match &self.kind {
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                exit_invocation(invocations).exit_code()
+            }
             RuntimeErrorKind::ProgramFailed { status, .. } => *status,
             RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
             RuntimeErrorKind::Spawn { error, .. } => match error {
@@ -240,9 +273,15 @@ impl RuntimeError {
                 | SpawnError::Other(_) => 126,
             },
             RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Stdio(_)
             | RuntimeErrorKind::Wait { .. }
             | RuntimeErrorKind::ArgKind(_)
             | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
+            | RuntimeErrorKind::Open { .. }
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)
@@ -274,6 +313,70 @@ impl RuntimeError {
     }
 }
 
+impl RuntimeError {
+    /// The error whose message and span head this one: for failed invocations of a pipeline,
+    /// the one it leads with; else this error itself.
+    pub fn headline(&self) -> &RuntimeError {
+        match &self.kind {
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                lead_invocation(invocations).headline()
+            }
+            RuntimeErrorKind::Write(_)
+            | RuntimeErrorKind::Stdio(_)
+            | RuntimeErrorKind::ArgKind(_)
+            | RuntimeErrorKind::EnvValueKind(_)
+            | RuntimeErrorKind::EmptyHead
+            | RuntimeErrorKind::HeadKind(_)
+            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::SpreadNotList(_)
+            | RuntimeErrorKind::RedirectTargetKind(_)
+            | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::HereStringKind(_)
+            | RuntimeErrorKind::HereStringItemKind(_)
+            | RuntimeErrorKind::Open { .. }
+            | RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::Wait { .. }
+            | RuntimeErrorKind::ProgramKilled { .. }
+            | RuntimeErrorKind::Spawn { .. }
+            | RuntimeErrorKind::OperandKind { .. }
+            | RuntimeErrorKind::JoinKinds { .. }
+            | RuntimeErrorKind::Unordered { .. }
+            | RuntimeErrorKind::IntOverflow(_)
+            | RuntimeErrorKind::DivisionByZero(_)
+            | RuntimeErrorKind::ConditionNotBool(_)
+            | RuntimeErrorKind::NotIterable(_)
+            | RuntimeErrorKind::NoFields(_)
+            | RuntimeErrorKind::NotIndexable(_)
+            | RuntimeErrorKind::ListIndexNotInt(_)
+            | RuntimeErrorKind::ListIndexFloat
+            | RuntimeErrorKind::MapKeyNotString(_)
+            | RuntimeErrorKind::IndexOutOfRange { .. }
+            | RuntimeErrorKind::NotSliceable(_)
+            | RuntimeErrorKind::SliceBoundNotInt { .. }
+            | RuntimeErrorKind::SliceBoundFloat(_)
+            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
+            | RuntimeErrorKind::SliceInsideChar { .. }
+            | RuntimeErrorKind::SliceBackwards { .. }
+            | RuntimeErrorKind::MissingKey(_)
+            | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::NoLength(_)
+            | RuntimeErrorKind::NeedleNotString { .. } => self,
+        }
+    }
+}
+
+/// The failed invocation, of `invocations`, that a pipeline's error leads with: the first,
+/// whose failure may be what made the later ones fail.
+fn lead_invocation(invocations: &[RuntimeError]) -> &RuntimeError {
+    invocations.first().expect("two or more invocations failed")
+}
+
+/// The failed invocation, of `invocations`, whose exit code a pipeline's error has: the
+/// last, as zsh's `pipefail` has it.
+fn exit_invocation(invocations: &[RuntimeError]) -> &RuntimeError {
+    invocations.last().expect("two or more invocations failed")
+}
+
 impl fmt::Display for RuntimeError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.kind.fmt(f)
@@ -283,7 +386,16 @@ impl fmt::Display for RuntimeError {
 impl fmt::Display for RuntimeErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            RuntimeErrorKind::InvocationsFailed { invocations } => {
+                lead_invocation(invocations).fmt(f)
+            }
             RuntimeErrorKind::Write(error) => write!(f, "can't write the output: {error}"),
+            RuntimeErrorKind::Stdio(error) => {
+                write!(
+                    f,
+                    "can't set up a command's stdin, stdout and stderr: {error}"
+                )
+            }
             RuntimeErrorKind::ArgKind(found) => write_arg_kind(f, *found),
             RuntimeErrorKind::EnvValueKind(found) => write_env_value_kind(f, *found),
             RuntimeErrorKind::EmptyHead => {
@@ -300,6 +412,19 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::SpreadNotList(found) => {
                 write!(f, "`...` must spread a list, not {found}")
             }
+            RuntimeErrorKind::RedirectTargetKind(found) => write!(
+                f,
+                "a redirect's target must be a string, a number, a bool or bytes, not {found}"
+            ),
+            RuntimeErrorKind::EmptyRedirectTarget => {
+                fmt::Display::fmt(&LowerErrorKind::EmptyRedirectTarget, f)
+            }
+            RuntimeErrorKind::HereStringKind(found) => write_here_string_kind(f, *found),
+            RuntimeErrorKind::HereStringItemKind(found) => write!(
+                f,
+                "each item `<<<` feeds must be a string, a number, a bool or bytes, not {found}"
+            ),
+            RuntimeErrorKind::Open { path, open, error } => write_open(f, path, *open, error),
             RuntimeErrorKind::ProgramFailed { program, status } => {
                 write!(f, "`{}` exited with status {status}", program.display())
             }
@@ -396,6 +521,34 @@ fn write_arg_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
     }
 }
 
+fn write_here_string_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
+    write!(
+        f,
+        "`<<<` must feed a string, a number, a bool, bytes or a list of them, not {found}"
+    )?;
+    match found {
+        ValueKind::Map => f.write_str(": format a map as text with `to_json`"),
+        ValueKind::Null => f.write_str(": quote it to format it as text"),
+        ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes | ValueKind::List => {
+            Ok(())
+        }
+    }
+}
+
+fn write_open(
+    f: &mut fmt::Formatter<'_>,
+    path: &Path,
+    open: OpenFor,
+    error: &io::Error,
+) -> fmt::Result {
+    let what = match open {
+        OpenFor::Read => "read it",
+        OpenFor::Write => "write to it",
+        OpenFor::Append => "append to it",
+    };
+    write!(f, "can't open `{}` to {what}: {error}", path.display())
+}
+
 fn write_env_value_kind(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {
     write!(
         f,
@@ -433,7 +586,7 @@ fn write_spawn_error(
                 }
             }
         }
-        SpawnError::EmptyName => f.write_str("a program's name must not be empty"),
+        SpawnError::EmptyName => fmt::Display::fmt(&LowerErrorKind::EmptyProgramName, f),
         SpawnError::NoSuchFile(_) => write!(f, "there is no file `{program}`"),
         SpawnError::BadInterpreter {
             interpreter: Some(interpreter),
@@ -579,57 +732,7 @@ impl fmt::Display for Operator {
     }
 }
 
-impl std::error::Error for RuntimeError {
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match &self.kind {
-            RuntimeErrorKind::Write(error) | RuntimeErrorKind::Wait { error, .. } => Some(error),
-            RuntimeErrorKind::Spawn { error, .. } => error.source(),
-            RuntimeErrorKind::ArgKind(_)
-            | RuntimeErrorKind::SpreadNotList(_)
-            | RuntimeErrorKind::EnvValueKind(_)
-            | RuntimeErrorKind::EmptyHead
-            | RuntimeErrorKind::HeadKind(_)
-            | RuntimeErrorKind::CommandDefinedBelow(_)
-            | RuntimeErrorKind::ProgramFailed { .. }
-            | RuntimeErrorKind::ProgramKilled { .. }
-            | RuntimeErrorKind::OperandKind { .. }
-            | RuntimeErrorKind::JoinKinds { .. }
-            | RuntimeErrorKind::Unordered { .. }
-            | RuntimeErrorKind::IntOverflow(_)
-            | RuntimeErrorKind::DivisionByZero(_)
-            | RuntimeErrorKind::NeedleNotString { .. }
-            | RuntimeErrorKind::ConditionNotBool(_)
-            | RuntimeErrorKind::NotIterable(_)
-            | RuntimeErrorKind::NoFields(_)
-            | RuntimeErrorKind::NotIndexable(_)
-            | RuntimeErrorKind::ListIndexNotInt(_)
-            | RuntimeErrorKind::ListIndexFloat
-            | RuntimeErrorKind::MapKeyNotString(_)
-            | RuntimeErrorKind::IndexOutOfRange { .. }
-            | RuntimeErrorKind::NotSliceable(_)
-            | RuntimeErrorKind::SliceBoundNotInt { .. }
-            | RuntimeErrorKind::SliceBoundFloat(_)
-            | RuntimeErrorKind::SliceBoundOutOfRange { .. }
-            | RuntimeErrorKind::SliceInsideChar { .. }
-            | RuntimeErrorKind::SliceBackwards { .. }
-            | RuntimeErrorKind::MissingKey(_)
-            | RuntimeErrorKind::CallsTooDeep(_)
-            | RuntimeErrorKind::NoLength(_) => None,
-        }
-    }
-}
-
-impl SpawnError {
-    /// The error starting the program gave, if it was started.
-    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        match self {
-            SpawnError::NotOnPath(_) | SpawnError::EmptyName => None,
-            SpawnError::NoSuchFile(error)
-            | SpawnError::PermissionDenied(error)
-            | SpawnError::IsDirectory(error)
-            | SpawnError::NotExecutable(error)
-            | SpawnError::BadInterpreter { error, .. }
-            | SpawnError::Other(error) => Some(error),
-        }
-    }
-}
+/// A runtime error's message is all a person needs: one caused by an OS error says what that
+/// error says, so it has no [`source`](std::error::Error::source) for a reporter to print
+/// again. The OS error itself is kept in its kind.
+impl std::error::Error for RuntimeError {}

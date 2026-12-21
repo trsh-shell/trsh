@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 expect-test = "1.5"
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 indoc = "2"
 index_vec = "0.1.4"
 indexmap = "2.15"
@@ -17,13 +18,14 @@ proptest = "1.11"
 stacker = "0.1.25"
 syntree = "0.20.3"
 tempfile = "3.27"
-tokio = { version = "1.54", features = ["io-std", "io-util", "macros", "process", "rt"] }
+tokio = { version = "1.54", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt"] }
 trsh-diag = { path = "crates/trsh-diag" }
 trsh-hir = { path = "crates/trsh-hir" }
 trsh-lexer = { path = "crates/trsh-lexer" }
 trsh-parser = { path = "crates/trsh-parser" }
 trsh-syntax = { path = "crates/trsh-syntax" }
 trsh-test-support = { path = "crates/trsh-test-support" }
+tracing = "0.1"
 ustr = "1.1"
 
 [workspace.lints.rust]

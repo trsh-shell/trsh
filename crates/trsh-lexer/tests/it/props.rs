@@ -236,6 +236,9 @@ fn rejected_operator_ends_at(lexed: &Lexed, offset: u32) -> bool {
                 LexErrorKind::Semicolon
                     | LexErrorKind::AndAnd(_)
                     | LexErrorKind::Background
+                    | LexErrorKind::PipeAmpersand
+                    | LexErrorKind::InputDup
+                    | LexErrorKind::AppendDup
                     | LexErrorKind::BadFdDup
             )
     })

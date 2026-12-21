@@ -284,7 +284,8 @@ ast! {
         pipelines: Many<Pipeline>,
     }
 
-    /// Invocations joined by `|`, each stage's stdout piped to the next's stdin.
+    /// Invocations joined by `|`, each one's stdout piped to the next one's stdin, or by `&|`,
+    /// its stdout and stderr. [`Pipeline::pipes`] gives the pipes.
     struct Pipeline {
         /// One or more.
         invocations: Many<Invocation>,
@@ -379,7 +380,7 @@ ast! {
         /// The file or value; `None` for `N>&M`, which has none.
         target: Option<Required<RedirectTarget>>
             begun by RedirectOut | RedirectAppend | RedirectIn | HereString | RedirectAll
-                | FdRedirectOut | FdRedirectAppend,
+                | RedirectAllAppend | FdRedirectOut | FdRedirectAppend,
     }
 
     /// A redirect's target: a whole word, but not a spread.

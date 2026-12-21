@@ -7,9 +7,8 @@ use std::rc::Rc;
 use std::os::unix::ffi::OsStrExt as _;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId,
-    FallbackChain, Head, HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word,
-    WordPart,
+    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId, Head,
+    HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word, WordPart,
 };
 use ustr::ustr;
 
@@ -17,14 +16,16 @@ use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::io::Io;
 use crate::program::Program;
+use crate::redirect::{Redirected, feed_all};
 use crate::run::{BodyCx, Interp, no_error, valid};
+use crate::streams::Streams;
 use crate::unwind::Unwind;
 use crate::value::{Value, ValueKind};
 
 /// An argument's value, before it is converted to text, and where it is.
-struct ArgValue {
-    value: Value,
-    span: Span,
+pub(crate) struct ArgValue {
+    pub(crate) value: Value,
+    pub(crate) span: Span,
 }
 
 /// The command an invocation's head names.
@@ -32,6 +33,14 @@ enum Resolved {
     Def(DefId),
     /// An external program, by its name as the script gives it.
     Program(OsString),
+}
+
+/// An invocation's command and the words it runs with, evaluated.
+struct Evaluated {
+    command: Resolved,
+    args: Box<[OsString]>,
+    /// The variables `NAME=value` before it sets.
+    env_assigns: Box<[(OsString, OsString)]>,
 }
 
 /// A word's value.
@@ -43,36 +52,53 @@ enum WordValue {
 }
 
 impl<'hir> Interp<'hir> {
-    pub(crate) async fn run_fallback_chain(
+    /// Runs the invocation `id` on `streams`: evaluates its words, with input and output over
+    /// `streams`, then runs its command on them, redirected.
+    pub(crate) async fn run_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
-        chain: &'hir FallbackChain,
-        io: &mut Io<'_>,
+        id: InvocationId,
+        streams: Streams<'_>,
     ) -> Result<(), Unwind> {
-        let [pipeline] = &*chain.pipelines else {
-            todo!("`||` between pipelines");
-        };
-        let [invocation] = &*pipeline.invocations else {
-            todo!("a pipeline of more than one invocation");
-        };
-        self.run_invocation(cx, *invocation, io).await
+        let (evaluated, Redirected { streams, feeds }) =
+            self.prepare_invocation(cx, id, streams).await?;
+        let (ran, fed) = tokio::join!(
+            self.run_command(cx, id, evaluated, streams),
+            feed_all(feeds)
+        );
+        ran?;
+        Ok(fed?)
     }
 
-    async fn run_invocation(
+    /// The command of the invocation `id` and its words, evaluated with input and output over
+    /// `streams`, and `streams` redirected. Once it is done, it closes `streams`.
+    async fn prepare_invocation<'io>(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        streams: Streams<'io>,
+    ) -> Result<(Evaluated, Redirected<'io>), Unwind> {
+        let mut sinks = streams.sinks();
+        let mut io = sinks.io();
+        let evaluated = self.eval_invocation(cx, id, &mut io).await?;
+        let redirects = &cx.body.invocations[id].redirects;
+        let redirected = self.redirect(cx, id, redirects, &streams, &mut io).await?;
+        Ok((evaluated, redirected))
+    }
+
+    /// The command the invocation `id` runs, and the words it runs with.
+    async fn eval_invocation(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
+    ) -> Result<Evaluated, Unwind> {
         let Invocation {
             env_assigns,
             head,
             args,
-            redirects,
+            redirects: _,
         } = &cx.body.invocations[id];
-        if !redirects.is_empty() {
-            todo!("a redirect");
-        }
         let env_assigns = self.eval_env_assigns(cx, env_assigns, io).await?;
         let head = valid(head.as_ref());
         let (command, mut values) = match head.target {
@@ -86,18 +112,38 @@ impl<'hir> Interp<'hir> {
         for &arg in args {
             self.push_arg(cx, arg, &mut values, io).await?;
         }
-        let args = command_args(values)?;
+        Ok(Evaluated {
+            command,
+            args: command_args(values)?,
+            env_assigns,
+        })
+    }
+
+    /// Runs `evaluated`, the command of the invocation `id` and its words, on `streams`.
+    async fn run_command(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        evaluated: Evaluated,
+        streams: Streams<'_>,
+    ) -> Result<(), Unwind> {
+        let Evaluated {
+            command,
+            args,
+            env_assigns,
+        } = evaluated;
         match command {
-            Resolved::Def(def) => self.run_def(cx, id, def, &args, io).await,
+            Resolved::Def(def) => self.run_def(cx, id, def, &args, streams).await,
             Resolved::Program(name) => {
+                let invocation = &cx.body.invocations[id];
                 let program = Program {
                     name: &name,
                     args: &args,
                     env_assigns: &env_assigns,
-                    looks_like: looks_like_assignment(cx, &cx.body.invocations[id]),
+                    looks_like: looks_like_assignment(cx, invocation),
                 };
-                let span = cx.arg_span(head.arg);
-                self.run_program(program, io)
+                let span = cx.arg_span(valid(invocation.head.as_ref()).arg);
+                self.run_program(program, streams)
                     .await
                     .map_err(|kind| RuntimeError::new(kind, span).into())
             }
@@ -144,34 +190,35 @@ impl<'hir> Interp<'hir> {
         Ok((resolved, values))
     }
 
-    /// Runs `def`, a `cmd`, as the invocation `id` with `args`.
+    /// Runs `def`, a `cmd`, as the invocation `id` with `args`, on `streams`.
     async fn run_def(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         def: DefId,
         args: &[OsString],
-        io: &mut Io<'_>,
+        streams: Streams<'_>,
     ) -> Result<(), Unwind> {
         let DefKind::Cmd { code, .. } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => Ok(self
-                    .script
-                    .builtins()
-                    .cmd(def)
-                    .run(args, io)
-                    .await
-                    .map_err(|kind| RuntimeError::new(kind, cx.invocation_span(id)))?),
+                Abi::Builtin => {
+                    let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
+                    let mut sinks = streams
+                        .into_sinks()
+                        .map_err(|stdio| error(RuntimeErrorKind::Stdio(stdio)))?;
+                    let builtin = self.script.builtins().cmd(def);
+                    Ok(builtin.run(args, &mut sinks.io()).await.map_err(error)?)
+                }
             },
             CmdCode::Block(_) => todo!("a call of a `cmd`"),
         }
     }
 
     /// Pushes the value of `arg` onto `values`, or for a spread, the value of each item.
-    async fn push_arg(
+    pub(crate) async fn push_arg(
         &self,
         cx: BodyCx<'_, 'hir>,
         arg: ArgId,
@@ -235,7 +282,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         assigns: &'hir [EnvAssign],
         io: &mut Io<'_>,
-    ) -> Result<Vec<(OsString, OsString)>, Unwind> {
+    ) -> Result<Box<[(OsString, OsString)]>, Unwind> {
         let mut vars = Vec::with_capacity(assigns.len());
         for EnvAssign { name, value } in assigns {
             let value = match value {
@@ -250,7 +297,7 @@ impl<'hir> Interp<'hir> {
             };
             vars.push((OsString::from(name.as_str()), value));
         }
-        Ok(vars)
+        Ok(vars.into_boxed_slice())
     }
 
     /// Pushes each item of the list `spread`, the argument `arg`, gives onto `values`.
@@ -288,7 +335,7 @@ impl<'hir> Interp<'hir> {
 }
 
 /// The arguments a command takes, each as its text.
-fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
+fn command_args(args: Vec<ArgValue>) -> Result<Box<[OsString]>, RuntimeError> {
     args.into_iter()
         .map(|ArgValue { value, span }| {
             arg_text(&value)
@@ -300,7 +347,7 @@ fn command_args(args: Vec<ArgValue>) -> Result<Vec<OsString>, RuntimeError> {
 /// A value as a command's argument takes it: a string as it is, a number or a bool formatted as
 /// text, as `"$x"` formats it, and bytes as they are. Any other value has no text an argument
 /// can hold: its kind is the error.
-fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
+pub(crate) fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
     match value {
         Value::Str(text) => Ok(OsString::from(&**text)),
         Value::Num(_) | Value::Bool(_) => {

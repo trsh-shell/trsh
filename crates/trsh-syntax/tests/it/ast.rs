@@ -452,6 +452,8 @@ fn capture() {
                           args:
                             Word
                               Text "fix"
+                        pipes:
+                          Out "|"
         "#]],
     );
 }
@@ -487,6 +489,9 @@ fn pipes() {
                             Text "-n"
                           Word
                             Text "5"
+                      pipes:
+                        Out "|"
+                        Out "|"
                   RunCommand chain: FallbackChain
                     Pipeline
                       Invocation
@@ -1302,6 +1307,34 @@ fn if_expr_without_else() {
                       then_branch: ThenBranch value: NameRef "b"
                       else_branch: Missing <- error 32..32: expected `else` (an `if` expression must have both branches), found the end of the line
         "#]],
+    );
+}
+
+#[test]
+fn pipes_of_both_kinds() {
+    check(
+        "a &| b | c\n",
+        &expect![[r#"
+        SourceFile
+          CmdDef
+            name: CmdName "main"
+            signature: Signature
+            block: Block
+              RunCommand chain: FallbackChain
+                Pipeline
+                  Invocation
+                    head: InvocationHead arg: Word
+                      Text "a"
+                  Invocation
+                    head: InvocationHead arg: Word
+                      Text "b"
+                  Invocation
+                    head: InvocationHead arg: Word
+                      Text "c"
+                  pipes:
+                    All "&|"
+                    Out "|"
+    "#]],
     );
 }
 

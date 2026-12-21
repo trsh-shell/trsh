@@ -1,12 +1,17 @@
 //! Running a script from its source and printing what it gives.
 
 use std::fmt::{Display, Write as _};
+use std::fs;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
 
 use expect_test::Expect;
 use indoc::indoc;
+use tempfile::TempDir;
 use tokio::io::AsyncWrite;
 use trsh_eval::{
-    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, Span, UnknownBuiltin, run, validate,
+    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, RuntimeErrorKind, Span, UnknownBuiltin,
+    run, validate,
 };
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
@@ -45,6 +50,16 @@ pub fn run_in(
     stdout: &mut (dyn AsyncWrite + Unpin),
     stderr: &mut (dyn AsyncWrite + Unpin),
 ) -> Result<Ran, String> {
+    let io = Io {
+        stdin: Input::Null,
+        stdout: Output::Writer(stdout),
+        stderr: Output::Writer(stderr),
+    };
+    run_with(fixture, env, io)
+}
+
+/// [`run_in`], with the input and output `io`.
+pub fn run_with(fixture: &str, env: ProcessEnv, io: Io<'_>) -> Result<Ran, String> {
     let fixture = Fixture::parse(fixture);
     let loaded = trsh_hir::load(&fixture.fs, &fixture.root).expect("the script is there");
     let lowered = trsh_hir::lower(&loaded);
@@ -55,18 +70,32 @@ pub fn run_in(
             return Err(print_unknown_builtins(&loaded, &unknown));
         }
     };
-    let io = Io {
-        stdin: Input::Null,
-        stdout: Output::Writer(stdout),
-        stderr: Output::Writer(stderr),
-    };
     let result = run(valid, env, io);
     Ok(Ran { loaded, result })
 }
 
-/// `error`, after the file it is in, with the text it points at.
-/// The span related to it, if it has one, follows on a line of its own.
+/// `error`'s [headline](RuntimeError::headline) error, after the file it is in, with the
+/// text it points at. The span related to it, if it has one, follows on a line of its own;
+/// for a pipeline whose invocations failed, then each other failed invocation's error, in
+/// order.
 pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
+    let headline = error.headline();
+    let mut out = print_one(loaded, headline);
+    if let RuntimeErrorKind::InvocationsFailed { invocations } = &error.kind {
+        for invocation in invocations
+            .iter()
+            .filter(|invocation| !std::ptr::eq(*invocation, headline))
+        {
+            let also = print_at(loaded, &invocation.span, "runtime error", invocation);
+            write!(out, "\n  also {also}").unwrap();
+        }
+    }
+    out
+}
+
+/// `error`, after the file it is in, with the text it points at, and the span related to
+/// it, if it has one, on a line of its own.
+fn print_one(loaded: &Loaded, error: &RuntimeError) -> String {
     let mut out = print_at(loaded, &error.span, "runtime error", error);
     if let Some(related) = &error.related {
         let file = &loaded.files[related.file];
@@ -164,4 +193,41 @@ pub fn check_each(bodies: &[&str], expect: &Expect) {
 /// compares what [`print`] gives with `expect`.
 pub fn check_file(fixture: &str, expect: &Expect) {
     expect.assert_eq(&print(fixture));
+}
+
+/// Runs `body` [in `cmd main`](in_main), its programs starting in `env`, and compares what
+/// it prints, then its exit code if it fails, with `expect`.
+pub fn check_in(env: ProcessEnv, body: &str, expect: &Expect) {
+    let Printed {
+        mut text,
+        exit_code,
+    } = print_in(&in_main(body), env);
+    if let Some(code) = exit_code {
+        writeln!(text, "exit code {code}").unwrap();
+    }
+    expect.assert_eq(&text);
+}
+
+/// [`check_in`] the test's own working directory and environment.
+pub fn check_exit(body: &str, expect: &Expect) {
+    check_in(inherited(), body, expect);
+}
+
+/// The test's own working directory and environment.
+pub fn inherited() -> ProcessEnv {
+    ProcessEnv::inherit().expect("the test's working directory is there")
+}
+
+/// A new directory, by its path with every symbolic link resolved, as `pwd -P` prints it.
+pub fn temp_dir() -> (TempDir, PathBuf) {
+    let dir = TempDir::new().expect("a temporary directory can be made");
+    let path = dir.path().canonicalize().expect("the directory is there");
+    (dir, path)
+}
+
+/// Writes `text` to the file `name` in `dir`, with the permissions `mode`.
+pub fn write_file(dir: &Path, name: &str, text: &str, mode: u32) {
+    let path = dir.join(name);
+    fs::write(&path, text).expect("the file can be written");
+    fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("its mode can be set");
 }

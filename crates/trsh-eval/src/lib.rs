@@ -30,18 +30,23 @@ mod invocation;
 mod io;
 mod iter;
 mod op;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod pipeline;
 mod program;
+mod redirect;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod run;
+mod sink;
 mod stack;
 mod stmt;
+mod streams;
 mod unwind;
 mod validate;
 mod value;
 
 pub use error::{
-    CharAround, LooksLike, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound, Span,
-    SpawnError,
+    CharAround, LooksLike, OpenFor, Operator, RuntimeError, RuntimeErrorKind, Sequence, SliceBound,
+    Span, SpawnError,
 };
 pub use format::TextError;
 pub use io::{Input, Io, Output};

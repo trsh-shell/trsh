@@ -88,11 +88,7 @@ pub fn in_main(body: &str) -> String {
 /// The char boundary at or before `pos` wrapped into `text`, so any `usize` a strategy
 /// generates picks a place in `text`.
 pub fn wrapped_boundary(text: &str, pos: usize) -> usize {
-    let mut pos = pos % (text.len() + 1);
-    while !text.is_char_boundary(pos) {
-        pos -= 1;
-    }
-    pos
+    text.floor_char_boundary(pos % (text.len() + 1))
 }
 
 /// `src` with `text` inserted at the [`wrapped_boundary`] of `pos`.

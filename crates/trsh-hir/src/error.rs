@@ -20,7 +20,8 @@ pub struct LowerError {
     /// Another span the error is about: the first definition of a name defined twice, the
     /// definition of a name used above it, the declaration of a variable a `fn` sets, the
     /// parent's flag a subcommand redefines, the argument that already passes a parameter
-    /// passed twice, or the declaration of a parameter a call must pass.
+    /// passed twice, the declaration of a parameter a call must pass, or the pipe or redirect that
+    /// already takes an output redirected again.
     pub related: Option<Range<u32>>,
 }
 
@@ -63,8 +64,20 @@ pub enum LowerErrorKind {
     ShortFlagTwice(Ustr),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
     FlagRedefined(Ustr),
-    /// `N>` with an `N` past `u32`.
-    FdTooLarge,
+    /// `N>` with an `N` other than 0, 1 and 2.
+    FdNotStandard,
+    /// An invocation's head of fixed text that is empty, as `''`, which names no program.
+    EmptyProgramName,
+    /// A redirect's target of fixed text that is empty, as `''`, which names no file.
+    EmptyRedirectTarget,
+    /// A redirect of an output that the pipe after the invocation or an earlier redirect
+    /// already takes, as `echo x > f | cat` or `echo x > a > b`.
+    OutputTaken(OutputClash),
+    /// A redirect of stdin in an invocation that the pipe before it already gives stdin, as
+    /// `echo x | cat < f`.
+    InputPiped,
+    /// A second redirect of stdin in an invocation, as `cat < a < b`.
+    InputRedirectedTwice,
     /// An int literal outside `i64`.
     IntTooLarge,
     /// A script with no `cmd main` and no `fn main`, reported at its start.
@@ -103,6 +116,24 @@ pub enum LowerErrorKind {
     PassedTwice(Ustr),
     /// A call that passes nothing for `param`, a parameter of `callee` with no default.
     MissingArg { callee: Ustr, param: Ustr },
+}
+
+/// The outputs of an invocation that a redirect sends to a second place, and what took each
+/// first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OutputClash {
+    Stdout(Taken),
+    Stderr(Taken),
+    Both { stdout: Taken, stderr: Taken },
+}
+
+/// What first took an invocation's output.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Taken {
+    /// The pipe after the invocation.
+    Pipe,
+    /// An earlier redirect.
+    Redirect,
 }
 
 /// What a sourced name clashes with.
@@ -196,7 +227,12 @@ impl fmt::Display for LowerErrorKind {
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
-            Self::FdTooLarge => fd_too_large(),
+            Self::FdNotStandard => fd_not_standard(),
+            Self::EmptyProgramName => empty_program_name(),
+            Self::EmptyRedirectTarget => empty_redirect_target(),
+            Self::OutputTaken(clash) => output_taken(clash),
+            Self::InputPiped => input_piped(),
+            Self::InputRedirectedTwice => input_redirected_twice(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
             Self::FnMain => fn_main(),
@@ -320,8 +356,48 @@ fn flag_redefined(flag: Ustr) -> String {
     )
 }
 
-fn fd_too_large() -> String {
-    format!("a file descriptor must be at most {}", u32::MAX)
+fn fd_not_standard() -> String {
+    "a redirect's file descriptor must be 0, 1 or 2".to_owned()
+}
+
+fn empty_program_name() -> String {
+    "a program's name must not be empty".to_owned()
+}
+
+fn empty_redirect_target() -> String {
+    "a redirect's target must not be empty".to_owned()
+}
+
+fn input_piped() -> String {
+    "stdin already comes from the pipe: an input must come from one place".to_owned()
+}
+
+fn input_redirected_twice() -> String {
+    "stdin is already redirected: an input must come from one place".to_owned()
+}
+
+fn output_taken(clash: OutputClash) -> String {
+    let taken = match clash {
+        OutputClash::Stdout(taken) => output_is_taken("stdout", taken),
+        OutputClash::Stderr(taken) => output_is_taken("stderr", taken),
+        OutputClash::Both { stdout, stderr } if stdout == stderr => match stdout {
+            Taken::Pipe => "stdout and stderr already go to the pipe".to_owned(),
+            Taken::Redirect => "stdout and stderr are already redirected".to_owned(),
+        },
+        OutputClash::Both { stdout, stderr } => format!(
+            "{} and {}",
+            output_is_taken("stdout", stdout),
+            output_is_taken("stderr", stderr)
+        ),
+    };
+    format!("{taken}: an output must go to one place")
+}
+
+fn output_is_taken(output: &str, taken: Taken) -> String {
+    match taken {
+        Taken::Pipe => format!("{output} already goes to the pipe"),
+        Taken::Redirect => format!("{output} is already redirected"),
+    }
 }
 
 fn int_too_large() -> String {

@@ -604,7 +604,7 @@ fn capture() {
             WordEnd
             RParen ")"
             Whitespace "    "
-            Comment "# a pipeline: the last stage's stdout"
+            Comment "# a pipeline: the last invocation's stdout"
             Newline "\n"
         "##]],
     );

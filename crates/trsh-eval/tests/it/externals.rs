@@ -3,52 +3,15 @@
 
 use std::fmt::Write as _;
 use std::fs;
-use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
 
-use expect_test::{Expect, expect};
+use expect_test::expect;
 use indoc::indoc;
-use tempfile::TempDir;
 use trsh_eval::ProcessEnv;
 use trsh_test_support::in_main;
 
-use crate::common::{Printed, print_in};
-
-/// Runs `body` [in `cmd main`](in_main), its programs starting in `env`, and compares what
-/// it prints, then its exit code if it fails, with `expect`.
-fn check_in(env: ProcessEnv, body: &str, expect: &Expect) {
-    let Printed {
-        mut text,
-        exit_code,
-    } = print_in(&in_main(body), env);
-    if let Some(code) = exit_code {
-        writeln!(text, "exit code {code}").unwrap();
-    }
-    expect.assert_eq(&text);
-}
-
-/// [`check_in`] the test's own working directory and environment.
-fn check(body: &str, expect: &Expect) {
-    check_in(inherited(), body, expect);
-}
-
-fn inherited() -> ProcessEnv {
-    ProcessEnv::inherit().expect("the test's working directory is there")
-}
-
-/// A new directory, by its path with every symbolic link resolved, as `pwd -P` prints it.
-fn temp_dir() -> (TempDir, PathBuf) {
-    let dir = TempDir::new().expect("a temporary directory can be made");
-    let path = dir.path().canonicalize().expect("the directory is there");
-    (dir, path)
-}
-
-/// Writes `text` to the file `name` in `dir`, with the permissions `mode`.
-fn write_file(dir: &Path, name: &str, text: &str, mode: u32) {
-    let path = dir.join(name);
-    fs::write(&path, text).expect("the file can be written");
-    fs::set_permissions(&path, fs::Permissions::from_mode(mode)).expect("its mode can be set");
-}
+use crate::common::{
+    Printed, check_exit as check, check_in, inherited, print_in, temp_dir, write_file,
+};
 
 #[test]
 fn a_program_on_path_runs_with_its_words() {
@@ -819,14 +782,20 @@ fn a_head_known_only_when_it_runs_must_be_a_string() {
 }
 
 #[test]
-fn a_head_must_not_be_an_empty_name() {
+fn an_empty_head_is_an_error_before_anything_runs() {
     check(
-        "'' a\n",
+        indoc! {"
+            printf ran
+            '' a
+        "},
         &expect![[r"
-        main.trsh: runtime error 13..15 `''`: a program's name must not be empty
-        exit code 126
-    "]],
+            main.trsh: lower error 28..30: a program's name must not be empty
+        "]],
     );
+}
+
+#[test]
+fn a_head_must_not_be_an_empty_name() {
     check(
         indoc! {"
             let p = ''

@@ -49,7 +49,7 @@ use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{
     AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
-    NotFnCode, RunCmd,
+    NotFnCode, OutputClash, RunCmd, Taken,
 };
 pub use hir::*;
 pub use ids::{

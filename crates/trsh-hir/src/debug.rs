@@ -23,8 +23,8 @@ use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
     CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget,
-    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
-    Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
+    Literal, MapEntry, Param, Pipe, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName,
+    SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId,
@@ -632,13 +632,27 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     // Fallback chains and invocations.
 
-    /// Its pipelines separated by `||`, each pipeline's invocations by `|`.
+    /// Its pipelines separated by `||`, each pipeline's invocations by their pipes.
     fn fallback_chain(&mut self, cx: Cx<'hir>, chain: &'hir FallbackChain) -> Flow {
         self.separated(&chain.pipelines, " || ", |v, pipeline: &'hir Pipeline| {
-            v.separated(&pipeline.invocations, " | ", |v, &invocation| {
-                v.visit_invocation(cx, invocation)
-            })
+            v.pipeline(cx, pipeline)
         })
+    }
+
+    fn pipeline(&mut self, cx: Cx<'hir>, pipeline: &'hir Pipeline) -> Flow {
+        let Pipeline { invocations, pipes } = pipeline;
+        let (&first, rest) = invocations
+            .split_first()
+            .expect("a pipeline has an invocation");
+        self.visit_invocation(cx, first)?;
+        for (pipe, &invocation) in pipes.iter().zip(rest) {
+            match pipe {
+                Pipe::Out => out!(self, " | "),
+                Pipe::All => out!(self, " &| "),
+            }
+            self.visit_invocation(cx, invocation)?;
+        }
+        ControlFlow::Continue(())
     }
 
     fn env_assign(&mut self, cx: Cx<'hir>, assign: &'hir EnvAssign) -> Flow {
@@ -670,6 +684,7 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             RedirectOp::In => out!(self, "<"),
             RedirectOp::HereString => out!(self, "<<<"),
             RedirectOp::All => out!(self, "&>"),
+            RedirectOp::AllAppend => out!(self, "&>>"),
             RedirectOp::Dup { from, to } => {
                 self.fd_then(cx, from, ">&")?;
                 self.fd(cx, to)?;
@@ -686,7 +701,9 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     fn fd(&mut self, cx: Cx<'hir>, fd: Fd) -> Flow {
         match fd {
-            Fd::Number(fd) => out!(self, "{fd}"),
+            Fd::Stdin => out!(self, "0"),
+            Fd::Stdout => out!(self, "1"),
+            Fd::Stderr => out!(self, "2"),
             Fd::Err(error) => self.visit_error(cx, error)?,
         }
         ControlFlow::Continue(())

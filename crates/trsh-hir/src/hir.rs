@@ -396,6 +396,18 @@ pub struct FallbackChain {
 pub struct Pipeline {
     /// One or more.
     pub invocations: Box<[InvocationId]>,
+    /// The pipe after each invocation but the last, into the next: one fewer than
+    /// `invocations`.
+    pub pipes: Box<[Pipe]>,
+}
+
+/// What a pipe between two invocations carries into the next one's stdin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Pipe {
+    /// `|`: stdout.
+    Out,
+    /// `&|`: stdout and stderr.
+    All,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -527,14 +539,36 @@ pub enum RedirectOp {
     HereString,
     /// `&>`
     All,
+    /// `&>>`
+    AllAppend,
     /// `N>&M`
     Dup { from: Fd, to: Fd },
 }
 
-/// A file descriptor: `2` in `2>`.
+impl RedirectOp {
+    /// Whether its target names a file it opens: for `<<<` the target is the value fed, and
+    /// `N>&M` has none.
+    pub fn opens_file(self) -> bool {
+        match self {
+            RedirectOp::Out(_)
+            | RedirectOp::Append(_)
+            | RedirectOp::In
+            | RedirectOp::All
+            | RedirectOp::AllAppend => true,
+            RedirectOp::HereString | RedirectOp::Dup { .. } => false,
+        }
+    }
+}
+
+/// A file descriptor a redirect names, as `2` in `2>`: one of the standard three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Fd {
-    Number(u32),
+    /// 0
+    Stdin,
+    /// 1
+    Stdout,
+    /// 2
+    Stderr,
     Err(ErrorEmitted),
 }
 

@@ -15,8 +15,8 @@ use nix::errno::Errno;
 use tokio::process::Command;
 
 use crate::error::{LooksLike, RuntimeErrorKind, SpawnError};
-use crate::io::Io;
 use crate::run::Interp;
+use crate::streams::{Stream, Streams};
 
 /// The working directory and environment variables that a script's programs run with. The
 /// interpreter never changes its own: it passes these to each child.
@@ -48,13 +48,14 @@ pub(crate) struct Program<'a> {
 }
 
 impl Interp<'_> {
-    /// Runs `program` as a child process, its stdin, stdout and stderr those of `io`, and waits
-    /// for it to exit. Exiting with a status other than 0, or being killed by a signal, is an
-    /// error.
+    /// Runs `program` as a child process on `streams`, and waits for it to exit. Exiting with
+    /// a status other than 0, or being killed by a signal, is an error. The interpreter's copies
+    /// of `streams` are closed once the child starts, so that a pipe's reader sees its end when
+    /// the child closes its own.
     pub(crate) async fn run_program(
         &self,
         program: Program<'_>,
-        io: &mut Io<'_>,
+        streams: Streams<'_>,
     ) -> Result<(), RuntimeErrorKind> {
         let Program {
             name,
@@ -74,36 +75,27 @@ impl Interp<'_> {
         vars.extend(env_assigns.iter().cloned());
         let path = find_program(name, cwd, &vars)
             .ok_or_else(|| spawn_error(SpawnError::NotOnPath(looks_like)))?;
+        let Streams {
+            stdin,
+            stdout,
+            stderr,
+        } = streams;
+        let own = |stream: Stream<'_>| stream.into_owned().map_err(RuntimeErrorKind::Stdio);
+        let (stdin, stdout, stderr) = (own(stdin)?, own(stdout)?, own(stderr)?);
         let mut command = Command::new(&path);
         command
             .arg0(name)
             .args(args)
             .env_clear()
             .envs(&vars)
-            .current_dir(cwd);
-        let child_stdio = || -> io::Result<_> {
-            Ok((
-                io.stdin.child_stdio()?,
-                io.stdout.child_stdio()?,
-                io.stderr.child_stdio()?,
-            ))
-        };
-        let (stdin, stdout, stderr) =
-            child_stdio().map_err(|error| spawn_error(SpawnError::Other(error)))?;
-        command.stdin(stdin).stdout(stdout).stderr(stderr);
-        let mut child = command
-            .spawn()
-            .map_err(|error| spawn_error(spawn_failure(error, &path)))?;
-        let out_pipe = child.stdout.take();
-        let err_pipe = child.stderr.take();
-        let (status, copied_out, copied_err) = tokio::join!(
-            child.wait(),
-            io.stdout.copy_from(out_pipe),
-            io.stderr.copy_from(err_pipe),
-        );
-        copied_out.map_err(RuntimeErrorKind::Write)?;
-        copied_err.map_err(RuntimeErrorKind::Write)?;
-        let status = status.map_err(|error| RuntimeErrorKind::Wait {
+            .current_dir(cwd)
+            .stdin(stdin)
+            .stdout(stdout)
+            .stderr(stderr);
+        let spawned = command.spawn();
+        drop(command);
+        let mut child = spawned.map_err(|error| spawn_error(spawn_failure(error, &path)))?;
+        let status = child.wait().await.map_err(|error| RuntimeErrorKind::Wait {
             program: name.into(),
             error,
         })?;
