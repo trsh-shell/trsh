@@ -444,17 +444,58 @@ fn bytes_compare_by_their_bytes() {
     );
 }
 
-/// Bytes name a program as they are.
+/// A program's name must be UTF-8, so bytes are no head.
 #[test]
-fn bytes_as_a_head() {
+fn bytes_are_no_name() {
     check(
         indoc! {r"
-            let head = $(printf 'no-such-\377')
-            $head
+            let name = $(printf 'f\377')
+            $name
         "},
         &expect![[r"
-            main.trsh: runtime error 53..58 `$head`: no program named `no-such-�` was found on PATH
-            exit code 127
+            main.trsh: runtime error 46..51 `$name`: a program's name must be UTF-8, not bytes
+            exit code 1
+        "]],
+    );
+}
+
+/// A file's name must be UTF-8, so bytes are no redirect target.
+#[test]
+fn bytes_are_no_file_name() {
+    let (_dir, path) = temp_dir();
+    let env = ProcessEnv {
+        cwd: path,
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {r"
+            let name = $(printf 'f\377')
+            echo hi > $name
+        "},
+        &expect![[r"
+            main.trsh: runtime error 56..61 `$name`: a file's name must be UTF-8, not bytes
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn bytes_are_no_file_name_to_read() {
+    let (_dir, path) = temp_dir();
+    let env = ProcessEnv {
+        cwd: path,
+        ..inherited()
+    };
+    check_in(
+        env,
+        indoc! {r"
+            let name = $(printf 'f\377')
+            cat < $name
+        "},
+        &expect![[r"
+            main.trsh: runtime error 52..57 `$name`: a file's name must be UTF-8, not bytes
+            exit code 1
         "]],
     );
 }

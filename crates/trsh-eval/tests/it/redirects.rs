@@ -220,7 +220,7 @@ fn a_target_with_no_text_is_an_error() {
             echo hi > $xs
         "},
         &expect![[r"
-            main.trsh: runtime error 47..50 `$xs`: a redirect's target must be a string, a number, a bool or bytes, not a list
+            main.trsh: runtime error 47..50 `$xs`: a redirect's target must be a string, a number or a bool, not a list
             exit code 1
         "]],
     );
@@ -228,17 +228,17 @@ fn a_target_with_no_text_is_an_error() {
         in_dir(&path),
         "echo hi > (null)\n",
         &expect![[r"
-        main.trsh: runtime error 23..29 `(null)`: a redirect's target must be a string, a number, a bool or bytes, not null
-        exit code 1
-    "]],
+            main.trsh: runtime error 23..29 `(null)`: a redirect's target must be a string, a number or a bool, not null
+            exit code 1
+        "]],
     );
     check_in(
         in_dir(&path),
         "echo hi > ({a: 1})\n",
         &expect![[r"
-        main.trsh: runtime error 23..31 `({a: 1})`: a redirect's target must be a string, a number, a bool or bytes, not a map
-        exit code 1
-    "]],
+            main.trsh: runtime error 23..31 `({a: 1})`: a redirect's target must be a string, a number or a bool, not a map
+            exit code 1
+        "]],
     );
 }
 

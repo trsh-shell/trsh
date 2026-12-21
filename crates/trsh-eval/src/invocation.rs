@@ -12,7 +12,7 @@ use trsh_hir::{
 };
 use ustr::ustr;
 
-use crate::error::{LooksLike, RuntimeError, RuntimeErrorKind, Span};
+use crate::error::{LooksLike, NameOf, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::io::Io;
 use crate::program::Program;
@@ -177,7 +177,10 @@ impl<'hir> Interp<'hir> {
                 }
                 None => Resolved::Program(OsString::from(&*name)),
             },
-            Value::Bytes(bytes) => Resolved::Program(OsStr::from_bytes(&bytes).to_owned()),
+            Value::Bytes(_) => {
+                let kind = RuntimeErrorKind::NonUtf8Name(NameOf::Program);
+                return Err(RuntimeError::new(kind, span).into());
+            }
             value @ (Value::Num(_)
             | Value::Bool(_)
             | Value::Null
