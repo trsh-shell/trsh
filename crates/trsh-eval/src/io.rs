@@ -38,6 +38,16 @@ pub enum Output<'io> {
 }
 
 impl Output<'_> {
+    /// The same output, borrowed for a shorter time, as for a command run inside a command.
+    pub(crate) fn reborrow(&mut self) -> Output<'_> {
+        match self {
+            Output::Stdout => Output::Stdout,
+            Output::Stderr => Output::Stderr,
+            Output::Writer(writer) => Output::Writer(&mut **writer),
+            Output::Fd(fd) => Output::Fd(*fd),
+        }
+    }
+
     /// Writes all of `bytes`, flushed, so that they come before anything written after.
     pub(crate) async fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
         match self {

@@ -18,6 +18,7 @@ mod block;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod builtin;
 mod call;
+mod capture;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod command;
 mod error;

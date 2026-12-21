@@ -50,7 +50,7 @@ impl<'hir> Interp<'hir> {
             Expr::List(items) => self.eval_list(cx, items, io).await,
             Expr::Map(entries) => self.eval_map(cx, entries, io).await,
             Expr::Err(error) => no_error(*error),
-            Expr::Subst(_) => todo!("`$(…)`"),
+            Expr::Subst(chain) => self.eval_capture(cx, valid(chain.as_ref()), io).await,
             Expr::ListComp { .. } => todo!("a list comprehension"),
             Expr::If {
                 condition,
