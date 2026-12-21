@@ -240,3 +240,58 @@ fn a_program_not_found() {
         "]],
     );
 }
+
+#[test]
+fn a_fallback_chain_inside() {
+    check(
+        indoc! {r"
+            echo $(false || echo b)
+            echo $(no-such-program-trsh || echo c)
+        "},
+        &expect![[r"
+            b
+            c
+        "]],
+    );
+}
+
+#[test]
+fn a_fallback_value_when_the_capture_fails() {
+    check(
+        indoc! {r"
+            let branch = $(sh -c 'exit 1') || 'main'
+            echo $branch
+            echo $($(false) || echo d)
+        "},
+        &expect![[r"
+            main
+            d
+        "]],
+    );
+}
+
+#[test]
+fn a_fallback_value_when_the_capture_succeeds() {
+    check(
+        indoc! {r"
+            let v = $(echo a) || 'b'
+            echo $v
+        "},
+        &expect![[r"
+            a
+        "]],
+    );
+}
+
+/// The capture's failure is its invocation's, so `||` after the invocation falls back from it.
+#[test]
+fn a_failed_capture_in_a_word_fails_its_invocation() {
+    check(
+        indoc! {r"
+            echo $(false) || echo fell back
+        "},
+        &expect![[r"
+            fell back
+        "]],
+    );
+}
