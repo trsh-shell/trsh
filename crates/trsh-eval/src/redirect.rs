@@ -12,7 +12,7 @@ use tokio::net::unix::pipe;
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{ArgId, InvocationId, Redirect, RedirectOp};
 
-use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
+use crate::error::{NameOf, OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::invocation::{ArgValue, arg_text};
 use crate::io::Io;
 use crate::run::{BodyCx, Interp, valid};
@@ -139,6 +139,10 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<OwnedFd, Unwind> {
         let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
+        if let Value::Bytes(_) = value {
+            let kind = RuntimeErrorKind::NonUtf8Name(NameOf::File);
+            return Err(RuntimeError::new(kind, span).into());
+        }
         let name = arg_text(&value).map_err(|found| {
             RuntimeError::new(RuntimeErrorKind::RedirectTargetKind(found), span.clone())
         })?;

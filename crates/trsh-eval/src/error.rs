@@ -52,6 +52,9 @@ pub enum RuntimeErrorKind {
     RedirectTargetKind(ValueKind),
     /// A redirect's target known only when it runs that is empty, which names no file.
     EmptyRedirectTarget,
+    /// A head or a redirect's target that isn't valid UTF-8, which a program's or a file's name
+    /// must be.
+    NonUtf8Name(NameOf),
     /// A here-string's value that is neither a list nor has text, as a map.
     HereStringKind(ValueKind),
     /// An item of a here-string's list that has no text, as a list.
@@ -171,6 +174,15 @@ pub enum SpawnError {
     Other(io::Error),
 }
 
+/// What a name names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameOf {
+    /// A head's: a program.
+    Program,
+    /// A redirect's target's: a file.
+    File,
+}
+
 /// What a redirect opens its file for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenFor {
@@ -279,6 +291,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -331,6 +344,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -388,6 +402,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
+            | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -456,7 +471,7 @@ impl fmt::Display for RuntimeErrorKind {
                 f.write_str("a command's head must name a command, but its spread list is empty")
             }
             RuntimeErrorKind::HeadKind(found) => {
-                write!(f, "a command's head must be a string or bytes, not {found}")
+                write!(f, "a command's head must be a string, not {found}")
             }
             RuntimeErrorKind::CommandDefinedBelow(name) => LowerErrorKind::DefinedBelow {
                 name: *name,
@@ -468,11 +483,12 @@ impl fmt::Display for RuntimeErrorKind {
             }
             RuntimeErrorKind::RedirectTargetKind(found) => write!(
                 f,
-                "a redirect's target must be a string, a number, a bool or bytes, not {found}"
+                "a redirect's target must be a string, a number or a bool, not {found}"
             ),
             RuntimeErrorKind::EmptyRedirectTarget => {
                 fmt::Display::fmt(&LowerErrorKind::EmptyRedirectTarget, f)
             }
+            RuntimeErrorKind::NonUtf8Name(of) => write_non_utf8_name(f, *of),
             RuntimeErrorKind::HereStringKind(found) => write_here_string_kind(f, *found),
             RuntimeErrorKind::HereStringItemKind(found) => write!(
                 f,
@@ -670,6 +686,14 @@ fn write_spawn_error(
         ),
         SpawnError::Other(error) => write!(f, "`{program}` couldn't be started: {error}"),
     }
+}
+
+fn write_non_utf8_name(f: &mut fmt::Formatter<'_>, of: NameOf) -> fmt::Result {
+    let what = match of {
+        NameOf::Program => "a program's",
+        NameOf::File => "a file's",
+    };
+    write!(f, "{what} name must be valid UTF-8")
 }
 
 fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {

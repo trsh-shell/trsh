@@ -3,6 +3,7 @@
 
 mod arithmetic;
 mod calls;
+mod captures;
 mod common;
 mod comparison;
 mod conditionals;
