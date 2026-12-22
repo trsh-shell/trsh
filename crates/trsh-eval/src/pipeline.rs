@@ -168,6 +168,7 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::RedirectTargetKind(_)
         | RuntimeErrorKind::EmptyRedirectTarget
         | RuntimeErrorKind::NonUtf8Name(_)
+        | RuntimeErrorKind::NonUtf8Echo
         | RuntimeErrorKind::HereStringKind(_)
         | RuntimeErrorKind::HereStringItemKind(_)
         | RuntimeErrorKind::Open { .. }

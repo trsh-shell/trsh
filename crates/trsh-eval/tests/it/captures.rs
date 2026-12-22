@@ -500,6 +500,62 @@ fn bytes_are_no_file_name_to_read() {
     );
 }
 
+/// `echo` writes text, so a word that isn't valid UTF-8 is an error, and nothing is written.
+#[test]
+fn echo_takes_no_bytes() {
+    check(
+        indoc! {r"
+            let b = $(printf 'a\377')
+            echo before $b after
+        "},
+        &expect![[r"
+            main.trsh: runtime error 43..63 `echo before $b after`: `echo`'s words must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn echo_of_bytes_is_not_caught_by_a_fallback() {
+    check(
+        indoc! {r"
+            let b = $(printf 'a\377')
+            echo $b || echo fallback
+        "},
+        &expect![[r"
+            main.trsh: runtime error 43..50 `echo $b`: `echo`'s words must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn echo_of_bytes_in_a_pipeline() {
+    check(
+        indoc! {r"
+            let b = $(printf 'a\377')
+            echo $b | cat
+        "},
+        &expect![[r"
+            main.trsh: runtime error 43..50 `echo $b`: `echo`'s words must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn echo_of_text_from_a_capture() {
+    check(
+        indoc! {r"
+            let s = $(printf 'h\303\251')
+            echo $s
+        "},
+        &expect![[r"
+            hé
+        "]],
+    );
+}
+
 #[test]
 fn a_program_killed_by_a_signal() {
     check(
