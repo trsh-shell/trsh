@@ -231,8 +231,14 @@ fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
     Ok(Value::Num(Num::Int(len)))
 }
 
-/// `echo ...words`: its words joined by spaces, and a newline.
+/// `echo ...words`: its words joined by spaces, and a newline. Each word must be UTF-8.
 async fn echo(words: &[OsString], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
+    if words
+        .iter()
+        .any(|word| str::from_utf8(word.as_bytes()).is_err())
+    {
+        return Err(RuntimeErrorKind::NonUtf8Echo);
+    }
     let line = words.join(OsStr::new(" "));
     write_line(line.as_bytes(), io).await
 }
