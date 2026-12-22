@@ -8,6 +8,7 @@ mod comparison;
 mod conditionals;
 mod equality;
 mod externals;
+mod fallbacks;
 mod fn_bodies;
 mod format;
 mod indexing;
