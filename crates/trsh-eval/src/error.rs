@@ -52,7 +52,8 @@ pub enum RuntimeErrorKind {
     RedirectTargetKind(ValueKind),
     /// A redirect's target known only when it runs that is empty, which names no file.
     EmptyRedirectTarget,
-    /// A head or a redirect's target that is bytes: a program's or a file's name must be UTF-8.
+    /// A head or a redirect's target that isn't valid UTF-8, which a program's or a file's name
+    /// must be.
     NonUtf8Name(NameOf),
     /// A here-string's value that is neither a list nor has text, as a map.
     HereStringKind(ValueKind),
@@ -692,7 +693,7 @@ fn write_non_utf8_name(f: &mut fmt::Formatter<'_>, of: NameOf) -> fmt::Result {
         NameOf::Program => "a program's",
         NameOf::File => "a file's",
     };
-    write!(f, "{what} name must be UTF-8, not bytes")
+    write!(f, "{what} name must be valid UTF-8")
 }
 
 fn write_condition_not_bool(f: &mut fmt::Formatter<'_>, found: ValueKind) -> fmt::Result {

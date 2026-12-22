@@ -453,7 +453,7 @@ fn bytes_are_no_name() {
             $name
         "},
         &expect![[r"
-            main.trsh: runtime error 46..51 `$name`: a program's name must be UTF-8, not bytes
+            main.trsh: runtime error 46..51 `$name`: a program's name must be valid UTF-8
             exit code 1
         "]],
     );
@@ -474,7 +474,7 @@ fn bytes_are_no_file_name() {
             echo hi > $name
         "},
         &expect![[r"
-            main.trsh: runtime error 56..61 `$name`: a file's name must be UTF-8, not bytes
+            main.trsh: runtime error 56..61 `$name`: a file's name must be valid UTF-8
             exit code 1
         "]],
     );
@@ -494,7 +494,7 @@ fn bytes_are_no_file_name_to_read() {
             cat < $name
         "},
         &expect![[r"
-            main.trsh: runtime error 52..57 `$name`: a file's name must be UTF-8, not bytes
+            main.trsh: runtime error 52..57 `$name`: a file's name must be valid UTF-8
             exit code 1
         "]],
     );
