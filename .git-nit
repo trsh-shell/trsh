@@ -1,0 +1,2 @@
+[index]
+	command = rust-analyzer scip . --output $SCIP_OUTDIR/index.scip
