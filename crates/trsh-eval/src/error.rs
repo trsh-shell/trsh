@@ -57,6 +57,8 @@ pub enum RuntimeErrorKind {
     NonUtf8Name(NameOf),
     /// A word of `echo`'s that isn't valid UTF-8, which `echo` writes only as text.
     NonUtf8Echo,
+    /// Bytes formatted as text, as in `"$b"` or `print(b)`, that aren't valid UTF-8.
+    NonUtf8Text,
     /// A here-string's value that is neither a list nor has text, as a map.
     HereStringKind(ValueKind),
     /// An item of a here-string's list that has no text, as a list.
@@ -295,6 +297,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EmptyRedirectTarget
             | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::NonUtf8Echo
+            | RuntimeErrorKind::NonUtf8Text
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -349,6 +352,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EmptyRedirectTarget
             | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::NonUtf8Echo
+            | RuntimeErrorKind::NonUtf8Text
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -408,6 +412,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EmptyRedirectTarget
             | RuntimeErrorKind::NonUtf8Name(_)
             | RuntimeErrorKind::NonUtf8Echo
+            | RuntimeErrorKind::NonUtf8Text
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
@@ -494,6 +499,9 @@ impl fmt::Display for RuntimeErrorKind {
                 fmt::Display::fmt(&LowerErrorKind::EmptyRedirectTarget, f)
             }
             RuntimeErrorKind::NonUtf8Name(of) => write_non_utf8_name(f, *of),
+            RuntimeErrorKind::NonUtf8Text => {
+                write!(f, "bytes formatted as text must be valid UTF-8")
+            }
             RuntimeErrorKind::NonUtf8Echo => write!(f, "`echo`'s words must be valid UTF-8"),
             RuntimeErrorKind::HereStringKind(found) => write_here_string_kind(f, *found),
             RuntimeErrorKind::HereStringItemKind(found) => write!(

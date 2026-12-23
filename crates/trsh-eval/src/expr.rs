@@ -313,9 +313,9 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<(), Unwind> {
         let value = self.eval_expr(cx, expr, io).await?;
-        let formatted = value
-            .to_text()
-            .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
+        let formatted = value.to_text().map_err(|TextError::NotUtf8| {
+            RuntimeError::new(RuntimeErrorKind::NonUtf8Text, cx.expr_span(expr))
+        })?;
         text.push_str(&formatted);
         Ok(())
     }

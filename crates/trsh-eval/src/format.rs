@@ -1,6 +1,7 @@
 //! A value as text inside quotes, as Python's `str`: a string is its raw text, strings inside
 //! a list or map are quoted, a map key is bare if it is a name and quoted otherwise, and
-//! `true`, `false` and `null` are words. Bytes have no text: they must be decoded first.
+//! `true`, `false` and `null` are words. Bytes are text if they are valid UTF-8, and have none
+//! otherwise.
 
 use std::fmt::Write as _;
 use std::rc::Rc;
@@ -13,8 +14,8 @@ use crate::value::{Num, Value};
 /// Why a value has no text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextError {
-    /// Bytes, on their own or inside a list or map.
-    Bytes,
+    /// Bytes that aren't valid UTF-8, on their own or inside a list or map.
+    NotUtf8,
 }
 
 impl Value {
@@ -22,12 +23,8 @@ impl Value {
     pub fn to_text(&self) -> Result<String, TextError> {
         match self {
             Value::Str(text) => Ok(text.to_string()),
-            Value::Num(_)
-            | Value::Bool(_)
-            | Value::Null
-            | Value::List(_)
-            | Value::Map(_)
-            | Value::Bytes(_) => {
+            Value::Bytes(bytes) => Ok(utf8(bytes)?.to_owned()),
+            Value::Num(_) | Value::Bool(_) | Value::Null | Value::List(_) | Value::Map(_) => {
                 let mut out = String::new();
                 write_nested(&mut out, self)?;
                 Ok(out)
@@ -46,9 +43,13 @@ fn write_nested(out: &mut String, value: &Value) -> Result<(), TextError> {
         Value::Null => out.push_str("null"),
         Value::List(items) => write_list(out, items)?,
         Value::Map(entries) => write_map(out, entries)?,
-        Value::Bytes(_) => return Err(TextError::Bytes),
+        Value::Bytes(bytes) => out.push_str(&quote(utf8(bytes)?)),
     }
     Ok(())
+}
+
+fn utf8(bytes: &[u8]) -> Result<&str, TextError> {
+    str::from_utf8(bytes).map_err(|_| TextError::NotUtf8)
 }
 
 fn write_list(out: &mut String, items: &[Value]) -> Result<(), TextError> {

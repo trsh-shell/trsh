@@ -199,20 +199,27 @@ fn a_map_key_is_bare_if_it_is_a_name_and_quoted_otherwise() {
     );
 }
 
+/// Bytes are text if they are valid UTF-8, quoted inside a list or map as a string is.
 #[test]
-fn bytes_have_no_text() {
+fn bytes_are_text_if_valid_utf8() {
     check(
         &[
             bytes(b""),
             bytes(b"plain text"),
             list([text("a"), bytes(b"x")]),
             map([("k", list([bytes(b"x")]))]),
+            bytes(b"a\xff"),
+            list([text("a"), bytes(b"\xff")]),
+            map([("k", list([bytes(b"\xff")]))]),
         ],
-        &expect![[r"
-            error: Bytes
-            error: Bytes
-            error: Bytes
-            error: Bytes
-        "]],
+        &expect![[r#"
+
+            plain text
+            ["a", "x"]
+            {k: ["x"]}
+            error: NotUtf8
+            error: NotUtf8
+            error: NotUtf8
+        "#]],
     );
 }
