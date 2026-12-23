@@ -556,6 +556,63 @@ fn echo_of_text_from_a_capture() {
     );
 }
 
+/// Bytes formatted as text must be valid UTF-8.
+#[test]
+fn bytes_in_a_string() {
+    check(
+        indoc! {r#"
+            let b = $(printf 'a\377')
+            echo "[$b]"
+        "#},
+        &expect![[r"
+            main.trsh: runtime error 50..52 `$b`: bytes formatted as text must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn bytes_in_a_word() {
+    check(
+        indoc! {r"
+            let b = $(printf 'a\377')
+            echo dir/$b
+        "},
+        &expect![[r"
+            main.trsh: runtime error 52..54 `$b`: bytes formatted as text must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn bytes_in_a_list_in_a_string() {
+    check(
+        indoc! {r#"
+            let b = $(printf 'a\377')
+            echo "${[b]}"
+        "#},
+        &expect![[r"
+            main.trsh: runtime error 51..54 `[b]`: bytes formatted as text must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn bytes_printed() {
+    check(
+        indoc! {r"
+            let b = $(printf 'a\377')
+            let x = print(b)
+        "},
+        &expect![[r"
+            main.trsh: runtime error 57..58 `b`: bytes formatted as text must be valid UTF-8
+            exit code 1
+        "]],
+    );
+}
+
 #[test]
 fn a_program_killed_by_a_signal() {
     check(

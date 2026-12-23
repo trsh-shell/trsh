@@ -248,7 +248,7 @@ async fn echo(words: &[OsString], io: &mut Io<'_>) -> Result<(), RuntimeErrorKin
 async fn print(value: &Value, io: &mut Io<'_>) -> Result<Value, RuntimeErrorKind> {
     let text = value
         .to_text()
-        .unwrap_or_else(|TextError::Bytes| todo!("bytes formatted as text"));
+        .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?;
     write_line(text.as_bytes(), io).await?;
     Ok(Value::Null)
 }

@@ -355,7 +355,7 @@ pub(crate) fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
         Value::Str(text) => Ok(OsString::from(&**text)),
         Value::Num(_) | Value::Bool(_) => {
             Ok(OsString::from(value.to_text().unwrap_or_else(
-                |TextError::Bytes| panic!("a scalar holds no bytes"),
+                |TextError::NotUtf8| panic!("a scalar holds no bytes"),
             )))
         }
         Value::Bytes(bytes) => Ok(OsStr::from_bytes(bytes).to_owned()),
