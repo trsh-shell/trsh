@@ -35,17 +35,16 @@ fn a_capture_of_a_pipeline_that_falls_back() {
                 6  Const { dst: r4, value: 5 }  ; Str("b")
                 7  List { dst: r2, first: r3, count: 2 }
                 8  Iter { dst: r2, src: r2 }
-                9  Next { dst: r1, iter: r2, end: 18 }
+                9  Next { dst: r1, iter: r2, end: 17 }
                10  Begin { target: 2 }  ; cmd 1
                11  Move { dst: r3, src: r1 }
                12  Push { src: r3 }
                13  Move { dst: r3, src: r0 }
                14  Push { src: r3 }
-               15  Seal
-               16  Run { tail: NotTail }
-               17  Jump { to: 9 }
-               18  Clear { reg: r2 }
-               19  ExitOk
+               15  Run { tail: NotTail }
+               16  Jump { to: 9 }
+               17  Clear { reg: r2 }
+               18  ExitOk
               catch 0..4 -> 4, 0 scopes
             1 push, 7 registers
                 0  Begin { target: 3 }  ; cmd 9
@@ -57,25 +56,22 @@ fn a_capture_of_a_pipeline_that_falls_back() {
                 6  ToText { reg: r6 }
                 7  Concat { dst: r2, first: r3, count: 4 }
                 8  Push { src: r2 }
-                9  Seal
-               10  Run { tail: NotTail }
-               11  ExitOk
+                9  Run { tail: NotTail }
+               10  ExitOk
             2 main (stage), 1 registers
                 0  Begin { target: 0 }  ; program git
                 1  Const { dst: r0, value: 0 }  ; Str("rev-parse")
                 2  Push { src: r0 }
                 3  Const { dst: r0, value: 1 }  ; Str("HEAD")
                 4  Push { src: r0 }
-                5  Seal
-                6  Run { tail: Tail }
-                7  End
+                5  Run { tail: Tail }
+                6  End
             3 main (stage), 1 registers
                 0  Begin { target: 1 }  ; program cut
                 1  Const { dst: r0, value: 2 }  ; Str("-c1-8")
                 2  Push { src: r0 }
-                3  Seal
-                4  Run { tail: Tail }
-                5  End
+                3  Run { tail: Tail }
+                4  End
         "#]],
     );
 }
@@ -108,9 +104,8 @@ fn a_recursive_fn() {
                 3  ToText { reg: r1 }
                 4  Concat { dst: r0, first: r1, count: 1 }
                 5  Push { src: r0 }
-                6  Seal
-                7  Run { tail: NotTail }
-                8  ExitOk
+                6  Run { tail: NotTail }
+                7  ExitOk
         "]],
     );
 }
@@ -129,20 +124,17 @@ fn a_fallback_inside_a_half_built_invocation() {
                 2  Push { src: r0 }
                 3  CaptureBegin
                 4  Begin { target: 1 }  ; program false
-                5  Seal
-                6  Run { tail: NotTail }
-                7  Jump { to: 13 }
-                8  Begin { target: 2 }  ; cmd 9
-                9  Const { dst: r1, value: 1 }  ; Str("b")
-               10  Push { src: r1 }
-               11  Seal
-               12  Run { tail: NotTail }
-               13  CaptureEnd { dst: r0 }
-               14  Push { src: r0 }
-               15  Seal
-               16  Run { tail: NotTail }
-               17  ExitOk
-              catch 4..8 -> 8, 2 scopes
+                5  Run { tail: NotTail }
+                6  Jump { to: 11 }
+                7  Begin { target: 2 }  ; cmd 9
+                8  Const { dst: r1, value: 1 }  ; Str("b")
+                9  Push { src: r1 }
+               10  Run { tail: NotTail }
+               11  CaptureEnd { dst: r0 }
+               12  Push { src: r0 }
+               13  Run { tail: NotTail }
+               14  ExitOk
+              catch 4..7 -> 7, 2 scopes
         "#]],
     );
 }
@@ -191,12 +183,11 @@ fn a_set_through_indexes_and_a_here_string() {
                 6  Const { dst: r2, value: 4 }  ; Num(Int(0))
                 7  Set { set: 0, first: r2, value: r1 }
                 8  Begin { target: 0 }  ; program cat
-                9  Seal
-               10  Move { dst: r1, src: r0 }
-               11  Redirect { redirect: 0, target: r1 }  ; HereString
-               12  Run { tail: NotTail }
-               13  JoinFeeds
-               14  ExitOk
+                9  Move { dst: r1, src: r0 }
+               10  Redirect { redirect: 0, target: r1 }  ; HereString
+               11  Run { tail: NotTail }
+               12  JoinFeeds
+               13  ExitOk
         "#]],
     );
 }

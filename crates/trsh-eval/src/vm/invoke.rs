@@ -17,7 +17,7 @@ use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
 use crate::cmd::{arg_value, positionals, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
-use crate::invocation::{ArgValue, Resolved, arg_text, command_args, looks_like_assignment};
+use crate::invocation::{ArgValue, Resolved, arg_text, looks_like_assignment};
 use crate::program::{Program, wait_for};
 use crate::redirect::{Feed, HereString, here_string_bytes, open_error, open_file, target_path};
 use crate::run::valid;
@@ -27,16 +27,10 @@ use crate::value::Value;
 pub(crate) struct Pending<'io> {
     command: Option<Resolved>,
     env: Vec<(OsString, OsString)>,
-    values: Vec<Pushed>,
-    args: Box<[OsString]>,
+    args: Vec<OsString>,
     /// Its streams, redirected; `None` before its first redirect.
     streams: Option<Streams<'io>>,
     feeds: Vec<Feed>,
-}
-
-struct Pushed {
-    value: Value,
-    origin: Origin,
 }
 
 impl Pending<'_> {
@@ -47,29 +41,34 @@ impl Pending<'_> {
                 Target::Program(name) => Resolved::Program(OsString::from(name.as_str())),
             }),
             env: Vec::new(),
-            values: Vec::new(),
-            args: Box::default(),
+            args: Vec::new(),
             streams: None,
             feeds: Vec::new(),
         }
     }
 
-    pub(crate) fn push(&mut self, value: Value, origin: Origin) {
-        self.values.push(Pushed { value, origin });
+    pub(crate) fn push(&mut self, value: &Value) -> Result<(), RuntimeErrorKind> {
+        self.args
+            .push(arg_text(value).map_err(RuntimeErrorKind::ArgKind)?);
+        Ok(())
     }
 
-    pub(crate) fn push_spread(
-        &mut self,
-        value: &Value,
-        origin: Origin,
-    ) -> Result<(), RuntimeErrorKind> {
-        let Value::List(items) = value else {
-            return Err(RuntimeErrorKind::SpreadNotList(value.kind()));
-        };
-        for item in items.iter() {
-            self.push(item.clone(), origin);
-        }
-        Ok(())
+    pub(crate) fn push_spread(&mut self, value: &Value) -> Result<(), RuntimeErrorKind> {
+        spread_items(value)?
+            .iter()
+            .try_for_each(|item| self.push(item))
+    }
+}
+
+fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
+    match value {
+        Value::List(items) => Ok(items),
+        Value::Str(_)
+        | Value::Num(_)
+        | Value::Bool(_)
+        | Value::Null
+        | Value::Map(_)
+        | Value::Bytes(_) => Err(RuntimeErrorKind::SpreadNotList(value.kind())),
     }
 }
 
@@ -141,35 +140,32 @@ impl<'io> Machine<'_, '_, 'io> {
         &mut self,
         fiber: FiberId,
         scope: CommandScopeId,
+        head: Value,
     ) -> Result<(), RuntimeError> {
-        if self.pending(fiber).values.is_empty() {
-            return Err(self.error(fiber, RuntimeErrorKind::EmptyHead));
-        }
-        let Pushed { value, origin } = self.pending(fiber).values.remove(0);
-        let code = self.code(fiber);
+        let scope = &self.code(fiber).body.command_scopes[scope];
         let head = ArgValue {
-            value,
-            span: code.span(origin),
+            value: head,
+            span: self.origin_span(fiber),
         };
-        let command = self
-            .interp
-            .look_up_head(&code.body.command_scopes[scope], head)?;
+        let command = self.interp.look_up_head(scope, head)?;
         self.pending(fiber).command = Some(command);
         Ok(())
     }
 
-    pub(crate) fn seal(&mut self, fiber: FiberId) -> Result<(), RuntimeError> {
-        let code = self.code(fiber);
-        let values = std::mem::take(&mut self.pending(fiber).values);
-        let values = values
-            .into_iter()
-            .map(|Pushed { value, origin }| ArgValue {
-                value,
-                span: code.span(origin),
-            })
-            .collect();
-        self.pending(fiber).args = command_args(values)?;
-        Ok(())
+    pub(crate) fn resolve_spread_head(
+        &mut self,
+        fiber: FiberId,
+        scope: CommandScopeId,
+        items: &Value,
+    ) -> Result<(), RuntimeError> {
+        let items = spread_items(items).map_err(|kind| self.error(fiber, kind))?;
+        let [head, args @ ..] = items else {
+            return Err(self.error(fiber, RuntimeErrorKind::EmptyHead));
+        };
+        self.resolve_head(fiber, scope, head.clone())?;
+        args.iter()
+            .try_for_each(|arg| self.pending(fiber).push(arg))
+            .map_err(|kind| self.error(fiber, kind))
     }
 
     /// Applies a redirect to the invocation being built.
@@ -245,7 +241,6 @@ impl<'io> Machine<'_, '_, 'io> {
         let Pending {
             command,
             env,
-            values: _,
             args,
             streams,
             feeds,

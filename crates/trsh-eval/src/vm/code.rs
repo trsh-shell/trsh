@@ -219,25 +219,30 @@ pub(crate) enum Op {
     Begin {
         target: TargetId,
     },
-    /// Starts building an invocation whose first argument is its head.
+    /// Starts building an invocation whose head is looked up as it runs.
     BeginDynamic,
     /// Sets a variable of the invocation's environment, to the empty string if `value` is empty.
     Env {
         name: NameId,
         value: Reg,
     },
+    /// Passes an argument, as its text.
     Push {
         src: Reg,
     },
     PushSpread {
         src: Reg,
     },
-    /// Takes the first argument as the head, and looks it up.
+    /// Looks up the invocation's head.
     Head {
         scope: CommandScopeId,
+        src: Reg,
     },
-    /// Converts the arguments to text.
-    Seal,
+    /// Looks up the first item of a list as the head, and passes the others.
+    HeadSpread {
+        scope: CommandScopeId,
+        src: Reg,
+    },
     Redirect {
         redirect: RedirectId,
         target: Reg,

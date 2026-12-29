@@ -766,20 +766,23 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 }
                 Op::Push { src } => {
                     let value = self.take(fiber, src);
-                    self.pending(fiber).push(value, code.origins[pc - 1]);
+                    self.pending(fiber)
+                        .push(&value)
+                        .map_err(|kind| self.error(fiber, kind))?;
                 }
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);
-                    let origin = code.origins[pc - 1];
                     self.pending(fiber)
-                        .push_spread(&value, origin)
+                        .push_spread(&value)
                         .map_err(|kind| self.error(fiber, kind))?;
                 }
-                Op::Head { scope } => {
-                    self.resolve_head(fiber, scope)?;
+                Op::Head { scope, src } => {
+                    let head = self.take(fiber, src);
+                    self.resolve_head(fiber, scope, head)?;
                 }
-                Op::Seal => {
-                    self.seal(fiber)?;
+                Op::HeadSpread { scope, src } => {
+                    let items = self.take(fiber, src);
+                    self.resolve_spread_head(fiber, scope, &items)?;
                 }
                 Op::Redirect { redirect, target } => {
                     return self.redirect(fiber, program.redirects[redirect], target);

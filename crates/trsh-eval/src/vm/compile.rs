@@ -139,6 +139,13 @@ struct Loop {
     breaks: Vec<Pc>,
 }
 
+/// What an argument passes.
+enum Passes {
+    Value,
+    /// Each item of the list it spreads.
+    Items,
+}
+
 /// Where a variable is from the code being compiled.
 struct Location {
     hops: u32,
@@ -930,13 +937,17 @@ impl<'hir> Compiler<'_, 'hir> {
             });
         }
         if let HeadTarget::Dynamic(scope) = head.target {
-            self.arg(b, head.arg);
-            b.emit(Op::Head { scope }, Origin::Arg(head.arg));
+            self.arg(b, head.arg, |passes, src| match passes {
+                Passes::Value => Op::Head { scope, src },
+                Passes::Items => Op::HeadSpread { scope, src },
+            });
         }
         for &arg in args {
-            self.arg(b, arg);
+            self.arg(b, arg, |passes, src| match passes {
+                Passes::Value => Op::Push { src },
+                Passes::Items => Op::PushSpread { src },
+            });
         }
-        b.emit(Op::Seal, Origin::None);
         for redirect in redirects {
             b.with_temps(|b| self.redirect(b, redirect, origin));
         }
@@ -953,29 +964,27 @@ impl<'hir> Compiler<'_, 'hir> {
         }
     }
 
-    fn arg(&mut self, b: &mut Builder<'hir>, arg: ArgId) {
+    /// Evaluates `arg`, and hands it to the instruction `take` gives.
+    fn arg(&mut self, b: &mut Builder<'hir>, arg: ArgId, take: impl FnOnce(Passes, Reg) -> Op) {
         b.with_temps(|b| {
             let src = b.temp();
             let here = Origin::Arg(arg);
-            match &b.body.args[arg] {
-                Arg::Word(word) => {
-                    let origin = self.word(b, word, here, src);
-                    b.emit(Op::Push { src }, origin);
-                }
+            let (passes, origin) = match &b.body.args[arg] {
+                Arg::Word(word) => (Passes::Value, self.word(b, word, here, src)),
                 Arg::Expr(expr) => {
                     self.expr(b, *expr, src);
-                    b.emit(Op::Push { src }, here);
+                    (Passes::Value, here)
                 }
-                Arg::Spread(spread) => {
-                    match spread {
-                        Spread::Word(word) => {
-                            self.word(b, word, here, src);
-                        }
-                        Spread::Expr(expr) => self.expr(b, *expr, src),
-                    }
-                    b.emit(Op::PushSpread { src }, here);
+                Arg::Spread(Spread::Word(word)) => {
+                    self.word(b, word, here, src);
+                    (Passes::Items, here)
                 }
-            }
+                Arg::Spread(Spread::Expr(expr)) => {
+                    self.expr(b, *expr, src);
+                    (Passes::Items, here)
+                }
+            };
+            b.emit(take(passes, src), origin);
         });
     }
 

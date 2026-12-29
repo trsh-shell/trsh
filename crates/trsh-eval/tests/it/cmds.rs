@@ -519,3 +519,81 @@ fn a_flag_is_not_counted_as_an_argument() {
             echo $x
     "});
 }
+
+/// `late` would print to stderr.
+#[test]
+fn a_bad_argument_stops_the_ones_after_it() {
+    check_each(
+        &[
+            indoc! {"
+                let xs = [1]
+                cmd late
+                    echo late >&2
+                echo $xs $(late)
+            "},
+            indoc! {"
+                let n = 5
+                cmd late
+                    echo late >&2
+                echo ...$n $(late)
+            "},
+            indoc! {"
+                let xs = [1, null]
+                cmd late
+                    echo late >&2
+                echo ...$xs $(late)
+            "},
+            indoc! {"
+                let command = 5
+                cmd late
+                    echo late >&2
+                $command $(late)
+            "},
+            indoc! {"
+                let command = ['echo', null]
+                cmd late
+                    echo late >&2
+                ...$command $(late)
+            "},
+            indoc! {"
+                let none = null
+                cmd late
+                    echo late >&2
+                echo $(late) $none
+            "},
+        ],
+        &expect![[r"
+            > let xs = [1]
+            > cmd late
+            >     echo late >&2
+            > echo $xs $(late)
+            main.trsh: runtime error 70..73 `$xs`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > let n = 5
+            > cmd late
+            >     echo late >&2
+            > echo ...$n $(late)
+            main.trsh: runtime error 67..72 `...$n`: `...` must spread a list, not a number
+            > let xs = [1, null]
+            > cmd late
+            >     echo late >&2
+            > echo ...$xs $(late)
+            main.trsh: runtime error 76..82 `...$xs`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > let command = 5
+            > cmd late
+            >     echo late >&2
+            > $command $(late)
+            main.trsh: runtime error 68..76 `$command`: a command's head must be a string, not a number
+            > let command = ['echo', null]
+            > cmd late
+            >     echo late >&2
+            > ...$command $(late)
+            main.trsh: runtime error 81..92 `...$command`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > let none = null
+            > cmd late
+            >     echo late >&2
+            > echo $(late) $none
+            [stderr] late
+            main.trsh: runtime error 81..86 `$none`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+        "]],
+    );
+}

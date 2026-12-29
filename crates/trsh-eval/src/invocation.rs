@@ -63,16 +63,6 @@ impl Interp<'_> {
     }
 }
 
-/// The arguments a command takes, each as its text.
-pub(crate) fn command_args(args: Vec<ArgValue>) -> Result<Box<[OsString]>, RuntimeError> {
-    args.into_iter()
-        .map(|ArgValue { value, span }| {
-            arg_text(&value)
-                .map_err(|found| RuntimeError::new(RuntimeErrorKind::ArgKind(found), span))
-        })
-        .collect()
-}
-
 /// A value as a command's argument takes it: a string as it is, a number or a bool formatted as
 /// text, as `"$x"` formats it, and bytes as they are. Any other value has no text an argument
 /// can hold: its kind is the error.
