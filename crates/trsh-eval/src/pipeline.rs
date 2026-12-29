@@ -122,7 +122,7 @@ fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
     for (index, Ended { result, order }) in ended.into_iter().enumerate() {
         let error = match result {
             Ok(()) => continue,
-            Err(Unwind::Error(error)) => error,
+            Err(Unwind::Error(error)) => *error,
             Err(Unwind::Return(_)) => {
                 panic!("a `return` expression is in a `fn`'s code, which no invocation is")
             }

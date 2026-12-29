@@ -98,7 +98,7 @@ impl<'hir> Interp<'hir> {
         };
         match self.exec_block(cx, block, io).await {
             Ok(flow) => Ok(exit_code(&flow)),
-            Err(Unwind::Error(error)) => Err(error),
+            Err(Unwind::Error(error)) => Err(*error),
             Err(Unwind::Return(_)) => {
                 panic!(
                     "a `return` expression is in a `fn`'s code, and the call of the `fn` stops it"
