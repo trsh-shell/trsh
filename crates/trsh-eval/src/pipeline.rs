@@ -8,6 +8,7 @@ use trsh_hir::{FallbackChain, Pipe, Pipeline};
 
 use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::fallback::falls_back;
+use crate::invocation::RunFuture;
 use crate::io::Io;
 use crate::run::{BodyCx, Interp};
 use crate::streams::{Stream, Streams};
@@ -39,7 +40,16 @@ impl<'hir> Interp<'hir> {
     /// Runs `pipeline`'s invocations at once, with the input and output `io`, each one's
     /// stdout piped into the next one's stdin, and waits for every one to end and for the
     /// output to reach `io`. See [`pipeline_outcome`] for when it fails.
-    async fn run_pipeline(
+    fn run_pipeline<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        pipeline: &'hir Pipeline,
+        io: &'a mut Io<'_>,
+    ) -> RunFuture<'a> {
+        Box::pin(self.run_pipeline_unboxed(cx, pipeline, io))
+    }
+
+    async fn run_pipeline_unboxed(
         &self,
         cx: BodyCx<'_, 'hir>,
         pipeline: &'hir Pipeline,
@@ -103,7 +113,7 @@ fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), 
     for (index, result) in results.into_iter().enumerate() {
         let error = match result {
             Ok(()) => continue,
-            Err(Unwind::Error(error)) => error,
+            Err(Unwind::Error(error)) => *error,
             Err(Unwind::Return(_)) => {
                 panic!("a `return` expression is in a `fn`'s code, which no invocation is")
             }

@@ -446,7 +446,7 @@ fn print_in_a_fn_and_echo_in_a_cmd() {
 /// runs out.
 #[test]
 fn endless_recursion_from_nested_blocks() {
-    for depth in [20, 28, 36, 48] {
+    for depth in [20, 28, 36, 48, 96] {
         let down = in_nested_ifs("fn down(n)", depth, "let below = down(n)");
         let printed = print(&format!(
             "cmd main\n    echo \"${{down(0)}}\"\n{down}    n\n"

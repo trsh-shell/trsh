@@ -1,8 +1,10 @@
 //! Running a `cmd`'s lines.
 
-use trsh_hir::{Block, Command, CommandId, ExprId};
+use std::future::ready;
 
-use crate::block::{BlockFuture, Flow};
+use trsh_hir::{Block, Command, CommandId, ExprId, FallbackChain};
+
+use crate::block::{BlockFuture, Flow, LineFuture};
 use crate::error::{NotExitCode, RuntimeError, RuntimeErrorKind};
 use crate::io::Io;
 use crate::run::{BodyCx, Interp, valid};
@@ -35,49 +37,51 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
-    async fn exec_command(
-        &self,
-        cx: BodyCx<'_, 'hir>,
+    /// Runs `command`. Not itself async, as [`eval_expr`](Self::eval_expr) isn't.
+    fn exec_command<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
         command: CommandId,
-        io: &mut Io<'_>,
-    ) -> Result<Flow<u8>, Unwind> {
+        io: &'a mut Io<'_>,
+    ) -> LineFuture<'a, u8> {
         match &cx.body.commands[command] {
             Command::Let { binding, value } => {
-                self.exec_let(cx, *valid(binding.as_ref()), *value, io)
-                    .await?;
-                Ok(Flow::Next)
+                Box::pin(self.exec_let(cx, *valid(binding.as_ref()), *value, io))
             }
             Command::Set { place, value } => {
-                self.exec_set(cx, *valid(place.as_ref()), *value, io)
-                    .await?;
-                Ok(Flow::Next)
+                Box::pin(self.exec_set(cx, *valid(place.as_ref()), *value, io))
             }
-            Command::Run(line) => {
-                self.run_fallback_chain(cx, line, io).await?;
-                Ok(Flow::Next)
-            }
-            Command::Def(_) => Ok(Flow::Next),
+            Command::Run(line) => Box::pin(self.exec_line(cx, line, io)),
+            Command::Def(_) => Box::pin(ready(Ok(Flow::Next))),
             Command::If {
                 branches,
                 else_block,
-            } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
+            } => Box::pin(self.exec_if(cx, branches, else_block.as_ref(), io)),
             Command::For {
                 binding,
                 iterable,
                 block,
             } => {
                 let binding = *valid(binding.as_ref());
-                self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
-                    .await
+                Box::pin(self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io))
             }
             Command::While { condition, block } => {
-                self.exec_while(cx, *condition, valid(block.as_ref()), io)
-                    .await
+                Box::pin(self.exec_while(cx, *condition, valid(block.as_ref()), io))
             }
-            Command::Return(value) => self.exec_return(cx, *value, io).await,
-            Command::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
+            Command::Return(value) => Box::pin(self.exec_return(cx, *value, io)),
+            Command::Jump(jump) => Box::pin(ready(Ok(Flow::Jump(*valid(jump.as_ref()))))),
             Command::Default(_) => todo!("a `default` block"),
         }
+    }
+
+    async fn exec_line(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        line: &'hir FallbackChain,
+        io: &mut Io<'_>,
+    ) -> Result<Flow<u8>, Unwind> {
+        self.run_fallback_chain(cx, line, io).await?;
+        Ok(Flow::Next)
     }
 
     /// `return`, with the exit code `value` gives, or 0 if there is none.

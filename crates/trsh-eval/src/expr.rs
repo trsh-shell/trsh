@@ -19,70 +19,62 @@ use crate::value::{Num, Value};
 
 /// The future of an expression's value, boxed so that expressions can nest, and polled with
 /// room on the stack so that calls can.
-pub(crate) type ExprFuture<'a> =
-    GrowStack<Pin<Box<dyn Future<Output = Result<Value, Unwind>> + 'a>>>;
+pub(crate) type ExprFuture<'a> = GrowStack<BoxedValue<'a>>;
+
+type BoxedValue<'a> = Pin<Box<dyn Future<Output = Result<Value, Unwind>> + 'a>>;
 
 impl<'hir> Interp<'hir> {
+    /// The value of `expr`. It isn't itself async, so that each kind of expression's future is
+    /// boxed at its own size, and polling one has no frame here with room for every kind.
     pub(crate) fn eval_expr<'a>(
         &'a self,
         cx: BodyCx<'a, 'hir>,
         expr: ExprId,
         io: &'a mut Io<'_>,
     ) -> ExprFuture<'a> {
-        GrowStack(Box::pin(self.eval_expr_unboxed(cx, expr, io)))
-    }
-
-    async fn eval_expr_unboxed(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        expr: ExprId,
-        io: &mut Io<'_>,
-    ) -> Result<Value, Unwind> {
-        match &cx.body.exprs[expr] {
-            Expr::Literal(literal) => Ok(eval_literal(literal)),
-            Expr::Name(ValueRes::Local(binding)) => Ok(self.frame_of(cx, *binding).get(*binding)),
+        GrowStack(match &cx.body.exprs[expr] {
+            Expr::Literal(literal) => done(eval_literal(literal)),
+            Expr::Name(ValueRes::Local(binding)) => done(self.frame_of(cx, *binding).get(*binding)),
             Expr::Name(ValueRes::Def(_)) => todo!("a prelude global"),
-            Expr::String(parts) => {
-                let mut text = String::new();
-                self.push_string(cx, parts, &mut text, io).await?;
-                Ok(Value::Str(text.into()))
-            }
-            Expr::List(items) => self.eval_list(cx, items, io).await,
-            Expr::Map(entries) => self.eval_map(cx, entries, io).await,
+            Expr::String(parts) => Box::pin(self.eval_string(cx, parts, io)),
+            Expr::List(items) => Box::pin(self.eval_list(cx, items, io)),
+            Expr::Map(entries) => Box::pin(self.eval_map(cx, entries, io)),
             Expr::Err(error) => no_error(*error),
-            Expr::Subst(chain) => self.eval_capture(cx, valid(chain.as_ref()), io).await,
+            Expr::Subst(chain) => Box::pin(self.eval_capture(cx, valid(chain.as_ref()), io)),
             Expr::ListComp { .. } => todo!("a list comprehension"),
             Expr::If {
                 condition,
                 then_branch,
                 else_branch,
-            } => {
-                self.eval_if(cx, *condition, *then_branch, *else_branch, io)
-                    .await
+            } => Box::pin(self.eval_if(cx, *condition, *then_branch, *else_branch, io)),
+            Expr::Block { stmts, tail } => Box::pin(self.eval_block(cx, stmts, *tail, io)),
+            Expr::Prefix { op, operand } => Box::pin(self.eval_prefix(cx, expr, *op, *operand, io)),
+            Expr::Binary { lhs, op, rhs } => {
+                let operands = Operands {
+                    expr,
+                    lhs: *lhs,
+                    rhs: *rhs,
+                };
+                self.eval_binary(cx, operands, *op, io)
             }
-            Expr::Block { stmts, tail } => self.eval_block(cx, stmts, *tail, io).await,
-            Expr::Prefix { op, operand } => self.eval_prefix(cx, expr, *op, *operand, io).await,
-            Expr::Binary { lhs, op, rhs } => self.eval_binary(cx, expr, *lhs, *op, *rhs, io).await,
             Expr::Fallback { value, fallback } => {
-                self.eval_fallback(cx, *value, *fallback, io).await
+                Box::pin(self.eval_fallback(cx, *value, *fallback, io))
             }
             Expr::Field { base, field } => {
-                self.eval_field(cx, expr, *base, *valid(field.as_ref()), io)
-                    .await
+                Box::pin(self.eval_field(cx, expr, *base, *valid(field.as_ref()), io))
             }
-            Expr::Index { base, index } => self.eval_index(cx, *base, *index, io).await,
-            Expr::Slice { base, start, end } => self.eval_slice(cx, *base, *start, *end, io).await,
+            Expr::Index { base, index } => Box::pin(self.eval_index(cx, *base, *index, io)),
+            Expr::Slice { base, start, end } => {
+                Box::pin(self.eval_slice(cx, *base, *start, *end, io))
+            }
             Expr::Call { callee, args } => {
-                self.eval_call(cx, expr, *valid(callee.as_ref()), args, io)
-                    .await
+                Box::pin(self.eval_call(cx, expr, *valid(callee.as_ref()), args, io))
             }
             Expr::Return { value, allowed } => {
                 valid(allowed.as_ref());
-                Err(Unwind::Return(
-                    self.eval_return_value(cx, *value, io).await?,
-                ))
+                Box::pin(self.eval_return(cx, *value, io))
             }
-        }
+        })
     }
 
     async fn eval_if(
@@ -116,17 +108,15 @@ impl<'hir> Interp<'hir> {
         }
     }
 
-    /// The value a `return` leaves its `fn` with: its `value`'s, or `null` if it has none.
-    async fn eval_return_value(
+    /// Leaves the `fn` with `value`, or `null` if there is none.
+    async fn eval_return(
         &self,
         cx: BodyCx<'_, 'hir>,
         value: Option<ExprId>,
         io: &mut Io<'_>,
     ) -> Result<Value, Unwind> {
-        match value {
-            Some(value) => self.eval_expr(cx, value, io).await,
-            None => Ok(Value::Null),
-        }
+        let value = self.eval_optional(cx, value, io).await?;
+        Err(Unwind::Return(value.unwrap_or(Value::Null)))
     }
 
     /// The value of `expr`, a condition, which must be a bool.
@@ -170,31 +160,25 @@ impl<'hir> Interp<'hir> {
         Ok(value)
     }
 
-    async fn eval_binary(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        expr: ExprId,
-        lhs: ExprId,
+    fn eval_binary<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        operands: Operands,
         op: BinaryOp,
-        rhs: ExprId,
-        io: &mut Io<'_>,
-    ) -> Result<Value, Unwind> {
-        let operands = Operands { expr, lhs, rhs };
+        io: &'a mut Io<'_>,
+    ) -> BoxedValue<'a> {
         match op {
             BinaryOp::Arith(op) => {
-                self.eval_strict(cx, operands, |a, b| op::arith(op, a, b), io)
-                    .await
+                Box::pin(self.eval_strict(cx, operands, move |a, b| op::arith(op, a, b), io))
             }
             BinaryOp::Order(op) => {
-                self.eval_strict(cx, operands, |a, b| op::compare(op, a, b), io)
-                    .await
+                Box::pin(self.eval_strict(cx, operands, move |a, b| op::compare(op, a, b), io))
             }
             BinaryOp::Eq(op) => {
-                self.eval_strict(cx, operands, |a, b| Ok(op::equal(op, a, b)), io)
-                    .await
+                Box::pin(self.eval_strict(cx, operands, move |a, b| Ok(op::equal(op, a, b)), io))
             }
-            BinaryOp::In => self.eval_strict(cx, operands, op::contains, io).await,
-            BinaryOp::Logic(op) => self.eval_logic(cx, operands, op, io).await,
+            BinaryOp::In => Box::pin(self.eval_strict(cx, operands, op::contains, io)),
+            BinaryOp::Logic(op) => Box::pin(self.eval_logic(cx, operands, op, io)),
         }
     }
 
@@ -286,6 +270,17 @@ impl<'hir> Interp<'hir> {
         }
     }
 
+    async fn eval_string(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        parts: &'hir [StringPart],
+        io: &mut Io<'_>,
+    ) -> Result<Value, Unwind> {
+        let mut text = String::new();
+        self.push_string(cx, parts, &mut text, io).await?;
+        Ok(Value::Str(text.into()))
+    }
+
     /// Pushes a string's parts onto `text`, each value formatted as text.
     pub(crate) async fn push_string(
         &self,
@@ -349,6 +344,11 @@ impl<'hir> Interp<'hir> {
         }
         Ok(Value::Map(Rc::new(map)))
     }
+}
+
+/// The future of a value that is already known.
+fn done<'a>(value: Value) -> BoxedValue<'a> {
+    Box::pin(std::future::ready(Ok(value)))
 }
 
 /// A binary expression and its sides, to point an error at.

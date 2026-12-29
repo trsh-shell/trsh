@@ -19,8 +19,11 @@ use crate::value::Value;
 
 /// The future of running a block whose way out of its body is `Exit`, boxed so that blocks
 /// can nest, and polled with enough stack left, however deep they do.
-pub(crate) type BlockFuture<'a, Exit> =
-    GrowStack<Pin<Box<dyn Future<Output = Result<Flow<Exit>, Unwind>> + 'a>>>;
+pub(crate) type BlockFuture<'a, Exit> = GrowStack<LineFuture<'a, Exit>>;
+
+/// The future of running a command or a statement in a body whose way out is `Exit`.
+pub(crate) type LineFuture<'a, Exit> =
+    Pin<Box<dyn Future<Output = Result<Flow<Exit>, Unwind>> + 'a>>;
 
 /// Where running goes after a command, a statement or a block, in a body that `Exit` leaves.
 #[derive(Debug, Clone, PartialEq)]
@@ -131,16 +134,16 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
-    pub(crate) async fn exec_let(
+    pub(crate) async fn exec_let<Exit>(
         &self,
         cx: BodyCx<'_, 'hir>,
         binding: BindingId,
         value: ExprId,
         io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
+    ) -> Result<Flow<Exit>, Unwind> {
         let value = self.eval_expr(cx, value, io).await?;
         self.declare(cx, binding, value);
-        Ok(())
+        Ok(Flow::Next)
     }
 
     /// Declares `binding`, a variable of the definition `cx` runs, as `value`.
@@ -155,23 +158,24 @@ impl<'hir> Interp<'hir> {
 
     /// Sets `place` to `value`. It evaluates `value` first, then the place's indexes from its
     /// variable outward, and changes the variable only if all of that succeeds.
-    pub(crate) async fn exec_set(
+    pub(crate) async fn exec_set<Exit>(
         &self,
         cx: BodyCx<'_, 'hir>,
         place: PlaceId,
         value: ExprId,
         io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
+    ) -> Result<Flow<Exit>, Unwind> {
         let value = self.eval_expr(cx, value, io).await?;
         let (root, path) = self.eval_place(cx, place, io).await?;
         match root {
-            PlaceRoot::Local(binding) => Ok(self
+            PlaceRoot::Local(binding) => self
                 .frame_of(cx, binding)
                 .update(binding, |target| access::set(target, &path, value))
-                .map_err(set_error)?),
+                .map_err(set_error)?,
             PlaceRoot::Global(_) => todo!("`set` of a prelude global"),
             PlaceRoot::Err(error) => no_error(error),
         }
+        Ok(Flow::Next)
     }
 
     /// The variable `place` changes, and the projections from it out to `place`, with each index

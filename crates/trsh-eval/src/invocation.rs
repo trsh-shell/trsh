@@ -2,13 +2,14 @@
 //! argument converted as that kind of command takes it.
 
 use std::ffi::{OsStr, OsString};
+use std::pin::Pin;
 use std::rc::Rc;
 
 use std::os::unix::ffi::OsStrExt as _;
 
 use trsh_hir::{
     Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId, Head,
-    HeadTarget, Invocation, InvocationId, ScopedCommand, Spread, Word, WordPart,
+    HeadTarget, Invocation, InvocationId, ScopedCommand, Signature, Spread, Word, WordPart,
 };
 use ustr::ustr;
 
@@ -52,10 +53,28 @@ enum WordValue {
     Text(Rc<str>),
 }
 
+/// The future of running a pipeline or an invocation, boxed on its own so that a call's frames
+/// on the native stack hold only pointers to it.
+pub(crate) type RunFuture<'a> = Pin<Box<dyn Future<Output = Result<(), Unwind>> + 'a>>;
+
+/// The future of preparing an invocation, boxed on its own so that it is freed before the
+/// command runs.
+type PrepareFuture<'a> =
+    Pin<Box<dyn Future<Output = Result<(Evaluated, Redirected<'a>), Unwind>> + 'a>>;
+
 impl<'hir> Interp<'hir> {
     /// Runs the invocation `id` on `streams`: evaluates its words, with input and output over
     /// `streams`, then runs its command on them, redirected.
-    pub(crate) async fn run_invocation(
+    pub(crate) fn run_invocation<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        id: InvocationId,
+        streams: Streams<'a>,
+    ) -> RunFuture<'a> {
+        Box::pin(self.run_invocation_unboxed(cx, id, streams))
+    }
+
+    async fn run_invocation_unboxed(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
@@ -73,7 +92,16 @@ impl<'hir> Interp<'hir> {
 
     /// The command of the invocation `id` and its words, evaluated with input and output over
     /// `streams`, and `streams` redirected. Once it is done, it closes `streams`.
-    async fn prepare_invocation<'io>(
+    fn prepare_invocation<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
+        id: InvocationId,
+        streams: Streams<'a>,
+    ) -> PrepareFuture<'a> {
+        Box::pin(self.prepare_invocation_unboxed(cx, id, streams))
+    }
+
+    async fn prepare_invocation_unboxed<'io>(
         &self,
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
@@ -121,34 +149,47 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Runs `evaluated`, the command of the invocation `id` and its words, on `streams`.
-    async fn run_command(
-        &self,
-        cx: BodyCx<'_, 'hir>,
+    fn run_command<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
         id: InvocationId,
         evaluated: Evaluated,
-        streams: Streams<'_>,
-    ) -> Result<(), Unwind> {
+        streams: Streams<'a>,
+    ) -> RunFuture<'a> {
         let Evaluated {
             command,
             args,
             env_assigns,
         } = evaluated;
         match command {
-            Resolved::Def(def) => self.run_def(cx, id, def, &args, streams).await,
+            Resolved::Def(def) => self.run_def(cx, id, def, args, streams),
             Resolved::Program(name) => {
-                let invocation = &cx.body.invocations[id];
-                let program = Program {
-                    name: &name,
-                    args: &args,
-                    env_assigns: &env_assigns,
-                    looks_like: looks_like_assignment(cx, invocation),
-                };
-                let span = cx.arg_span(valid(invocation.head.as_ref()).arg);
-                self.run_program(program, streams)
-                    .await
-                    .map_err(|kind| RuntimeError::new(kind, span).into())
+                Box::pin(self.run_external(cx, id, name, args, env_assigns, streams))
             }
         }
+    }
+
+    /// Runs the program `name` as the invocation `id` with `args`, on `streams`.
+    async fn run_external(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        name: OsString,
+        args: Box<[OsString]>,
+        env_assigns: Box<[(OsString, OsString)]>,
+        streams: Streams<'_>,
+    ) -> Result<(), Unwind> {
+        let invocation = &cx.body.invocations[id];
+        let program = Program {
+            name: &name,
+            args: &args,
+            env_assigns: &env_assigns,
+            looks_like: looks_like_assignment(cx, invocation),
+        };
+        let span = cx.arg_span(valid(invocation.head.as_ref()).arg);
+        self.run_program(program, streams)
+            .await
+            .map_err(|kind| RuntimeError::new(kind, span).into())
     }
 
     /// What `head`, a head known only when it runs, names, looked up as a head of plain text is
@@ -195,28 +236,20 @@ impl<'hir> Interp<'hir> {
     }
 
     /// Runs `def`, a `cmd`, as the invocation `id` with `args`, on `streams`.
-    async fn run_def(
-        &self,
-        cx: BodyCx<'_, 'hir>,
+    fn run_def<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
         id: InvocationId,
         def: DefId,
-        args: &[OsString],
-        streams: Streams<'_>,
-    ) -> Result<(), Unwind> {
+        args: Box<[OsString]>,
+        streams: Streams<'a>,
+    ) -> RunFuture<'a> {
         let DefKind::Cmd { signature, code } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
-                Abi::Builtin => {
-                    self.check_arg_count(cx, id, def, signature, args.len())?;
-                    let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
-                    let mut sinks = streams
-                        .into_sinks()
-                        .map_err(|stdio| error(RuntimeErrorKind::Stdio(stdio)))?;
-                    let builtin = self.script.builtins().cmd(def);
-                    Ok(builtin.run(args, &mut sinks.io()).await.map_err(error)?)
-                }
+                Abi::Builtin => Box::pin(self.run_builtin(cx, id, def, signature, args, streams)),
             },
             CmdCode::Block(block) => {
                 let callee = Callee {
@@ -224,9 +257,29 @@ impl<'hir> Interp<'hir> {
                     signature,
                     block: valid(block.as_ref()),
                 };
-                self.run_cmd(cx, id, callee, args, streams).await
+                Box::pin(self.run_cmd(cx, id, callee, args, streams))
             }
         }
+    }
+
+    /// Runs the builtin `cmd` `def`, whose signature is `signature`, as the invocation `id` with
+    /// `args`, on `streams`.
+    async fn run_builtin(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        id: InvocationId,
+        def: DefId,
+        signature: &Signature,
+        args: Box<[OsString]>,
+        streams: Streams<'_>,
+    ) -> Result<(), Unwind> {
+        self.check_arg_count(cx, id, def, signature, args.len())?;
+        let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
+        let mut sinks = streams
+            .into_sinks()
+            .map_err(|stdio| error(RuntimeErrorKind::Stdio(stdio)))?;
+        let builtin = self.script.builtins().cmd(def);
+        Ok(builtin.run(&args, &mut sinks.io()).await.map_err(error)?)
     }
 
     /// Pushes the value of `arg` onto `values`, or for a spread, the value of each item.

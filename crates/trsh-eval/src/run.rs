@@ -10,12 +10,14 @@ use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::io::Io;
 use crate::program::ProcessEnv;
+use crate::stack::on_script_stack;
 use crate::unwind::Unwind;
 use crate::validate::Valid;
 
 /// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
 /// programs it runs start in `env`. Gives the exit code `main` returns. It runs on a
-/// single-threaded runtime of its own.
+/// single-threaded runtime of its own, and on a stack of its own, for which it needs 64 MB of
+/// address space, or it panics.
 ///
 /// The process must ignore `SIGPIPE`, as a Rust program's `main` sets up: a builtin writing to a
 /// pipe whose reader has gone, or a here-string fed to a program that stopped reading, then gets
@@ -30,7 +32,7 @@ pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<u8, Run
         .build()
         .expect("a runtime with an I/O driver and no time driver builds");
     let interp = Interp { script, env };
-    runtime.block_on(interp.run_main(&mut io))
+    on_script_stack(|| runtime.block_on(interp.run_main(&mut io)))
 }
 
 /// What a script runs with.
@@ -97,7 +99,7 @@ impl<'hir> Interp<'hir> {
         };
         match self.exec_block(cx, block, io).await {
             Ok(flow) => Ok(exit_code(&flow)),
-            Err(Unwind::Error(error)) => Err(error),
+            Err(Unwind::Error(error)) => Err(*error),
             Err(Unwind::Return(_)) => {
                 panic!(
                     "a `return` expression is in a `fn`'s code, and the call of the `fn` stops it"

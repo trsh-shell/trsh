@@ -1,8 +1,10 @@
 //! Running a `fn`'s statements.
 
-use trsh_hir::{Stmt, StmtId};
+use std::future::ready;
 
-use crate::block::Flow;
+use trsh_hir::{ExprId, Stmt, StmtId};
+
+use crate::block::{Flow, LineFuture};
 use crate::io::Io;
 use crate::run::{BodyCx, Interp, valid};
 use crate::unwind::Unwind;
@@ -24,45 +26,47 @@ impl<'hir> Interp<'hir> {
         Ok(Flow::Next)
     }
 
-    async fn exec_stmt(
-        &self,
-        cx: BodyCx<'_, 'hir>,
+    /// Runs `stmt`. Not itself async, as [`eval_expr`](Self::eval_expr) isn't.
+    fn exec_stmt<'a>(
+        &'a self,
+        cx: BodyCx<'a, 'hir>,
         stmt: StmtId,
-        io: &mut Io<'_>,
-    ) -> Result<Flow<!>, Unwind> {
+        io: &'a mut Io<'_>,
+    ) -> LineFuture<'a, !> {
         match &cx.body.stmts[stmt] {
             Stmt::Let { binding, value } => {
-                self.exec_let(cx, *valid(binding.as_ref()), *value, io)
-                    .await?;
-                Ok(Flow::Next)
+                Box::pin(self.exec_let(cx, *valid(binding.as_ref()), *value, io))
             }
             Stmt::Assign { place, value } => {
-                self.exec_set(cx, *valid(place.as_ref()), *value, io)
-                    .await?;
-                Ok(Flow::Next)
+                Box::pin(self.exec_set(cx, *valid(place.as_ref()), *value, io))
             }
             Stmt::If {
                 branches,
                 else_block,
-            } => self.exec_if(cx, branches, else_block.as_ref(), io).await,
+            } => Box::pin(self.exec_if(cx, branches, else_block.as_ref(), io)),
             Stmt::For {
                 binding,
                 iterable,
                 block,
             } => {
                 let binding = *valid(binding.as_ref());
-                self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io)
-                    .await
+                Box::pin(self.exec_for(cx, binding, *iterable, valid(block.as_ref()), io))
             }
             Stmt::While { condition, block } => {
-                self.exec_while(cx, *condition, valid(block.as_ref()), io)
-                    .await
+                Box::pin(self.exec_while(cx, *condition, valid(block.as_ref()), io))
             }
-            Stmt::Jump(jump) => Ok(Flow::Jump(*valid(jump.as_ref()))),
-            Stmt::Expr(expr) => {
-                self.eval_expr(cx, *expr, io).await?;
-                Ok(Flow::Next)
-            }
+            Stmt::Jump(jump) => Box::pin(ready(Ok(Flow::Jump(*valid(jump.as_ref()))))),
+            Stmt::Expr(expr) => Box::pin(self.exec_expr(cx, *expr, io)),
         }
+    }
+
+    async fn exec_expr(
+        &self,
+        cx: BodyCx<'_, 'hir>,
+        expr: ExprId,
+        io: &mut Io<'_>,
+    ) -> Result<Flow<!>, Unwind> {
+        self.eval_expr(cx, expr, io).await?;
+        Ok(Flow::Next)
     }
 }
