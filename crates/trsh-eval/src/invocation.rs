@@ -206,10 +206,10 @@ impl<'hir> Interp<'hir> {
         let DefKind::Cmd { signature, code } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
-        self.check_arg_count(cx, id, def, signature, args.len())?;
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => {
+                    self.check_arg_count(cx, id, def, signature, args.len())?;
                     let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
                     let mut sinks = streams
                         .into_sinks()

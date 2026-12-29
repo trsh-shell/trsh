@@ -53,8 +53,8 @@ impl<'hir> Interp<'hir> {
         Err(RuntimeError::new(kind, cx.invocation_span(id)))
     }
 
-    /// Runs `callee` as the invocation `id` with `args`, as many as its signature takes, on
-    /// `streams`. A non-zero exit code is its failure.
+    /// Runs `callee` as the invocation `id` with `args` on `streams`. A non-zero exit code is its
+    /// failure.
     pub(crate) async fn run_cmd(
         &self,
         cx: BodyCx<'_, 'hir>,
@@ -69,6 +69,7 @@ impl<'hir> Interp<'hir> {
             block,
         } = callee;
         reject_unsupported(cx, id, signature);
+        self.check_arg_count(cx, id, cmd, signature, args.len())?;
         let call = cx.invocation_span(id);
         let frame = self.call_frame(cx, cmd, call.clone())?;
         let callee_cx = self.def_cx(cmd, &frame);

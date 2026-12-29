@@ -3,7 +3,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check_each, check_exit as check, check_file};
+use crate::common::{check_each, check_exit as check, check_file, print};
 
 #[test]
 fn positional_and_rest_parameters() {
@@ -451,4 +451,16 @@ fn calls_too_deep() {
             exit code 1
         "]],
     );
+}
+
+/// Flags don't run yet. A call that passes one is not a call with too many arguments.
+#[test]
+#[should_panic = "a `cmd`'s flags"]
+fn a_flag_is_not_counted_as_an_argument() {
+    print(indoc! {"
+        cmd main
+            f --dry a
+        cmd f --dry x
+            echo $x
+    "});
 }
