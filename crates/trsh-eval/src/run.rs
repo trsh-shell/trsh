@@ -16,7 +16,8 @@ use crate::validate::Valid;
 
 /// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
 /// programs it runs start in `env`. Gives the exit code `main` returns. It runs on a
-/// single-threaded runtime of its own.
+/// single-threaded runtime of its own, and on a stack of its own, for which it needs 64 MB of
+/// address space, or it panics.
 ///
 /// The process must ignore `SIGPIPE`, as a Rust program's `main` sets up: a builtin writing to a
 /// pipe whose reader has gone, or a here-string fed to a program that stopped reading, then gets

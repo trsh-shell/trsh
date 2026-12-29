@@ -457,7 +457,7 @@ fn calls_too_deep() {
 /// runs out.
 #[test]
 fn calls_too_deep_from_nested_blocks() {
-    for depth in [20, 28, 36, 48] {
+    for depth in [20, 28, 36, 48, 96] {
         let forever = in_nested_ifs("cmd forever", depth, "forever");
         let printed = print(&format!("cmd main\n    forever\n{forever}"));
         assert!(
@@ -465,6 +465,29 @@ fn calls_too_deep_from_nested_blocks() {
             "{depth} blocks: {printed}"
         );
     }
+}
+
+/// Each call holds a few file descriptors open, so this stays well below 1000 calls and the usual
+/// limit of 1024 open files.
+#[test]
+fn a_deep_recursion_through_captures() {
+    check(
+        indoc! {"
+            let left = 100
+            cmd down
+                if left == 0
+                    echo bottom
+                    return
+                set left = left - 1
+                echo $(down)
+            down
+            echo $left
+        "},
+        &expect![[r"
+            bottom
+            0
+        "]],
+    );
 }
 
 /// A call in a pipeline in a capture takes more of the native stack than one on a line.
