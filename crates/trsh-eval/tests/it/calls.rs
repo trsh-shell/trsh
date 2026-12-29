@@ -4,7 +4,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check, check_each, check_file};
+use crate::common::{check, check_each, check_file, in_nested_ifs, print};
 
 #[test]
 fn arguments_by_position_and_by_name() {
@@ -440,4 +440,20 @@ fn print_in_a_fn_and_echo_in_a_cmd() {
             after
         "]],
     );
+}
+
+/// However deep the call is in the `fn`'s blocks, the limit is reached before the native stack
+/// runs out.
+#[test]
+fn endless_recursion_from_nested_blocks() {
+    for depth in [20, 28, 36, 48] {
+        let down = in_nested_ifs("fn down(n)", depth, "let below = down(n)");
+        let printed = print(&format!(
+            "cmd main\n    echo \"${{down(0)}}\"\n{down}    n\n"
+        ));
+        assert!(
+            printed.contains("calls must not nest more than 1000 deep"),
+            "{depth} blocks: {printed}"
+        );
+    }
 }

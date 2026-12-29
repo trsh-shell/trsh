@@ -13,13 +13,14 @@ use crate::io::Io;
 use crate::iter;
 use crate::op::OpError;
 use crate::run::{BodyCx, Interp, no_error, valid};
+use crate::stack::GrowStack;
 use crate::unwind::Unwind;
 use crate::value::Value;
 
 /// The future of running a block whose way out of its body is `Exit`, boxed so that blocks
-/// can nest.
+/// can nest, and polled with enough stack left, however deep they do.
 pub(crate) type BlockFuture<'a, Exit> =
-    Pin<Box<dyn Future<Output = Result<Flow<Exit>, Unwind>> + 'a>>;
+    GrowStack<Pin<Box<dyn Future<Output = Result<Flow<Exit>, Unwind>> + 'a>>>;
 
 /// Where running goes after a command, a statement or a block, in a body that `Exit` leaves.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +70,7 @@ impl<'hir> RunBlock<'hir> for StmtBlock {
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
     ) -> BlockFuture<'a, !> {
-        Box::pin(interp.exec_stmts(cx, &self.stmts, io))
+        GrowStack(Box::pin(interp.exec_stmts(cx, &self.stmts, io)))
     }
 }
 

@@ -3,7 +3,7 @@
 use expect_test::expect;
 use indoc::indoc;
 
-use crate::common::{check_each, check_exit as check, check_file, print};
+use crate::common::{check_each, check_exit as check, check_file, in_nested_ifs, print};
 
 #[test]
 fn positional_and_rest_parameters() {
@@ -449,6 +449,38 @@ fn calls_too_deep() {
               in `forever`, called at main.trsh 33..40 `forever`
               and 999 more calls
             exit code 1
+        "]],
+    );
+}
+
+/// However deep the call is in the `cmd`'s blocks, the limit is reached before the native stack
+/// runs out.
+#[test]
+fn calls_too_deep_from_nested_blocks() {
+    for depth in [20, 28, 36, 48] {
+        let forever = in_nested_ifs("cmd forever", depth, "forever");
+        let printed = print(&format!("cmd main\n    forever\n{forever}"));
+        assert!(
+            printed.contains("calls must not nest more than 1000 deep"),
+            "{depth} blocks: {printed}"
+        );
+    }
+}
+
+/// A call in a pipeline in a capture takes more of the native stack than one on a line.
+#[test]
+fn a_deep_call_in_a_pipeline_from_nested_blocks() {
+    let header = indoc! {"
+        let left = 30
+        cmd down
+            if left == 0
+                return
+            set left = left - 1"};
+    let down = in_nested_ifs(header, 40, "let out = $(down | cat)");
+    check(
+        &format!("{down}down\necho $left"),
+        &expect![[r"
+            0
         "]],
     );
 }

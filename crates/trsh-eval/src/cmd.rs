@@ -13,7 +13,6 @@ use ustr::Ustr;
 use crate::block::Flow;
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::run::{BodyCx, Interp, valid};
-use crate::stack::GrowStack;
 use crate::streams::Streams;
 use crate::unwind::Unwind;
 use crate::value::Value;
@@ -76,7 +75,8 @@ impl<'hir> Interp<'hir> {
         self.declare_args(callee_cx, &positionals(signature), args);
         let mut io = streams.io();
         let name = self.def_name(cmd);
-        let flow = GrowStack(self.exec_block(callee_cx, block, &mut io))
+        let flow = self
+            .exec_block(callee_cx, block, &mut io)
             .await
             .map_err(|unwind| unwind.called_from(name, call))?;
         match exit_code(&flow) {

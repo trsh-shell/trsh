@@ -202,6 +202,16 @@ pub fn print_in(fixture: &str, env: ProcessEnv) -> Printed {
     Printed { text, exit_code }
 }
 
+/// `header`, then `line` as its block, inside `depth` nested `if`s.
+pub fn in_nested_ifs(header: &str, depth: usize, line: &str) -> String {
+    let mut out = format!("{header}\n");
+    for level in 1..=depth {
+        writeln!(out, "{:indent$}if true", "", indent = level * 4).unwrap();
+    }
+    writeln!(out, "{:indent$}{line}", "", indent = (depth + 1) * 4).unwrap();
+    out
+}
+
 /// Runs `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what [`print`]
 /// gives with `expect`.
 pub fn check(body: &str, expect: &Expect) {

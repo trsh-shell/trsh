@@ -6,6 +6,7 @@ use crate::block::{BlockFuture, Flow};
 use crate::error::{NotExitCode, RuntimeError, RuntimeErrorKind};
 use crate::io::Io;
 use crate::run::{BodyCx, Interp, valid};
+use crate::stack::GrowStack;
 use crate::unwind::Unwind;
 use crate::value::{Num, Value};
 
@@ -16,7 +17,7 @@ impl<'hir> Interp<'hir> {
         block: &'hir Block,
         io: &'a mut Io<'_>,
     ) -> BlockFuture<'a, u8> {
-        Box::pin(self.exec_block_unboxed(cx, block, io))
+        GrowStack(Box::pin(self.exec_block_unboxed(cx, block, io)))
     }
 
     async fn exec_block_unboxed(
