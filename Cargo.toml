@@ -10,7 +10,7 @@ publish = false
 [workspace.dependencies]
 divan = "0.1.21"
 expect-test = "1.5"
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 indoc = "2"
 index_vec = "0.1.4"
 indexmap = "2.15"

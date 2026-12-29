@@ -10,6 +10,8 @@
 //! The interpreter is async, on a single-threaded runtime, so nothing it holds needs to be
 //! `Send`. Each call of a definition gets a frame for the variables declared in it, linked to
 //! the frame of the call of the definition around it, whose variables it reads.
+//!
+//! [`vm`] is an experiment: a second engine, which runs bytecode instead.
 
 mod access;
 mod arith;
@@ -45,6 +47,8 @@ mod streams;
 mod unwind;
 mod validate;
 mod value;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod vm;
 
 pub use error::{
     CallSite, CharAround, LooksLike, NameOf, NotExitCode, OpenFor, Operator, RuntimeError,
@@ -53,6 +57,6 @@ pub use error::{
 pub use format::TextError;
 pub use io::{Input, Io, Output};
 pub use program::ProcessEnv;
-pub use run::run;
+pub use run::{bytecode, run};
 pub use validate::{Invalid, UnknownBuiltin, Valid, validate};
 pub use value::{List, Map, Num, Value, ValueKind};

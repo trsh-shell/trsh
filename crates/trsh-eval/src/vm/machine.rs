@@ -1,0 +1,1041 @@
+//! The machine: fibers, their frames, the loop that runs their instructions, and the scheduler
+//! that waits for the outside.
+
+use std::collections::VecDeque;
+use std::ffi::OsString;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use futures_util::future::LocalBoxFuture;
+use futures_util::stream::FuturesUnordered;
+use futures_util::{FutureExt as _, StreamExt as _};
+use indexmap::IndexMap;
+use trsh_hir::{DefId, DefKind, Pipe, RedirectOp};
+
+use super::arena::Arena;
+use super::blame::blame;
+use super::code::{Code, CodeId, CodeKind, Op, Origin, Pc, PipelineId, Reg, SetId, StepKey};
+use super::compile::Compiled;
+use super::invoke::{FeedGroup, Pending};
+use super::streams::{Stream, Streams};
+use crate::access::{self, AccessPart, Key, ProjectionPart};
+use crate::builtin::{self, BuiltinFn};
+use crate::call::MAX_CALL_DEPTH;
+use crate::capture::captured;
+use crate::command::exit_code_of;
+use crate::error::{CallSite, Operator, RuntimeError, RuntimeErrorKind, Span};
+use crate::format::TextError;
+use crate::iter::{ForIter, for_iter};
+use crate::op::{self, BinaryPart, OpError};
+use crate::pipeline::pipeline_outcome;
+use crate::run::Interp;
+use crate::unwind::Unwind;
+use crate::value::Value;
+
+/// How many jumps and calls a fiber makes before the others get a turn.
+const FUEL: u32 = 10_000;
+
+index_vec::define_index_type! {
+    pub(crate) struct FiberId = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
+index_vec::define_index_type! {
+    pub(crate) struct FrameId = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
+/// What a register holds.
+pub(crate) enum Slot {
+    Empty,
+    Value(Value),
+    Iter(Box<ForIter>),
+}
+
+/// One call, or the code of a pipeline's invocation.
+pub(crate) struct Frame<'io> {
+    pub(crate) code: CodeId,
+    /// The next instruction.
+    pub(crate) pc: Pc,
+    pub(crate) fiber: FiberId,
+    /// Where its registers start in its fiber's.
+    pub(crate) base: usize,
+    /// How many of its fiber's scopes are its callers'.
+    pub(crate) scopes: usize,
+    /// How many calls deep it is.
+    pub(crate) depth: usize,
+    /// The frame whose variables its code reads: that of the definition around it.
+    pub(crate) link: Option<FrameId>,
+    /// The frame it returns to, in the same fiber.
+    pub(crate) caller: Option<FrameId>,
+    /// The caller's register for a `fn`'s value.
+    pub(crate) dst: Option<Reg>,
+    /// `None` once the invocation it ends in has taken them.
+    pub(crate) streams: Option<Rc<Streams<'io>>>,
+}
+
+/// What is open in a frame, and is closed when an error leaves it.
+pub(crate) enum Scope<'io> {
+    Capture {
+        outer: Rc<Streams<'io>>,
+        buffer: Rc<std::cell::RefCell<Vec<u8>>>,
+    },
+    Invocation(Pending<'io>),
+    Feeds(Rc<FeedGroup>),
+}
+
+/// A line of execution, with its own stack.
+pub(crate) struct Fiber<'io> {
+    /// The innermost call.
+    pub(crate) frame: FrameId,
+    /// Every frame's registers, the outermost's first.
+    pub(crate) regs: Vec<Slot>,
+    pub(crate) scopes: Vec<Scope<'io>>,
+    /// What it waits for, while it does.
+    pub(crate) park: Option<Park>,
+    parent: Option<Parent>,
+}
+
+/// The fiber whose pipeline a fiber runs an invocation of, and which one.
+struct Parent {
+    fiber: FiberId,
+    stage: usize,
+}
+
+/// What a parked fiber does once what it waits for is done.
+pub(crate) enum Park {
+    Program,
+    Write {
+        dst: Option<Reg>,
+    },
+    Open {
+        op: RedirectOp,
+        path: PathBuf,
+        span: Span,
+    },
+    Pipeline {
+        results: Vec<Option<Result<(), Unwind>>>,
+        running: usize,
+    },
+    Feeds,
+}
+
+/// Something outside that a fiber waited for, done.
+pub(crate) enum Completion {
+    Program {
+        ran: Result<(), RuntimeErrorKind>,
+        drained: io::Result<()>,
+    },
+    Written(io::Result<()>),
+    Opened(io::Result<OwnedFd>),
+}
+
+pub(crate) enum Event {
+    Fiber(FiberId, Completion),
+    Fed(Rc<FeedGroup>, Result<(), RuntimeError>),
+}
+
+/// Whether a fiber goes on after an instruction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Step {
+    Next,
+    /// It waits, or is done.
+    Stop,
+}
+
+pub(crate) type Stepped = Result<Step, RuntimeError>;
+
+pub(crate) struct Machine<'p, 'hir, 'io> {
+    pub(crate) interp: &'p Interp<'hir>,
+    pub(crate) compiled: &'p Compiled<'hir>,
+    pub(crate) frames: Arena<FrameId, Frame<'io>>,
+    pub(crate) fibers: Arena<FiberId, Fiber<'io>>,
+    ready: VecDeque<FiberId>,
+    waiting: FuturesUnordered<LocalBoxFuture<'io, Event>>,
+    /// What `cmd main` gave, once it ends.
+    result: Option<Result<u8, RuntimeError>>,
+}
+
+/// The scheduler.
+impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
+    pub(crate) fn new(
+        interp: &'p Interp<'hir>,
+        compiled: &'p Compiled<'hir>,
+    ) -> Machine<'p, 'hir, 'io> {
+        Machine {
+            interp,
+            compiled,
+            frames: Arena::new(),
+            fibers: Arena::new(),
+            ready: VecDeque::new(),
+            waiting: FuturesUnordered::new(),
+            result: None,
+        }
+    }
+
+    pub(crate) async fn run(
+        mut self,
+        main: DefId,
+        streams: Streams<'io>,
+    ) -> Result<u8, RuntimeError> {
+        let DefKind::Cmd { signature, .. } = &self.interp.def(main).kind else {
+            panic!("`main` is a `cmd`");
+        };
+        if !signature.params.is_empty() {
+            todo!("`cmd main` with parameters");
+        }
+        let code = self.compiled.codes[&main];
+        self.start_fiber(code, None, 0, Rc::new(streams), None);
+        loop {
+            for _ in 0..self.ready.len() {
+                let fiber = self.ready.pop_front().expect("a fiber is ready");
+                self.run_fiber(fiber);
+            }
+            if let Some(result) = self.result.take() {
+                return result;
+            }
+            if self.ready.is_empty() {
+                let event = self.waiting.next().await;
+                self.handle(event.expect("a script that isn't done runs or waits"));
+            } else if !self.waiting.is_empty() {
+                tokio::task::yield_now().await;
+            }
+            while let Some(Some(event)) = self.waiting.next().now_or_never() {
+                self.handle(event);
+            }
+        }
+    }
+
+    fn start_fiber(
+        &mut self,
+        code: CodeId,
+        link: Option<FrameId>,
+        depth: usize,
+        streams: Rc<Streams<'io>>,
+        parent: Option<Parent>,
+    ) {
+        let regs = std::iter::repeat_with(|| Slot::Empty)
+            .take(self.compiled.program.codes[code].regs)
+            .collect();
+        let frame = self.frames.insert(Frame {
+            code,
+            pc: Pc::from_usize(0),
+            fiber: FiberId::from_usize(0),
+            base: 0,
+            scopes: 0,
+            depth,
+            link,
+            caller: None,
+            dst: None,
+            streams: Some(streams),
+        });
+        let fiber = self.fibers.insert(Fiber {
+            frame,
+            regs,
+            scopes: Vec::new(),
+            park: None,
+            parent,
+        });
+        self.frames[frame].fiber = fiber;
+        self.ready.push_back(fiber);
+    }
+
+    /// Parks `fiber` until `done` is.
+    pub(crate) fn wait(
+        &mut self,
+        fiber: FiberId,
+        park: Park,
+        done: impl Future<Output = Completion> + 'io,
+    ) -> Step {
+        self.park(fiber, park);
+        self.waiting
+            .push(Box::pin(done.map(move |done| Event::Fiber(fiber, done))));
+        Step::Stop
+    }
+
+    pub(crate) fn park(&mut self, fiber: FiberId, park: Park) {
+        let earlier = self.fibers[fiber].park.replace(park);
+        assert!(earlier.is_none(), "a fiber waits for one thing");
+    }
+
+    pub(crate) fn wait_apart(&mut self, event: impl Future<Output = Event> + 'io) {
+        self.waiting.push(Box::pin(event));
+    }
+
+    fn handle(&mut self, event: Event) {
+        match event {
+            Event::Fiber(fiber, completion) => {
+                let resumed = self.resume(fiber, completion);
+                self.go_on(fiber, resumed);
+            }
+            Event::Fed(group, result) => {
+                if let Some(fiber) = group.done(result) {
+                    self.fibers[fiber].park = None;
+                    let fed = group.result();
+                    self.go_on(fiber, fed);
+                }
+            }
+        }
+    }
+
+    /// Makes `fiber` ready, after what it waited for gave `result`.
+    fn go_on(&mut self, fiber: FiberId, result: Result<(), RuntimeError>) {
+        let step = match result {
+            Ok(()) => Step::Next,
+            Err(error) => self.raise(fiber, error),
+        };
+        if step == Step::Next {
+            self.ready.push_back(fiber);
+        }
+    }
+
+    /// Finishes the instruction `fiber` is parked in.
+    fn resume(&mut self, fiber: FiberId, completion: Completion) -> Result<(), RuntimeError> {
+        let park = self.fibers[fiber].park.take().expect("the fiber is parked");
+        match (park, completion) {
+            (Park::Program, Completion::Program { ran, drained }) => {
+                self.program_done(fiber, ran, drained)
+            }
+            (Park::Write { dst }, Completion::Written(written)) => {
+                self.written(fiber, dst, written.map_err(RuntimeErrorKind::Write))
+            }
+            (Park::Open { op, path, span }, Completion::Opened(file)) => {
+                self.opened(fiber, op, path, span, file)
+            }
+            _ => panic!("a fiber gets what it waits for"),
+        }
+    }
+
+    /// Ends `fiber`, and wakes its parent if it was the last of its pipeline.
+    fn finish(&mut self, id: FiberId, result: Result<u8, RuntimeError>) {
+        let fiber = self.fibers.remove(id);
+        self.frames.remove(fiber.frame);
+        let Some(Parent {
+            fiber: parent,
+            stage,
+        }) = fiber.parent
+        else {
+            self.result = Some(result);
+            return;
+        };
+        let Some(Park::Pipeline { results, running }) = &mut self.fibers[parent].park else {
+            panic!("a pipeline's fiber waits for its invocations");
+        };
+        results[stage] = Some(result.map(|_| ()).map_err(Unwind::from));
+        *running -= 1;
+        if *running > 0 {
+            return;
+        }
+        let results = std::mem::take(results)
+            .into_iter()
+            .map(|result| result.expect("each invocation ended"))
+            .collect();
+        self.fibers[parent].park = None;
+        let outcome = match pipeline_outcome(results, self.origin_span(parent)) {
+            Ok(()) => Ok(()),
+            Err(Unwind::Error(error)) => Err(*error),
+            Err(Unwind::Return(_)) => panic!("no invocation gives a `return`"),
+        };
+        self.go_on(parent, outcome);
+    }
+}
+
+/// Frames and registers.
+impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
+    pub(crate) fn frame(&self, fiber: FiberId) -> &Frame<'io> {
+        &self.frames[self.fibers[fiber].frame]
+    }
+
+    pub(crate) fn frame_mut(&mut self, fiber: FiberId) -> &mut Frame<'io> {
+        &mut self.frames[self.fibers[fiber].frame]
+    }
+
+    pub(crate) fn code(&self, fiber: FiberId) -> &'p Code<'hir> {
+        &self.compiled.program.codes[self.frame(fiber).code]
+    }
+
+    /// What the instruction `fiber` is in was compiled from.
+    pub(crate) fn origin(&self, fiber: FiberId) -> Origin {
+        self.code(fiber).origins[self.frame(fiber).pc - 1]
+    }
+
+    pub(crate) fn origin_span(&self, fiber: FiberId) -> Span {
+        self.code(fiber).span(self.origin(fiber))
+    }
+
+    pub(crate) fn error(&self, fiber: FiberId, kind: RuntimeErrorKind) -> RuntimeError {
+        RuntimeError::new(kind, self.origin_span(fiber))
+    }
+
+    pub(crate) fn streams(&self, fiber: FiberId) -> &Rc<Streams<'io>> {
+        let streams = &self.frame(fiber).streams;
+        streams
+            .as_ref()
+            .expect("a frame's last invocation takes its streams")
+    }
+
+    pub(crate) fn slot(&mut self, fiber: FiberId, reg: Reg) -> &mut Slot {
+        let base = self.frame(fiber).base;
+        &mut self.fibers[fiber].regs[base + reg.index as usize]
+    }
+
+    pub(crate) fn put(&mut self, fiber: FiberId, reg: Reg, value: Value) {
+        *self.slot(fiber, reg) = Slot::Value(value);
+    }
+
+    pub(crate) fn take(&mut self, fiber: FiberId, reg: Reg) -> Value {
+        match std::mem::replace(self.slot(fiber, reg), Slot::Empty) {
+            Slot::Value(value) => value,
+            Slot::Empty | Slot::Iter(_) => panic!("{reg:?} holds a value"),
+        }
+    }
+
+    /// The frame `hops` links up from `fiber`'s innermost.
+    fn up(&self, fiber: FiberId, hops: u32) -> FrameId {
+        let mut frame = self.fibers[fiber].frame;
+        for _ in 0..hops {
+            frame = self.frames[frame]
+                .link
+                .expect("code runs inside each definition around it");
+        }
+        frame
+    }
+
+    /// The register `reg` of `frame`, whatever fiber it is in.
+    fn slot_of(&mut self, frame: FrameId, reg: Reg) -> &mut Slot {
+        let Frame { fiber, base, .. } = self.frames[frame];
+        &mut self.fibers[fiber].regs[base + reg.index as usize]
+    }
+
+    /// The frame a call of `callee` from `fiber`'s innermost frame links to, unless calls would
+    /// nest too deep: its depth, and the frame of the call of the definition around it.
+    pub(crate) fn call_link(
+        &self,
+        fiber: FiberId,
+        callee: DefId,
+    ) -> Result<(usize, Option<FrameId>), RuntimeErrorKind> {
+        let depth = self.frame(fiber).depth + 1;
+        if depth > MAX_CALL_DEPTH {
+            return Err(RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH));
+        }
+        let link = self.interp.def(callee).parent.map(|parent| {
+            let mut frame = self.fibers[fiber].frame;
+            loop {
+                let code = &self.compiled.program.codes[self.frames[frame].code];
+                if code.kind == CodeKind::Def && code.def == parent {
+                    return frame;
+                }
+                frame = self.frames[frame]
+                    .link
+                    .expect("code runs inside each definition around it");
+            }
+        });
+        Ok((depth, link))
+    }
+
+    /// Calls `code`, whose frame's registers start at `base`: the first `passed` are filled.
+    pub(crate) fn enter(&mut self, fiber: FiberId, frame: Frame<'io>, passed: usize) {
+        let regs = &mut self.fibers[fiber].regs;
+        regs.truncate(frame.base + passed);
+        let size = frame.base + self.compiled.program.codes[frame.code].regs;
+        regs.resize_with(size, || Slot::Empty);
+        self.fibers[fiber].frame = self.frames.insert(frame);
+    }
+
+    /// Leaves `fiber`'s innermost frame for its caller, if it has one.
+    fn leave(&mut self, fiber: FiberId) -> Option<Frame<'io>> {
+        let depth = self.frame(fiber).scopes;
+        self.close_scopes(fiber, depth);
+        let caller = self.frame(fiber).caller?;
+        let left = self.frames.remove(self.fibers[fiber].frame);
+        let Frame { code, base, .. } = self.frames[caller];
+        let regs = &mut self.fibers[fiber].regs;
+        regs.truncate(left.base);
+        regs.resize_with(base + self.compiled.program.codes[code].regs, || {
+            Slot::Empty
+        });
+        self.fibers[fiber].frame = caller;
+        Some(left)
+    }
+
+    /// Closes `fiber`'s scopes down to the first `depth`.
+    fn close_scopes(&mut self, fiber: FiberId, depth: usize) {
+        while self.fibers[fiber].scopes.len() > depth {
+            match self.fibers[fiber].scopes.pop() {
+                Some(Scope::Capture { outer, .. }) => self.frame_mut(fiber).streams = Some(outer),
+                Some(Scope::Invocation(_) | Scope::Feeds(_)) => {}
+                None => unreachable!("a scope is open"),
+            }
+        }
+    }
+
+    /// Unwinds `fiber` with `error`, to the innermost `||` that falls back from it, or to its
+    /// end.
+    fn raise(&mut self, fiber: FiberId, mut error: RuntimeError) -> Step {
+        loop {
+            let code = self.code(fiber);
+            let at = self.frame(fiber).pc - 1;
+            if error.is_program_failure()
+                && let Some(catch) = code.catches.iter().find(|catch| catch.range.contains(&at))
+            {
+                tracing::debug!(
+                    exit_code = error.exit_code(),
+                    "a program failed before `||`: falling back"
+                );
+                let depth = self.frame(fiber).scopes + catch.scopes;
+                self.close_scopes(fiber, depth);
+                self.frame_mut(fiber).pc = catch.handler;
+                return Step::Next;
+            }
+            if self.leave(fiber).is_none() {
+                self.finish(fiber, Err(error));
+                return Step::Stop;
+            }
+            error.calls.push(CallSite {
+                callee: self.interp.def_name(code.def),
+                span: self.origin_span(fiber),
+            });
+        }
+    }
+}
+
+/// Instructions.
+impl<'hir, 'io> Machine<'_, 'hir, 'io> {
+    /// Runs `fiber` until it waits, is done, or has had its turn.
+    fn run_fiber(&mut self, fiber: FiberId) {
+        let mut fuel = FUEL;
+        loop {
+            let step = match self.run_frame(fiber, &mut fuel) {
+                Ok(step) => step,
+                Err(error) => self.raise(fiber, error),
+            };
+            if step == Step::Stop {
+                return;
+            }
+            if fuel == 0 {
+                self.ready.push_back(fiber);
+                return;
+            }
+        }
+    }
+
+    /// Runs `fiber`'s innermost frame, until an instruction calls, returns, stops or fails.
+    #[expect(clippy::too_many_lines, reason = "an arm for each instruction")]
+    fn run_frame(&mut self, fiber: FiberId, fuel: &mut u32) -> Stepped {
+        let compiled = self.compiled;
+        let program = &compiled.program;
+        let frame_id = self.fibers[fiber].frame;
+        let Frame { code, base, pc, .. } = self.frames[frame_id];
+        let code = &program.codes[code];
+        let mut pc = pc;
+
+        macro_rules! slot {
+            ($reg:expr) => {
+                self.fibers[fiber].regs[base + $reg.index as usize]
+            };
+        }
+        macro_rules! get {
+            ($reg:expr) => {
+                value(&slot!($reg))
+            };
+        }
+        macro_rules! set {
+            ($reg:expr, $value:expr) => {{
+                let value = $value;
+                slot!($reg) = Slot::Value(value);
+            }};
+        }
+        // The value of a fallible operation, whose error is blamed on a part of the source.
+        macro_rules! ok {
+            ($result:expr) => {
+                match $result {
+                    Ok(value) => value,
+                    Err(error) => {
+                        self.frames[frame_id].pc = pc;
+                        return Err(blame(code, code.origins[pc - 1], error));
+                    }
+                }
+            };
+        }
+        // The same, blamed on all of what the instruction was compiled from.
+        macro_rules! ok_whole {
+            ($result:expr) => {
+                match $result {
+                    Ok(value) => value,
+                    Err(kind) => {
+                        self.frames[frame_id].pc = pc;
+                        return Err(RuntimeError::new(kind, code.span(code.origins[pc - 1])));
+                    }
+                }
+            };
+        }
+        // Hands an instruction that may leave the frame to `$run`.
+        macro_rules! leave {
+            ($run:expr) => {{
+                self.frames[frame_id].pc = pc;
+                return $run;
+            }};
+        }
+
+        loop {
+            let op = code.ops[pc];
+            pc += 1;
+            match op {
+                Op::Const { dst, value } => set!(dst, program.consts[value].clone()),
+                Op::Move { dst, src } => set!(dst, get!(src).clone()),
+                Op::Clear { reg } => slot!(reg) = Slot::Empty,
+                Op::GetUp { dst, hops, var } => {
+                    let frame = self.up(fiber, hops);
+                    set!(dst, value(self.slot_of(frame, var)).clone());
+                }
+                Op::Prefix { op, dst, src } => set!(dst, ok!(op::prefix(op, get!(src)))),
+                Op::Arith { op, dst, lhs, rhs } => {
+                    set!(dst, ok!(op::arith(op, get!(lhs), get!(rhs))));
+                }
+                Op::Order { op, dst, lhs, rhs } => {
+                    set!(dst, ok!(op::compare(op, get!(lhs), get!(rhs))));
+                }
+                Op::Eq { op, dst, lhs, rhs } => set!(dst, op::equal(op, get!(lhs), get!(rhs))),
+                Op::In { dst, lhs, rhs } => set!(dst, ok!(op::contains(get!(lhs), get!(rhs)))),
+                Op::LogicLhs { op, reg, end } => {
+                    let left = ok!(op::boolean(Operator::Logic(op), get!(reg), BinaryPart::Lhs));
+                    if left == op::decisive(op) {
+                        pc = end;
+                    }
+                }
+                Op::LogicRhs { op, reg } => {
+                    ok!(op::boolean(Operator::Logic(op), get!(reg), BinaryPart::Rhs));
+                }
+                Op::ToText { reg } => {
+                    let text = get!(reg)
+                        .to_text()
+                        .map(|text| Value::Str(Rc::from(&*text)))
+                        .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text);
+                    set!(reg, ok_whole!(text));
+                }
+                Op::Concat { dst, first, count } => {
+                    let mut text = String::new();
+                    for value in self.take_all(fiber, first, count) {
+                        let Value::Str(part) = value else {
+                            panic!("each part was formatted as text");
+                        };
+                        text.push_str(&part);
+                    }
+                    set!(dst, Value::Str(text.into()));
+                }
+                Op::List { dst, first, count } => {
+                    set!(
+                        dst,
+                        Value::List(self.take_all(fiber, first, count).collect())
+                    );
+                }
+                Op::Map { dst, first, count } => {
+                    let mut entries = IndexMap::with_capacity(count as usize);
+                    let mut parts = self.take_all(fiber, first, count * 2);
+                    while let (Some(key), Some(value)) = (parts.next(), parts.next()) {
+                        let Value::Str(key) = key else {
+                            panic!("a map's key was formatted as text");
+                        };
+                        entries.insert(key, value);
+                    }
+                    drop(parts);
+                    set!(dst, Value::Map(Rc::new(entries)));
+                }
+                Op::Field {
+                    dst,
+                    base: from,
+                    name,
+                } => set!(dst, ok!(access::field(get!(from), program.names[name]))),
+                Op::Index {
+                    dst,
+                    base: from,
+                    index,
+                } => set!(dst, ok!(access::index(get!(from), get!(index)))),
+                Op::Slice { dst, first } => {
+                    let start = optional(&slot!(first.nth(1)));
+                    let end = optional(&slot!(first.nth(2)));
+                    set!(dst, ok!(access::slice(get!(first), start, end)));
+                }
+                Op::Set {
+                    set,
+                    first,
+                    value: src,
+                } => {
+                    let value = self.take(fiber, src);
+                    if let Err(error) = self.assign(fiber, set, first, value) {
+                        leave!(Err(error));
+                    }
+                }
+                Op::Jump { to } => {
+                    pc = to;
+                    *fuel -= 1;
+                    if *fuel == 0 {
+                        leave!(Ok(Step::Next));
+                    }
+                }
+                Op::JumpUnless { condition, to } => {
+                    let Value::Bool(holds) = get!(condition) else {
+                        let kind = RuntimeErrorKind::ConditionNotBool(get!(condition).kind());
+                        leave!(Err(self.error(fiber, kind)));
+                    };
+                    if !holds {
+                        pc = to;
+                    }
+                }
+                Op::JumpIfSet { reg, to } => {
+                    if let Slot::Value(_) = slot!(reg) {
+                        pc = to;
+                    }
+                }
+                Op::Iter { dst, src } => {
+                    let items = ok_whole!(for_iter(get!(src)));
+                    slot!(dst) = Slot::Iter(Box::new(items));
+                }
+                Op::Next { dst, iter, end } => {
+                    let Slot::Iter(items) = &mut slot!(iter) else {
+                        panic!("a loop's register holds what it runs over");
+                    };
+                    match items.next() {
+                        Some(item) => set!(dst, item),
+                        None => pc = end,
+                    }
+                }
+                Op::CallFn { dst, code, first } => leave!({
+                    *fuel = fuel.saturating_sub(1);
+                    self.call_fn(fiber, dst, code, first)
+                }),
+                Op::CallBuiltin {
+                    dst,
+                    func,
+                    first,
+                    count,
+                } => leave!(self.call_builtin(fiber, dst, func, first, count)),
+                Op::Ret { src } => leave!(Ok(self.ret(fiber, src))),
+                Op::Exit { src } => {
+                    let exit = exit_code_of(get!(src)).map_err(RuntimeErrorKind::NotExitCode);
+                    let exit = ok_whole!(exit);
+                    leave!(self.exit(fiber, exit))
+                }
+                Op::ExitOk => leave!(self.exit(fiber, 0)),
+                Op::End => leave!({
+                    self.finish(fiber, Ok(0));
+                    Ok(Step::Stop)
+                }),
+                Op::Begin { target } => {
+                    let pending = Pending::new(Some(program.targets[target]));
+                    self.fibers[fiber].scopes.push(Scope::Invocation(pending));
+                }
+                Op::BeginDynamic => {
+                    let pending = Pending::new(None);
+                    self.fibers[fiber].scopes.push(Scope::Invocation(pending));
+                }
+                Op::Env { name, value: reg } => {
+                    let var = OsString::from(program.names[name].as_str());
+                    ok_whole!(self.push_env(fiber, var, reg));
+                }
+                Op::Push { src } => {
+                    let value = self.take(fiber, src);
+                    self.pending(fiber).push(value, code.origins[pc - 1]);
+                }
+                Op::PushSpread { src } => {
+                    let value = self.take(fiber, src);
+                    let origin = code.origins[pc - 1];
+                    ok_whole!(self.pending(fiber).push_spread(&value, origin));
+                }
+                Op::Head { scope } => {
+                    self.frames[frame_id].pc = pc;
+                    self.resolve_head(fiber, scope)?;
+                }
+                Op::Seal => {
+                    self.frames[frame_id].pc = pc;
+                    self.seal(fiber)?;
+                }
+                Op::Redirect { redirect, target } => {
+                    leave!(self.redirect(fiber, program.redirects[redirect], target))
+                }
+                Op::Run { tail } => leave!({
+                    *fuel = fuel.saturating_sub(1);
+                    self.run_invocation(fiber, tail)
+                }),
+                Op::JoinFeeds => leave!(self.join_feeds(fiber)),
+                Op::CaptureBegin => self.capture_begin(fiber),
+                Op::CaptureEnd { dst } => set!(dst, self.capture_end(fiber)),
+                Op::Pipeline { pipeline } => leave!(self.fork(fiber, pipeline)),
+                Op::Todo { what } => todo!("{}", program.todos[what]),
+            }
+        }
+    }
+
+    /// Takes the values of `count` registers, from `first` on.
+    fn take_all(
+        &mut self,
+        fiber: FiberId,
+        first: Reg,
+        count: u32,
+    ) -> impl ExactSizeIterator<Item = Value> + use<'_, 'hir, 'io> {
+        let start = self.frame(fiber).base + first.index as usize;
+        self.fibers[fiber].regs[start..start + count as usize]
+            .iter_mut()
+            .map(|slot| match std::mem::replace(slot, Slot::Empty) {
+                Slot::Value(value) => value,
+                Slot::Empty | Slot::Iter(_) => panic!("a register holds a value"),
+            })
+    }
+
+    fn assign(
+        &mut self,
+        fiber: FiberId,
+        set: SetId,
+        first: Reg,
+        new: Value,
+    ) -> Result<(), RuntimeError> {
+        let set = &self.compiled.program.sets[set];
+        let mut indexes = 0;
+        let mut path = Vec::with_capacity(set.path.len());
+        for step in &set.path {
+            let key = match step.key {
+                StepKey::Field { name, .. } => Key::Field(name),
+                StepKey::Index(_) => {
+                    indexes += 1;
+                    Key::Index(self.take(fiber, first.nth(indexes - 1)))
+                }
+            };
+            path.push(Projection { key, step });
+        }
+        let code = self.code(fiber);
+        let frame = self.up(fiber, set.hops);
+        let Slot::Value(target) = self.slot_of(frame, set.var) else {
+            panic!("a variable is set only after it is declared");
+        };
+        access::set(target, &path, new).map_err(|OpError { kind, blame }| {
+            let ProjectionPart { projection, part } = blame;
+            let span = match (part, projection.step.key) {
+                (AccessPart::Base, _) => code.place_span(projection.step.base),
+                (AccessPart::Key, StepKey::Field { place, .. }) => code.place_span(place),
+                (AccessPart::Key, StepKey::Index(index)) => code.span(Origin::Expr(index)),
+            };
+            RuntimeError::new(kind, span)
+        })
+    }
+
+    fn call_fn(&mut self, fiber: FiberId, dst: Reg, code: CodeId, first: Reg) -> Stepped {
+        let callee = self.compiled.program.codes[code].def;
+        let (depth, link) = self
+            .call_link(fiber, callee)
+            .map_err(|kind| self.error(fiber, kind))?;
+        let DefKind::Fn { params, .. } = &self.interp.def(callee).kind else {
+            panic!("a callee is a `fn`");
+        };
+        let passed = crate::run::valid(params.as_ref()).len();
+        let frame = Frame {
+            code,
+            pc: Pc::from_usize(0),
+            fiber,
+            base: self.frame(fiber).base + first.index as usize,
+            scopes: self.fibers[fiber].scopes.len(),
+            depth,
+            link,
+            caller: Some(self.fibers[fiber].frame),
+            dst: Some(dst),
+            streams: Some(Rc::clone(self.streams(fiber))),
+        };
+        self.enter(fiber, frame, passed);
+        Ok(Step::Next)
+    }
+
+    fn ret(&mut self, fiber: FiberId, src: Reg) -> Step {
+        let value = self.take(fiber, src);
+        let left = self.leave(fiber).expect("a `fn` has a caller");
+        let dst = left.dst.expect("a `fn`'s value has a register");
+        self.put(fiber, dst, value);
+        Step::Next
+    }
+
+    /// Leaves a `cmd` with the exit code `status`: a failure of its caller's, if it isn't 0.
+    fn exit(&mut self, fiber: FiberId, status: u8) -> Stepped {
+        let cmd = self.code(fiber).def;
+        if self.leave(fiber).is_none() {
+            self.finish(fiber, Ok(status));
+            return Ok(Step::Stop);
+        }
+        if status == 0 {
+            return Ok(Step::Next);
+        }
+        let cmd = self.interp.def_name(cmd);
+        let kind = RuntimeErrorKind::CmdFailed { cmd, status };
+        Err(RuntimeError::new(kind, self.head_span(fiber)))
+    }
+
+    fn call_builtin(
+        &mut self,
+        fiber: FiberId,
+        dst: Reg,
+        func: BuiltinFn,
+        first: Reg,
+        count: u32,
+    ) -> Stepped {
+        if self.frame(fiber).depth == MAX_CALL_DEPTH {
+            let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
+            return Err(self.error(fiber, kind));
+        }
+        let args: Vec<Value> = self.take_all(fiber, first, count).collect();
+        let blame_first = |kind| {
+            let blame = trsh_hir::ParamIdx::from_usize(0);
+            super::blame::blame(
+                self.code(fiber),
+                self.origin(fiber),
+                OpError { kind, blame },
+            )
+        };
+        match (func, &*args) {
+            (BuiltinFn::Len, [value]) => {
+                let len = builtin::len(value).map_err(blame_first)?;
+                self.put(fiber, dst, len);
+                Ok(Step::Next)
+            }
+            (BuiltinFn::Print, [value]) => {
+                let line = builtin::print_line(value).map_err(blame_first)?;
+                let stdout = self.streams(fiber).stdout.clone();
+                Ok(self.write(fiber, &stdout, line, Some(dst)))
+            }
+            (BuiltinFn::Len | BuiltinFn::Print, _) => panic!("it has one parameter"),
+            (BuiltinFn::Lines, _) => todo!("the builtin `lines`"),
+            (BuiltinFn::Trim, _) => todo!("the builtin `trim`"),
+            (BuiltinFn::Num, _) => todo!("the builtin `num`"),
+            (BuiltinFn::ToJson, _) => todo!("the builtin `to_json`"),
+            (BuiltinFn::FromJson, _) => todo!("the builtin `from_json`"),
+            (BuiltinFn::StdinLines, _) => todo!("the builtin `stdin_lines`"),
+        }
+    }
+
+    /// Writes `bytes` to `stream`, parking `fiber` if that has to wait, then puts `null` in
+    /// `dst`, if it is a `fn`'s write.
+    pub(crate) fn write(
+        &mut self,
+        fiber: FiberId,
+        stream: &Stream<'io>,
+        bytes: Vec<u8>,
+        dst: Option<Reg>,
+    ) -> Step {
+        if let Some(write) = stream.write(bytes) {
+            return self.wait(fiber, Park::Write { dst }, write.map(Completion::Written));
+        }
+        if let Some(dst) = dst {
+            self.put(fiber, dst, Value::Null);
+        }
+        Step::Next
+    }
+
+    fn written(
+        &mut self,
+        fiber: FiberId,
+        dst: Option<Reg>,
+        written: Result<(), RuntimeErrorKind>,
+    ) -> Result<(), RuntimeError> {
+        match dst {
+            None => written.map_err(|kind| self.error(fiber, kind)),
+            Some(dst) => {
+                written.map_err(|kind| {
+                    let blame = trsh_hir::ParamIdx::from_usize(0);
+                    let error = OpError { kind, blame };
+                    super::blame::blame(self.code(fiber), self.origin(fiber), error)
+                })?;
+                self.put(fiber, dst, Value::Null);
+                Ok(())
+            }
+        }
+    }
+
+    fn capture_begin(&mut self, fiber: FiberId) {
+        let outer = Rc::clone(self.streams(fiber));
+        let buffer = Rc::default();
+        let streams = Streams {
+            stdin: outer.stdin.clone(),
+            stdout: Stream::Buffer(Rc::clone(&buffer)),
+            stderr: outer.stderr.clone(),
+        };
+        self.frame_mut(fiber).streams = Some(Rc::new(streams));
+        let scope = Scope::Capture { outer, buffer };
+        self.fibers[fiber].scopes.push(scope);
+    }
+
+    fn capture_end(&mut self, fiber: FiberId) -> Value {
+        let Some(Scope::Capture { outer, buffer }) = self.fibers[fiber].scopes.pop() else {
+            panic!("a capture is open");
+        };
+        self.frame_mut(fiber).streams = Some(outer);
+        captured(buffer.take())
+    }
+
+    /// Starts a fiber for each invocation of `pipeline`, and parks `fiber` until they end.
+    fn fork(&mut self, fiber: FiberId, pipeline: PipelineId) -> Stepped {
+        let pipeline = &self.compiled.program.pipelines[pipeline];
+        let streams = self.streams(fiber);
+        let stages = stage_streams(&pipeline.pipes, streams)
+            .map_err(|error| self.error(fiber, RuntimeErrorKind::Stdio(error)))?;
+        let link = self.fibers[fiber].frame;
+        let depth = self.frame(fiber).depth;
+        let running = pipeline.stages.len();
+        let results = std::iter::repeat_with(|| None).take(running).collect();
+        self.park(fiber, Park::Pipeline { results, running });
+        for (stage, (&code, streams)) in pipeline.stages.iter().zip(stages).enumerate() {
+            let parent = Parent { fiber, stage };
+            self.start_fiber(code, Some(link), depth, Rc::new(streams), Some(parent));
+        }
+        Ok(Step::Stop)
+    }
+}
+
+/// The streams of each invocation of a pipeline that runs on `streams`, joined by `pipes`.
+fn stage_streams<'io>(pipes: &[Pipe], streams: &Streams<'io>) -> io::Result<Vec<Streams<'io>>> {
+    let mut stdin = streams.stdin.clone();
+    let mut stages = Vec::with_capacity(pipes.len() + 1);
+    for pipe in pipes {
+        let (reader, writer) = io::pipe()?;
+        let writer = Stream::owned(writer.into());
+        let stderr = match pipe {
+            Pipe::Out => streams.stderr.clone(),
+            Pipe::All => writer.clone(),
+        };
+        stages.push(Streams {
+            stdin,
+            stdout: writer,
+            stderr,
+        });
+        stdin = Stream::owned(reader.into());
+    }
+    stages.push(Streams {
+        stdin,
+        stdout: streams.stdout.clone(),
+        stderr: streams.stderr.clone(),
+    });
+    Ok(stages)
+}
+
+fn value(slot: &Slot) -> &Value {
+    match slot {
+        Slot::Value(value) => value,
+        Slot::Empty | Slot::Iter(_) => panic!("a register is read only once it holds a value"),
+    }
+}
+
+fn optional(slot: &Slot) -> Option<&Value> {
+    match slot {
+        Slot::Value(value) => Some(value),
+        Slot::Empty | Slot::Iter(_) => None,
+    }
+}
+
+/// A projection of a place being set.
+struct Projection<'p> {
+    key: Key,
+    step: &'p super::code::Step,
+}
+
+impl AsRef<Key> for Projection<'_> {
+    fn as_ref(&self) -> &Key {
+        &self.key
+    }
+}

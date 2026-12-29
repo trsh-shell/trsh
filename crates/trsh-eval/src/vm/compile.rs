@@ -1,0 +1,1040 @@
+//! Compiling a script's HIR to bytecode, every definition at once, before it runs.
+
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use index_vec::{IndexVec, index_vec};
+use trsh_diag::ErrorEmitted;
+use trsh_hir::{
+    Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
+    Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, FileId, FnCode, HeadTarget,
+    Invocation, InvocationId, Jump, Pipeline, Place, PlaceId, PlaceRoot, Redirect, RedirectOp,
+    Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word, WordPart,
+};
+use ustr::Ustr;
+
+use super::code::{
+    Catch, Code, CodeId, CodeKind, NameId, Op, Origin, Pc, Program, Reg, Set, Step, StepKey, Tail,
+    Target,
+};
+use crate::expr::eval_literal;
+use crate::run::{Interp, no_error, valid};
+use crate::value::Value;
+
+/// A script's code, and what finds its parts by their definitions.
+pub(crate) struct Compiled<'hir> {
+    pub(crate) program: Program<'hir>,
+    pub(crate) codes: HashMap<DefId, CodeId>,
+    pub(crate) vars: Vars,
+}
+
+/// The register of each variable, in the frame of its definition. A `fn`'s parameters come first,
+/// in order.
+#[derive(Default)]
+pub(crate) struct Vars {
+    regs: HashMap<(FileId, BindingId), Reg>,
+    counts: HashMap<DefId, u32>,
+}
+
+impl Vars {
+    pub(crate) fn reg(&self, file: FileId, binding: BindingId) -> Reg {
+        self.regs[&(file, binding)]
+    }
+
+    fn count(&self, def: DefId) -> u32 {
+        self.counts.get(&def).copied().unwrap_or(0)
+    }
+
+    fn add(&mut self, def: DefId, binding: BindingId) {
+        let count = self.counts.entry(def).or_default();
+        let index = *count;
+        self.regs.entry((def.file, binding)).or_insert_with(|| {
+            *count += 1;
+            Reg { index }
+        });
+    }
+}
+
+/// Compiles every definition of `interp`'s script that has code of its own.
+pub(crate) fn compile<'hir>(interp: &Interp<'hir>) -> Compiled<'hir> {
+    let mut vars = Vars::default();
+    let mut defs = Vec::new();
+    for lowered in &interp.script.lowered().files {
+        let file = &lowered.file;
+        for (local, def) in file.defs.iter_enumerated() {
+            let id = file.def_id(local);
+            if let DefKind::Fn { params, .. } = &def.kind {
+                for param in valid(params.as_ref()) {
+                    vars.add(id, *valid(param.binding.as_ref()));
+                }
+            }
+            if def.kind.abi().is_none() {
+                defs.push(id);
+            }
+        }
+        for (binding, declared) in file.bindings.iter_enumerated() {
+            vars.add(declared.def, binding);
+        }
+    }
+    let codes = defs
+        .iter()
+        .enumerate()
+        .map(|(index, &def)| (def, CodeId::from_usize(index)))
+        .collect();
+    let mut compiler = Compiler {
+        interp,
+        vars: &vars,
+        codes: &codes,
+        program: Program::default(),
+        stages: Vec::new(),
+        def_count: defs.len(),
+    };
+    for def in defs {
+        let code = compiler.def(def);
+        compiler.program.codes.push(code);
+    }
+    let Compiler {
+        mut program,
+        stages,
+        ..
+    } = compiler;
+    program.codes.extend(stages);
+    Compiled {
+        program,
+        codes,
+        vars,
+    }
+}
+
+struct Compiler<'a, 'hir> {
+    interp: &'a Interp<'hir>,
+    vars: &'a Vars,
+    codes: &'a HashMap<DefId, CodeId>,
+    program: Program<'hir>,
+    /// The code of pipelines' invocations, whose ids come after every definition's.
+    stages: Vec<Code<'hir>>,
+    def_count: usize,
+}
+
+/// The code being compiled.
+struct Builder<'hir> {
+    def: DefId,
+    kind: CodeKind,
+    /// How many stages around it are in the same definition.
+    stage_depth: u32,
+    body: &'hir Body,
+    source: &'hir BodySourceMap,
+    ops: IndexVec<Pc, Op>,
+    origins: IndexVec<Pc, Origin>,
+    catches: Vec<Catch>,
+    next: u32,
+    regs: u32,
+    /// How many captures and invocations are open.
+    scopes: usize,
+    loops: Vec<Loop>,
+}
+
+/// A loop's jumps, to patch once its end is known.
+struct Loop {
+    start: Pc,
+    breaks: Vec<Pc>,
+}
+
+/// Where a variable is from the code being compiled.
+struct Location {
+    hops: u32,
+    reg: Reg,
+}
+
+/// The target of a jump that is still to be patched.
+const PENDING: Pc = Pc::from_raw_unchecked(u32::MAX);
+
+impl Builder<'_> {
+    fn emit(&mut self, op: Op, origin: Origin) -> Pc {
+        self.origins.push(origin);
+        self.ops.push(op)
+    }
+
+    fn here(&self) -> Pc {
+        self.ops.next_idx()
+    }
+
+    /// Makes the jump at `pc` go to the next instruction.
+    fn land(&mut self, pc: Pc) {
+        let here = self.here();
+        let (Op::Jump { to }
+        | Op::JumpUnless { to, .. }
+        | Op::JumpIfSet { to, .. }
+        | Op::LogicLhs { end: to, .. }
+        | Op::Next { end: to, .. }) = &mut self.ops[pc]
+        else {
+            panic!("only a jump is patched");
+        };
+        assert_eq!(*to, PENDING, "a jump is patched once");
+        *to = here;
+    }
+
+    fn jump(&mut self) -> Pc {
+        self.emit(Op::Jump { to: PENDING }, Origin::None)
+    }
+
+    fn temps(&mut self, count: usize) -> Reg {
+        let first = Reg { index: self.next };
+        self.next = first.nth(count).index;
+        self.regs = self.regs.max(self.next);
+        first
+    }
+
+    fn temp(&mut self) -> Reg {
+        self.temps(1)
+    }
+
+    /// Runs `compile`, then frees the temporaries it took.
+    fn with_temps<T>(&mut self, compile: impl FnOnce(&mut Self) -> T) -> T {
+        let next = self.next;
+        let out = compile(self);
+        self.next = next;
+        out
+    }
+}
+
+impl<'hir> Compiler<'_, 'hir> {
+    fn builder(&self, def: DefId, kind: CodeKind, stage_depth: u32) -> Builder<'hir> {
+        let vars = match kind {
+            CodeKind::Def => self.vars.count(def),
+            CodeKind::Stage => 0,
+        };
+        let body = self.interp.def(def).body;
+        Builder {
+            def,
+            kind,
+            stage_depth,
+            body: &self.interp.hir(def.file).bodies[body],
+            source: &self.interp.source_map(def.file).bodies[body],
+            ops: index_vec![],
+            origins: index_vec![],
+            catches: Vec::new(),
+            next: vars,
+            regs: vars,
+            scopes: 0,
+            loops: Vec::new(),
+        }
+    }
+
+    fn finish(b: Builder<'hir>) -> Code<'hir> {
+        assert_eq!(b.scopes, 0, "each scope is closed");
+        assert!(b.loops.is_empty(), "each loop is closed");
+        Code {
+            def: b.def,
+            kind: b.kind,
+            file: b.def.file,
+            body: b.body,
+            source: b.source,
+            ops: b.ops,
+            origins: b.origins,
+            catches: b.catches,
+            regs: b.regs as usize,
+        }
+    }
+
+    fn def(&mut self, def: DefId) -> Code<'hir> {
+        let mut b = self.builder(def, CodeKind::Def, 0);
+        match &self.interp.def(def).kind {
+            DefKind::Cmd {
+                code: CmdCode::Block(block),
+                ..
+            } => {
+                self.block(&mut b, valid(block.as_ref()));
+                b.emit(Op::ExitOk, Origin::None);
+            }
+            DefKind::Fn {
+                params,
+                code: FnCode::Expr(body),
+            } => {
+                for param in valid(params.as_ref()) {
+                    let Some(default) = param.default else {
+                        continue;
+                    };
+                    let reg = self.vars.reg(def.file, *valid(param.binding.as_ref()));
+                    let passed = b.emit(Op::JumpIfSet { reg, to: PENDING }, Origin::None);
+                    self.expr(&mut b, default, reg);
+                    b.land(passed);
+                }
+                let src = b.temp();
+                self.expr(&mut b, *body, src);
+                b.emit(Op::Ret { src }, Origin::None);
+            }
+            DefKind::Cmd {
+                code: CmdCode::Extern(_),
+                ..
+            }
+            | DefKind::Fn {
+                code: FnCode::Extern(_),
+                ..
+            }
+            | DefKind::Global { .. } => panic!("a definition with code of its own"),
+        }
+        Self::finish(b)
+    }
+
+    /// Where `binding` is from `b`'s code: up its stages, then the definitions around it.
+    fn locate(&self, b: &Builder<'hir>, binding: BindingId) -> Location {
+        let owner = self.interp.binding(b.def.file, binding).def;
+        let mut hops = b.stage_depth;
+        let mut def = b.def;
+        while def != owner {
+            def = self
+                .interp
+                .def(def)
+                .parent
+                .expect("a variable is declared in a definition around its use");
+            hops += 1;
+        }
+        Location {
+            hops,
+            reg: self.vars.reg(b.def.file, binding),
+        }
+    }
+
+    /// The register of `binding`, which `b`'s own code declares.
+    fn own_var(&self, b: &Builder<'hir>, binding: BindingId) -> Reg {
+        let Location { hops, reg } = self.locate(b, binding);
+        assert_eq!(hops, 0, "a variable is declared in the definition it is in");
+        reg
+    }
+
+    fn todo(&mut self, b: &mut Builder<'hir>, what: &'static str) {
+        let what = self.program.todos.push(what);
+        b.emit(Op::Todo { what }, Origin::None);
+    }
+
+    fn constant(&mut self, b: &mut Builder<'hir>, value: Value, dst: Reg) {
+        let value = self.program.consts.push(value);
+        b.emit(Op::Const { dst, value }, Origin::None);
+    }
+
+    fn name(&mut self, name: Ustr) -> NameId {
+        self.program.names.push(name)
+    }
+}
+
+/// Lines.
+impl<'hir> Compiler<'_, 'hir> {
+    fn block(&mut self, b: &mut Builder<'hir>, block: &'hir Block) {
+        for &command in &block.commands {
+            b.with_temps(|b| self.command(b, &b.body.commands[command]));
+        }
+    }
+
+    fn command(&mut self, b: &mut Builder<'hir>, command: &'hir Command) {
+        match command {
+            Command::Let { binding, value } => self.let_(b, *valid(binding.as_ref()), *value),
+            Command::Set { place, value } => self.set(b, *valid(place.as_ref()), *value),
+            Command::Run(chain) => self.chain(b, chain),
+            Command::If {
+                branches,
+                else_block,
+            } => self.if_(b, branches, else_block.as_ref(), Self::block),
+            Command::For {
+                binding,
+                iterable,
+                block,
+            } => {
+                let block = valid(block.as_ref());
+                self.for_(b, *valid(binding.as_ref()), *iterable, |this, b| {
+                    this.block(b, block);
+                });
+            }
+            Command::While { condition, block } => {
+                let block = valid(block.as_ref());
+                self.while_(b, *condition, |this, b| this.block(b, block));
+            }
+            Command::Return(None) => {
+                b.emit(Op::ExitOk, Origin::None);
+            }
+            Command::Return(Some(value)) => {
+                let src = self.operand(b, *value);
+                b.emit(Op::Exit { src }, Origin::Expr(*value));
+            }
+            Command::Jump(jump) => Self::jump(b, *valid(jump.as_ref())),
+            Command::Def(_) => {}
+            Command::Default(_) => self.todo(b, "a `default` block"),
+        }
+    }
+
+    fn stmt_block(&mut self, b: &mut Builder<'hir>, block: &'hir StmtBlock) {
+        self.stmts(b, &block.stmts);
+    }
+
+    fn stmts(&mut self, b: &mut Builder<'hir>, stmts: &'hir [StmtId]) {
+        for &stmt in stmts {
+            b.with_temps(|b| self.stmt(b, &b.body.stmts[stmt]));
+        }
+    }
+
+    fn stmt(&mut self, b: &mut Builder<'hir>, stmt: &'hir Stmt) {
+        match stmt {
+            Stmt::Let { binding, value } => self.let_(b, *valid(binding.as_ref()), *value),
+            Stmt::Assign { place, value } => self.set(b, *valid(place.as_ref()), *value),
+            Stmt::If {
+                branches,
+                else_block,
+            } => self.if_(b, branches, else_block.as_ref(), Self::stmt_block),
+            Stmt::For {
+                binding,
+                iterable,
+                block,
+            } => {
+                let block = valid(block.as_ref());
+                self.for_(b, *valid(binding.as_ref()), *iterable, |this, b| {
+                    this.stmt_block(b, block);
+                });
+            }
+            Stmt::While { condition, block } => {
+                let block = valid(block.as_ref());
+                self.while_(b, *condition, |this, b| this.stmt_block(b, block));
+            }
+            Stmt::Jump(jump) => Self::jump(b, *valid(jump.as_ref())),
+            Stmt::Expr(expr) => {
+                let dst = b.temp();
+                self.expr(b, *expr, dst);
+            }
+        }
+    }
+
+    fn let_(&mut self, b: &mut Builder<'hir>, binding: BindingId, value: ExprId) {
+        let dst = self.own_var(b, binding);
+        self.expr(b, value, dst);
+    }
+
+    /// Evaluates `value`, then `place`'s indexes from its variable outward, then assigns.
+    fn set(&mut self, b: &mut Builder<'hir>, place: PlaceId, value: ExprId) {
+        let src = b.temp();
+        self.expr(b, value, src);
+        let mut outward = Vec::new();
+        let mut current = place;
+        let root = loop {
+            match b.body.places[current] {
+                Place::Root(PlaceRoot::Local(binding)) => break binding,
+                Place::Root(PlaceRoot::Global(_)) => {
+                    return self.todo(b, "`set` of a prelude global");
+                }
+                Place::Root(PlaceRoot::Err(error))
+                | Place::Slice { error, .. }
+                | Place::Invalid { error, .. } => no_error(error),
+                Place::Field { base, field } => {
+                    let name = *valid(field.as_ref());
+                    let key = StepKey::Field {
+                        name,
+                        place: current,
+                    };
+                    outward.push(Step { key, base });
+                    current = base;
+                }
+                Place::Index { base, index } => {
+                    let key = StepKey::Index(index);
+                    outward.push(Step { key, base });
+                    current = base;
+                }
+            }
+        };
+        outward.reverse();
+        let indexes: Vec<ExprId> = outward
+            .iter()
+            .filter_map(|step| match step.key {
+                StepKey::Field { .. } => None,
+                StepKey::Index(index) => Some(index),
+            })
+            .collect();
+        let first = b.temps(indexes.len());
+        for (nth, index) in indexes.into_iter().enumerate() {
+            self.expr(b, index, first.nth(nth));
+        }
+        let Location { hops, reg } = self.locate(b, root);
+        let set = self.program.sets.push(Set {
+            hops,
+            var: reg,
+            path: outward.into(),
+        });
+        let op = Op::Set {
+            set,
+            first,
+            value: src,
+        };
+        b.emit(op, Origin::None);
+    }
+
+    fn if_<B>(
+        &mut self,
+        b: &mut Builder<'hir>,
+        branches: &'hir [Branch<B>],
+        else_block: Option<&'hir Result<B, ErrorEmitted>>,
+        mut run: impl FnMut(&mut Self, &mut Builder<'hir>, &'hir B),
+    ) {
+        let mut ends = Vec::with_capacity(branches.len());
+        for Branch { condition, block } in branches {
+            let otherwise = self.condition(b, *condition);
+            run(self, b, valid(block.as_ref()));
+            ends.push(b.jump());
+            b.land(otherwise);
+        }
+        if let Some(block) = else_block {
+            run(self, b, valid(block.as_ref()));
+        }
+        for end in ends {
+            b.land(end);
+        }
+    }
+
+    /// Evaluates `condition`, and jumps if it doesn't hold: the jump, to patch.
+    fn condition(&mut self, b: &mut Builder<'hir>, condition: ExprId) -> Pc {
+        b.with_temps(|b| {
+            let reg = self.operand(b, condition);
+            let op = Op::JumpUnless {
+                condition: reg,
+                to: PENDING,
+            };
+            b.emit(op, Origin::Expr(condition))
+        })
+    }
+
+    fn for_(
+        &mut self,
+        b: &mut Builder<'hir>,
+        binding: BindingId,
+        iterable: ExprId,
+        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+    ) {
+        let iter = b.temp();
+        let src = match self.own_name(b, iterable) {
+            Some(var) => var,
+            None => {
+                self.expr(b, iterable, iter);
+                iter
+            }
+        };
+        b.emit(Op::Iter { dst: iter, src }, Origin::Expr(iterable));
+        let dst = self.own_var(b, binding);
+        let next = Op::Next {
+            dst,
+            iter,
+            end: PENDING,
+        };
+        let start = b.emit(next, Origin::None);
+        self.loop_(b, start, start, run);
+        b.emit(Op::Clear { reg: iter }, Origin::None);
+    }
+
+    fn while_(
+        &mut self,
+        b: &mut Builder<'hir>,
+        condition: ExprId,
+        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+    ) {
+        let start = b.here();
+        let exit = self.condition(b, condition);
+        self.loop_(b, start, exit, run);
+    }
+
+    /// A loop's block and the jump back to `start`. The jump `exit` and each `break` leave it.
+    fn loop_(
+        &mut self,
+        b: &mut Builder<'hir>,
+        start: Pc,
+        exit: Pc,
+        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+    ) {
+        b.loops.push(Loop {
+            start,
+            breaks: vec![exit],
+        });
+        run(self, b);
+        b.emit(Op::Jump { to: start }, Origin::None);
+        let Loop { breaks, .. } = b.loops.pop().expect("the loop is open");
+        for jump in breaks {
+            b.land(jump);
+        }
+    }
+
+    fn jump(b: &mut Builder<'hir>, jump: Jump) {
+        match jump {
+            Jump::Break => {
+                let pc = b.jump();
+                let around = b.loops.last_mut().expect("a `break` is in a loop");
+                around.breaks.push(pc);
+            }
+            Jump::Continue => {
+                let to = b.loops.last().expect("a `continue` is in a loop").start;
+                b.emit(Op::Jump { to }, Origin::None);
+            }
+        }
+    }
+}
+
+/// Expressions.
+impl<'hir> Compiler<'_, 'hir> {
+    /// The register of `expr` if it is a variable of the code's own frame.
+    fn own_name(&self, b: &Builder<'hir>, expr: ExprId) -> Option<Reg> {
+        let Expr::Name(ValueRes::Local(binding)) = b.body.exprs[expr] else {
+            return None;
+        };
+        let Location { hops, reg } = self.locate(b, binding);
+        (hops == 0).then_some(reg)
+    }
+
+    /// A register that holds `expr`'s value: a variable's own, or a temporary.
+    fn operand(&mut self, b: &mut Builder<'hir>, expr: ExprId) -> Reg {
+        self.own_name(b, expr).unwrap_or_else(|| {
+            let dst = b.temp();
+            self.expr(b, expr, dst);
+            dst
+        })
+    }
+
+    /// Registers for `first` and `second`, evaluated in order. A variable is copied if evaluating
+    /// `second` could set it.
+    fn operands(&mut self, b: &mut Builder<'hir>, first: ExprId, second: ExprId) -> (Reg, Reg) {
+        let sets_nothing = matches!(b.body.exprs[second], Expr::Literal(_) | Expr::Name(_));
+        let first = if sets_nothing {
+            self.operand(b, first)
+        } else {
+            let dst = b.temp();
+            self.expr(b, first, dst);
+            dst
+        };
+        (first, self.operand(b, second))
+    }
+
+    /// Evaluates `expr` into `dst`.
+    fn expr(&mut self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
+        b.with_temps(|b| self.expr_into(b, expr, dst));
+    }
+
+    fn expr_into(&mut self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
+        let origin = Origin::Expr(expr);
+        match &b.body.exprs[expr] {
+            Expr::Err(error) => no_error(*error),
+            Expr::Literal(literal) => self.constant(b, eval_literal(literal), dst),
+            Expr::Name(ValueRes::Local(binding)) => {
+                let Location { hops, reg } = self.locate(b, *binding);
+                let op = match hops {
+                    0 => Op::Move { dst, src: reg },
+                    hops => Op::GetUp {
+                        dst,
+                        hops,
+                        var: reg,
+                    },
+                };
+                b.emit(op, Origin::None);
+            }
+            Expr::Name(ValueRes::Def(_)) => self.todo(b, "a prelude global"),
+            Expr::String(parts) => {
+                let parts: Vec<_> = parts.iter().map(TextPart::of_string).collect();
+                self.concat(b, &parts, dst);
+            }
+            Expr::Subst(chain) => {
+                b.emit(Op::CaptureBegin, Origin::None);
+                b.scopes += 1;
+                self.chain(b, valid(chain.as_ref()));
+                b.scopes -= 1;
+                b.emit(Op::CaptureEnd { dst }, Origin::None);
+            }
+            Expr::List(items) => {
+                let first = b.temps(items.len());
+                for (nth, &item) in items.iter().enumerate() {
+                    self.expr(b, item, first.nth(nth));
+                }
+                let count = count(items.len());
+                b.emit(Op::List { dst, first, count }, Origin::None);
+            }
+            Expr::ListComp { .. } => self.todo(b, "a list comprehension"),
+            Expr::Map(entries) => {
+                let first = b.temps(entries.len() * 2);
+                for (nth, entry) in entries.iter().enumerate() {
+                    let parts = valid(entry.key.as_ref());
+                    let parts: Vec<_> = parts.iter().map(TextPart::of_string).collect();
+                    b.with_temps(|b| self.concat(b, &parts, first.nth(nth * 2)));
+                    self.expr(b, entry.value, first.nth(nth * 2 + 1));
+                }
+                let count = count(entries.len());
+                b.emit(Op::Map { dst, first, count }, Origin::None);
+            }
+            Expr::If {
+                condition,
+                then_branch,
+                else_branch,
+            } => {
+                let otherwise = self.condition(b, *condition);
+                self.expr(b, *then_branch, dst);
+                let end = b.jump();
+                b.land(otherwise);
+                self.expr(b, *else_branch, dst);
+                b.land(end);
+            }
+            Expr::Block { stmts, tail } => {
+                self.stmts(b, stmts);
+                self.expr(b, *tail, dst);
+            }
+            Expr::Prefix { op, operand } => {
+                let src = self.operand(b, *operand);
+                b.emit(Op::Prefix { op: *op, dst, src }, origin);
+            }
+            Expr::Binary { lhs, op, rhs } => self.binary(b, expr, *op, *lhs, *rhs, dst),
+            Expr::Fallback { value, fallback } => {
+                let start = b.here();
+                self.expr(b, *value, dst);
+                let end = b.jump();
+                catch(b, start);
+                self.expr(b, *fallback, dst);
+                b.land(end);
+            }
+            Expr::Field { base, field } => {
+                let base = self.operand(b, *base);
+                let name = self.name(*valid(field.as_ref()));
+                b.emit(Op::Field { dst, base, name }, origin);
+            }
+            Expr::Index { base, index } => {
+                let (base, index) = self.operands(b, *base, *index);
+                b.emit(Op::Index { dst, base, index }, origin);
+            }
+            Expr::Slice { base, start, end } => {
+                let first = b.temps(3);
+                self.expr(b, *base, first);
+                self.optional(b, *start, first.nth(1));
+                self.optional(b, *end, first.nth(2));
+                b.emit(Op::Slice { dst, first }, origin);
+            }
+            Expr::Call { callee, args } => {
+                self.call(b, expr, *valid(callee.as_ref()), args, dst);
+            }
+            Expr::Return { value, allowed } => {
+                valid(allowed.as_ref());
+                let src = b.temp();
+                match value {
+                    Some(value) => self.expr(b, *value, src),
+                    None => self.constant(b, Value::Null, src),
+                }
+                b.emit(Op::Ret { src }, Origin::None);
+            }
+        }
+    }
+
+    fn optional(&mut self, b: &mut Builder<'hir>, expr: Option<ExprId>, dst: Reg) {
+        match expr {
+            Some(expr) => self.expr(b, expr, dst),
+            None => {
+                b.emit(Op::Clear { reg: dst }, Origin::None);
+            }
+        }
+    }
+
+    fn binary(
+        &mut self,
+        b: &mut Builder<'hir>,
+        expr: ExprId,
+        op: BinaryOp,
+        lhs: ExprId,
+        rhs: ExprId,
+        dst: Reg,
+    ) {
+        let origin = Origin::Expr(expr);
+        if let BinaryOp::Logic(op) = op {
+            let reg = b.temp();
+            self.expr(b, lhs, reg);
+            let left = Op::LogicLhs {
+                op,
+                reg,
+                end: PENDING,
+            };
+            let decided = b.emit(left, origin);
+            self.expr(b, rhs, reg);
+            b.emit(Op::LogicRhs { op, reg }, origin);
+            b.land(decided);
+            b.emit(Op::Move { dst, src: reg }, Origin::None);
+            return;
+        }
+        let (lhs, rhs) = self.operands(b, lhs, rhs);
+        let op = match op {
+            BinaryOp::Arith(op) => Op::Arith { op, dst, lhs, rhs },
+            BinaryOp::Order(op) => Op::Order { op, dst, lhs, rhs },
+            BinaryOp::Eq(op) => Op::Eq { op, dst, lhs, rhs },
+            BinaryOp::In => Op::In { dst, lhs, rhs },
+            BinaryOp::Logic(_) => unreachable!("compiled above"),
+        };
+        b.emit(op, origin);
+    }
+
+    /// `callee(args)`: each argument into the register of the parameter it passes.
+    fn call(
+        &mut self,
+        b: &mut Builder<'hir>,
+        call: ExprId,
+        callee: DefId,
+        args: &'hir [CallArg],
+        dst: Reg,
+    ) {
+        let DefKind::Fn { params, code } = &self.interp.def(callee).kind else {
+            panic!("a callee is a `fn`");
+        };
+        let params = valid(params.as_ref());
+        let first = b.temps(params.len());
+        let mut passed = vec![false; params.len()];
+        for (arg, param) in args.iter().zip(&b.body.call_params[&call]) {
+            let expr = match *arg {
+                CallArg::Positional(expr) | CallArg::Named { value: expr, .. } => expr,
+                CallArg::Err { error, .. } => no_error(error),
+            };
+            passed[param.index()] = true;
+            self.expr(b, expr, first.nth(param.index()));
+        }
+        let count = count(params.len());
+        let op = match code {
+            FnCode::Expr(_) => {
+                for (nth, _) in passed.iter().enumerate().filter(|(_, passed)| !**passed) {
+                    let reg = first.nth(nth);
+                    b.emit(Op::Clear { reg }, Origin::None);
+                }
+                let code = self.codes[&callee];
+                Op::CallFn { dst, code, first }
+            }
+            FnCode::Extern(abi) => match valid(abi.as_ref()) {
+                Abi::Builtin => {
+                    assert!(
+                        passed.iter().all(|passed| *passed),
+                        "no builtin has a parameter with a default"
+                    );
+                    let func = self.interp.script.builtins().func(callee);
+                    Op::CallBuiltin {
+                        dst,
+                        func,
+                        first,
+                        count,
+                    }
+                }
+            },
+        };
+        b.emit(op, Origin::Expr(call));
+    }
+
+    /// Joins `parts`, each value formatted as text.
+    fn concat(&mut self, b: &mut Builder<'hir>, parts: &[TextPart<'hir>], dst: Reg) {
+        if let [] | [TextPart::Text(_)] = parts {
+            let text = match parts {
+                [TextPart::Text(text)] => Rc::from(*text),
+                _ => Rc::from(""),
+            };
+            return self.constant(b, Value::Str(text), dst);
+        }
+        let first = b.temps(parts.len());
+        for (nth, part) in parts.iter().enumerate() {
+            let reg = first.nth(nth);
+            match part {
+                TextPart::Text(text) => self.constant(b, Value::Str(Rc::from(*text)), reg),
+                TextPart::Expr(expr) => {
+                    self.expr(b, *expr, reg);
+                    b.emit(Op::ToText { reg }, Origin::Expr(*expr));
+                }
+            }
+        }
+        let count = count(parts.len());
+        b.emit(Op::Concat { dst, first, count }, Origin::None);
+    }
+}
+
+/// A part of a string or a word.
+enum TextPart<'hir> {
+    Text(&'hir str),
+    Expr(ExprId),
+}
+
+impl<'hir> TextPart<'hir> {
+    fn of_string(part: &'hir StringPart) -> TextPart<'hir> {
+        match part {
+            StringPart::Text(text) => TextPart::Text(text),
+            StringPart::Expr(expr) => TextPart::Expr(*expr),
+            StringPart::Err(error) => no_error(*error),
+        }
+    }
+}
+
+/// Invocations.
+impl<'hir> Compiler<'_, 'hir> {
+    fn chain(&mut self, b: &mut Builder<'hir>, chain: &'hir FallbackChain) {
+        let (last, before) = chain
+            .pipelines
+            .split_last()
+            .expect("a fallback chain has a pipeline");
+        let mut ends = Vec::with_capacity(before.len());
+        for pipeline in before {
+            let start = b.here();
+            self.pipeline(b, pipeline);
+            ends.push(b.jump());
+            catch(b, start);
+        }
+        self.pipeline(b, last);
+        for end in ends {
+            b.land(end);
+        }
+    }
+
+    /// A lone invocation runs in the code's own fiber; two or more each get one.
+    fn pipeline(&mut self, b: &mut Builder<'hir>, pipeline: &'hir Pipeline) {
+        let (first, last) = match &*pipeline.invocations {
+            [first, .., last] => (*first, *last),
+            [only] => return self.invocation(b, *only, Tail::NotTail),
+            [] => panic!("a pipeline has an invocation"),
+        };
+        let mut stages = Vec::with_capacity(pipeline.invocations.len());
+        for &id in &pipeline.invocations {
+            let mut stage = self.builder(b.def, CodeKind::Stage, b.stage_depth + 1);
+            self.invocation(&mut stage, id, Tail::Tail);
+            stage.emit(Op::End, Origin::None);
+            stages.push(CodeId::from_usize(self.def_count + self.stages.len()));
+            self.stages.push(Self::finish(stage));
+        }
+        let pipeline = self.program.pipelines.push(super::code::Pipeline {
+            stages: stages.into(),
+            pipes: pipeline.pipes.clone(),
+        });
+        b.emit(Op::Pipeline { pipeline }, Origin::Pipeline { first, last });
+    }
+
+    fn invocation(&mut self, b: &mut Builder<'hir>, id: InvocationId, tail: Tail) {
+        let origin = Origin::Invocation(id);
+        let Invocation {
+            env_assigns,
+            head,
+            args,
+            redirects,
+        } = &b.body.invocations[id];
+        let head = valid(head.as_ref());
+        let begin = match head.target {
+            HeadTarget::Named(CommandRes::Def(def)) => self.begin(Target::Def(def)),
+            HeadTarget::Named(CommandRes::External(name)) => self.begin(Target::Program(name)),
+            HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
+            HeadTarget::Dynamic(_) => Op::BeginDynamic,
+        };
+        b.emit(begin, Origin::None);
+        b.scopes += 1;
+        for assign in env_assigns {
+            b.with_temps(|b| {
+                let name = self.name(assign.name);
+                let value = b.temp();
+                let origin = match &assign.value {
+                    Some(word) => self.word(b, word, origin, value),
+                    None => {
+                        b.emit(Op::Clear { reg: value }, Origin::None);
+                        Origin::None
+                    }
+                };
+                b.emit(Op::Env { name, value }, origin);
+            });
+        }
+        if let HeadTarget::Dynamic(scope) = head.target {
+            self.arg(b, head.arg);
+            b.emit(Op::Head { scope }, Origin::Arg(head.arg));
+        }
+        for &arg in args {
+            self.arg(b, arg);
+        }
+        b.emit(Op::Seal, Origin::None);
+        for redirect in redirects {
+            b.with_temps(|b| self.redirect(b, redirect, origin));
+        }
+        b.scopes -= 1;
+        b.emit(Op::Run { tail }, origin);
+        if redirects.iter().any(is_here_string) {
+            b.emit(Op::JoinFeeds, origin);
+        }
+    }
+
+    fn begin(&mut self, target: Target) -> Op {
+        Op::Begin {
+            target: self.program.targets.push(target),
+        }
+    }
+
+    fn arg(&mut self, b: &mut Builder<'hir>, arg: ArgId) {
+        b.with_temps(|b| {
+            let src = b.temp();
+            let here = Origin::Arg(arg);
+            match &b.body.args[arg] {
+                Arg::Word(word) => {
+                    let origin = self.word(b, word, here, src);
+                    b.emit(Op::Push { src }, origin);
+                }
+                Arg::Expr(expr) => {
+                    self.expr(b, *expr, src);
+                    b.emit(Op::Push { src }, here);
+                }
+                Arg::Spread(spread) => {
+                    match spread {
+                        Spread::Word(word) => {
+                            self.word(b, word, here, src);
+                        }
+                        Spread::Expr(expr) => self.expr(b, *expr, src),
+                    }
+                    b.emit(Op::PushSpread { src }, here);
+                }
+            }
+        });
+    }
+
+    /// Evaluates `word` into `dst`: the value of a word that is only a `$` part, or else text.
+    /// Gives what an error in it points at: that part, or `whole`.
+    fn word(&mut self, b: &mut Builder<'hir>, word: &'hir Word, whole: Origin, dst: Reg) -> Origin {
+        if let [WordPart::Expr(expr)] = &*word.parts {
+            self.expr(b, *expr, dst);
+            return Origin::Expr(*expr);
+        }
+        let mut parts = Vec::new();
+        for part in &word.parts {
+            match part {
+                WordPart::Bare(text) => parts.push(TextPart::Text(text)),
+                WordPart::String(string) => parts.extend(string.iter().map(TextPart::of_string)),
+                WordPart::Expr(expr) => parts.push(TextPart::Expr(*expr)),
+                WordPart::Err(error) => no_error(*error),
+            }
+        }
+        b.with_temps(|b| self.concat(b, &parts, dst));
+        whole
+    }
+
+    fn redirect(&mut self, b: &mut Builder<'hir>, redirect: &'hir Redirect, invocation: Origin) {
+        let target = b.temp();
+        let origin = match redirect.target {
+            None => invocation,
+            Some(arg) => {
+                let arg = *valid(arg.as_ref());
+                match &b.body.args[arg] {
+                    Arg::Word(word) => self.word(b, word, Origin::Arg(arg), target),
+                    Arg::Expr(expr) => {
+                        self.expr(b, *expr, target);
+                        Origin::Arg(arg)
+                    }
+                    Arg::Spread(_) => panic!("a redirect's target is one argument"),
+                }
+            }
+        };
+        let redirect = self.program.redirects.push(redirect.op);
+        b.emit(Op::Redirect { redirect, target }, origin);
+    }
+}
+
+/// Makes the next instruction handle a program's failure from `start` up to it.
+fn catch(b: &mut Builder<'_>, start: Pc) {
+    let handler = b.here();
+    b.catches.push(Catch {
+        range: start..handler,
+        handler,
+        scopes: b.scopes,
+    });
+}
+
+fn is_here_string(redirect: &Redirect) -> bool {
+    matches!(redirect.op, RedirectOp::HereString)
+}
+
+fn count(len: usize) -> u32 {
+    u32::try_from(len).expect("an expression's parts fit in a u32")
+}

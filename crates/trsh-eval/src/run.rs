@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     ArgId, Binding, BindingId, Body, BodyId, BodySourceMap, CmdCode, Def, DefId, DefKind, ExprId,
@@ -17,7 +19,8 @@ use crate::validate::Valid;
 /// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
 /// programs it runs start in `env`. Gives the exit code `main` returns. It runs on a
 /// single-threaded runtime of its own, and on a stack of its own, for which it needs 64 MB of
-/// address space, or it panics.
+/// address space, or it panics. With the variable `TRSH_VM` set, the experimental bytecode engine
+/// runs it instead, on the caller's stack.
 ///
 /// The process must ignore `SIGPIPE`, as a Rust program's `main` sets up: a builtin writing to a
 /// pipe whose reader has gone, or a here-string fed to a program that stopped reading, then gets
@@ -32,7 +35,19 @@ pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<u8, Run
         .build()
         .expect("a runtime with an I/O driver and no time driver builds");
     let interp = Interp { script, env };
+    if std::env::var_os("TRSH_VM").is_some() {
+        return runtime.block_on(crate::vm::run_main(&interp, io));
+    }
     on_script_stack(|| runtime.block_on(interp.run_main(&mut io)))
+}
+
+/// `script`'s bytecode as text, as the experimental engine runs it.
+pub fn bytecode(script: Valid<'_>) -> String {
+    let env = ProcessEnv {
+        cwd: "/".into(),
+        vars: BTreeMap::new(),
+    };
+    crate::vm::listing(&Interp { script, env })
 }
 
 /// What a script runs with.
@@ -123,11 +138,11 @@ impl<'hir> Interp<'hir> {
         }
     }
 
-    fn hir(&self, file: FileId) -> &'hir File {
+    pub(crate) fn hir(&self, file: FileId) -> &'hir File {
         &self.script.lowered().files[file].file
     }
 
-    fn source_map(&self, file: FileId) -> &'hir SourceMap {
+    pub(crate) fn source_map(&self, file: FileId) -> &'hir SourceMap {
         &self.script.lowered().files[file].source_map
     }
 

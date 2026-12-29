@@ -2,6 +2,7 @@
 //! once.
 
 mod arithmetic;
+mod bytecode;
 mod calls;
 mod captures;
 mod cmds;
