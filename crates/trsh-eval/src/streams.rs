@@ -172,9 +172,9 @@ impl<'io> Stream<'io> {
 
 /// The interpreter process's own streams, as handles that live as long as it does, so that
 /// their file descriptors can be borrowed for as long as any script runs.
-static STDIN: LazyLock<io::Stdin> = LazyLock::new(io::stdin);
-static STDOUT: LazyLock<io::Stdout> = LazyLock::new(io::stdout);
-static STDERR: LazyLock<io::Stderr> = LazyLock::new(io::stderr);
+pub(crate) static STDIN: LazyLock<io::Stdin> = LazyLock::new(io::stdin);
+pub(crate) static STDOUT: LazyLock<io::Stdout> = LazyLock::new(io::stdout);
+pub(crate) static STDERR: LazyLock<io::Stderr> = LazyLock::new(io::stderr);
 
 fn input_fd(input: Input<'_>) -> io::Result<Stream<'_>> {
     match input {

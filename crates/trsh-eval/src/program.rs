@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use nix::errno::Errno;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 
 use crate::error::{LooksLike, RuntimeErrorKind, SpawnError};
 use crate::run::Interp;
@@ -48,21 +48,31 @@ pub(crate) struct Program<'a> {
 }
 
 impl Interp<'_> {
-    /// Runs `program` as a child process on `streams`, and waits for it to exit. Exiting with
-    /// a status other than 0, or being killed by a signal, is an error. The interpreter's copies
-    /// of `streams` are closed once the child starts, so that a pipe's reader sees its end when
-    /// the child closes its own.
+    /// Runs `program` as a child process on `streams`, and waits for it to exit.
     pub(crate) async fn run_program(
         &self,
         program: Program<'_>,
         streams: Streams<'_>,
     ) -> Result<(), RuntimeErrorKind> {
+        let name = program.name;
+        let child = self.start_program(&program, streams)?;
+        wait_for(name, child).await
+    }
+
+    /// Starts `program` as a child process on `streams`. The interpreter's copies of `streams`
+    /// are closed once the child starts, so that a pipe's reader sees its end when the child
+    /// closes its own.
+    pub(crate) fn start_program(
+        &self,
+        program: &Program<'_>,
+        streams: Streams<'_>,
+    ) -> Result<Child, RuntimeErrorKind> {
         let Program {
             name,
             args,
             env_assigns,
             looks_like,
-        } = program;
+        } = *program;
         let spawn_error = |error| RuntimeErrorKind::Spawn {
             program: name.into(),
             error,
@@ -94,13 +104,18 @@ impl Interp<'_> {
             .stderr(stderr);
         let spawned = command.spawn();
         drop(command);
-        let mut child = spawned.map_err(|error| spawn_error(spawn_failure(error, &path)))?;
-        let status = child.wait().await.map_err(|error| RuntimeErrorKind::Wait {
-            program: name.into(),
-            error,
-        })?;
-        check_exit(name, status)
+        spawned.map_err(|error| spawn_error(spawn_failure(error, &path)))
     }
+}
+
+/// Waits for `child`, which runs the program `name`, to exit. Exiting with a status other than
+/// 0, or being killed by a signal, is an error.
+pub(crate) async fn wait_for(name: &OsStr, mut child: Child) -> Result<(), RuntimeErrorKind> {
+    let status = child.wait().await.map_err(|error| RuntimeErrorKind::Wait {
+        program: name.into(),
+        error,
+    })?;
+    check_exit(name, status)
 }
 
 /// The file the program `name` is, run in `cwd` with the environment variables `vars`. A name

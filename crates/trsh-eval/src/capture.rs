@@ -29,7 +29,7 @@ impl<'hir> Interp<'hir> {
 
 /// The value of a command's output `bytes`, with exactly one trailing newline removed: a
 /// string, or bytes if it is not UTF-8.
-fn captured(mut bytes: Vec<u8>) -> Value {
+pub(crate) fn captured(mut bytes: Vec<u8>) -> Value {
     if bytes.last() == Some(&b'\n') {
         bytes.pop();
     }

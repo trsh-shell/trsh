@@ -6,12 +6,12 @@ use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 
 use trsh_hir::{
-    Arg, Block, CountMismatch, DefId, InvocationId, Positionals, SigName, SigParam, Signature,
+    Arg, Block, Body, CountMismatch, DefId, InvocationId, Positionals, SigName, SigParam, Signature,
 };
 use ustr::Ustr;
 
 use crate::block::Flow;
-use crate::error::{RuntimeError, RuntimeErrorKind};
+use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::run::{BodyCx, Interp, valid};
 use crate::streams::Streams;
 use crate::unwind::Unwind;
@@ -25,15 +25,14 @@ pub(crate) struct Callee<'hir> {
 }
 
 impl<'hir> Interp<'hir> {
-    /// Checks that `count` arguments, which the invocation `id` passes, pass each positional
-    /// parameter of `cmd`, whose signature is `signature`.
+    /// Checks that `count` arguments, which the invocation at `span` passes, pass each
+    /// positional parameter of `cmd`, whose signature is `signature`.
     pub(crate) fn check_arg_count(
         &self,
-        cx: BodyCx<'_, 'hir>,
-        id: InvocationId,
         cmd: DefId,
         signature: &Signature,
         count: usize,
+        span: impl FnOnce() -> Span,
     ) -> Result<(), RuntimeError> {
         let Err(mismatch) = positionals(signature).check_count(count) else {
             return Ok(());
@@ -49,7 +48,7 @@ impl<'hir> Interp<'hir> {
             }
             CountMismatch::TooMany { max } => RuntimeErrorKind::TooManyCmdArgs { cmd: name, max },
         };
-        Err(RuntimeError::new(kind, cx.invocation_span(id)))
+        Err(RuntimeError::new(kind, span()))
     }
 
     /// Runs `callee` as the invocation `id` with `args` on `streams`. A non-zero exit code is its
@@ -67,9 +66,9 @@ impl<'hir> Interp<'hir> {
             signature,
             block,
         } = callee;
-        reject_unsupported(cx, id, signature);
-        self.check_arg_count(cx, id, cmd, signature, args.len())?;
+        reject_unsupported(cx.body, id, signature);
         let call = cx.invocation_span(id);
+        self.check_arg_count(cmd, signature, args.len(), || call.clone())?;
         let frame = self.call_frame(cx, cmd, call.clone())?;
         let callee_cx = self.def_cx(cmd, &frame);
         self.declare_args(callee_cx, &positionals(signature), &args);
@@ -132,23 +131,23 @@ pub(crate) fn exit_code(flow: &Flow<u8>) -> u8 {
     }
 }
 
-fn positionals(signature: &Signature) -> Positionals {
+pub(crate) fn positionals(signature: &Signature) -> Positionals {
     valid(signature.positionals().as_ref()).clone()
 }
 
 /// An argument as a parameter is bound to it: its text, or bytes if it is not UTF-8.
-fn arg_value(arg: &OsString) -> Value {
+pub(crate) fn arg_value(arg: &OsString) -> Value {
     Value::text_or_bytes(arg.clone().into_vec())
 }
 
 /// Stops at what calls of a `cmd` don't run yet: flags, and variables set for one call.
-fn reject_unsupported(cx: BodyCx<'_, '_>, id: InvocationId, signature: &Signature) {
+pub(crate) fn reject_unsupported(body: &Body, id: InvocationId, signature: &Signature) {
     let declares = signature.params.iter().any(|param| match param {
         SigParam::Switch { .. } | SigParam::Option { .. } => true,
         SigParam::Positional(_) | SigParam::Rest(_) => false,
     });
-    let invocation = &cx.body.invocations[id];
-    let passes = invocation.args.iter().any(|&arg| match &cx.body.args[arg] {
+    let invocation = &body.invocations[id];
+    let passes = invocation.args.iter().any(|&arg| match &body.args[arg] {
         Arg::Word(word) => word.is_flag(),
         Arg::Expr(_) | Arg::Spread(_) => false,
     });

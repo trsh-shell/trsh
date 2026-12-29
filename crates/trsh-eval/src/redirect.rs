@@ -139,17 +139,7 @@ impl<'hir> Interp<'hir> {
         io: &mut Io<'_>,
     ) -> Result<OwnedFd, Unwind> {
         let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
-        if let Value::Bytes(_) = value {
-            let kind = RuntimeErrorKind::NonUtf8Name(NameOf::File);
-            return Err(RuntimeError::new(kind, span).into());
-        }
-        let name = arg_text(&value).map_err(|found| {
-            RuntimeError::new(RuntimeErrorKind::RedirectTargetKind(found), span.clone())
-        })?;
-        if name.is_empty() {
-            return Err(RuntimeError::new(RuntimeErrorKind::EmptyRedirectTarget, span).into());
-        }
-        let path = PathBuf::from(name);
+        let path = target_path(&value).map_err(|kind| RuntimeError::new(kind, span.clone()))?;
         Ok(open_file(self.env.cwd.join(&path), open)
             .await
             .map_err(|error| open_error(path, open, error, span))?)
@@ -166,24 +156,42 @@ impl<'hir> Interp<'hir> {
         let ArgValue { value, span } = self.eval_target(cx, target, io).await?;
         let bytes =
             here_string_bytes(&value).map_err(|kind| RuntimeError::new(kind, span.clone()))?;
-        let stdio_error = |error| stdio_error(cx, id, error);
-        let (reader, writer) = io::pipe().map_err(stdio_error)?;
-        let writer = pipe::Sender::from_owned_fd(writer.into()).map_err(stdio_error)?;
+        Ok(HereString::open(bytes, span).map_err(|error| stdio_error(cx, id, error))?)
+    }
+}
+
+/// The path `value`, a redirect's target, names.
+pub(crate) fn target_path(value: &Value) -> Result<PathBuf, RuntimeErrorKind> {
+    if let Value::Bytes(_) = value {
+        return Err(RuntimeErrorKind::NonUtf8Name(NameOf::File));
+    }
+    let name = arg_text(value).map_err(RuntimeErrorKind::RedirectTargetKind)?;
+    if name.is_empty() {
+        return Err(RuntimeErrorKind::EmptyRedirectTarget);
+    }
+    Ok(PathBuf::from(name))
+}
+
+/// A here-string's pipe: its read end, and the feed that writes into it.
+pub(crate) struct HereString {
+    pub(crate) reader: OwnedFd,
+    pub(crate) feed: Feed,
+}
+
+impl HereString {
+    /// A new pipe, and the feed of `bytes` into it for the here-string whose value is at
+    /// `span`.
+    pub(crate) fn open(bytes: Vec<u8>, span: Span) -> io::Result<HereString> {
+        let (reader, writer) = io::pipe()?;
         Ok(HereString {
             reader: reader.into(),
             feed: Feed {
-                writer,
+                writer: pipe::Sender::from_owned_fd(writer.into())?,
                 bytes,
                 span,
             },
         })
     }
-}
-
-/// A here-string's pipe: its read end, and the feed that writes into it.
-struct HereString {
-    reader: OwnedFd,
-    feed: Feed,
 }
 
 /// Runs `feeds` at once, each writing its bytes and then closing its pipe.
@@ -197,7 +205,7 @@ pub(crate) async fn feed_all(feeds: Vec<Feed>) -> Result<(), RuntimeError> {
 impl Feed {
     /// Writes its bytes into its pipe, then closes it. A command that exits, or closes its
     /// stdin, without reading them all is no error.
-    async fn run(self) -> Result<(), RuntimeError> {
+    pub(crate) async fn run(self) -> Result<(), RuntimeError> {
         let Feed {
             mut writer,
             bytes,
@@ -215,7 +223,7 @@ impl Feed {
 /// What `<<<` feeds a command for `value`: a scalar's text and a newline, as bash and zsh feed
 /// a string, or each item of a list as its text and a newline. A value of any other kind is
 /// the error.
-fn here_string_bytes(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
+pub(crate) fn here_string_bytes(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
     match value {
         Value::List(items) => {
             let mut bytes = Vec::new();
@@ -250,7 +258,7 @@ fn stdio_error(cx: BodyCx<'_, '_>, id: InvocationId, error: io::Error) -> Runtim
 
 /// Opens the file at `path` as `open` says, without blocking the script: opening a named
 /// pipe waits for its other end. A file it makes has the mode 0666, less the umask.
-async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
+pub(crate) async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
     let mut options = OpenOptions::new();
     match open {
         OpenFor::Read => options.read(true),
@@ -261,7 +269,12 @@ async fn open_file(path: PathBuf, open: OpenFor) -> io::Result<OwnedFd> {
     Ok(file.into_std().await.into())
 }
 
-fn open_error(path: PathBuf, open: OpenFor, error: io::Error, span: Span) -> RuntimeError {
+pub(crate) fn open_error(
+    path: PathBuf,
+    open: OpenFor,
+    error: io::Error,
+    span: Span,
+) -> RuntimeError {
     let kind = RuntimeErrorKind::Open {
         path: path.into(),
         open,

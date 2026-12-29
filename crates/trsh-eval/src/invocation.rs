@@ -8,8 +8,9 @@ use std::rc::Rc;
 use std::os::unix::ffi::OsStrExt as _;
 
 use trsh_hir::{
-    Abi, Arg, ArgId, CmdCode, CommandRes, CommandScopeId, DefId, DefKind, EnvAssign, ExprId, Head,
-    HeadTarget, Invocation, InvocationId, ScopedCommand, Signature, Spread, Word, WordPart,
+    Abi, Arg, ArgId, Body, CmdCode, CommandRes, CommandScope, CommandScopeId, DefId, DefKind,
+    EnvAssign, ExprId, Head, HeadTarget, Invocation, InvocationId, ScopedCommand, Signature,
+    Spread, Word, WordPart,
 };
 use ustr::ustr;
 
@@ -31,7 +32,7 @@ pub(crate) struct ArgValue {
 }
 
 /// The command an invocation's head names.
-enum Resolved {
+pub(crate) enum Resolved {
     Def(DefId),
     /// An external program, by its name as the script gives it.
     Program(OsString),
@@ -184,7 +185,7 @@ impl<'hir> Interp<'hir> {
             name: &name,
             args: &args,
             env_assigns: &env_assigns,
-            looks_like: looks_like_assignment(cx, invocation),
+            looks_like: looks_like_assignment(cx.body, invocation),
         };
         let span = cx.arg_span(valid(invocation.head.as_ref()).arg);
         self.run_program(program, streams)
@@ -208,20 +209,34 @@ impl<'hir> Interp<'hir> {
             let kind = RuntimeErrorKind::EmptyHead;
             return Err(RuntimeError::new(kind, cx.arg_span(head)).into());
         }
-        let ArgValue { value, span, .. } = values.remove(0);
-        let resolved = match value {
-            Value::Str(name) => match cx.body.command_scopes[scope].get(&name) {
-                Some(ScopedCommand::Def(def)) => Resolved::Def(def),
+        let head = values.remove(0);
+        let resolved = self.look_up_head(&cx.body.command_scopes[scope], head)?;
+        Ok((resolved, values))
+    }
+
+    /// What `head`, the value of a head known only when it runs, names among `scope`.
+    pub(crate) fn look_up_head(
+        &self,
+        scope: &CommandScope,
+        head: ArgValue,
+    ) -> Result<Resolved, RuntimeError> {
+        let ArgValue { value, span } = head;
+        match value {
+            Value::Str(name) => match scope.get(&name) {
+                Some(ScopedCommand::Def(def)) => Ok(Resolved::Def(def)),
                 Some(ScopedCommand::DefinedBelow(def)) => {
                     let defined = self.def_span(def);
-                    let error = RuntimeError::command_defined_below(ustr(&name), span, defined);
-                    return Err(error.into());
+                    Err(RuntimeError::command_defined_below(
+                        ustr(&name),
+                        span,
+                        defined,
+                    ))
                 }
-                None => Resolved::Program(OsString::from(&*name)),
+                None => Ok(Resolved::Program(OsString::from(&*name))),
             },
             Value::Bytes(_) => {
                 let kind = RuntimeErrorKind::NonUtf8Name(NameOf::Program);
-                return Err(RuntimeError::new(kind, span).into());
+                Err(RuntimeError::new(kind, span))
             }
             value @ (Value::Num(_)
             | Value::Bool(_)
@@ -229,10 +244,9 @@ impl<'hir> Interp<'hir> {
             | Value::List(_)
             | Value::Map(_)) => {
                 let kind = RuntimeErrorKind::HeadKind(value.kind());
-                return Err(RuntimeError::new(kind, span).into());
+                Err(RuntimeError::new(kind, span))
             }
-        };
-        Ok((resolved, values))
+        }
     }
 
     /// Runs `def`, a `cmd`, as the invocation `id` with `args`, on `streams`.
@@ -273,7 +287,7 @@ impl<'hir> Interp<'hir> {
         args: Box<[OsString]>,
         streams: Streams<'_>,
     ) -> Result<(), Unwind> {
-        self.check_arg_count(cx, id, def, signature, args.len())?;
+        self.check_arg_count(def, signature, args.len(), || cx.invocation_span(id))?;
         let error = |kind| RuntimeError::new(kind, cx.invocation_span(id));
         let mut sinks = streams
             .into_sinks()
@@ -400,7 +414,7 @@ impl<'hir> Interp<'hir> {
 }
 
 /// The arguments a command takes, each as its text.
-fn command_args(args: Vec<ArgValue>) -> Result<Box<[OsString]>, RuntimeError> {
+pub(crate) fn command_args(args: Vec<ArgValue>) -> Result<Box<[OsString]>, RuntimeError> {
     args.into_iter()
         .map(|ArgValue { value, span }| {
             arg_text(&value)
@@ -427,13 +441,13 @@ pub(crate) fn arg_text(value: &Value) -> Result<OsString, ValueKind> {
 
 /// Whether `invocation` looks like an assignment, as `x = 5`: its head is a name, and its
 /// first argument after the head is an unquoted `=`.
-fn looks_like_assignment(cx: BodyCx<'_, '_>, invocation: &Invocation) -> LooksLike {
+pub(crate) fn looks_like_assignment(body: &Body, invocation: &Invocation) -> LooksLike {
     if let Ok(Head {
         target: HeadTarget::Named(_),
         ..
     }) = invocation.head
         && let Some(&first) = invocation.args.first()
-        && let Arg::Word(word) = &cx.body.args[first]
+        && let Arg::Word(word) = &body.args[first]
         && is_unquoted_equals_sign(word)
     {
         LooksLike::Assignment

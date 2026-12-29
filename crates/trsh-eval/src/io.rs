@@ -62,7 +62,10 @@ impl Output<'_> {
     }
 }
 
-async fn write_flushed(writer: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {
+pub(crate) async fn write_flushed(
+    writer: &mut (impl AsyncWrite + Unpin),
+    bytes: &[u8],
+) -> io::Result<()> {
     writer.write_all(bytes).await?;
     writer.flush().await
 }

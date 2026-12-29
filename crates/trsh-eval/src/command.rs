@@ -103,7 +103,7 @@ impl<'hir> Interp<'hir> {
 }
 
 /// `value` as the exit code a `cmd` returns, an int from 0 to 255.
-fn exit_code_of(value: &Value) -> Result<u8, NotExitCode> {
+pub(crate) fn exit_code_of(value: &Value) -> Result<u8, NotExitCode> {
     match value {
         Value::Num(Num::Int(code)) => {
             u8::try_from(*code).map_err(|_| NotExitCode::OutOfRange(*code))

@@ -218,7 +218,7 @@ impl BuiltinGlobal {
 }
 
 /// `len(value)`: a string's length in bytes, a list's items, or a map's entries.
-fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
+pub(crate) fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
     let len = match value {
         Value::Str(text) => text.len(),
         Value::List(items) => items.len(),
@@ -233,33 +233,47 @@ fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
 
 /// `echo ...words`: its words joined by spaces, and a newline. Each word must be UTF-8.
 async fn echo(words: &[OsString], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
+    write_all(&echo_line(words)?, io).await
+}
+
+/// What `echo ...words` writes.
+pub(crate) fn echo_line(words: &[OsString]) -> Result<Vec<u8>, RuntimeErrorKind> {
     if words
         .iter()
         .any(|word| str::from_utf8(word.as_bytes()).is_err())
     {
         return Err(RuntimeErrorKind::NonUtf8Echo);
     }
-    let line = words.join(OsStr::new(" "));
-    write_line(line.as_bytes(), io).await
+    Ok(line(words.join(OsStr::new(" ")).as_bytes()))
 }
 
 /// `print(value)`: the value as text, as `echo ${value}` writes it, and a newline. Gives
 /// `null`.
 async fn print(value: &Value, io: &mut Io<'_>) -> Result<Value, RuntimeErrorKind> {
-    let text = value
-        .to_text()
-        .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?;
-    write_line(text.as_bytes(), io).await?;
+    write_all(&print_line(value)?, io).await?;
     Ok(Value::Null)
 }
 
-/// Writes `line` and a newline to stdout.
-async fn write_line(line: &[u8], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    let mut bytes = Vec::with_capacity(line.len() + 1);
-    bytes.extend_from_slice(line);
+/// What `print(value)` writes.
+pub(crate) fn print_line(value: &Value) -> Result<Vec<u8>, RuntimeErrorKind> {
+    let text = value
+        .to_text()
+        .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?;
+    Ok(line(text.as_bytes()))
+}
+
+/// `text` and a newline.
+fn line(text: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(text.len() + 1);
+    bytes.extend_from_slice(text);
     bytes.push(b'\n');
+    bytes
+}
+
+/// Writes `bytes` to stdout.
+async fn write_all(bytes: &[u8], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
     io.stdout
-        .write_all(&bytes)
+        .write_all(bytes)
         .await
         .map_err(RuntimeErrorKind::Write)
 }

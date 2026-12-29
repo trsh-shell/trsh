@@ -403,7 +403,7 @@ fn slice_error(
     RuntimeError::new(kind, cx.expr_span(blamed))
 }
 
-fn eval_literal(literal: &Literal) -> Value {
+pub(crate) fn eval_literal(literal: &Literal) -> Value {
     match literal {
         Literal::Int(int) => Value::Num(Num::Int(*int)),
         Literal::Float(text) => Value::Num(Num::Float(

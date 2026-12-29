@@ -107,7 +107,7 @@ fn invocation_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<
 /// because its reader, the next invocation, went away: one killed by `SIGPIPE` or failing to
 /// write to the pipe. The error is the failing invocation's, or if two or more failed, theirs,
 /// at `span`, the pipeline's.
-fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), Unwind> {
+pub(crate) fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), Unwind> {
     let last = results.len() - 1;
     let mut failed = Vec::new();
     for (index, result) in results.into_iter().enumerate() {
