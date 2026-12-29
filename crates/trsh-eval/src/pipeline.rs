@@ -1,6 +1,5 @@
 //! Running fallback chains and their pipelines.
 
-use std::cell::Cell;
 use std::io;
 use std::os::fd::OwnedFd;
 
@@ -50,32 +49,15 @@ impl<'hir> Interp<'hir> {
         let stdio_error = |error| RuntimeError::new(RuntimeErrorKind::Stdio(error), span.clone());
         let (streams, drains) = Streams::open(io).map_err(stdio_error)?;
         let streams = invocation_streams(&pipeline.pipes, streams).map_err(stdio_error)?;
-        let endings = Cell::new(0);
         let runs = pipeline
             .invocations
             .iter()
             .zip(streams)
-            .map(|(&invocation, streams)| {
-                let run = self.run_invocation(cx, invocation, streams);
-                let endings = &endings;
-                async move {
-                    let result = run.await;
-                    let order = endings.get();
-                    endings.set(order + 1);
-                    Ended { result, order }
-                }
-            });
+            .map(|(&invocation, streams)| self.run_invocation(cx, invocation, streams));
         let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
         drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span.clone()))?;
         pipeline_outcome(results, span)
     }
-}
-
-/// An invocation's outcome, and when it ended among its pipeline's invocations: 0 for the
-/// first.
-struct Ended {
-    result: Result<(), Unwind>,
-    order: u32,
 }
 
 /// The streams of each invocation of a pipeline whose pipes are `pipes`, from `streams`,
@@ -110,16 +92,15 @@ fn invocation_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<
     Ok(each)
 }
 
-/// What a pipeline whose invocations ended as `ended`, in order, gives. It fails if any
-/// invocation failed, as zsh's `pipefail` has it, but for one before the last that its
-/// reader, the next invocation, cut off: one killed by `SIGPIPE` or failing to write to the
-/// pipe, or one that ended after its reader did. The error is the failing invocation's, or if
-/// two or more failed, theirs, at `span`, the pipeline's.
-fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
-    let orders: Vec<u32> = ended.iter().map(|ended| ended.order).collect();
-    let last = ended.len() - 1;
+/// What a pipeline whose invocations gave `results`, in order, gives. It fails if any
+/// invocation failed, as zsh's `pipefail` has it, but for one before the last that stopped
+/// because its reader, the next invocation, went away: one killed by `SIGPIPE` or failing to
+/// write to the pipe. The error is the failing invocation's, or if two or more failed, theirs,
+/// at `span`, the pipeline's.
+fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), Unwind> {
+    let last = results.len() - 1;
     let mut failed = Vec::new();
-    for (index, Ended { result, order }) in ended.into_iter().enumerate() {
+    for (index, result) in results.into_iter().enumerate() {
         let error = match result {
             Ok(()) => continue,
             Err(Unwind::Error(error)) => error,
@@ -127,19 +108,9 @@ fn pipeline_outcome(ended: Vec<Ended>, span: Span) -> Result<(), Unwind> {
                 panic!("a `return` expression is in a `fn`'s code, which no invocation is")
             }
         };
-        if index < last && is_broken_pipe(&error.kind) {
-            continue;
+        if index == last || !is_broken_pipe(&error.kind) {
+            failed.push(error);
         }
-        if index < last && orders[index + 1] < order {
-            let exit_code = error.exit_code();
-            tracing::debug!(
-                invocation = index,
-                exit_code,
-                "an invocation failed after its reader ended: ignored"
-            );
-            continue;
-        }
-        failed.push(error);
     }
     if failed.len() <= 1 {
         return failed.pop().map_or(Ok(()), |error| Err(error.into()));

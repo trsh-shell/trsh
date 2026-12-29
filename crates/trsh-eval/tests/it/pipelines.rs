@@ -3,11 +3,11 @@
 use std::time::{Duration, Instant};
 
 use expect_test::expect;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 use trsh_eval::ProcessEnv;
 use trsh_test_support::in_main;
 
-use crate::common::{check_exit as check, check_in, inherited, print_in, run_to, temp_dir};
+use crate::common::{check_exit as check, check_in, inherited, print, print_in, run_to, temp_dir};
 
 #[test]
 fn two_programs() {
@@ -396,26 +396,17 @@ fn a_builtin_waiting_on_a_full_pipe_lets_the_rest_of_the_pipeline_run() {
 /// ignores `SIGPIPE`, so its write fails instead.
 const WRITER: &str = "sh -c 'trap \"\" PIPE; exec 2>/dev/null; while echo y; do :; done; exit 3'";
 
+/// Only `SIGPIPE` and a builtin's failed write show that the reader's end is what stopped an
+/// invocation: an exit status counts, whatever the program meant by it.
 #[test]
-fn an_invocation_that_fails_after_its_reader_ended_is_cut_off_not_failed() {
+fn a_program_that_answers_a_closed_pipe_with_an_exit_status_fails_the_pipeline() {
     check(
         &format!("{WRITER} | head -n 1\n"),
         &expect![[r"
-        y
-    "]],
-    );
-    check(
-        &format!("{WRITER} | cat | head -n 1\n"),
-        &expect![[r"
-        y
-    "]],
-    );
-    check(
-        &format!("echo x | {WRITER} | head -n 2\n"),
-        &expect![[r"
-        y
-        y
-    "]],
+            y
+            main.trsh: runtime error 13..15 `sh`: `sh` exited with status 3
+            exit code 3
+        "]],
     );
 }
 
@@ -437,6 +428,29 @@ fn an_invocation_that_fails_while_its_reader_still_reads_fails_the_pipeline() {
         exit code 3
     "]],
     );
+}
+
+/// The reader, `true`, ends while `late` sleeps.
+#[test]
+fn an_invocation_that_fails_after_its_reader_ended_fails_the_pipeline() {
+    for last_line in [
+        "sh -c 'exit 3'",
+        "return 3",
+        "cat < /no/such/trsh-file",
+        "no-such-program-trsh",
+        "echo ${1 + 'a'}",
+        "cat < /no/such/trsh-file | false",
+    ] {
+        let printed = print(&in_main(&formatdoc! {"
+            cmd late
+                sleep 0.1
+                {last_line}
+            late | true
+            echo unreached
+        "}));
+        assert!(printed.contains("runtime error"), "{last_line}: {printed}");
+        assert!(!printed.contains("unreached"), "{last_line}: {printed}");
+    }
 }
 
 #[test]
