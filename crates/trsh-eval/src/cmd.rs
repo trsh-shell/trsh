@@ -59,7 +59,7 @@ impl<'hir> Interp<'hir> {
         cx: BodyCx<'_, 'hir>,
         id: InvocationId,
         callee: Callee<'hir>,
-        args: &[OsString],
+        args: Box<[OsString]>,
         streams: Streams<'_>,
     ) -> Result<(), Unwind> {
         let Callee {
@@ -72,7 +72,7 @@ impl<'hir> Interp<'hir> {
         let call = cx.invocation_span(id);
         let frame = self.call_frame(cx, cmd, call.clone())?;
         let callee_cx = self.def_cx(cmd, &frame);
-        self.declare_args(callee_cx, &positionals(signature), args);
+        self.declare_args(callee_cx, &positionals(signature), &args);
         let mut io = streams.io();
         let name = self.def_name(cmd);
         let flow = self
