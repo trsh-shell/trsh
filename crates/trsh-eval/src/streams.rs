@@ -82,6 +82,15 @@ impl<'io> Streams<'io> {
         }
     }
 
+    /// Input and output over these streams, for a `cmd`: its programs get them as they are.
+    pub(crate) fn io(&self) -> Io<'_> {
+        Io {
+            stdin: Input::Fd(self.stdin.as_fd()),
+            stdout: Output::Fd(self.stdout.as_fd()),
+            stderr: Output::Fd(self.stderr.as_fd()),
+        }
+    }
+
     /// Sinks for a builtin that these streams are given to: a pipe end only it holds is made
     /// non-blocking.
     pub(crate) fn into_sinks(self) -> io::Result<Sinks<'io>> {

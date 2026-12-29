@@ -20,6 +20,15 @@ pub struct RuntimeError {
     pub span: Span,
     /// Another span that explains the error, as the definition it is about.
     pub related: Option<Span>,
+    /// The calls it came out of, the innermost first.
+    pub calls: Vec<CallSite>,
+}
+
+/// A call of a `cmd` or `fn` that an error came out of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CallSite {
+    pub callee: Ustr,
+    pub span: Span,
 }
 
 /// A span of a file's source.
@@ -71,6 +80,8 @@ pub enum RuntimeErrorKind {
     },
     /// Two or more invocations of a pipeline that failed: their errors, in order.
     InvocationsFailed { invocations: Box<[RuntimeError]> },
+    /// A `cmd` that returned an exit code other than 0.
+    CmdFailed { cmd: Ustr, status: u8 },
     /// An external program that exited with a status other than 0.
     ProgramFailed { program: Box<OsStr>, status: i32 },
     /// Waiting for an external program to exit failed.
@@ -144,6 +155,12 @@ pub enum RuntimeErrorKind {
     MissingKey(Rc<str>),
     /// A call that would nest deeper than the limit, the `usize`.
     CallsTooDeep(usize),
+    /// An invocation of `cmd` that passes nothing for `param`, a positional parameter of it.
+    MissingCmdArg { cmd: Ustr, param: Ustr },
+    /// An invocation of `cmd` with arguments past the last of its `max` positional parameters.
+    TooManyCmdArgs { cmd: Ustr, max: usize },
+    /// A `cmd`'s `return` of a value that is not an exit code.
+    NotExitCode(NotExitCode),
     /// `len` of a value that has no length: not a string, a list or a map.
     NoLength(ValueKind),
     /// `in` a string or a map, looking for something that is not a string.
@@ -151,6 +168,15 @@ pub enum RuntimeErrorKind {
         haystack: ValueKind,
         found: ValueKind,
     },
+}
+
+/// What a value that is not an exit code is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotExitCode {
+    Kind(ValueKind),
+    Float,
+    /// An int that is not from 0 to 255.
+    OutOfRange(i64),
 }
 
 /// Why an external program couldn't be started.
@@ -255,6 +281,7 @@ impl RuntimeError {
             kind,
             span,
             related: None,
+            calls: Vec::new(),
         }
     }
 
@@ -265,6 +292,7 @@ impl RuntimeError {
             kind: RuntimeErrorKind::CommandDefinedBelow(name),
             span,
             related: Some(defined),
+            calls: Vec::new(),
         }
     }
 
@@ -277,6 +305,7 @@ impl RuntimeError {
                 exit_invocation(invocations).exit_code()
             }
             RuntimeErrorKind::ProgramFailed { status, .. } => *status,
+            RuntimeErrorKind::CmdFailed { status, .. } => i32::from(*status),
             RuntimeErrorKind::ProgramKilled { signal, .. } => 128 + signal,
             RuntimeErrorKind::Spawn { error, .. } => match error {
                 SpawnError::NotOnPath(_)
@@ -327,6 +356,9 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::MissingCmdArg { .. }
+            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_) => 1,
         }
     }
@@ -356,6 +388,7 @@ impl RuntimeError {
             | RuntimeErrorKind::HereStringKind(_)
             | RuntimeErrorKind::HereStringItemKind(_)
             | RuntimeErrorKind::Open { .. }
+            | RuntimeErrorKind::CmdFailed { .. }
             | RuntimeErrorKind::ProgramFailed { .. }
             | RuntimeErrorKind::Wait { .. }
             | RuntimeErrorKind::ProgramKilled { .. }
@@ -381,6 +414,9 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::MissingCmdArg { .. }
+            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_)
             | RuntimeErrorKind::NeedleNotString { .. } => self,
         }
@@ -388,8 +424,9 @@ impl RuntimeError {
 }
 
 impl RuntimeError {
-    /// Whether this is the failure of a program, which `||` falls back from: one that exited
-    /// with a status other than 0, that a signal killed, or that couldn't be found or started;
+    /// Whether this is the failure of a program, in a `cmd` or not, which `||` falls back from:
+    /// one that exited with a status other than 0, as a `cmd` that returns one does, that a
+    /// signal killed, or that couldn't be found or started;
     /// for failed invocations of a pipeline, whether each is. Anything else, as an argument of
     /// the wrong kind or a redirect's file that can't be opened, is an error in the script.
     pub(crate) fn is_program_failure(&self) -> bool {
@@ -398,6 +435,7 @@ impl RuntimeError {
                 invocations.iter().all(RuntimeError::is_program_failure)
             }
             RuntimeErrorKind::ProgramFailed { .. }
+            | RuntimeErrorKind::CmdFailed { .. }
             | RuntimeErrorKind::ProgramKilled { .. }
             | RuntimeErrorKind::Spawn { .. } => true,
             RuntimeErrorKind::Write(_)
@@ -438,6 +476,9 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
+            | RuntimeErrorKind::MissingCmdArg { .. }
+            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_)
             | RuntimeErrorKind::NeedleNotString { .. } => false,
         }
@@ -509,6 +550,9 @@ impl fmt::Display for RuntimeErrorKind {
                 "each item `<<<` feeds must be a string, a number, a bool or bytes, not {found}"
             ),
             RuntimeErrorKind::Open { path, open, error } => write_open(f, path, *open, error),
+            RuntimeErrorKind::CmdFailed { cmd, status } => {
+                write!(f, "`{cmd}` returned {status}")
+            }
             RuntimeErrorKind::ProgramFailed { program, status } => {
                 write!(f, "`{}` exited with status {status}", program.display())
             }
@@ -533,6 +577,17 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::CallsTooDeep(limit) => {
                 write!(f, "calls must not nest more than {limit} deep")
             }
+            RuntimeErrorKind::MissingCmdArg { cmd, param } => LowerErrorKind::MissingCmdArg {
+                cmd: *cmd,
+                param: *param,
+            }
+            .fmt(f),
+            RuntimeErrorKind::TooManyCmdArgs { cmd, max } => LowerErrorKind::TooManyCmdArgs {
+                cmd: *cmd,
+                max: *max,
+            }
+            .fmt(f),
+            RuntimeErrorKind::NotExitCode(found) => write_not_exit_code(f, *found),
             RuntimeErrorKind::NoLength(found) => {
                 write!(f, "`len` must take a string, a list or a map, not {found}")
             }
@@ -588,6 +643,15 @@ impl fmt::Display for RuntimeErrorKind {
                 write!(f, "`{}` by zero: a divisor must not be zero", op.text())
             }
         }
+    }
+}
+
+fn write_not_exit_code(f: &mut fmt::Formatter<'_>, found: NotExitCode) -> fmt::Result {
+    write!(f, "{}, not ", LowerErrorKind::NotExitCode)?;
+    match found {
+        NotExitCode::Kind(kind) => write!(f, "{kind}"),
+        NotExitCode::Float => f.write_str("a float"),
+        NotExitCode::OutOfRange(code) => write!(f, "{code}"),
     }
 }
 

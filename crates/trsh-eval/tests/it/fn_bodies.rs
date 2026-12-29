@@ -120,6 +120,7 @@ fn an_error_in_a_statement_stops_the_fn() {
         &expect![[r"
             before
             main.trsh: runtime error 65..66 `0`: `/` by zero: a divisor must not be zero
+              in `f`, called at main.trsh 112..116 `f(1)`
         "]],
     );
 }

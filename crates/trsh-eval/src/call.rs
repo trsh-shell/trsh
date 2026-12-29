@@ -7,7 +7,7 @@
 use index_vec::{IndexSlice, IndexVec};
 use trsh_hir::{Abi, CallArg, DefId, DefKind, ExprId, FnCode, Param, ParamIdx};
 
-use crate::error::{RuntimeError, RuntimeErrorKind};
+use crate::error::{RuntimeError, RuntimeErrorKind, Span};
 use crate::frame::Frame;
 use crate::io::Io;
 use crate::op::OpError;
@@ -44,27 +44,44 @@ impl<'hir> Interp<'hir> {
     ) -> Result<Value, Unwind> {
         let params = self.params(callee);
         let arg_values = self.eval_call_args(cx, call, params, args, io).await?;
-        let depth = cx.frame.depth() + 1;
-        if depth > MAX_CALL_DEPTH {
-            let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
-            return Err(RuntimeError::new(kind, cx.expr_span(call)).into());
-        }
-        let link = self
-            .def(callee)
-            .parent
-            .map(|parent| cx.frame.enclosing(parent));
-        let frame = Frame::call(callee, link, depth);
+        let span = cx.expr_span(call);
+        let frame = self.call_frame(cx, callee, span.clone())?;
         let callee_cx = self.def_cx(callee, &frame);
-        let bound = self.bind_params(callee_cx, params, arg_values, io).await?;
+        let bound = self
+            .bind_params(callee_cx, params, arg_values, io)
+            .await
+            .map_err(|unwind| unwind.called_from(self.def_name(callee), span.clone()))?;
         match self.fn_code(callee) {
             FnCode::Expr(body) => match self.eval_expr(callee_cx, *body, io).await {
                 Ok(value) | Err(Unwind::Return(value)) => Ok(value),
-                Err(Unwind::Error(error)) => Err(Unwind::Error(error)),
+                Err(unwind @ Unwind::Error(_)) => {
+                    Err(unwind.called_from(self.def_name(callee), span))
+                }
             },
             FnCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => self.call_builtin(cx, call, callee, &bound, io).await,
             },
         }
+    }
+
+    /// The frame of the call at `call` of `callee`, by the code `cx` runs, unless calls would
+    /// nest too deep.
+    pub(crate) fn call_frame<'a>(
+        &self,
+        cx: BodyCx<'a, 'hir>,
+        callee: DefId,
+        call: Span,
+    ) -> Result<Frame<'a>, RuntimeError> {
+        let depth = cx.frame.depth() + 1;
+        if depth > MAX_CALL_DEPTH {
+            let kind = RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH);
+            return Err(RuntimeError::new(kind, call));
+        }
+        let link = self
+            .def(callee)
+            .parent
+            .map(|parent| cx.frame.enclosing(parent));
+        Ok(Frame::call(callee, link, depth))
     }
 
     /// The parameters of `def`, a `fn`.

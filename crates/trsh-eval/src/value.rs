@@ -20,6 +20,15 @@ pub enum Value {
 }
 
 impl Value {
+    /// `bytes` from outside the script, as a command's output: a string, or bytes if they are
+    /// not UTF-8.
+    pub(crate) fn text_or_bytes(bytes: Vec<u8>) -> Value {
+        match String::from_utf8(bytes) {
+            Ok(text) => Value::Str(text.into()),
+            Err(error) => Value::Bytes(error.into_bytes().into()),
+        }
+    }
+
     pub fn kind(&self) -> ValueKind {
         match self {
             Value::Str(_) => ValueKind::Str,

@@ -5,7 +5,7 @@ use trsh_hir::{
 };
 use trsh_syntax::SyntaxPtr;
 
-use crate::block::Flow;
+use crate::cmd::exit_code;
 use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::io::Io;
@@ -14,12 +14,13 @@ use crate::unwind::Unwind;
 use crate::validate::Valid;
 
 /// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
-/// programs it runs start in `env`. It runs on a single-threaded runtime of its own.
+/// programs it runs start in `env`. Gives the exit code `main` returns. It runs on a
+/// single-threaded runtime of its own.
 ///
 /// The process must ignore `SIGPIPE`, as a Rust program's `main` sets up: a builtin writing to a
 /// pipe whose reader has gone, or a here-string fed to a program that stopped reading, then gets
 /// `EPIPE` and fails like any other write, rather than killing the interpreter.
-pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<(), RuntimeError> {
+pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<u8, RuntimeError> {
     assert!(
         env.cwd.is_absolute(),
         "a script's working directory is absolute"
@@ -80,7 +81,7 @@ impl BodyCx<'_, '_> {
 }
 
 impl<'hir> Interp<'hir> {
-    async fn run_main(&self, io: &mut Io<'_>) -> Result<(), RuntimeError> {
+    async fn run_main(&self, io: &mut Io<'_>) -> Result<u8, RuntimeError> {
         let main = self.script.main();
         let DefKind::Cmd { signature, code } = &self.def(main).kind else {
             panic!("`main` is a `cmd`");
@@ -95,8 +96,7 @@ impl<'hir> Interp<'hir> {
             CmdCode::Extern(_) => panic!("`cmd main` is defined in the script"),
         };
         match self.exec_block(cx, block, io).await {
-            Ok(Flow::Next | Flow::Exit(_)) => Ok(()),
-            Ok(Flow::Jump(jump)) => panic!("a `{}` is in a loop of its body", jump.keyword()),
+            Ok(flow) => Ok(exit_code(&flow)),
             Err(Unwind::Error(error)) => Err(error),
             Err(Unwind::Return(_)) => {
                 panic!(

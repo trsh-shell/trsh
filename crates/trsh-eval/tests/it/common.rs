@@ -10,8 +10,8 @@ use indoc::indoc;
 use tempfile::TempDir;
 use tokio::io::AsyncWrite;
 use trsh_eval::{
-    Input, Invalid, Io, Output, ProcessEnv, RuntimeError, RuntimeErrorKind, Span, UnknownBuiltin,
-    run, validate,
+    CallSite, Input, Invalid, Io, Output, ProcessEnv, RuntimeError, RuntimeErrorKind, Span,
+    UnknownBuiltin, run, validate,
 };
 use trsh_hir::{Loaded, Lowered};
 use trsh_test_support::{Fixture, file_name, in_main, write_diagnostics};
@@ -28,7 +28,8 @@ pub const INF_AND_NAN: &str = indoc! {"
 /// A script that ran: its files, and the run's result.
 pub struct Ran {
     pub loaded: Loaded,
-    pub result: Result<(), RuntimeError>,
+    /// The exit code `main` returned, or why the script stopped.
+    pub result: Result<u8, RuntimeError>,
 }
 
 /// Loads, lowers, validates and runs the [fixture](Fixture::parse) `fixture`, with no input,
@@ -88,9 +89,35 @@ pub fn print_error(loaded: &Loaded, error: &RuntimeError) -> String {
         {
             let also = print_at(loaded, &invocation.span, "runtime error", invocation);
             write!(out, "\n  also {also}").unwrap();
+            write_calls(&mut out, loaded, &invocation.calls);
         }
+        write_calls(&mut out, loaded, &error.calls);
     }
     out
+}
+
+/// Each of `calls`, the innermost first, on a line of its own; of more than three, the first
+/// and how many more there are.
+fn write_calls(out: &mut String, loaded: &Loaded, calls: &[CallSite]) {
+    let (shown, more) = match calls {
+        [first, more @ ..] if more.len() > 2 => (std::slice::from_ref(first), more.len()),
+        _ => (calls, 0),
+    };
+    for CallSite { callee, span } in shown {
+        let file = &loaded.files[span.file];
+        let range = span.range.start as usize..span.range.end as usize;
+        let text = file.tree.text()[range].escape_debug();
+        let file = file_name(file);
+        write!(
+            out,
+            "\n  in `{callee}`, called at {file} {:?} `{text}`",
+            span.range
+        )
+        .unwrap();
+    }
+    if more > 0 {
+        write!(out, "\n  and {more} more calls").unwrap();
+    }
 }
 
 /// `error`, after the file it is in, with the text it points at, and the span related to
@@ -103,6 +130,7 @@ fn print_one(loaded: &Loaded, error: &RuntimeError) -> String {
         let text = file.tree.text()[range].escape_debug();
         write!(out, "\n  related {:?} `{text}`", related.range).unwrap();
     }
+    write_calls(&mut out, loaded, &error.calls);
     out
 }
 
@@ -140,7 +168,7 @@ pub fn print(fixture: &str) -> String {
     print_in(fixture, env).text
 }
 
-/// What [`print`] gives, and the exit code of a script that stopped with an error.
+/// What [`print`] gives, and the script's exit code, if it ran and that isn't 0.
 pub struct Printed {
     pub text: String,
     pub exit_code: Option<i32>,
@@ -163,10 +191,14 @@ pub fn print_in(fixture: &str, env: ProcessEnv) -> Printed {
     for line in String::from_utf8(stderr).expect("stderr is UTF-8").lines() {
         writeln!(text, "[stderr] {line}").unwrap();
     }
-    let exit_code = ran.result.as_ref().err().map(|error| {
-        writeln!(text, "{}", print_error(&ran.loaded, error)).unwrap();
-        error.exit_code()
-    });
+    let exit_code = match &ran.result {
+        Ok(0) => None,
+        Ok(code) => Some(i32::from(*code)),
+        Err(error) => {
+            writeln!(text, "{}", print_error(&ran.loaded, error)).unwrap();
+            Some(error.exit_code())
+        }
+    };
     Printed { text, exit_code }
 }
 

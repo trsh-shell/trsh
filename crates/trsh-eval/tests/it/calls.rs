@@ -238,6 +238,8 @@ fn calls_nest_at_most_1000_deep() {
         &expect![[r"
             1000
             main.trsh: runtime error 35..46 `deep(n - 1)`: calls must not nest more than 1000 deep
+              in `deep`, called at main.trsh 35..46 `deep(n - 1)`
+              and 999 more calls
         "]],
     );
 }
@@ -293,6 +295,8 @@ fn calls_in_defaults_nest_at_most_1000_deep() {
         &expect![[r"
             1000
             main.trsh: runtime error 47..55 `f(n - 1)`: calls must not nest more than 1000 deep
+              in `f`, called at main.trsh 47..55 `f(n - 1)`
+              and 999 more calls
         "]],
     );
 }
@@ -309,6 +313,8 @@ fn a_builtin_call_counts_toward_the_depth() {
         &expect![[r"
             2
             main.trsh: runtime error 41..50 `len('ab')`: calls must not nest more than 1000 deep
+              in `deep`, called at main.trsh 56..67 `deep(n - 1)`
+              and 999 more calls
         "]],
     );
 }
@@ -323,6 +329,8 @@ fn endless_recursion() {
         "#},
         &expect![[r"
             main.trsh: runtime error 13..24 `down(n + 1)`: calls must not nest more than 1000 deep
+              in `down`, called at main.trsh 13..24 `down(n + 1)`
+              and 999 more calls
         "]],
     );
 }
@@ -339,6 +347,7 @@ fn an_error_in_a_fn_points_into_it() {
         "#},
         &expect![[r"
             main.trsh: runtime error 33..34 `d`: `/` by zero: a divisor must not be zero
+              in `half`, called at main.trsh 56..63 `half(1)`
         "]],
     );
 }

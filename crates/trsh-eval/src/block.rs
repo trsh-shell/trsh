@@ -34,8 +34,8 @@ pub(crate) enum Flow<Exit> {
 
 /// A block of either world, that runs as a branch of an `if` or a loop's body.
 pub(crate) trait RunBlock<'hir> {
-    /// What leaves the body the block is in through its lines' flow: a `cmd`'s `return` value
-    /// in command world. In a `fn`, nothing does: a `return` there is an expression, which
+    /// What leaves the body the block is in through its lines' flow: the exit code a `cmd`
+    /// returns in command world. In a `fn`, nothing does: a `return` there is an expression, which
     /// unwinds as an [`Unwind::Return`] up to the call of the `fn`.
     type Exit;
 
@@ -48,14 +48,14 @@ pub(crate) trait RunBlock<'hir> {
 }
 
 impl<'hir> RunBlock<'hir> for Block {
-    type Exit = Value;
+    type Exit = u8;
 
     fn run<'a>(
         &'hir self,
         interp: &'a Interp<'hir>,
         cx: BodyCx<'a, 'hir>,
         io: &'a mut Io<'_>,
-    ) -> BlockFuture<'a, Value> {
+    ) -> BlockFuture<'a, u8> {
         interp.exec_block(cx, self, io)
     }
 }

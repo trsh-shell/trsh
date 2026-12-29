@@ -12,6 +12,7 @@ use trsh_hir::{
 };
 use ustr::ustr;
 
+use crate::cmd::Callee;
 use crate::error::{LooksLike, NameOf, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::io::Io;
@@ -202,9 +203,10 @@ impl<'hir> Interp<'hir> {
         args: &[OsString],
         streams: Streams<'_>,
     ) -> Result<(), Unwind> {
-        let DefKind::Cmd { code, .. } = &self.def(def).kind else {
+        let DefKind::Cmd { signature, code } = &self.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
+        self.check_arg_count(cx, id, def, signature, args.len())?;
         match code {
             CmdCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => {
@@ -216,7 +218,14 @@ impl<'hir> Interp<'hir> {
                     Ok(builtin.run(args, &mut sinks.io()).await.map_err(error)?)
                 }
             },
-            CmdCode::Block(_) => todo!("a call of a `cmd`"),
+            CmdCode::Block(block) => {
+                let callee = Callee {
+                    cmd: def,
+                    signature,
+                    block: valid(block.as_ref()),
+                };
+                self.run_cmd(cx, id, callee, args, streams).await
+            }
         }
     }
 

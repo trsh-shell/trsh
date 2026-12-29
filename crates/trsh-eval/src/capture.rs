@@ -33,8 +33,5 @@ fn captured(mut bytes: Vec<u8>) -> Value {
     if bytes.last() == Some(&b'\n') {
         bytes.pop();
     }
-    match String::from_utf8(bytes) {
-        Ok(text) => Value::Str(text.into()),
-        Err(error) => Value::Bytes(error.into_bytes().into()),
-    }
+    Value::text_or_bytes(bytes)
 }
