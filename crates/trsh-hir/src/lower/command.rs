@@ -4,14 +4,15 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::SyntaxNode;
-use trsh_syntax::ast::{self, AstNode, Many};
+use trsh_syntax::ast::{self, AstNode, Many, PrefixOpKind};
 
 use super::block::{ForParts, IfParts, LowerBlock};
 use super::def::def_ids;
 use super::source::Exports;
 use super::{Lowerer, TopLevel};
-use crate::hir::{Block, BodyKind, Command, Jump};
-use crate::ids::{CommandId, FileId, LocalDefId};
+use crate::error::LowerErrorKind;
+use crate::hir::{Block, BodyKind, Command, Expr, Jump, Literal};
+use crate::ids::{CommandId, ExprId, FileId, LocalDefId};
 
 impl<'t> LowerBlock<'t> for ast::Block<'t> {
     type Lowered = Block;
@@ -82,9 +83,7 @@ impl<'t> Lowerer<'_> {
                 ast::Command::If(command) => l.lower_if(command),
                 ast::Command::For(command) => l.lower_for(command),
                 ast::Command::While(command) => l.lower_while(command),
-                ast::Command::Return(command) => {
-                    Command::Return(command.value().map(|value| l.lower_required_expr(value)))
-                }
+                ast::Command::Return(command) => l.lower_return_command(command),
                 ast::Command::Break(command) => l.lower_jump(command.syntax(), Jump::Break),
                 ast::Command::Continue(command) => l.lower_jump(command.syntax(), Jump::Continue),
                 ast::Command::Cmd(def) => {
@@ -154,6 +153,54 @@ impl<'t> Lowerer<'_> {
         Command::While {
             condition: self.lower_required_expr(command.condition()),
             block: self.lower_loop_block(command.syntax(), command.block()),
+        }
+    }
+
+    /// `return`, whose value is reported if it is a literal that is no exit code.
+    fn lower_return_command(&mut self, command: ast::ReturnCommand<'t>) -> Command {
+        let value = command.value().map(|value| self.lower_required_expr(value));
+        if let Some(value) = value
+            && self.is_never_exit_code(value)
+        {
+            let range = self.body().map.exprs[value].range();
+            self.report_rule(LowerErrorKind::NotExitCode, range, None);
+        }
+        Command::Return(value)
+    }
+
+    /// Whether `value` is a literal, negated or not, that is not an int from 0 to 255.
+    fn is_never_exit_code(&mut self, value: ExprId) -> bool {
+        let exprs = &self.body().exprs;
+        match &exprs[value] {
+            Expr::Literal(Literal::Int(code)) => u8::try_from(*code).is_err(),
+            Expr::Literal(Literal::Float(_) | Literal::Bool(_) | Literal::Null)
+            | Expr::String(_)
+            | Expr::List(_)
+            | Expr::Map(_) => true,
+            Expr::Prefix {
+                op: PrefixOpKind::Neg,
+                operand,
+            } => matches!(
+                exprs[*operand],
+                Expr::Literal(Literal::Int(1..) | Literal::Float(_))
+            ),
+            Expr::Prefix {
+                op: PrefixOpKind::Not,
+                ..
+            }
+            | Expr::Err(_)
+            | Expr::Name(_)
+            | Expr::Subst(_)
+            | Expr::ListComp { .. }
+            | Expr::If { .. }
+            | Expr::Block { .. }
+            | Expr::Binary { .. }
+            | Expr::Fallback { .. }
+            | Expr::Field { .. }
+            | Expr::Index { .. }
+            | Expr::Slice { .. }
+            | Expr::Call { .. }
+            | Expr::Return { .. } => false,
         }
     }
 

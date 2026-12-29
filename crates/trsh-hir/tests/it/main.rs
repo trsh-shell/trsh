@@ -9,6 +9,7 @@
 mod api;
 mod call_args;
 mod calls;
+mod cmd_calls;
 mod commands;
 mod common;
 mod defs;

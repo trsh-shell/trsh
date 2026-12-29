@@ -7,6 +7,7 @@ use trsh_syntax::ast::{self, AstNode, Many, MissingPiece, PipeKind, RedirectKind
 use ustr::ustr;
 
 use super::Lowerer;
+use super::cmd_call::Line;
 use super::expr::sq_string_parts;
 use crate::error::{LowerErrorKind, OutputClash, Taken};
 use crate::hir::{
@@ -18,15 +19,16 @@ use crate::ids::{ArgId, InvocationId};
 impl<'t> Lowerer<'_> {
     pub(super) fn lower_fallback_chain(&mut self, chain: ast::FallbackChain<'t>) -> FallbackChain {
         self.nested(|l| {
+            let line = Line::of(chain.syntax());
             let pipelines = chain
                 .pipelines()
-                .map(|pipeline| l.lower_pipeline(pipeline))
+                .map(|pipeline| l.lower_pipeline(pipeline, line))
                 .collect();
             FallbackChain { pipelines }
         })
     }
 
-    fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>) -> Pipeline {
+    fn lower_pipeline(&mut self, pipeline: ast::Pipeline<'t>, line: Line) -> Pipeline {
         let pipe_ops: Vec<ast::PipeOp<'t>> = pipeline.pipes().collect();
         let invocations: Box<[InvocationId]> = pipeline
             .invocations()
@@ -34,7 +36,7 @@ impl<'t> Lowerer<'_> {
             .map(|(index, invocation)| {
                 let before = index.checked_sub(1).map(|before| pipe_ops[before]);
                 let destinations = Destinations::piped(before, pipe_ops.get(index).copied());
-                self.lower_invocation(invocation, destinations)
+                self.lower_invocation(invocation, destinations, line)
             })
             .collect();
         let pipes: Box<[Pipe]> = pipe_ops
@@ -58,6 +60,7 @@ impl<'t> Lowerer<'_> {
         &mut self,
         invocation: ast::Invocation<'t>,
         mut destinations: Destinations,
+        line: Line,
     ) -> InvocationId {
         let env_assigns = invocation
             .env_assigns()
@@ -89,6 +92,7 @@ impl<'t> Lowerer<'_> {
             args: args.into(),
             redirects: redirects.into(),
         };
+        self.record_cmd_call(&lowered, invocation.syntax().range(), line);
         self.alloc_invocation(lowered, invocation.syntax())
     }
 

@@ -65,6 +65,15 @@ pub struct Def {
     pub duplicate: Option<ErrorEmitted>,
 }
 
+impl Def {
+    /// Whether a `cmd` is defined in this one, a definition of `file`.
+    pub fn has_subcommands(&self, file: &File) -> bool {
+        self.children
+            .iter()
+            .any(|child| matches!(file.defs[child.local].kind, DefKind::Cmd { .. }))
+    }
+}
+
 /// What a definition is, and its code, in its body.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DefKind {
@@ -313,6 +322,64 @@ pub struct Signature {
     pub params: Box<[SigParam]>,
 }
 
+impl Signature {
+    /// Its positional parameters, or the error in the name of one.
+    pub fn positionals(&self) -> Result<Positionals, ErrorEmitted> {
+        let mut before = Vec::new();
+        let mut rest = None;
+        let mut after = Vec::new();
+        for param in &self.params {
+            match param {
+                SigParam::Positional(name) if rest.is_none() => before.push((*name)?),
+                SigParam::Positional(name) => after.push((*name)?),
+                SigParam::Rest(name) => {
+                    let earlier = rest.replace((*name)?);
+                    assert!(earlier.is_none(), "a second rest parameter is an error");
+                }
+                SigParam::Switch { .. } | SigParam::Option { .. } => {}
+            }
+        }
+        Ok(Positionals {
+            before: before.into(),
+            rest,
+            after: after.into(),
+        })
+    }
+}
+
+/// A signature's positional parameters. The arguments pass `before` from the first on and
+/// `after` up to the last, and `rest` takes those between.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Positionals {
+    pub before: Box<[SigName]>,
+    pub rest: Option<SigName>,
+    pub after: Box<[SigName]>,
+}
+
+/// Why a number of arguments doesn't match a signature's positional parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CountMismatch {
+    /// No argument is left for this parameter, the first such.
+    Missing(SigName),
+    /// There are more arguments than the `max` parameters.
+    TooMany { max: usize },
+}
+
+impl Positionals {
+    /// Whether `count` arguments pass each parameter.
+    pub fn check_count(&self, count: usize) -> Result<(), CountMismatch> {
+        let mut required = self.before.iter().chain(&self.after);
+        if let Some(&missing) = required.nth(count) {
+            return Err(CountMismatch::Missing(missing));
+        }
+        let max = self.before.len() + self.after.len();
+        if self.rest.is_none() && count > max {
+            return Err(CountMismatch::TooMany { max });
+        }
+        Ok(())
+    }
+}
+
 /// A `cmd`'s parameter. A name its signature already binds, or a flag its signature or an
 /// enclosing `cmd` already has, is an error where it is written, and binds nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -506,6 +573,22 @@ pub enum Spread {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Word {
     pub parts: Box<[WordPart]>,
+}
+
+impl Word {
+    /// Whether it is written as a flag, as `-v` or `--region=$r`: it starts with an unquoted
+    /// `-` with something after it.
+    pub fn is_flag(&self) -> bool {
+        match &*self.parts {
+            [WordPart::Bare(text)] => text.starts_with('-') && text.len() > 1,
+            [WordPart::Bare(text), ..] => text.starts_with('-'),
+            []
+            | [
+                WordPart::String(_) | WordPart::Expr(_) | WordPart::Err(_),
+                ..,
+            ] => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

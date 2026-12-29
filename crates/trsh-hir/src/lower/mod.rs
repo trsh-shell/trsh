@@ -26,6 +26,7 @@
 
 mod block;
 mod call;
+mod cmd_call;
 mod command;
 mod def;
 mod expr;
@@ -57,6 +58,7 @@ use crate::ids::{
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
 
+use cmd_call::CmdCall;
 use scope::Scope;
 use source::Exports;
 
@@ -82,6 +84,7 @@ pub fn lower(loaded: &Loaded) -> Lowered {
             Role::Sourced => lowerer.reject_main(&mut top.scope),
         }
         lowerer.check_calls();
+        lowerer.check_cmd_calls();
         let file_lowered = lowerer.finish();
         exports.push(top.scope.exports());
         if let Role::Prelude = role {
@@ -156,6 +159,8 @@ struct Lowerer<'p> {
     def: Option<DefId>,
     /// How many nodes deep the lowering recursion is.
     depth: usize,
+    /// The invocations of `cmd`s so far, checked once the file's definitions are lowered.
+    cmd_calls: Vec<CmdCall>,
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
@@ -258,6 +263,7 @@ impl<'t, 'p> Lowerer<'p> {
             scopes,
             def: None,
             depth: 0,
+            cmd_calls: Vec::new(),
             errors: Diagnostics::new(),
         }
     }
@@ -271,6 +277,7 @@ impl<'t, 'p> Lowerer<'p> {
         );
         assert_eq!(self.def, None);
         assert_eq!(self.depth, 0);
+        assert!(self.cmd_calls.is_empty(), "every call is checked");
         let mut children: IndexVec<LocalDefId, Vec<DefId>> =
             IndexVec::from_vec(vec![Vec::new(); self.defs.len()]);
         let id = self.id;

@@ -444,14 +444,14 @@ fn a_prelude_command_above_a_local_cmd_of_its_name_is_the_prelude_one() {
         indoc! {"
             cmd main
                 echo hi
-                cmd echo
+                cmd echo word
                     printf hi
                 echo hi
         "},
         &expect![[r"
             cmd main@d0
                 echo@prelude hi
-                cmd echo@d1
+                cmd echo@d1 word#0
                     printf@path hi
                 echo@d1 hi
         "]],

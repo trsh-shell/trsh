@@ -133,13 +133,13 @@ fn signature_names() {
         indoc! {"
             cmd deploy-prod my-stage ...more-hosts --dry-run -v/--verbose --sep= --n=3
                 echo $my_stage $more_hosts $dry_run $verbose $sep $n
-            deploy-prod
+            deploy-prod prod
         "},
         &expect![[r"
             cmd main@d0
                 cmd deploy-prod@d1 my-stage:my_stage#0 ...more-hosts:more_hosts#1 --dry-run:dry_run#2 -v/--verbose:verbose#3 --sep:sep#4= --n:n#5=3
                     echo@prelude ${my_stage#0} ${more_hosts#1} ${dry_run#2} ${verbose#3} ${sep#4} ${n#5}
-                deploy-prod@d1
+                deploy-prod@d1 prod
         "]],
     );
 }
