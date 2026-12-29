@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
+use trsh_syntax::{ErrorCause, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::block::name_text;
@@ -38,6 +38,8 @@ struct SigLowering {
     cmd: DefId,
     bound: Bound,
     shorts: HashMap<Ustr, Range<u32>>,
+    /// Its rest parameter.
+    rest: Option<Range<u32>>,
 }
 
 /// The variable a signature's name binds: `dry_run` for `--dry-run`, `my_stage` for
@@ -318,12 +320,17 @@ impl<'t> Lowerer<'_> {
             cmd,
             bound: Bound::new(),
             shorts: HashMap::new(),
+            rest: None,
         };
         let params = signature
             .params()
             .map(|param| self.lower_sig_param(param, &mut sig))
             .collect();
-        Signature { params }
+        let syntax_error = signature.syntax().first_error().map(ErrorCause::emitted);
+        Signature {
+            params,
+            syntax_error,
+        }
     }
 
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
@@ -331,18 +338,36 @@ impl<'t> Lowerer<'_> {
             ast::SigParam::Positional(param) => {
                 SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
             }
-            ast::SigParam::Rest(param) => SigParam::Rest(
-                param
-                    .name()
-                    .into_result()
-                    .map_err(MissingPiece::emitted)
-                    .and_then(|name| self.bind_sig_name(name, &mut sig.bound)),
-            ),
+            ast::SigParam::Rest(param) => SigParam::Rest(self.lower_rest_param(param, sig)),
             ast::SigParam::Switch(param) => {
                 let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
                 SigParam::Switch { short, long }
             }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
+        }
+    }
+
+    /// A rest parameter, reported if its signature already has one.
+    fn lower_rest_param(
+        &mut self,
+        param: ast::RestParam<'t>,
+        sig: &mut SigLowering,
+    ) -> Result<SigName, ErrorEmitted> {
+        let range = param.syntax().range();
+        let name = param
+            .name()
+            .into_result()
+            .map_err(MissingPiece::emitted)
+            .and_then(|name| self.bind_sig_name(name, &mut sig.bound))?;
+        match &sig.rest {
+            Some(first) => {
+                let first = Some(first.clone());
+                Err(self.report(LowerErrorKind::RestTwice, range, first))
+            }
+            None => {
+                sig.rest = Some(range);
+                Ok(name)
+            }
         }
     }
 

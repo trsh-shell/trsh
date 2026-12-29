@@ -20,6 +20,8 @@ mod builtin;
 mod call;
 mod capture;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
+mod cmd;
+#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod command;
 mod error;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
@@ -27,7 +29,6 @@ mod expr;
 mod fallback;
 mod format;
 mod frame;
-#[expect(clippy::todo, reason = "later changes implement each `todo!`")]
 mod invocation;
 mod io;
 mod iter;
@@ -46,8 +47,8 @@ mod validate;
 mod value;
 
 pub use error::{
-    CharAround, LooksLike, NameOf, OpenFor, Operator, RuntimeError, RuntimeErrorKind, Sequence,
-    SliceBound, Span, SpawnError,
+    CallSite, CharAround, LooksLike, NameOf, NotExitCode, OpenFor, Operator, RuntimeError,
+    RuntimeErrorKind, Sequence, SliceBound, Span, SpawnError,
 };
 pub use format::TextError;
 pub use io::{Input, Io, Output};

@@ -666,6 +666,7 @@ fn a_failure_in_a_fn_stops_its_caller() {
         "#},
         &expect![[r"
             main.trsh: runtime error 29..31 `sh`: `sh` exited with status 5
+              in `branch`, called at main.trsh 57..65 `branch()`
             exit code 5
         "]],
     );

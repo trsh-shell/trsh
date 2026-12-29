@@ -173,6 +173,7 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::HereStringKind(_)
         | RuntimeErrorKind::HereStringItemKind(_)
         | RuntimeErrorKind::Open { .. }
+        | RuntimeErrorKind::CmdFailed { .. }
         | RuntimeErrorKind::ProgramFailed { .. }
         | RuntimeErrorKind::Wait { .. }
         | RuntimeErrorKind::Spawn { .. }
@@ -197,6 +198,9 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::SliceBackwards { .. }
         | RuntimeErrorKind::MissingKey(_)
         | RuntimeErrorKind::CallsTooDeep(_)
+        | RuntimeErrorKind::MissingCmdArg { .. }
+        | RuntimeErrorKind::TooManyCmdArgs { .. }
+        | RuntimeErrorKind::NotExitCode(_)
         | RuntimeErrorKind::NoLength(_)
         | RuntimeErrorKind::NeedleNotString { .. } => false,
     }

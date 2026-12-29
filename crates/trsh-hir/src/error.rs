@@ -116,6 +116,14 @@ pub enum LowerErrorKind {
     PassedTwice(Ustr),
     /// A call that passes nothing for `param`, a parameter of `callee` with no default.
     MissingArg { callee: Ustr, param: Ustr },
+    /// An invocation of `cmd` that passes nothing for `param`, a positional parameter of it.
+    MissingCmdArg { cmd: Ustr, param: Ustr },
+    /// Arguments of an invocation past the last of `cmd`'s `max` positional parameters.
+    TooManyCmdArgs { cmd: Ustr, max: usize },
+    /// A signature with two rest parameters, as `...a ...b`.
+    RestTwice,
+    /// A `cmd`'s `return` of a value that is not an exit code, an int from 0 to 255.
+    NotExitCode,
 }
 
 /// The outputs of an invocation that a redirect sends to a second place, and what took each
@@ -253,6 +261,10 @@ impl fmt::Display for LowerErrorKind {
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
             Self::PassedTwice(name) => passed_twice(name),
             Self::MissingArg { callee, param } => missing_arg(callee, param),
+            Self::MissingCmdArg { cmd, param } => missing_cmd_arg(cmd, param),
+            Self::TooManyCmdArgs { cmd, max } => too_many_cmd_args(cmd, max),
+            Self::RestTwice => rest_twice(),
+            Self::NotExitCode => not_exit_code(),
         };
         f.write_str(&message)
     }
@@ -484,6 +496,26 @@ fn passed_twice(name: Ustr) -> String {
 
 fn missing_arg(callee: Ustr, param: Ustr) -> String {
     format!("this call must pass `{param}`: it is a parameter of `{callee}` with no default")
+}
+
+fn missing_cmd_arg(cmd: Ustr, param: Ustr) -> String {
+    format!("`{cmd}` must be given an argument for `{param}`")
+}
+
+fn too_many_cmd_args(cmd: Ustr, max: usize) -> String {
+    match max {
+        0 => format!("`{cmd}` takes no arguments: it must be given none"),
+        1 => format!("`{cmd}` takes 1 argument: it must be given no more"),
+        n => format!("`{cmd}` takes {n} arguments: it must be given no more"),
+    }
+}
+
+fn rest_twice() -> String {
+    "this signature already has a `...` parameter: it must have at most one".to_owned()
+}
+
+fn not_exit_code() -> String {
+    "a `cmd` must return an exit code, an int from 0 to 255".to_owned()
 }
 
 fn def_what(what: DefWhat) -> &'static str {

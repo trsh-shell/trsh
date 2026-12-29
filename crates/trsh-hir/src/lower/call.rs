@@ -50,10 +50,10 @@ struct Checked {
 }
 
 /// A mistake in a call's arguments, to be reported.
-struct Mistake {
-    kind: LowerErrorKind,
-    range: Range<u32>,
-    related: Option<Range<u32>>,
+pub(super) struct Mistake {
+    pub(super) kind: LowerErrorKind,
+    pub(super) range: Range<u32>,
+    pub(super) related: Option<Range<u32>>,
 }
 
 impl Lowerer<'_> {
@@ -85,6 +85,10 @@ impl Lowerer<'_> {
             let earlier = self.bodies[body].call_params.insert(call, params);
             assert!(earlier.is_none(), "a call is checked once");
         }
+        self.report_mistakes(mistakes);
+    }
+
+    pub(super) fn report_mistakes(&mut self, mistakes: Vec<Mistake>) {
         for Mistake {
             kind,
             range,
