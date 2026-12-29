@@ -1,0 +1,14 @@
+shout:  ; 6 regs
+   0  const       r4, "x is "
+   1  mov         r5, r0
+   2  text        r5
+   3  concat      r3, r4:2
+   4  callb       r2, print, r3:1
+   5  mov         r2, r0
+   6  callb       r1, len, r2:1
+   7  ret         r1
+
+main:  ; 2 regs
+   0  const       r1, "a"
+   1  call        r0, shout, r1
+   2  exitok

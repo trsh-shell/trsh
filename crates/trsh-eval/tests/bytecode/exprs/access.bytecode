@@ -1,0 +1,27 @@
+main:  ; 12 regs
+   0  const       r7, "a"
+   1  const       r9, 1
+   2  const       r10, 2
+   3  const       r11, 3
+   4  list        r8, r9:3
+   5  map         r0, r7:2
+   6  field       r1, r0.a
+   7  field       r7, r0.a
+   8  const       r8, 0
+   9  index       r2, r7[r8]
+  10  mov         r7, r0
+  11  const       r8, "a"
+  12  index       r3, r7[r8]
+  13  field       r7, r0.a
+  14  const       r8, 1
+  15  const       r9, 2
+  16  slice       r4, r7:3
+  17  field       r7, r0.a
+  18  clear       r8
+  19  const       r9, 2
+  20  slice       r5, r7:3
+  21  field       r7, r0.a
+  22  const       r8, 1
+  23  clear       r9
+  24  slice       r6, r7:3
+  25  exitok

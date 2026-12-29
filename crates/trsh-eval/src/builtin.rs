@@ -159,6 +159,21 @@ impl BuiltinFn {
     }
 }
 
+impl BuiltinFn {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            BuiltinFn::Len => "len",
+            BuiltinFn::Print => "print",
+            BuiltinFn::Lines => "lines",
+            BuiltinFn::Trim => "trim",
+            BuiltinFn::Num => "num",
+            BuiltinFn::ToJson => "to_json",
+            BuiltinFn::FromJson => "from_json",
+            BuiltinFn::StdinLines => "stdin_lines",
+        }
+    }
+}
+
 impl BuiltinGlobal {
     fn named(name: &str) -> Option<BuiltinGlobal> {
         Some(match name {

@@ -1,0 +1,9 @@
+# A nested definition reaches the variables around it through its frame's links.
+cmd main
+    let n = 1
+    cmd outer
+        let m = 2
+        cmd inner
+            set n = n + m
+        inner
+    outer

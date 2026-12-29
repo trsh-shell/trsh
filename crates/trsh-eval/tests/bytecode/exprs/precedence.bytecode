@@ -1,0 +1,11 @@
+main:  ; 7 regs
+   0  const       r0, 1
+   1  mov         r3, r0
+   2  const       r5, 2
+   3  const       r6, 3
+   4  mul         r4, r5, r6
+   5  add         r2, r3, r4
+   6  const       r4, 4
+   7  sub         r3, r0, r4
+   8  sub         r1, r2, r3
+   9  exitok

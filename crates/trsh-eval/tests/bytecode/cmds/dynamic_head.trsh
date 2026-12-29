@@ -1,0 +1,6 @@
+cmd main
+    let program = 'ls'
+    $program -l
+    "$program-x" -l
+    let argv = ['ls', '-l']
+    ...$argv .

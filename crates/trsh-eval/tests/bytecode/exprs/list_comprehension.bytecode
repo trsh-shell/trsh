@@ -1,0 +1,6 @@
+main:  ; 5 regs
+   0  const       r3, 1
+   1  const       r4, 2
+   2  list        r0, r3:2
+   3  todo        "a list comprehension"
+   4  exitok

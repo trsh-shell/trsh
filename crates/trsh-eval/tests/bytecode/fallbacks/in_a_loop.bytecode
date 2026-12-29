@@ -1,0 +1,23 @@
+main:  ; 4 regs
+   0  const       r2, 1
+   1  const       r3, 2
+   2  list        r1, r2:2
+   3  iter        r1, r1
+   4  next        r0, r1, 15
+   5  begin.prog  "a"
+   6  mov         r2, r0
+   7  push        r2
+   8  run
+   9  jmp         14
+  10  begin.prog  "continue_with"
+  11  mov         r2, r0
+  12  push        r2
+  13  run
+  14  jmp         4
+  15  clear       r1
+  16  begin.cmd   echo
+  17  const       r1, "done"
+  18  push        r1
+  19  run
+  20  exitok
+      .catch      5..10 -> 10, scopes 0

@@ -4,7 +4,7 @@
 //! temporaries. A pipeline's invocation has code and a frame of its own, linked to the frame of
 //! the code the pipeline is in.
 
-use std::fmt::{self, Write as _};
+use std::fmt;
 use std::ops::Range;
 
 use index_vec::IndexVec;
@@ -70,201 +70,145 @@ pub(crate) enum Tail {
     NotTail,
 }
 
+/// An instruction. Each one's description starts with how a [listing](super::listing) shows it.
+/// There `r3:2` is two registers from `r3` on, `r0^1` is `r0` of the frame one link up, and a jump's
+/// target is the number of an instruction.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Op {
-    Const {
-        dst: Reg,
-        value: ConstId,
-    },
-    Move {
-        dst: Reg,
-        src: Reg,
-    },
-    /// Empties a register.
-    Clear {
-        reg: Reg,
-    },
-    /// Reads a variable of the frame `hops` links up.
-    GetUp {
-        dst: Reg,
-        hops: u32,
-        var: Reg,
-    },
+    /// `const dst, value`: puts a constant in `dst`.
+    Const { dst: Reg, value: ConstId },
+    /// `mov dst, src`: copies the value in `src` to `dst`.
+    Move { dst: Reg, src: Reg },
+    /// `clear reg`: empties `reg`, as for a parameter no argument passes.
+    Clear { reg: Reg },
+    /// `getup dst, var^hops`: copies a variable of a definition around this code to `dst`: the
+    /// register `var` of the frame `hops` links up.
+    GetUp { dst: Reg, hops: u32, var: Reg },
+    /// `not dst, src` or `neg dst, src`: puts what the operator gives for `src` in `dst`.
     Prefix {
         op: PrefixOpKind,
         dst: Reg,
         src: Reg,
     },
+    /// `add dst, lhs, rhs`, or `sub`, `mul`, `div`, `floordiv` or `rem`: `+`, `-`, `*`, `/`, `//` or
+    /// `%`.
     Arith {
         op: ArithOp,
         dst: Reg,
         lhs: Reg,
         rhs: Reg,
     },
+    /// `lt dst, lhs, rhs`, or `le`, `gt` or `ge`: `<`, `<=`, `>` or `>=`.
     Order {
         op: OrderOp,
         dst: Reg,
         lhs: Reg,
         rhs: Reg,
     },
+    /// `eq dst, lhs, rhs`, or `ne`: `==` or `!=`. It never fails.
     Eq {
         op: EqOp,
         dst: Reg,
         lhs: Reg,
         rhs: Reg,
     },
-    In {
-        dst: Reg,
-        lhs: Reg,
-        rhs: Reg,
-    },
-    /// Checks the left side of `and` or `or`, and jumps to `end` if it decides the result.
-    LogicLhs {
-        op: LogicOp,
-        reg: Reg,
-        end: Pc,
-    },
-    LogicRhs {
-        op: LogicOp,
-        reg: Reg,
-    },
-    /// Formats a value as text, in place.
-    ToText {
-        reg: Reg,
-    },
-    /// Joins `count` strings, from `first` on. `List` and `Map` take their parts the same way, a
-    /// map's as keys and values in turn.
-    Concat {
-        dst: Reg,
-        first: Reg,
-        count: u32,
-    },
-    List {
-        dst: Reg,
-        first: Reg,
-        count: u32,
-    },
-    Map {
-        dst: Reg,
-        first: Reg,
-        count: u32,
-    },
-    Field {
-        dst: Reg,
-        base: Reg,
-        name: NameId,
-    },
-    Index {
-        dst: Reg,
-        base: Reg,
-        index: Reg,
-    },
-    /// The base, the start and the end are in `first` and the two after it, an end left out empty.
-    Slice {
-        dst: Reg,
-        first: Reg,
-    },
-    /// Assigns `value` to a place, whose indexes are in `first` and on.
-    Set {
-        set: SetId,
-        first: Reg,
-        value: Reg,
-    },
-    Jump {
-        to: Pc,
-    },
-    JumpUnless {
-        condition: Reg,
-        to: Pc,
-    },
-    /// Jumps past a parameter's default if an argument passed it.
-    JumpIfSet {
-        reg: Reg,
-        to: Pc,
-    },
-    Iter {
-        dst: Reg,
-        src: Reg,
-    },
-    /// The next item of the loop in `iter`, or a jump to `end` after the last.
-    Next {
-        dst: Reg,
-        iter: Reg,
-        end: Pc,
-    },
-    /// Calls a `fn`: its arguments, from `first` on, become its frame's first registers.
-    CallFn {
-        dst: Reg,
-        code: CodeId,
-        first: Reg,
-    },
+    /// `in dst, lhs, rhs`: whether `rhs` contains `lhs`.
+    In { dst: Reg, lhs: Reg, rhs: Reg },
+    /// `and.lhs reg, end` or `or.lhs reg, end`: checks that the left side, in `reg`, is a bool, and
+    /// jumps to `end` if it decides the result, which it then is.
+    LogicLhs { op: LogicOp, reg: Reg, end: Pc },
+    /// `and.rhs reg` or `or.rhs reg`: checks that the right side, in `reg`, is a bool. It is the
+    /// result.
+    LogicRhs { op: LogicOp, reg: Reg },
+    /// `text reg`: replaces the value in `reg` with its text, as in a string.
+    ToText { reg: Reg },
+    /// `concat dst, first:count`: takes `count` strings, and joins them.
+    Concat { dst: Reg, first: Reg, count: u32 },
+    /// `list dst, first:count`: takes `count` values, and makes a list of them.
+    List { dst: Reg, first: Reg, count: u32 },
+    /// `map dst, first:registers`: takes `count` entries, and makes a map of them. An entry is a
+    /// key, as text, and the value after it, so there are twice as many registers.
+    Map { dst: Reg, first: Reg, count: u32 },
+    /// `field dst, base.name`: reads a field of the map in `base`.
+    Field { dst: Reg, base: Reg, name: NameId },
+    /// `index dst, base[index]`: reads an item of a list, or the value of a map's key.
+    Index { dst: Reg, base: Reg, index: Reg },
+    /// `slice dst, first:3`: slices the first register's value, from the second's to the third's. An
+    /// end left out is an empty register.
+    Slice { dst: Reg, first: Reg },
+    /// `set place, value`: takes `value`, and assigns it to a variable, or to a field or an index in
+    /// it, as in `set r0^1.a[r2], r1`. The indexes are taken from the registers from `first` on.
+    Set { set: SetId, first: Reg, value: Reg },
+    /// `jmp to`: goes on at `to`. Uses one fuel.
+    Jump { to: Pc },
+    /// `junless condition, to`: jumps if `condition` is false. Anything but a bool is an error.
+    JumpUnless { condition: Reg, to: Pc },
+    /// `jset reg, to`: jumps if `reg` isn't empty: past a parameter's default, if an argument
+    /// passed it.
+    JumpIfSet { reg: Reg, to: Pc },
+    /// `iter dst, src`: puts an iterator over the value in `src`, as it is now, in `dst`.
+    Iter { dst: Reg, src: Reg },
+    /// `next dst, iter, end`: puts the iterator's next item in `dst`, or jumps to `end` after the
+    /// last.
+    Next { dst: Reg, iter: Reg, end: Pc },
+    /// `call dst, fn, first`: calls a `fn`, whose value goes into `dst`. The callee's frame starts
+    /// at `first`, so the arguments there are its first registers, with no copying. Uses one fuel.
+    CallFn { dst: Reg, code: CodeId, first: Reg },
+    /// `callb dst, fn, first:count`: takes the arguments, and runs a builtin `fn` on them. Parks
+    /// the fiber if it has to wait to write.
     CallBuiltin {
         dst: Reg,
         func: BuiltinFn,
         first: Reg,
         count: u32,
     },
-    /// Leaves a `fn` with a value.
-    Ret {
-        src: Reg,
-    },
-    /// Leaves a `cmd`, with the exit code `src`, or 0.
-    Exit {
-        src: Reg,
-    },
+    /// `ret src`: leaves a `fn`, whose value is `src`.
+    Ret { src: Reg },
+    /// `exit src`: leaves a `cmd` with the exit code `src`, an int from 0 to 255. Any but 0 is a
+    /// failure in the caller.
+    Exit { src: Reg },
+    /// `exitok`: leaves a `cmd` with the exit code 0.
     ExitOk,
-    /// Ends the fiber of a pipeline's invocation.
+    /// `end`: ends the fiber of a pipeline's invocation. If it is the last to end, the fiber that
+    /// waits for the pipeline goes on.
     End,
-    /// Starts building an invocation, of a command known when it was compiled.
-    Begin {
-        target: TargetId,
-    },
-    /// Starts building an invocation whose head is looked up as it runs.
+    /// `begin.cmd cmd` or `begin.prog "program"`: starts building an invocation, of a command
+    /// known when it was compiled. The instructions up to its `run` add to it.
+    Begin { target: TargetId },
+    /// `begin.dyn`: starts building an invocation whose head is looked up as it runs.
     BeginDynamic,
-    /// Sets a variable of the invocation's environment, to the empty string if `value` is empty.
-    Env {
-        name: NameId,
-        value: Reg,
-    },
-    /// Passes an argument, as its text.
-    Push {
-        src: Reg,
-    },
-    PushSpread {
-        src: Reg,
-    },
-    /// Looks up the invocation's head.
-    Head {
-        scope: CommandScopeId,
-        src: Reg,
-    },
-    /// Looks up the first item of a list as the head, and passes the others.
-    HeadSpread {
-        scope: CommandScopeId,
-        src: Reg,
-    },
-    Redirect {
-        redirect: RedirectId,
-        target: Reg,
-    },
-    /// Runs the invocation built.
-    Run {
-        tail: Tail,
-    },
-    /// Waits until the invocation's here-strings are fed.
+    /// `env NAME, value`: sets a variable of the invocation's environment to the text of `value`,
+    /// or to the empty string if `value` is empty.
+    Env { name: NameId, value: Reg },
+    /// `push src`: takes `src`, and passes its text as an argument.
+    Push { src: Reg },
+    /// `push.all src`: takes the list in `src`, and passes each item's text as an argument.
+    PushSpread { src: Reg },
+    /// `head src, scope n`: takes `src`, and looks it up as the invocation's head, among the
+    /// commands in scope there.
+    Head { scope: CommandScopeId, src: Reg },
+    /// `head.all src, scope n`: takes the list in `src`, looks up its first item as the head, and
+    /// passes the others as arguments.
+    HeadSpread { scope: CommandScopeId, src: Reg },
+    /// `redir op target`, as `redir > r1`, or `redir 2>&1`: redirects a stream of the invocation.
+    /// Parks the fiber while a file opens. `redir <<< r1` only opens a pipe, which `run` starts to
+    /// feed.
+    Redirect { redirect: RedirectId, target: Reg },
+    /// `run` or `run.tail`: runs the invocation built. A `cmd` gets a frame in the same fiber, and
+    /// a program parks the fiber until it ends. Uses one fuel.
+    Run { tail: Tail },
+    /// `join`: parks the fiber until the invocation's here-strings are fed.
     JoinFeeds,
+    /// `cap.begin`: makes a new buffer the frame's stdout.
     CaptureBegin,
-    CaptureEnd {
-        dst: Reg,
-    },
-    /// Starts a fiber for each invocation of a pipeline, and waits for them all.
-    Pipeline {
-        pipeline: PipelineId,
-    },
-    /// What the interpreter doesn't run yet.
-    Todo {
-        what: TodoId,
-    },
+    /// `cap.end dst`: puts the frame's stdout back, and what the buffer holds in `dst`, without its
+    /// last newline.
+    CaptureEnd { dst: Reg },
+    /// `pipe code | code`: starts a fiber for each invocation of a pipeline, and parks this one
+    /// until they all end.
+    Pipeline { pipeline: PipelineId },
+    /// `todo "what"`: panics. The interpreter doesn't run it yet.
+    Todo { what: TodoId },
 }
 
 /// What an instruction was compiled from, which an error in it points at.
@@ -395,61 +339,4 @@ pub(crate) struct Program<'hir> {
     pub(crate) pipelines: IndexVec<PipelineId, Pipeline>,
     pub(crate) redirects: IndexVec<RedirectId, RedirectOp>,
     pub(crate) todos: IndexVec<TodoId, &'static str>,
-}
-
-impl Program<'_> {
-    /// Its code as text, one instruction a line, with the constants and names spelled out.
-    #[expect(
-        clippy::wildcard_enum_match_arm,
-        reason = "only some instructions index a table worth showing"
-    )]
-    pub(crate) fn listing(&self, name: impl Fn(DefId) -> Ustr) -> String {
-        let mut out = String::new();
-        for (id, code) in self.codes.iter_enumerated() {
-            let name = name(code.def);
-            let kind = match code.kind {
-                CodeKind::Def => "",
-                CodeKind::Stage => " (stage)",
-            };
-            writeln!(out, "{id:?} {name}{kind}, {} registers", code.regs).unwrap();
-            for (pc, op) in code.ops.iter_enumerated() {
-                write!(out, "  {:>3}  {op:?}", pc.index()).unwrap();
-                match *op {
-                    Op::Const { value, .. } => write!(out, "  ; {:?}", self.consts[value]),
-                    Op::Field { name, .. } | Op::Env { name, .. } => {
-                        write!(out, "  ; {}", self.names[name])
-                    }
-                    Op::Begin { target } => match self.targets[target] {
-                        Target::Def(def) => write!(out, "  ; cmd {:?}", def.local),
-                        Target::Program(program) => write!(out, "  ; program {program}"),
-                    },
-                    Op::Pipeline { pipeline } => {
-                        write!(out, "  ; {:?}", self.pipelines[pipeline].stages)
-                    }
-                    Op::Redirect { redirect, .. } => {
-                        write!(out, "  ; {:?}", self.redirects[redirect])
-                    }
-                    _ => Ok(()),
-                }
-                .unwrap();
-                out.push('\n');
-            }
-            for Catch {
-                range,
-                handler,
-                scopes,
-            } in &code.catches
-            {
-                writeln!(
-                    out,
-                    "  catch {}..{} -> {}, {scopes} scopes",
-                    range.start.index(),
-                    range.end.index(),
-                    handler.index()
-                )
-                .unwrap();
-            }
-        }
-        out
-    }
 }

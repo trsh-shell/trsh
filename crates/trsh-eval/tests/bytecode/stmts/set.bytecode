@@ -1,0 +1,25 @@
+main:  ; 6 regs
+   0  const       r1, "a"
+   1  const       r3, 1
+   2  const       r4, 2
+   3  list        r2, r3:2
+   4  map         r0, r1:2
+   5  const       r2, "a"
+   6  const       r4, 3
+   7  const       r5, 4
+   8  list        r3, r4:2
+   9  map         r1, r2:2
+  10  set         r0, r1
+  11  const       r2, 5
+  12  list        r1, r2:1
+  13  set         r0.a, r1
+  14  const       r1, 6
+  15  const       r2, 0
+  16  set         r0.a[r2], r1
+  17  const       r1, 7
+  18  const       r2, "a"
+  19  const       r4, 0
+  20  const       r5, 0
+  21  add         r3, r4, r5
+  22  set         r0[r2][r3], r1
+  23  exitok

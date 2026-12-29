@@ -1,0 +1,45 @@
+main:  ; 1 reg
+   0  const       r0, 1
+   1  pipe        main/0 | main/1
+   2  pipe        main/2 | main/5
+   3  exitok
+
+main/0:  ; 1 reg
+   0  begin.cmd   echo
+   1  getup       r0, r0^1
+   2  push        r0
+   3  run.tail
+   4  end
+
+main/1:  ; 0 regs
+   0  begin.prog  "cat"
+   1  run.tail
+   2  end
+
+main/2:  ; 1 reg
+   0  begin.cmd   echo
+   1  getup       r0, r0^1
+   2  push        r0
+   3  run.tail
+   4  end
+
+main/3:  ; 1 reg
+   0  begin.cmd   echo
+   1  getup       r0, r0^2
+   2  push        r0
+   3  run.tail
+   4  end
+
+main/4:  ; 0 regs
+   0  begin.prog  "cat"
+   1  run.tail
+   2  end
+
+main/5:  ; 1 reg
+   0  begin.cmd   echo
+   1  cap.begin
+   2  pipe        main/3 | main/4
+   3  cap.end     r0
+   4  push        r0
+   5  run.tail
+   6  end

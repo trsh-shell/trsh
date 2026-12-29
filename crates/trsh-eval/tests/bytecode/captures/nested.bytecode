@@ -1,0 +1,18 @@
+main:  ; 4 regs
+   0  cap.begin
+   1  begin.cmd   echo
+   2  cap.begin
+   3  begin.cmd   echo
+   4  cap.begin
+   5  begin.cmd   echo
+   6  const       r3, "a"
+   7  push        r3
+   8  run
+   9  cap.end     r2
+  10  push        r2
+  11  run
+  12  cap.end     r1
+  13  push        r1
+  14  run
+  15  cap.end     r0
+  16  exitok

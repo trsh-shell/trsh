@@ -1,0 +1,5 @@
+cmd copy ...srcs dst
+    echo $dst ...$srcs
+
+cmd main
+    copy a b c

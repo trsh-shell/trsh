@@ -1,0 +1,13 @@
+main:  ; 0 regs
+   0  begin.cmd   f
+   1  run
+   2  exitok
+
+f:  ; 1 reg
+   0  const       r0, true
+   1  junless     r0, 5
+   2  const       r0, 3
+   3  exit        r0
+   4  jmp         5
+   5  exitok
+   6  exitok

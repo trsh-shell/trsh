@@ -1,0 +1,31 @@
+main:  ; 5 regs
+   0  const       r0, "v"
+   1  begin.cmd   echo
+   2  const       r1, "bare"
+   3  push        r1
+   4  const       r1, "single"
+   5  push        r1
+   6  const       r2, "double "
+   7  mov         r3, r0
+   8  text        r3
+   9  concat      r1, r2:2
+  10  push        r1
+  11  mov         r1, r0
+  12  push        r1
+  13  const       r2, "--flag="
+  14  mov         r3, r0
+  15  text        r3
+  16  concat      r1, r2:2
+  17  push        r1
+  18  const       r2, "a"
+  19  mov         r3, r0
+  20  text        r3
+  21  const       r4, "b"
+  22  concat      r1, r2:3
+  23  push        r1
+  24  const       r2, 1
+  25  const       r3, 2
+  26  add         r1, r2, r3
+  27  push        r1
+  28  run
+  29  exitok

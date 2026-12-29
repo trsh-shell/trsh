@@ -1,0 +1,17 @@
+main:  ; 2 regs
+   0  begin.cmd   echo
+   1  const       r0, "a"
+   2  push        r0
+   3  cap.begin
+   4  begin.prog  "false"
+   5  run
+   6  jmp         11
+   7  begin.cmd   echo
+   8  const       r1, "b"
+   9  push        r1
+  10  run
+  11  cap.end     r0
+  12  push        r0
+  13  run
+  14  exitok
+      .catch      4..7 -> 7, scopes 2

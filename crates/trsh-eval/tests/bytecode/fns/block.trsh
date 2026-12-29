@@ -1,0 +1,8 @@
+fn total(xs)
+    let sum = 0
+    for x in xs
+        sum = sum + x
+    sum
+
+cmd main
+    let x = total([1, 2])

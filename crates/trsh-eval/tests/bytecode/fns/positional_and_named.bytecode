@@ -1,0 +1,12 @@
+sub:  ; 3 regs
+   0  sub         r2, r0, r1
+   1  ret         r2
+
+main:  ; 4 regs
+   0  const       r2, 3
+   1  const       r3, 1
+   2  call        r0, sub, r2
+   3  const       r3, 1
+   4  const       r2, 3
+   5  call        r1, sub, r2
+   6  exitok

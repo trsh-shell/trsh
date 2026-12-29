@@ -1,0 +1,8 @@
+cmd main
+    let n = 1
+    if n == 1
+        echo one
+    elif n == 2
+        echo two
+    else
+        echo many

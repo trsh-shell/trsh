@@ -1,0 +1,17 @@
+total:  ; 6 regs
+   0  const       r1, 0
+   1  iter        r4, r0
+   2  next        r2, r4, 6
+   3  add         r5, r1, r2
+   4  set         r1, r5
+   5  jmp         2
+   6  clear       r4
+   7  mov         r3, r1
+   8  ret         r3
+
+main:  ; 4 regs
+   0  const       r2, 1
+   1  const       r3, 2
+   2  list        r1, r2:2
+   3  call        r0, total, r1
+   4  exitok

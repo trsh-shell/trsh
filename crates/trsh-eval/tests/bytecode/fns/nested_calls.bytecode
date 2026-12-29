@@ -1,0 +1,13 @@
+f:  ; 3 regs
+   0  add         r2, r0, r1
+   1  ret         r2
+
+main:  ; 5 regs
+   0  const       r3, 1
+   1  const       r4, 2
+   2  call        r1, f, r3
+   3  const       r3, 3
+   4  const       r4, 4
+   5  call        r2, f, r3
+   6  call        r0, f, r1
+   7  exitok

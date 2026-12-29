@@ -1,0 +1,30 @@
+main:  ; 2 regs
+   0  const       r0, "out"
+   1  begin.prog  "ls"
+   2  mov         r1, r0
+   3  redir       > r1
+   4  run
+   5  begin.prog  "ls"
+   6  const       r1, "err"
+   7  redir       2> r1
+   8  const       r1, "all"
+   9  redir       >> r1
+  10  run
+  11  begin.prog  "ls"
+  12  const       r1, "both"
+  13  redir       &> r1
+  14  run
+  15  begin.prog  "ls"
+  16  const       r1, "both"
+  17  redir       &>> r1
+  18  run
+  19  begin.prog  "cat"
+  20  const       r1, "in"
+  21  redir       < r1
+  22  run
+  23  begin.prog  "ls"
+  24  const       r1, "out"
+  25  redir       > r1
+  26  redir       2>&1
+  27  run
+  28  exitok

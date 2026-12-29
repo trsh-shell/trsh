@@ -1,0 +1,12 @@
+main:  ; 0 regs
+   0  begin.prog  "a"
+   1  run
+   2  jmp         8
+   3  begin.prog  "b"
+   4  run
+   5  jmp         8
+   6  begin.prog  "c"
+   7  run
+   8  exitok
+      .catch      0..3 -> 3, scopes 0
+      .catch      3..6 -> 6, scopes 0

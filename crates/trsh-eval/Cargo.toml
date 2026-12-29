@@ -22,11 +22,16 @@ tracing.workspace = true
 ustr.workspace = true
 
 [dev-dependencies]
+datatest-stable.workspace = true
 divan.workspace = true
 expect-test.workspace = true
 indoc.workspace = true
 tempfile.workspace = true
 trsh-test-support.workspace = true
+
+[[test]]
+name = "bytecode"
+harness = false
 
 [[bench]]
 name = "run"

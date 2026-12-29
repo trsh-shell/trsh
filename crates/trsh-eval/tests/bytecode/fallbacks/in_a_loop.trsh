@@ -1,0 +1,4 @@
+cmd main
+    for x in [1, 2]
+        a $x || continue_with $x
+    echo done

@@ -1,0 +1,8 @@
+# The left operand is copied: the capture on the right may set its variable.
+cmd main
+    let x = 1
+    cmd bump
+        set x = x + 1
+        echo $x
+    let safe = x + 1
+    let copied = [x + $(bump), x]

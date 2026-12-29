@@ -1,0 +1,6 @@
+cmd main
+    let xs = [1, 2]
+    for x in xs
+        for y in [x, 3]
+            echo $y
+            break

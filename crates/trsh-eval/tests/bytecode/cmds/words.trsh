@@ -1,0 +1,3 @@
+cmd main
+    let x = 'v'
+    echo bare 'single' "double $x" $x --flag=$x a$x"b" (1 + 2)

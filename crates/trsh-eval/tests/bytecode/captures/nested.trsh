@@ -1,0 +1,2 @@
+cmd main
+    let a = $(echo $(echo $(echo a)))

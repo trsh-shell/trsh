@@ -1,0 +1,8 @@
+main:  ; 6 regs
+   0  const       r0, 1
+   1  const       r1, 1.5
+   2  const       r2, true
+   3  const       r3, null
+   4  const       r4, "a \"quoted\" word"
+   5  const       r5, ""
+   6  exitok

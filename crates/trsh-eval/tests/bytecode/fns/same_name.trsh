@@ -1,0 +1,9 @@
+cmd main
+    cmd a
+        fn f() = 1
+        let x = f()
+    cmd b
+        fn f() = 2
+        let x = f()
+    a
+    b

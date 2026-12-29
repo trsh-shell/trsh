@@ -1,0 +1,23 @@
+main:  ; 3 regs
+   0  const       r0, 1
+   1  const       r2, 1
+   2  eq          r1, r0, r2
+   3  junless     r1, 9
+   4  begin.cmd   echo
+   5  const       r1, "one"
+   6  push        r1
+   7  run
+   8  jmp         21
+   9  const       r2, 2
+  10  eq          r1, r0, r2
+  11  junless     r1, 17
+  12  begin.cmd   echo
+  13  const       r1, "two"
+  14  push        r1
+  15  run
+  16  jmp         21
+  17  begin.cmd   echo
+  18  const       r1, "many"
+  19  push        r1
+  20  run
+  21  exitok

@@ -1,0 +1,27 @@
+main:  ; 5 regs
+   0  const       r0, "ls"
+   1  begin.dyn
+   2  mov         r2, r0
+   3  head        r2, scope 0
+   4  const       r2, "-l"
+   5  push        r2
+   6  run
+   7  begin.dyn
+   8  mov         r3, r0
+   9  text        r3
+  10  const       r4, "-x"
+  11  concat      r2, r3:2
+  12  head        r2, scope 1
+  13  const       r2, "-l"
+  14  push        r2
+  15  run
+  16  const       r2, "ls"
+  17  const       r3, "-l"
+  18  list        r1, r2:2
+  19  begin.dyn
+  20  mov         r2, r1
+  21  head.all    r2, scope 2
+  22  const       r2, "."
+  23  push        r2
+  24  run
+  25  exitok

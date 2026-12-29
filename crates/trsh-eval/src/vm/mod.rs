@@ -9,6 +9,7 @@ mod blame;
 mod code;
 mod compile;
 mod invoke;
+mod listing;
 mod machine;
 mod streams;
 
@@ -30,7 +31,7 @@ pub(crate) async fn run_main(interp: &Interp<'_>, io: Io<'_>) -> Result<u8, Runt
 
 /// The bytecode of `interp`'s script, as text.
 pub(crate) fn listing(interp: &Interp<'_>) -> String {
-    compile::compile(interp)
-        .program
-        .listing(|def| interp.def_name(def))
+    listing::listing(&compile::compile(interp).program, |def| {
+        interp.def_name(def)
+    })
 }

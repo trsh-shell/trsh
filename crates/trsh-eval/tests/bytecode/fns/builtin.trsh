@@ -1,0 +1,6 @@
+fn shout(x)
+    print("x is $x")
+    len(x)
+
+cmd main
+    let n = shout('a')

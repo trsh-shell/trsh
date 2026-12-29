@@ -1,0 +1,7 @@
+cmd main
+    let int = 1
+    let float = 1.5
+    let yes = true
+    let nothing = null
+    let text = 'a "quoted" word'
+    let empty = ""

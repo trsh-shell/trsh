@@ -1,0 +1,19 @@
+main:  ; 3 regs
+   0  const       r0, 0
+   1  const       r1, true
+   2  junless     r1, 17
+   3  const       r2, 1
+   4  add         r1, r0, r2
+   5  set         r0, r1
+   6  const       r2, 2
+   7  eq          r1, r0, r2
+   8  junless     r1, 11
+   9  jmp         1
+  10  jmp         11
+  11  const       r2, 3
+  12  gt          r1, r0, r2
+  13  junless     r1, 16
+  14  jmp         17
+  15  jmp         16
+  16  jmp         1
+  17  exitok

@@ -1,0 +1,27 @@
+main:  ; 0 regs
+   0  pipe        main/0 | main/1
+   1  exitok
+
+produce:  ; 1 reg
+   0  begin.cmd   echo
+   1  const       r0, "a"
+   2  push        r0
+   3  run
+   4  exitok
+
+consume:  ; 1 reg
+   0  begin.prog  "cat"
+   1  const       r0, "out"
+   2  redir       > r0
+   3  run
+   4  exitok
+
+main/0:  ; 0 regs
+   0  begin.cmd   produce
+   1  run.tail
+   2  end
+
+main/1:  ; 0 regs
+   0  begin.cmd   consume
+   1  run.tail
+   2  end

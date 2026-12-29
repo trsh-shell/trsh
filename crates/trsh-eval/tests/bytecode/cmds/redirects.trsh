@@ -1,0 +1,8 @@
+cmd main
+    let f = 'out'
+    ls > $f
+    ls 2> err >> all
+    ls &> both
+    ls &>> both
+    cat < in
+    ls > out 2>&1
