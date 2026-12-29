@@ -114,3 +114,89 @@ fn a_recursive_fn() {
         "]],
     );
 }
+
+#[test]
+fn a_fallback_inside_a_half_built_invocation() {
+    check(
+        indoc! {"
+            cmd main
+                echo a $(false || echo b)
+        "},
+        &expect![[r#"
+            0 main, 2 registers
+                0  Begin { target: 0 }  ; cmd 9
+                1  Const { dst: r0, value: 0 }  ; Str("a")
+                2  Push { src: r0 }
+                3  CaptureBegin
+                4  Begin { target: 1 }  ; program false
+                5  Seal
+                6  Run { tail: NotTail }
+                7  Jump { to: 13 }
+                8  Begin { target: 2 }  ; cmd 9
+                9  Const { dst: r1, value: 1 }  ; Str("b")
+               10  Push { src: r1 }
+               11  Seal
+               12  Run { tail: NotTail }
+               13  CaptureEnd { dst: r0 }
+               14  Push { src: r0 }
+               15  Seal
+               16  Run { tail: NotTail }
+               17  ExitOk
+              catch 4..8 -> 8, 2 scopes
+        "#]],
+    );
+}
+
+#[test]
+fn a_default_parameter() {
+    check(
+        indoc! {"
+            fn f(a, b = a + 1) = b
+            cmd main
+                let x = f(1)
+        "},
+        &expect![[r"
+            0 f, 3 registers
+                0  JumpIfSet { reg: r1, to: 3 }
+                1  Const { dst: r2, value: 0 }  ; Num(Int(1))
+                2  Arith { op: Add, dst: r1, lhs: r0, rhs: r2 }
+                3  Move { dst: r2, src: r1 }
+                4  Ret { src: r2 }
+            1 main, 3 registers
+                0  Const { dst: r1, value: 1 }  ; Num(Int(1))
+                1  Clear { reg: r2 }
+                2  CallFn { dst: r0, code: 0, first: r1 }
+                3  ExitOk
+        "]],
+    );
+}
+
+#[test]
+fn a_set_through_indexes_and_a_here_string() {
+    check(
+        indoc! {"
+            cmd main
+                let xs = {a: [1, 2]}
+                set xs.a[0] = 3
+                cat <<< $xs
+        "},
+        &expect![[r#"
+            0 main, 5 registers
+                0  Const { dst: r1, value: 0 }  ; Str("a")
+                1  Const { dst: r3, value: 1 }  ; Num(Int(1))
+                2  Const { dst: r4, value: 2 }  ; Num(Int(2))
+                3  List { dst: r2, first: r3, count: 2 }
+                4  Map { dst: r0, first: r1, count: 1 }
+                5  Const { dst: r1, value: 3 }  ; Num(Int(3))
+                6  Const { dst: r2, value: 4 }  ; Num(Int(0))
+                7  Set { set: 0, first: r2, value: r1 }
+                8  Begin { target: 0 }  ; program cat
+                9  Seal
+               10  Move { dst: r1, src: r0 }
+               11  Redirect { redirect: 0, target: r1 }  ; HereString
+               12  Run { tail: NotTail }
+               13  JoinFeeds
+               14  ExitOk
+        "#]],
+    );
+}
