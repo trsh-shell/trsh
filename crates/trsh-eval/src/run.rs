@@ -10,6 +10,7 @@ use crate::error::{RuntimeError, Span};
 use crate::frame::Frame;
 use crate::io::Io;
 use crate::program::ProcessEnv;
+use crate::stack::on_script_stack;
 use crate::unwind::Unwind;
 use crate::validate::Valid;
 
@@ -30,7 +31,7 @@ pub fn run(script: Valid<'_>, env: ProcessEnv, mut io: Io<'_>) -> Result<u8, Run
         .build()
         .expect("a runtime with an I/O driver and no time driver builds");
     let interp = Interp { script, env };
-    runtime.block_on(interp.run_main(&mut io))
+    on_script_stack(|| runtime.block_on(interp.run_main(&mut io)))
 }
 
 /// What a script runs with.
