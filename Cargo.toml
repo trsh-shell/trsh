@@ -8,6 +8,7 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+divan = "0.1.21"
 expect-test = "1.5"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 indoc = "2"
