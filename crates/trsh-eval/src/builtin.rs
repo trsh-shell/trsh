@@ -2,13 +2,10 @@ use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 
-use index_vec::IndexSlice;
-use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile, ParamIdx};
+use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile};
 
 use crate::error::{RuntimeErrorKind, Span};
 use crate::format::TextError;
-use crate::io::Io;
-use crate::op::OpError;
 use crate::run::valid;
 use crate::validate::UnknownBuiltin;
 use crate::value::{Num, Value};
@@ -144,19 +141,6 @@ impl BuiltinCmd {
             _ => return None,
         })
     }
-
-    pub(crate) async fn run(
-        self,
-        words: &[OsString],
-        io: &mut Io<'_>,
-    ) -> Result<(), RuntimeErrorKind> {
-        match self {
-            BuiltinCmd::Echo => echo(words, io).await,
-            BuiltinCmd::Cd => todo!("the builtin `cd`"),
-            BuiltinCmd::Exit => todo!("the builtin `exit`"),
-            BuiltinCmd::Fail => todo!("the builtin `fail`"),
-        }
-    }
 }
 
 impl BuiltinFn {
@@ -172,39 +156,6 @@ impl BuiltinFn {
             "stdin_lines" => BuiltinFn::StdinLines,
             _ => return None,
         })
-    }
-
-    /// Its value, called with `args`, one for each of its parameters; or an error, and the
-    /// parameter to blame.
-    pub(crate) async fn call(
-        self,
-        args: &IndexSlice<ParamIdx, [Value]>,
-        io: &mut Io<'_>,
-    ) -> Result<Value, OpError<ParamIdx>> {
-        let blame_first = |kind| OpError {
-            kind,
-            blame: ParamIdx::from_usize(0),
-        };
-        match self {
-            BuiltinFn::Len => {
-                let [value] = args.as_raw_slice() else {
-                    panic!("`len` has one parameter");
-                };
-                len(value).map_err(blame_first)
-            }
-            BuiltinFn::Print => {
-                let [value] = args.as_raw_slice() else {
-                    panic!("`print` has one parameter");
-                };
-                print(value, io).await.map_err(blame_first)
-            }
-            BuiltinFn::Lines => todo!("the builtin `lines`"),
-            BuiltinFn::Trim => todo!("the builtin `trim`"),
-            BuiltinFn::Num => todo!("the builtin `num`"),
-            BuiltinFn::ToJson => todo!("the builtin `to_json`"),
-            BuiltinFn::FromJson => todo!("the builtin `from_json`"),
-            BuiltinFn::StdinLines => todo!("the builtin `stdin_lines`"),
-        }
     }
 }
 
@@ -231,11 +182,6 @@ pub(crate) fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
     Ok(Value::Num(Num::Int(len)))
 }
 
-/// `echo ...words`: its words joined by spaces, and a newline. Each word must be UTF-8.
-async fn echo(words: &[OsString], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    write_all(&echo_line(words)?, io).await
-}
-
 /// What `echo ...words` writes.
 pub(crate) fn echo_line(words: &[OsString]) -> Result<Vec<u8>, RuntimeErrorKind> {
     if words
@@ -245,13 +191,6 @@ pub(crate) fn echo_line(words: &[OsString]) -> Result<Vec<u8>, RuntimeErrorKind>
         return Err(RuntimeErrorKind::NonUtf8Echo);
     }
     Ok(line(words.join(OsStr::new(" ")).as_bytes()))
-}
-
-/// `print(value)`: the value as text, as `echo ${value}` writes it, and a newline. Gives
-/// `null`.
-async fn print(value: &Value, io: &mut Io<'_>) -> Result<Value, RuntimeErrorKind> {
-    write_all(&print_line(value)?, io).await?;
-    Ok(Value::Null)
 }
 
 /// What `print(value)` writes.
@@ -268,12 +207,4 @@ fn line(text: &[u8]) -> Vec<u8> {
     bytes.extend_from_slice(text);
     bytes.push(b'\n');
     bytes
-}
-
-/// Writes `bytes` to stdout.
-async fn write_all(bytes: &[u8], io: &mut Io<'_>) -> Result<(), RuntimeErrorKind> {
-    io.stdout
-        .write_all(bytes)
-        .await
-        .map_err(RuntimeErrorKind::Write)
 }

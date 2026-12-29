@@ -1,4 +1,4 @@
-//! An experiment: a second engine, which compiles a script to bytecode and runs it on fibers.
+//! The bytecode, its compiler, and the machine that runs it on fibers.
 //!
 //! Running is synchronous until something has to wait for the outside: a program, a write or a
 //! file. The instruction then parks its fiber and hands the scheduler a future that owns all it

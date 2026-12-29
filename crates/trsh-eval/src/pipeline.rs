@@ -1,134 +1,37 @@
-//! Running fallback chains and their pipelines.
+//! What a pipeline gives, from what its invocations gave.
 
 use std::io;
-use std::os::fd::OwnedFd;
 
 use nix::sys::signal::Signal;
-use trsh_hir::{FallbackChain, Pipe, Pipeline};
 
 use crate::error::{RuntimeError, RuntimeErrorKind, Span};
-use crate::fallback::falls_back;
-use crate::invocation::RunFuture;
-use crate::io::Io;
-use crate::run::{BodyCx, Interp};
-use crate::streams::{Stream, Streams};
-use crate::unwind::Unwind;
-use futures_util::future::join_all;
-
-impl<'hir> Interp<'hir> {
-    /// Runs `chain`'s pipelines in order, up to the first that doesn't
-    /// [fall back](falls_back): what it gives, or the last pipeline's.
-    pub(crate) async fn run_fallback_chain(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        chain: &'hir FallbackChain,
-        io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
-        let (last, before) = chain
-            .pipelines
-            .split_last()
-            .expect("a fallback chain has a pipeline");
-        for pipeline in before {
-            let outcome = self.run_pipeline(cx, pipeline, io).await;
-            if !falls_back(&outcome) {
-                return outcome;
-            }
-        }
-        self.run_pipeline(cx, last, io).await
-    }
-
-    /// Runs `pipeline`'s invocations at once, with the input and output `io`, each one's
-    /// stdout piped into the next one's stdin, and waits for every one to end and for the
-    /// output to reach `io`. See [`pipeline_outcome`] for when it fails.
-    fn run_pipeline<'a>(
-        &'a self,
-        cx: BodyCx<'a, 'hir>,
-        pipeline: &'hir Pipeline,
-        io: &'a mut Io<'_>,
-    ) -> RunFuture<'a> {
-        Box::pin(self.run_pipeline_unboxed(cx, pipeline, io))
-    }
-
-    async fn run_pipeline_unboxed(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        pipeline: &'hir Pipeline,
-        io: &mut Io<'_>,
-    ) -> Result<(), Unwind> {
-        let span = pipeline_span(cx, pipeline);
-        let stdio_error = |error| RuntimeError::new(RuntimeErrorKind::Stdio(error), span.clone());
-        let (streams, drains) = Streams::open(io).map_err(stdio_error)?;
-        let streams = invocation_streams(&pipeline.pipes, streams).map_err(stdio_error)?;
-        let runs = pipeline
-            .invocations
-            .iter()
-            .zip(streams)
-            .map(|(&invocation, streams)| self.run_invocation(cx, invocation, streams));
-        let (results, drained) = tokio::join!(join_all(runs), drains.drain(io));
-        drained.map_err(|error| RuntimeError::new(RuntimeErrorKind::Write(error), span.clone()))?;
-        pipeline_outcome(results, span)
-    }
-}
-
-/// The streams of each invocation of a pipeline whose pipes are `pipes`, from `streams`,
-/// the pipeline's: each invocation's stdout, and after `&|` its stderr too, goes into a new
-/// pipe that is the next invocation's stdin.
-fn invocation_streams<'io>(pipes: &[Pipe], streams: Streams<'io>) -> io::Result<Vec<Streams<'io>>> {
-    let Streams {
-        mut stdin,
-        stdout,
-        stderr,
-    } = streams;
-    let mut each = Vec::with_capacity(pipes.len() + 1);
-    for pipe in pipes {
-        let (reader, writer) = io::pipe()?;
-        let writer = OwnedFd::from(writer);
-        let piped_stderr = match pipe {
-            Pipe::Out => stderr.try_clone()?,
-            Pipe::All => Stream::Pipe(writer.try_clone()?),
-        };
-        each.push(Streams {
-            stdin,
-            stdout: Stream::Pipe(writer),
-            stderr: piped_stderr,
-        });
-        stdin = Stream::Owned(reader.into());
-    }
-    each.push(Streams {
-        stdin,
-        stdout,
-        stderr,
-    });
-    Ok(each)
-}
 
 /// What a pipeline whose invocations gave `results`, in order, gives. It fails if any
 /// invocation failed, as zsh's `pipefail` has it, but for one before the last that stopped
 /// because its reader, the next invocation, went away: one killed by `SIGPIPE` or failing to
 /// write to the pipe. The error is the failing invocation's, or if two or more failed, theirs,
 /// at `span`, the pipeline's.
-pub(crate) fn pipeline_outcome(results: Vec<Result<(), Unwind>>, span: Span) -> Result<(), Unwind> {
+pub(crate) fn pipeline_outcome(
+    results: Vec<Result<(), RuntimeError>>,
+    span: Span,
+) -> Result<(), RuntimeError> {
     let last = results.len() - 1;
     let mut failed = Vec::new();
     for (index, result) in results.into_iter().enumerate() {
-        let error = match result {
-            Ok(()) => continue,
-            Err(Unwind::Error(error)) => *error,
-            Err(Unwind::Return(_)) => {
-                panic!("a `return` expression is in a `fn`'s code, which no invocation is")
-            }
+        let Err(error) = result else {
+            continue;
         };
         if index == last || !is_broken_pipe(&error.kind) {
             failed.push(error);
         }
     }
     if failed.len() <= 1 {
-        return failed.pop().map_or(Ok(()), |error| Err(error.into()));
+        return failed.pop().map_or(Ok(()), Err);
     }
     let kind = RuntimeErrorKind::InvocationsFailed {
         invocations: failed.into(),
     };
-    Err(RuntimeError::new(kind, span).into())
+    Err(RuntimeError::new(kind, span))
 }
 
 /// Whether `kind` is the error of a command that stopped because the reader of its output
@@ -184,19 +87,5 @@ fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::NotExitCode(_)
         | RuntimeErrorKind::NoLength(_)
         | RuntimeErrorKind::NeedleNotString { .. } => false,
-    }
-}
-
-/// The span of `pipeline`, from its first invocation to its last.
-fn pipeline_span(cx: BodyCx<'_, '_>, pipeline: &Pipeline) -> Span {
-    let (first, last) = match &*pipeline.invocations {
-        [first, .., last] => (*first, *last),
-        [only] => (*only, *only),
-        [] => panic!("a pipeline has an invocation"),
-    };
-    let Span { file, range } = cx.invocation_span(first);
-    Span {
-        file,
-        range: range.start..cx.invocation_span(last).range.end,
     }
 }

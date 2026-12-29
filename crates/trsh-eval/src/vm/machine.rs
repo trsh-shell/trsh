@@ -22,17 +22,18 @@ use super::invoke::{FeedGroup, Pending};
 use super::streams::{Stream, Streams};
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::builtin::{self, BuiltinFn};
-use crate::call::MAX_CALL_DEPTH;
-use crate::capture::captured;
-use crate::command::exit_code_of;
+use crate::cmd::exit_code_of;
 use crate::error::{CallSite, Operator, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::iter::{ForIter, for_iter};
 use crate::op::{self, BinaryPart, OpError};
 use crate::pipeline::pipeline_outcome;
 use crate::run::Interp;
-use crate::unwind::Unwind;
 use crate::value::Value;
+
+/// How deep calls may nest; `cmd main` is not a call. The call that would go deeper is an
+/// error.
+const MAX_CALL_DEPTH: usize = 1000;
 
 /// How many jumps and calls a fiber makes before the others get a turn.
 const FUEL: u32 = 10_000;
@@ -116,7 +117,7 @@ pub(crate) enum Park {
         span: Span,
     },
     Pipeline {
-        results: Vec<Option<Result<(), Unwind>>>,
+        results: Vec<Option<Result<(), RuntimeError>>>,
         running: usize,
     },
     Feeds,
@@ -323,7 +324,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         let Some(Park::Pipeline { results, running }) = &mut self.fibers[parent].park else {
             panic!("a pipeline's fiber waits for its invocations");
         };
-        results[stage] = Some(result.map(|_| ()).map_err(Unwind::from));
+        results[stage] = Some(result.map(|_| ()));
         *running -= 1;
         if *running > 0 {
             return;
@@ -333,11 +334,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
             .map(|result| result.expect("each invocation ended"))
             .collect();
         self.fibers[parent].park = None;
-        let outcome = match pipeline_outcome(results, self.origin_span(parent)) {
-            Ok(()) => Ok(()),
-            Err(Unwind::Error(error)) => Err(*error),
-            Err(Unwind::Return(_)) => panic!("no invocation gives a `return`"),
-        };
+        let outcome = pipeline_outcome(results, self.origin_span(parent));
         self.go_on(parent, outcome);
     }
 }
@@ -1012,6 +1009,15 @@ fn stage_streams<'io>(pipes: &[Pipe], streams: &Streams<'io>) -> io::Result<Vec<
         stderr: streams.stderr.clone(),
     });
     Ok(stages)
+}
+
+/// The value of a command's output `bytes`, with exactly one trailing newline removed: a
+/// string, or bytes if it is not UTF-8.
+fn captured(mut bytes: Vec<u8>) -> Value {
+    if bytes.last() == Some(&b'\n') {
+        bytes.pop();
+    }
+    Value::text_or_bytes(bytes)
 }
 
 fn value(slot: &Slot) -> &Value {

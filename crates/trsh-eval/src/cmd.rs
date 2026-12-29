@@ -1,30 +1,17 @@
-//! Calls of `cmd`s. A call runs the `cmd`'s block in a frame of its own, linked as a `fn`'s
-//! is, on the invocation's streams. The frame declares each positional parameter as the text
-//! of the argument that passes it, whatever kind of value that was.
+//! What a call of a `cmd` checks and passes. Each positional parameter is the text of the
+//! argument that passes it, whatever kind of value that was.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 
-use trsh_hir::{
-    Arg, Block, Body, CountMismatch, DefId, InvocationId, Positionals, SigName, SigParam, Signature,
-};
+use trsh_hir::{Arg, Body, CountMismatch, DefId, InvocationId, Positionals, SigParam, Signature};
 use ustr::Ustr;
 
-use crate::block::Flow;
-use crate::error::{RuntimeError, RuntimeErrorKind, Span};
-use crate::run::{BodyCx, Interp, valid};
-use crate::streams::Streams;
-use crate::unwind::Unwind;
-use crate::value::Value;
+use crate::error::{NotExitCode, RuntimeError, RuntimeErrorKind, Span};
+use crate::run::{Interp, valid};
+use crate::value::{Num, Value};
 
-/// A `cmd` with a block, as a call runs it.
-pub(crate) struct Callee<'hir> {
-    pub(crate) cmd: DefId,
-    pub(crate) signature: &'hir Signature,
-    pub(crate) block: &'hir Block,
-}
-
-impl<'hir> Interp<'hir> {
+impl Interp<'_> {
     /// Checks that `count` arguments, which the invocation at `span` passes, pass each
     /// positional parameter of `cmd`, whose signature is `signature`.
     pub(crate) fn check_arg_count(
@@ -51,67 +38,6 @@ impl<'hir> Interp<'hir> {
         Err(RuntimeError::new(kind, span()))
     }
 
-    /// Runs `callee` as the invocation `id` with `args` on `streams`. A non-zero exit code is its
-    /// failure.
-    pub(crate) async fn run_cmd(
-        &self,
-        cx: BodyCx<'_, 'hir>,
-        id: InvocationId,
-        callee: Callee<'hir>,
-        args: Box<[OsString]>,
-        streams: Streams<'_>,
-    ) -> Result<(), Unwind> {
-        let Callee {
-            cmd,
-            signature,
-            block,
-        } = callee;
-        reject_unsupported(cx.body, id, signature);
-        let call = cx.invocation_span(id);
-        self.check_arg_count(cmd, signature, args.len(), || call.clone())?;
-        let frame = self.call_frame(cx, cmd, call.clone())?;
-        let callee_cx = self.def_cx(cmd, &frame);
-        self.declare_args(callee_cx, &positionals(signature), &args);
-        let mut io = streams.io();
-        let name = self.def_name(cmd);
-        let flow = self
-            .exec_block(callee_cx, block, &mut io)
-            .await
-            .map_err(|unwind| unwind.called_from(name, call))?;
-        match exit_code(&flow) {
-            0 => Ok(()),
-            status => {
-                let kind = RuntimeErrorKind::CmdFailed { cmd: name, status };
-                let head = valid(cx.body.invocations[id].head.as_ref());
-                Err(RuntimeError::new(kind, cx.arg_span(head.arg)).into())
-            }
-        }
-    }
-
-    /// Declares each of `positionals` in the frame of the call `cx` runs, as its argument of
-    /// `args`; the rest parameter as the list of its arguments.
-    fn declare_args(&self, cx: BodyCx<'_, 'hir>, positionals: &Positionals, args: &[OsString]) {
-        let Positionals {
-            before,
-            rest,
-            after,
-        } = positionals;
-        let (first, others) = args.split_at(before.len());
-        let (between, last) = others.split_at(others.len() - after.len());
-        assert!(
-            rest.is_some() || between.is_empty(),
-            "each argument passes a parameter"
-        );
-        let singles = before.iter().zip(first).chain(after.iter().zip(last));
-        for (&SigName { binding, .. }, arg) in singles {
-            self.declare(cx, binding, arg_value(arg));
-        }
-        if let Some(SigName { binding, .. }) = rest {
-            let items = between.iter().map(arg_value).collect();
-            self.declare(cx, *binding, Value::List(items));
-        }
-    }
-
     fn has_subcommands(&self, cmd: DefId) -> bool {
         let file = &self.script.lowered().files[cmd.file].file;
         self.def(cmd).has_subcommands(file)
@@ -119,15 +45,6 @@ impl<'hir> Interp<'hir> {
 
     pub(crate) fn def_name(&self, def: DefId) -> Ustr {
         *valid(self.def(def).name.as_ref())
-    }
-}
-
-/// The exit code of a `cmd` whose block ended with `flow`: 0 if it ran to its end.
-pub(crate) fn exit_code(flow: &Flow<u8>) -> u8 {
-    match flow {
-        Flow::Next => 0,
-        Flow::Exit(code) => *code,
-        Flow::Jump(jump) => panic!("a `{}` is in a loop of its body", jump.keyword()),
     }
 }
 
@@ -156,5 +73,21 @@ pub(crate) fn reject_unsupported(body: &Body, id: InvocationId, signature: &Sign
     }
     if !invocation.env_assigns.is_empty() {
         todo!("`NAME=value` before a `cmd`");
+    }
+}
+
+/// `value` as the exit code a `cmd` returns, an int from 0 to 255.
+pub(crate) fn exit_code_of(value: &Value) -> Result<u8, NotExitCode> {
+    match value {
+        Value::Num(Num::Int(code)) => {
+            u8::try_from(*code).map_err(|_| NotExitCode::OutOfRange(*code))
+        }
+        Value::Num(Num::Float(_)) => Err(NotExitCode::Float),
+        Value::Str(_)
+        | Value::Bool(_)
+        | Value::Null
+        | Value::List(_)
+        | Value::Map(_)
+        | Value::Bytes(_) => Err(NotExitCode::Kind(value.kind())),
     }
 }

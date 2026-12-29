@@ -1,4 +1,4 @@
-//! The bytecode the experimental engine runs. Run every other test on it with `TRSH_VM=1`.
+//! The bytecode a script compiles to.
 
 use expect_test::{Expect, expect};
 use indoc::indoc;

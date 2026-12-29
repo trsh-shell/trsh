@@ -7,6 +7,7 @@ use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 use futures_util::future::{LocalBoxFuture, join_all};
 use futures_util::lock::Mutex;
@@ -15,9 +16,14 @@ use tokio::net::unix::pipe;
 use trsh_hir::Fd;
 
 use crate::io::{Input, Io, Output, write_flushed};
+use crate::program::Stdio;
 use crate::run::no_error;
-use crate::sink::{BlockingWriter, WriterFd};
-use crate::streams::{self, STDERR, STDIN, STDOUT};
+
+/// The interpreter process's own streams, as handles that live as long as it does, so that
+/// their file descriptors can be borrowed for as long as any script runs.
+static STDIN: LazyLock<io::Stdin> = LazyLock::new(io::stdin);
+static STDOUT: LazyLock<io::Stdout> = LazyLock::new(io::stdout);
+static STDERR: LazyLock<io::Stderr> = LazyLock::new(io::stderr);
 
 type Writer<'io> = &'io mut (dyn AsyncWrite + Unpin);
 
@@ -71,14 +77,14 @@ impl<'io> Streams<'io> {
 
     /// These streams as file descriptors a program can have, with a pipe for each buffer or
     /// writer, and what drains those pipes.
-    pub(crate) fn for_program(self) -> io::Result<(streams::Streams<'io>, Drains<'io>)> {
+    pub(crate) fn for_program(self) -> io::Result<(Stdio, Drains<'io>)> {
         let Streams {
             stdin,
             stdout,
             stderr,
         } = self;
         let mut pipes = Vec::new();
-        let streams = streams::Streams {
+        let streams = Stdio {
             stdin: stdin.into_fd(&mut pipes)?,
             stdout: stdout.into_fd(&mut pipes)?,
             stderr: stderr.into_fd(&mut pipes)?,
@@ -120,9 +126,9 @@ impl<'io> Stream<'io> {
 
     /// This stream as a file descriptor, that of its pipe in `pipes` if it needs one: streams
     /// that go to the same place share a pipe, so what comes through stays in order.
-    fn into_fd(self, pipes: &mut Vec<Pipe<'io>>) -> io::Result<streams::Stream<'io>> {
-        let fd = match self {
-            Stream::Script(fd) => return Ok(streams::Stream::Script(fd)),
+    fn into_fd(self, pipes: &mut Vec<Pipe<'io>>) -> io::Result<OwnedFd> {
+        Ok(match self {
+            Stream::Script(fd) => fd.try_clone_to_owned()?,
             Stream::Owned(fd) => match Rc::try_unwrap(fd) {
                 Ok(fd) => fd,
                 Err(shared) => shared.try_clone()?,
@@ -140,8 +146,7 @@ impl<'io> Stream<'io> {
                     fd
                 }
             }
-        };
-        Ok(streams::Stream::Owned(fd))
+        })
     }
 
     /// Whether both are the same buffer or writer.
@@ -184,8 +189,11 @@ impl<'io> Stream<'io> {
     }
 }
 
+/// Writes to a file descriptor that others may share, so that must stay blocking, as a tokio
+/// file does: on tokio's blocking pool.
 async fn write_blocking(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
-    write_flushed(&mut BlockingWriter::new(WriterFd::Borrowed(fd)), bytes).await
+    let mut file = tokio::fs::File::from_std(File::from(fd.try_clone_to_owned()?));
+    write_flushed(&mut file, bytes).await
 }
 
 impl Drains<'_> {

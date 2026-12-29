@@ -8,8 +8,8 @@ use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
     Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, FileId, FnCode, HeadTarget,
-    Invocation, InvocationId, Jump, Pipeline, Place, PlaceId, PlaceRoot, Redirect, RedirectOp,
-    Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word, WordPart,
+    Invocation, InvocationId, Jump, Literal, Pipeline, Place, PlaceId, PlaceRoot, Redirect,
+    RedirectOp, Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word, WordPart,
 };
 use ustr::Ustr;
 
@@ -17,9 +17,8 @@ use super::code::{
     Catch, Code, CodeId, CodeKind, NameId, Op, Origin, Pc, Program, Reg, Set, Step, StepKey, Tail,
     Target,
 };
-use crate::expr::eval_literal;
 use crate::run::{Interp, no_error, valid};
-use crate::value::Value;
+use crate::value::{Num, Value};
 
 /// A script's code, and what finds its parts by their definitions.
 pub(crate) struct Compiled<'hir> {
@@ -1018,6 +1017,18 @@ impl<'hir> Compiler<'_, 'hir> {
         };
         let redirect = self.program.redirects.push(redirect.op);
         b.emit(Op::Redirect { redirect, target }, origin);
+    }
+}
+
+fn eval_literal(literal: &Literal) -> Value {
+    match literal {
+        Literal::Int(int) => Value::Num(Num::Int(*int)),
+        Literal::Float(text) => Value::Num(Num::Float(
+            text.parse()
+                .expect("a float literal is digits, a dot and digits"),
+        )),
+        Literal::Bool(value) => Value::Bool(*value),
+        Literal::Null => Value::Null,
     }
 }
 
