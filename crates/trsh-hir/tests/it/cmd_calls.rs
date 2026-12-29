@@ -185,6 +185,55 @@ fn unchecked_calls() {
     );
 }
 
+/// What parameters there are isn't known after a syntax error in the signature. One in its block
+/// doesn't matter.
+#[test]
+fn calls_of_a_cmd_whose_signature_is_in_error() {
+    check(
+        indoc! {"
+            cmd unnamed_rest a ...
+                echo
+            cmd dollar a $b
+                echo
+            cmd quoted a 'b'
+                echo
+            cmd short_only -v
+                echo
+            cmd in_block a
+                echo )
+            unnamed_rest 1 2
+            dollar
+            quoted 1 2
+            short_only 1
+            in_block 1 2
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd unnamed_rest@d1 a#0
+                    echo@prelude
+                cmd dollar@d2 a#1
+                    echo@prelude
+                cmd quoted@d3 a#2
+                    echo@prelude
+                cmd short_only@d4 -v/<error>
+                    echo@prelude
+                cmd in_block@d5 a#3
+                    echo@prelude <error>
+                unnamed_rest@d1 1 2
+                dollar@d2
+                quoted@d3 1 2
+                short_only@d4 1
+                in_block@d5 1 2
+            main.trsh: lex error 32..35: `...` must be directly followed by what it spreads, as in `...hosts`
+            main.trsh: lex error 66..68: unexpected `$` in a signature: each word must be a name, `...name` or a flag
+            main.trsh: lex error 99..102: unexpected `\'` in a signature: each word must be a name, `...name` or a flag
+            main.trsh: error 135..137: a short flag must have a long name, as in `-v/--verbose`
+            main.trsh: lex error 183..184: this `)` doesn't close any open bracket
+            main.trsh: lower error 264..265: `in_block` takes 1 argument: it must be given no more
+        "]],
+    );
+}
+
 #[test]
 fn two_rest_parameters() {
     check(

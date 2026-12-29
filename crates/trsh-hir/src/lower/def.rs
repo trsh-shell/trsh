@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
+use trsh_syntax::{ErrorCause, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
 use ustr::{Ustr, ustr};
 
 use super::block::name_text;
@@ -326,7 +326,11 @@ impl<'t> Lowerer<'_> {
             .params()
             .map(|param| self.lower_sig_param(param, &mut sig))
             .collect();
-        Signature { params }
+        let syntax_error = signature.syntax().first_error().map(ErrorCause::emitted);
+        Signature {
+            params,
+            syntax_error,
+        }
     }
 
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {

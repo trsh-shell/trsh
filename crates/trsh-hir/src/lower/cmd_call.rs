@@ -119,8 +119,8 @@ impl Lowerer<'_> {
         }
     }
 
-    /// The name of `cmd` and its positional parameters; `None` if one is an error, already
-    /// reported.
+    /// The name of `cmd` and its positional parameters; `None` if an error, already reported,
+    /// leaves them unknown.
     fn cmd_positionals(&self, cmd: DefId) -> Option<(Ustr, Positionals)> {
         let (name, kind) = if cmd.file == self.id {
             let slot = &self.defs[cmd.local];

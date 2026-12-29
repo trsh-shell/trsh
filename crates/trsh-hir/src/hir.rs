@@ -320,11 +320,17 @@ pub enum Stmt {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub params: Box<[SigParam]>,
+    /// The first syntax error in it, if any: `params` may then lack some that were written.
+    pub syntax_error: Option<ErrorEmitted>,
 }
 
 impl Signature {
-    /// Its positional parameters, or the error in the name of one.
+    /// Its positional parameters, or the error that leaves them unknown: a syntax error in the
+    /// signature, or the error in the name of one.
     pub fn positionals(&self) -> Result<Positionals, ErrorEmitted> {
+        if let Some(error) = self.syntax_error {
+            return Err(error);
+        }
         let mut before = Vec::new();
         let mut rest = None;
         let mut after = Vec::new();

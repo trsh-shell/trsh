@@ -334,8 +334,12 @@ impl<'hir> Visit<'hir> for FnCode {
 
 impl<'hir> Visit<'hir> for Signature {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
-        let Signature { params } = self;
-        params.visit_with(cx, v)
+        let Signature {
+            params,
+            syntax_error,
+        } = self;
+        params.visit_with(cx, v)?;
+        syntax_error.visit_with(cx, v)
     }
 }
 
