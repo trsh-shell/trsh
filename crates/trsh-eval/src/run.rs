@@ -6,11 +6,13 @@ use trsh_hir::{Binding, BindingId, Def, DefId, File, FileId, SourceMap};
 use crate::error::{RuntimeError, Span};
 use crate::io::Io;
 use crate::program::ProcessEnv;
+use crate::stack::on_script_stack;
 use crate::validate::Valid;
 
 /// Runs `script`'s `cmd main`, which takes no arguments, with its input and output `io`; the
 /// programs it runs start in `env`. Gives the exit code `main` returns. It runs on a
-/// single-threaded runtime of its own.
+/// single-threaded runtime of its own, and on a stack of its own, for which it needs 64 MB of
+/// address space, or it panics.
 ///
 /// The process must ignore `SIGPIPE`, as a Rust program's `main` sets up: a builtin writing to a
 /// pipe whose reader has gone, or a here-string fed to a program that stopped reading, then gets
@@ -25,7 +27,7 @@ pub fn run(script: Valid<'_>, env: ProcessEnv, io: Io<'_>) -> Result<u8, Runtime
         .build()
         .expect("a runtime with an I/O driver and no time driver builds");
     let interp = Interp { script, env };
-    runtime.block_on(crate::vm::run_main(&interp, io))
+    on_script_stack(|| runtime.block_on(crate::vm::run_main(&interp, io)))
 }
 
 /// `script`'s bytecode as text, as the interpreter runs it.

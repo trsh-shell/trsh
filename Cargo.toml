@@ -16,6 +16,7 @@ index_vec = "0.1.4"
 indexmap = "2.15"
 nix = { version = "0.30", features = ["signal"] }
 proptest = "1.11"
+stacker = "0.1.25"
 syntree = "0.20.3"
 tempfile = "3.27"
 tokio = { version = "1.54", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt"] }

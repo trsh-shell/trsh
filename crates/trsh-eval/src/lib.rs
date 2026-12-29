@@ -26,6 +26,7 @@ mod pipeline;
 mod program;
 mod redirect;
 mod run;
+mod stack;
 mod validate;
 mod value;
 #[expect(clippy::todo, reason = "later changes implement each `todo!`")]
