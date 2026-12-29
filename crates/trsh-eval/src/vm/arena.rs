@@ -16,13 +16,14 @@ impl<I: Idx, T> Arena<I, T> {
     }
 
     pub(crate) fn insert(&mut self, item: T) -> I {
-        match self.free.pop() {
-            Some(id) => {
-                self.items[id] = Some(item);
-                id
-            }
-            None => self.items.push(Some(item)),
-        }
+        self.insert_with(|_| item)
+    }
+
+    /// Inserts the item `make` gives for its id.
+    pub(crate) fn insert_with(&mut self, make: impl FnOnce(I) -> T) -> I {
+        let id = self.free.pop().unwrap_or_else(|| self.items.push(None));
+        self.items[id] = Some(make(id));
+        id
     }
 
     pub(crate) fn remove(&mut self, id: I) -> T {

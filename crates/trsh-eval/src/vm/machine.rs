@@ -69,12 +69,20 @@ pub(crate) struct Frame<'io> {
     pub(crate) depth: usize,
     /// The frame whose variables its code reads: that of the definition around it.
     pub(crate) link: Option<FrameId>,
-    /// The frame it returns to, in the same fiber.
-    pub(crate) caller: Option<FrameId>,
-    /// The caller's register for a `fn`'s value.
-    pub(crate) dst: Option<Reg>,
+    pub(crate) ret: Return,
     /// `None` once the invocation it ends in has taken them.
     pub(crate) streams: Option<Rc<Streams<'io>>>,
+}
+
+/// Where a frame's end leads.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Return {
+    /// It is its fiber's first: the fiber ends.
+    Fiber,
+    /// A `fn`'s value goes into the caller's register `dst`.
+    Fn { caller: FrameId, dst: Reg },
+    /// A `cmd`'s exit code decides whether the caller goes on.
+    Cmd { caller: FrameId },
 }
 
 /// What is open in a frame, and is closed when an error leaves it.
@@ -105,32 +113,53 @@ struct Parent {
     stage: usize,
 }
 
-/// What a parked fiber does once what it waits for is done.
+/// What a parked fiber waits for.
 pub(crate) enum Park {
-    Program,
-    Write {
-        dst: Option<Reg>,
-    },
-    Open {
-        op: RedirectOp,
-        path: PathBuf,
-        span: Span,
-    },
+    /// Something outside, whose [`Completion`] says how the fiber goes on.
+    Outside,
     Pipeline {
         results: Vec<Option<Result<(), RuntimeError>>>,
         running: usize,
     },
-    Feeds,
+    /// Its invocation's here-strings, after the command gave `ran`.
+    Feeds { ran: Result<(), Box<RuntimeError>> },
 }
 
-/// Something outside that a fiber waited for, done.
+/// Something outside that a fiber waited for, done, and what the fiber does with it.
 pub(crate) enum Completion {
     Program {
         ran: Result<(), RuntimeErrorKind>,
         drained: io::Result<()>,
     },
-    Written(io::Result<()>),
-    Opened(io::Result<OwnedFd>),
+    Written {
+        written: io::Result<()>,
+        writer: Writer,
+    },
+    Opened {
+        file: io::Result<OwnedFd>,
+        op: RedirectOp,
+        path: PathBuf,
+    },
+}
+
+/// What writes to a stream.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Writer {
+    Cmd,
+    /// A `fn`, whose value, `null`, goes into `dst`.
+    Fn {
+        dst: Reg,
+    },
+}
+
+/// How unwinding a fiber ends.
+enum Unwound {
+    /// A `||` falls back.
+    Caught,
+    /// It waits, to go on unwinding.
+    Parked,
+    /// Nothing caught it.
+    Uncaught(RuntimeError),
 }
 
 pub(crate) enum Event {
@@ -188,7 +217,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
             todo!("`cmd main` with parameters");
         }
         let code = self.compiled.codes[&main];
-        self.start_fiber(code, None, 0, Rc::new(streams), None);
+        self.start_fiber(code, None, 0, streams, None);
         loop {
             for _ in 0..self.ready.len() {
                 let fiber = self.ready.pop_front().expect("a fiber is ready");
@@ -214,32 +243,33 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         code: CodeId,
         link: Option<FrameId>,
         depth: usize,
-        streams: Rc<Streams<'io>>,
+        streams: Streams<'io>,
         parent: Option<Parent>,
     ) {
         let regs = std::iter::repeat_with(|| Slot::Empty)
             .take(self.compiled.program.codes[code].regs)
             .collect();
-        let frame = self.frames.insert(Frame {
-            code,
-            pc: Pc::from_usize(0),
-            fiber: FiberId::from_usize(0),
-            base: 0,
-            scopes: 0,
-            depth,
-            link,
-            caller: None,
-            dst: None,
-            streams: Some(streams),
+        let frames = &mut self.frames;
+        let fiber = self.fibers.insert_with(|fiber| {
+            let frame = frames.insert(Frame {
+                code,
+                pc: Pc::from_usize(0),
+                fiber,
+                base: 0,
+                scopes: 0,
+                depth,
+                link,
+                ret: Return::Fiber,
+                streams: Some(Rc::new(streams)),
+            });
+            Fiber {
+                frame,
+                regs,
+                scopes: Vec::new(),
+                park: None,
+                parent,
+            }
         });
-        let fiber = self.fibers.insert(Fiber {
-            frame,
-            regs,
-            scopes: Vec::new(),
-            park: None,
-            parent,
-        });
-        self.frames[frame].fiber = fiber;
         self.ready.push_back(fiber);
     }
 
@@ -247,10 +277,9 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     pub(crate) fn wait(
         &mut self,
         fiber: FiberId,
-        park: Park,
         done: impl Future<Output = Completion> + 'io,
     ) -> Step {
-        self.park(fiber, park);
+        self.park(fiber, Park::Outside);
         self.waiting
             .push(Box::pin(done.map(move |done| Event::Fiber(fiber, done))));
         Step::Stop
@@ -268,49 +297,61 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     fn handle(&mut self, event: Event) {
         match event {
             Event::Fiber(fiber, completion) => {
+                self.fibers[fiber].park = None;
                 let resumed = self.resume(fiber, completion);
                 self.go_on(fiber, resumed);
             }
             Event::Fed(group, result) => {
                 if let Some(fiber) = group.done(result) {
-                    self.fibers[fiber].park = None;
-                    let fed = group.result();
+                    let Some(Park::Feeds { ran }) = self.fibers[fiber].park.take() else {
+                        panic!("the fiber waits for its here-strings");
+                    };
+                    let fed = ran.map_err(|error| *error).and_then(|()| group.result());
                     self.go_on(fiber, fed);
                 }
             }
         }
     }
 
-    /// Makes `fiber` ready, after what it waited for gave `result`.
+    /// Makes `fiber` go on, after what it was doing gave `result`. A fiber that fails may end,
+    /// which can end a pipeline and so fail the fiber above, and so on up.
     fn go_on(&mut self, fiber: FiberId, result: Result<(), RuntimeError>) {
-        let step = match result {
-            Ok(()) => Step::Next,
-            Err(error) => self.raise(fiber, error),
-        };
-        if step == Step::Next {
-            self.ready.push_back(fiber);
+        let mut next = Some((fiber, result));
+        while let Some((fiber, result)) = next {
+            let Err(error) = result else {
+                return self.ready.push_back(fiber);
+            };
+            next = match self.unwind(fiber, error) {
+                Unwound::Caught => return self.ready.push_back(fiber),
+                Unwound::Parked => return,
+                Unwound::Uncaught(error) => self.finish(fiber, Err(error)),
+            };
         }
     }
 
-    /// Finishes the instruction `fiber` is parked in.
+    /// Finishes the instruction `fiber` was parked in.
     fn resume(&mut self, fiber: FiberId, completion: Completion) -> Result<(), RuntimeError> {
-        let park = self.fibers[fiber].park.take().expect("the fiber is parked");
-        match (park, completion) {
-            (Park::Program, Completion::Program { ran, drained }) => {
-                self.program_done(fiber, ran, drained)
-            }
-            (Park::Write { dst }, Completion::Written(written)) => {
-                self.written(fiber, dst, written.map_err(RuntimeErrorKind::Write))
-            }
-            (Park::Open { op, path, span }, Completion::Opened(file)) => {
-                self.opened(fiber, op, path, span, file)
-            }
-            _ => panic!("a fiber gets what it waits for"),
+        match completion {
+            Completion::Program { ran, drained } => self.program_done(fiber, ran, drained),
+            Completion::Written { written, writer } => self.written(fiber, writer, written),
+            Completion::Opened { file, op, path } => self.opened(fiber, op, path, file),
         }
     }
 
-    /// Ends `fiber`, and wakes its parent if it was the last of its pipeline.
-    fn finish(&mut self, id: FiberId, result: Result<u8, RuntimeError>) {
+    /// Ends `fiber` with `result`.
+    fn end(&mut self, fiber: FiberId, result: Result<u8, RuntimeError>) {
+        if let Some((parent, outcome)) = self.finish(fiber, result) {
+            self.go_on(parent, outcome);
+        }
+    }
+
+    /// Removes `fiber`, which ended with `result`. If it was the last of its pipeline, gives the
+    /// fiber that waits for that, and what the pipeline gave.
+    fn finish(
+        &mut self,
+        id: FiberId,
+        result: Result<u8, RuntimeError>,
+    ) -> Option<(FiberId, Result<(), RuntimeError>)> {
         let fiber = self.fibers.remove(id);
         self.frames.remove(fiber.frame);
         let Some(Parent {
@@ -319,7 +360,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         }) = fiber.parent
         else {
             self.result = Some(result);
-            return;
+            return None;
         };
         let Some(Park::Pipeline { results, running }) = &mut self.fibers[parent].park else {
             panic!("a pipeline's fiber waits for its invocations");
@@ -327,7 +368,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         results[stage] = Some(result.map(|_| ()));
         *running -= 1;
         if *running > 0 {
-            return;
+            return None;
         }
         let results = std::mem::take(results)
             .into_iter()
@@ -335,7 +376,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
             .collect();
         self.fibers[parent].park = None;
         let outcome = pipeline_outcome(results, self.origin_span(parent));
-        self.go_on(parent, outcome);
+        Some((parent, outcome))
     }
 }
 
@@ -445,7 +486,10 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     fn leave(&mut self, fiber: FiberId) -> Option<Frame<'io>> {
         let depth = self.frame(fiber).scopes;
         self.close_scopes(fiber, depth);
-        let caller = self.frame(fiber).caller?;
+        let caller = match self.frame(fiber).ret {
+            Return::Fiber => return None,
+            Return::Fn { caller, .. } | Return::Cmd { caller } => caller,
+        };
         let left = self.frames.remove(self.fibers[fiber].frame);
         let Frame { code, base, .. } = self.frames[caller];
         let regs = &mut self.fibers[fiber].regs;
@@ -468,10 +512,15 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         }
     }
 
-    /// Unwinds `fiber` with `error`, to the innermost `||` that falls back from it, or to its
-    /// end.
-    fn raise(&mut self, fiber: FiberId, mut error: RuntimeError) -> Step {
+    /// Unwinds `fiber` with `error`, up to the innermost `||` that falls back from it.
+    fn unwind(&mut self, fiber: FiberId, mut error: RuntimeError) -> Unwound {
         loop {
+            if let Some(group) = self.unfed(fiber) {
+                let ran = Err(Box::new(error));
+                group.wake(fiber);
+                self.park(fiber, Park::Feeds { ran });
+                return Unwound::Parked;
+            }
             let code = self.code(fiber);
             let at = self.frame(fiber).pc - 1;
             if error.is_program_failure()
@@ -484,16 +533,24 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
                 let depth = self.frame(fiber).scopes + catch.scopes;
                 self.close_scopes(fiber, depth);
                 self.frame_mut(fiber).pc = catch.handler;
-                return Step::Next;
+                return Unwound::Caught;
             }
             if self.leave(fiber).is_none() {
-                self.finish(fiber, Err(error));
-                return Step::Stop;
+                return Unwound::Uncaught(error);
             }
             error.calls.push(CallSite {
                 callee: self.interp.def_name(code.def),
                 span: self.origin_span(fiber),
             });
+        }
+    }
+
+    /// The here-strings of the invocation `fiber` is running, if they are still being fed: an
+    /// error waits for them before it leaves the invocation.
+    fn unfed(&self, fiber: FiberId) -> Option<Rc<FeedGroup>> {
+        match self.fibers[fiber].scopes.last() {
+            Some(Scope::Feeds(group)) if group.is_running() => Some(Rc::clone(group)),
+            Some(Scope::Feeds(_) | Scope::Capture { .. } | Scope::Invocation(_)) | None => None,
         }
     }
 }
@@ -504,12 +561,10 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     fn run_fiber(&mut self, fiber: FiberId) {
         let mut fuel = FUEL;
         loop {
-            let step = match self.run_frame(fiber, &mut fuel) {
-                Ok(step) => step,
-                Err(error) => self.raise(fiber, error),
-            };
-            if step == Step::Stop {
-                return;
+            match self.run_frame(fiber, &mut fuel) {
+                Ok(Step::Next) => {}
+                Ok(Step::Stop) => return,
+                Err(error) => return self.go_on(fiber, Err(error)),
             }
             if fuel == 0 {
                 self.ready.push_back(fiber);
@@ -521,6 +576,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     /// Runs `fiber`'s innermost frame, until an instruction calls, returns, stops or fails.
     #[expect(clippy::too_many_lines, reason = "an arm for each instruction")]
     fn run_frame(&mut self, fiber: FiberId, fuel: &mut u32) -> Stepped {
+        assert!(*fuel > 0, "a fiber that is out of fuel waits for its turn");
         let compiled = self.compiled;
         let program = &compiled.program;
         let frame_id = self.fibers[fiber].frame;
@@ -544,41 +600,17 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 slot!($reg) = Slot::Value(value);
             }};
         }
-        // The value of a fallible operation, whose error is blamed on a part of the source.
+        // The value of an operation, whose error is blamed on a part of the source.
         macro_rules! ok {
             ($result:expr) => {
-                match $result {
-                    Ok(value) => value,
-                    Err(error) => {
-                        self.frames[frame_id].pc = pc;
-                        return Err(blame(code, code.origins[pc - 1], error));
-                    }
-                }
+                $result.map_err(|error| blame(code, code.origins[pc - 1], error))?
             };
-        }
-        // The same, blamed on all of what the instruction was compiled from.
-        macro_rules! ok_whole {
-            ($result:expr) => {
-                match $result {
-                    Ok(value) => value,
-                    Err(kind) => {
-                        self.frames[frame_id].pc = pc;
-                        return Err(RuntimeError::new(kind, code.span(code.origins[pc - 1])));
-                    }
-                }
-            };
-        }
-        // Hands an instruction that may leave the frame to `$run`.
-        macro_rules! leave {
-            ($run:expr) => {{
-                self.frames[frame_id].pc = pc;
-                return $run;
-            }};
         }
 
         loop {
             let op = code.ops[pc];
             pc += 1;
+            self.frames[frame_id].pc = pc;
             match op {
                 Op::Const { dst, value } => set!(dst, program.consts[value].clone()),
                 Op::Move { dst, src } => set!(dst, get!(src).clone()),
@@ -610,7 +642,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                         .to_text()
                         .map(|text| Value::Str(Rc::from(&*text)))
                         .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text);
-                    set!(reg, ok_whole!(text));
+                    set!(reg, text.map_err(|kind| self.error(fiber, kind))?);
                 }
                 Op::Concat { dst, first, count } => {
                     let mut text = String::new();
@@ -661,21 +693,20 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     value: src,
                 } => {
                     let value = self.take(fiber, src);
-                    if let Err(error) = self.assign(fiber, set, first, value) {
-                        leave!(Err(error));
-                    }
+                    self.assign(fiber, set, first, value)?;
                 }
                 Op::Jump { to } => {
                     pc = to;
                     *fuel -= 1;
                     if *fuel == 0 {
-                        leave!(Ok(Step::Next));
+                        self.frames[frame_id].pc = pc;
+                        return Ok(Step::Next);
                     }
                 }
                 Op::JumpUnless { condition, to } => {
                     let Value::Bool(holds) = get!(condition) else {
                         let kind = RuntimeErrorKind::ConditionNotBool(get!(condition).kind());
-                        leave!(Err(self.error(fiber, kind)));
+                        return Err(self.error(fiber, kind));
                     };
                     if !holds {
                         pc = to;
@@ -687,7 +718,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     }
                 }
                 Op::Iter { dst, src } => {
-                    let items = ok_whole!(for_iter(get!(src)));
+                    let items = for_iter(get!(src)).map_err(|kind| self.error(fiber, kind))?;
                     slot!(dst) = Slot::Iter(Box::new(items));
                 }
                 Op::Next { dst, iter, end } => {
@@ -699,27 +730,27 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                         None => pc = end,
                     }
                 }
-                Op::CallFn { dst, code, first } => leave!({
-                    *fuel = fuel.saturating_sub(1);
-                    self.call_fn(fiber, dst, code, first)
-                }),
+                Op::CallFn { dst, code, first } => {
+                    *fuel -= 1;
+                    return self.call_fn(fiber, dst, code, first);
+                }
                 Op::CallBuiltin {
                     dst,
                     func,
                     first,
                     count,
-                } => leave!(self.call_builtin(fiber, dst, func, first, count)),
-                Op::Ret { src } => leave!(Ok(self.ret(fiber, src))),
+                } => return self.call_builtin(fiber, dst, func, first, count),
+                Op::Ret { src } => return Ok(self.ret(fiber, src)),
                 Op::Exit { src } => {
                     let exit = exit_code_of(get!(src)).map_err(RuntimeErrorKind::NotExitCode);
-                    let exit = ok_whole!(exit);
-                    leave!(self.exit(fiber, exit))
+                    let exit = exit.map_err(|kind| self.error(fiber, kind))?;
+                    return self.exit(fiber, exit);
                 }
-                Op::ExitOk => leave!(self.exit(fiber, 0)),
-                Op::End => leave!({
-                    self.finish(fiber, Ok(0));
-                    Ok(Step::Stop)
-                }),
+                Op::ExitOk => return self.exit(fiber, 0),
+                Op::End => {
+                    self.end(fiber, Ok(0));
+                    return Ok(Step::Stop);
+                }
                 Op::Begin { target } => {
                     let pending = Pending::new(Some(program.targets[target]));
                     self.fibers[fiber].scopes.push(Scope::Invocation(pending));
@@ -730,7 +761,8 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 }
                 Op::Env { name, value: reg } => {
                     let var = OsString::from(program.names[name].as_str());
-                    ok_whole!(self.push_env(fiber, var, reg));
+                    self.push_env(fiber, var, reg)
+                        .map_err(|kind| self.error(fiber, kind))?;
                 }
                 Op::Push { src } => {
                     let value = self.take(fiber, src);
@@ -739,27 +771,27 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);
                     let origin = code.origins[pc - 1];
-                    ok_whole!(self.pending(fiber).push_spread(&value, origin));
+                    self.pending(fiber)
+                        .push_spread(&value, origin)
+                        .map_err(|kind| self.error(fiber, kind))?;
                 }
                 Op::Head { scope } => {
-                    self.frames[frame_id].pc = pc;
                     self.resolve_head(fiber, scope)?;
                 }
                 Op::Seal => {
-                    self.frames[frame_id].pc = pc;
                     self.seal(fiber)?;
                 }
                 Op::Redirect { redirect, target } => {
-                    leave!(self.redirect(fiber, program.redirects[redirect], target))
+                    return self.redirect(fiber, program.redirects[redirect], target);
                 }
-                Op::Run { tail } => leave!({
-                    *fuel = fuel.saturating_sub(1);
-                    self.run_invocation(fiber, tail)
-                }),
-                Op::JoinFeeds => leave!(self.join_feeds(fiber)),
+                Op::Run { tail } => {
+                    *fuel -= 1;
+                    return self.run_invocation(fiber, tail);
+                }
+                Op::JoinFeeds => return self.join_feeds(fiber),
                 Op::CaptureBegin => self.capture_begin(fiber),
                 Op::CaptureEnd { dst } => set!(dst, self.capture_end(fiber)),
-                Op::Pipeline { pipeline } => leave!(self.fork(fiber, pipeline)),
+                Op::Pipeline { pipeline } => return self.fork(fiber, pipeline),
                 Op::Todo { what } => todo!("{}", program.todos[what]),
             }
         }
@@ -834,8 +866,10 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
             scopes: self.fibers[fiber].scopes.len(),
             depth,
             link,
-            caller: Some(self.fibers[fiber].frame),
-            dst: Some(dst),
+            ret: Return::Fn {
+                caller: self.fibers[fiber].frame,
+                dst,
+            },
             streams: Some(Rc::clone(self.streams(fiber))),
         };
         self.enter(fiber, frame, passed);
@@ -845,7 +879,9 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     fn ret(&mut self, fiber: FiberId, src: Reg) -> Step {
         let value = self.take(fiber, src);
         let left = self.leave(fiber).expect("a `fn` has a caller");
-        let dst = left.dst.expect("a `fn`'s value has a register");
+        let Return::Fn { dst, .. } = left.ret else {
+            panic!("a value leaves a `fn`");
+        };
         self.put(fiber, dst, value);
         Step::Next
     }
@@ -854,7 +890,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     fn exit(&mut self, fiber: FiberId, status: u8) -> Stepped {
         let cmd = self.code(fiber).def;
         if self.leave(fiber).is_none() {
-            self.finish(fiber, Ok(status));
+            self.end(fiber, Ok(status));
             return Ok(Step::Stop);
         }
         if status == 0 {
@@ -878,24 +914,17 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
             return Err(self.error(fiber, kind));
         }
         let args: Vec<Value> = self.take_all(fiber, first, count).collect();
-        let blame_first = |kind| {
-            let blame = trsh_hir::ParamIdx::from_usize(0);
-            super::blame::blame(
-                self.code(fiber),
-                self.origin(fiber),
-                OpError { kind, blame },
-            )
-        };
         match (func, &*args) {
             (BuiltinFn::Len, [value]) => {
-                let len = builtin::len(value).map_err(blame_first)?;
+                let len = builtin::len(value).map_err(|kind| self.first_arg_error(fiber, kind))?;
                 self.put(fiber, dst, len);
                 Ok(Step::Next)
             }
             (BuiltinFn::Print, [value]) => {
-                let line = builtin::print_line(value).map_err(blame_first)?;
+                let line =
+                    builtin::print_line(value).map_err(|kind| self.first_arg_error(fiber, kind))?;
                 let stdout = self.streams(fiber).stdout.clone();
-                Ok(self.write(fiber, &stdout, line, Some(dst)))
+                Ok(self.write(fiber, &stdout, line, Writer::Fn { dst }))
             }
             (BuiltinFn::Len | BuiltinFn::Print, _) => panic!("it has one parameter"),
             (BuiltinFn::Lines, _) => todo!("the builtin `lines`"),
@@ -907,42 +936,54 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         }
     }
 
-    /// Writes `bytes` to `stream`, parking `fiber` if that has to wait, then puts `null` in
-    /// `dst`, if it is a `fn`'s write.
+    /// Writes `bytes` to `stream`, parking `fiber` if that has to wait.
     pub(crate) fn write(
         &mut self,
         fiber: FiberId,
         stream: &Stream<'io>,
         bytes: Vec<u8>,
-        dst: Option<Reg>,
+        writer: Writer,
     ) -> Step {
         if let Some(write) = stream.write(bytes) {
-            return self.wait(fiber, Park::Write { dst }, write.map(Completion::Written));
+            let done = write.map(move |written| Completion::Written { written, writer });
+            return self.wait(fiber, done);
         }
-        if let Some(dst) = dst {
-            self.put(fiber, dst, Value::Null);
-        }
+        self.wrote(fiber, writer);
         Step::Next
     }
 
     fn written(
         &mut self,
         fiber: FiberId,
-        dst: Option<Reg>,
-        written: Result<(), RuntimeErrorKind>,
+        writer: Writer,
+        written: io::Result<()>,
     ) -> Result<(), RuntimeError> {
-        match dst {
-            None => written.map_err(|kind| self.error(fiber, kind)),
-            Some(dst) => {
-                written.map_err(|kind| {
-                    let blame = trsh_hir::ParamIdx::from_usize(0);
-                    let error = OpError { kind, blame };
-                    super::blame::blame(self.code(fiber), self.origin(fiber), error)
-                })?;
-                self.put(fiber, dst, Value::Null);
-                Ok(())
+        written.map_err(|error| {
+            let kind = RuntimeErrorKind::Write(error);
+            match writer {
+                Writer::Cmd => self.error(fiber, kind),
+                Writer::Fn { .. } => self.first_arg_error(fiber, kind),
             }
+        })?;
+        self.wrote(fiber, writer);
+        Ok(())
+    }
+
+    fn wrote(&mut self, fiber: FiberId, writer: Writer) {
+        match writer {
+            Writer::Cmd => {}
+            Writer::Fn { dst } => self.put(fiber, dst, Value::Null),
         }
+    }
+
+    /// The error `kind` of the builtin `fn` `fiber` is calling, blamed on its first argument.
+    fn first_arg_error(&self, fiber: FiberId, kind: RuntimeErrorKind) -> RuntimeError {
+        let blamed = trsh_hir::ParamIdx::from_usize(0);
+        let error = OpError {
+            kind,
+            blame: blamed,
+        };
+        blame(self.code(fiber), self.origin(fiber), error)
     }
 
     fn capture_begin(&mut self, fiber: FiberId) {
@@ -979,7 +1020,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         self.park(fiber, Park::Pipeline { results, running });
         for (stage, (&code, streams)) in pipeline.stages.iter().zip(stages).enumerate() {
             let parent = Parent { fiber, stage };
-            self.start_fiber(code, Some(link), depth, Rc::new(streams), Some(parent));
+            self.start_fiber(code, Some(link), depth, streams, Some(parent));
         }
         Ok(Step::Stop)
     }

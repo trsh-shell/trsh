@@ -11,7 +11,7 @@ use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, Redire
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
-    Completion, Event, FiberId, Frame, Machine, Park, Scope, Slot, Step, Stepped,
+    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Slot, Step, Stepped, Writer,
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
@@ -94,6 +94,16 @@ impl FeedGroup {
         } else {
             None
         }
+    }
+
+    pub(crate) fn is_running(&self) -> bool {
+        self.running.get() > 0
+    }
+
+    /// Makes the last to end wake `fiber`.
+    pub(crate) fn wake(&self, fiber: FiberId) {
+        let earlier = self.waiter.replace(Some(fiber));
+        assert!(earlier.is_none(), "one fiber waits for its here-strings");
     }
 
     pub(crate) fn result(&self) -> Result<(), RuntimeError> {
@@ -183,10 +193,9 @@ impl<'io> Machine<'_, '_, 'io> {
         let value = self.take(fiber, target);
         let path = target_path(&value).map_err(|kind| self.error(fiber, kind))?;
         let full = self.interp.env.cwd.join(&path);
-        let span = self.origin_span(fiber);
-        let park = Park::Open { op, path, span };
-        Ok(self.wait(fiber, park, async move {
-            Completion::Opened(open_file(full, open).await)
+        Ok(self.wait(fiber, async move {
+            let file = open_file(full, open).await;
+            Completion::Opened { file, op, path }
         }))
     }
 
@@ -200,7 +209,6 @@ impl<'io> Machine<'_, '_, 'io> {
         fiber: FiberId,
         op: RedirectOp,
         path: PathBuf,
-        span: Span,
         file: io::Result<OwnedFd>,
     ) -> Result<(), RuntimeError> {
         let (fds, open): (&[Fd], _) = match &op {
@@ -211,7 +219,7 @@ impl<'io> Machine<'_, '_, 'io> {
             RedirectOp::AllAppend => (&[Fd::Stdout, Fd::Stderr], OpenFor::Append),
             RedirectOp::HereString | RedirectOp::Dup { .. } => panic!("it opens no file"),
         };
-        let file = file.map_err(|error| open_error(path, open, error, span))?;
+        let file = file.map_err(|error| open_error(path, open, error, self.origin_span(fiber)))?;
         let stream = Stream::owned(file);
         for &fd in fds {
             self.redirected(fiber).set(fd, stream.clone());
@@ -274,12 +282,12 @@ impl<'io> Machine<'_, '_, 'io> {
         let Some(Scope::Feeds(group)) = self.fibers[fiber].scopes.pop() else {
             panic!("an invocation's here-strings are being fed");
         };
-        if group.running.get() == 0 {
+        if !group.is_running() {
             group.result()?;
             return Ok(Step::Next);
         }
-        group.waiter.set(Some(fiber));
-        self.park(fiber, Park::Feeds);
+        group.wake(fiber);
+        self.park(fiber, Park::Feeds { ran: Ok(()) });
         Ok(Step::Stop)
     }
 
@@ -322,7 +330,7 @@ impl<'io> Machine<'_, '_, 'io> {
             });
         let (child, drains) =
             started.map_err(|kind| RuntimeError::new(kind, self.head_span(fiber)))?;
-        Ok(self.wait(fiber, Park::Program, async move {
+        Ok(self.wait(fiber, async move {
             let (ran, drained) = tokio::join!(wait_for(&name, child), drains.run());
             Completion::Program { ran, drained }
         }))
@@ -381,8 +389,9 @@ impl<'io> Machine<'_, '_, 'io> {
             scopes: self.fibers[fiber].scopes.len(),
             depth,
             link,
-            caller: Some(self.fibers[fiber].frame),
-            dst: None,
+            ret: Return::Cmd {
+                caller: self.fibers[fiber].frame,
+            },
             streams: Some(Rc::new(streams)),
         };
         self.enter(fiber, frame, 0);
@@ -412,7 +421,7 @@ impl<'io> Machine<'_, '_, 'io> {
         match cmd {
             BuiltinCmd::Echo => {
                 let line = builtin::echo_line(words).map_err(|kind| self.error(fiber, kind))?;
-                Ok(self.write(fiber, &streams.stdout, line, None))
+                Ok(self.write(fiber, &streams.stdout, line, Writer::Cmd))
             }
             BuiltinCmd::Cd => todo!("the builtin `cd`"),
             BuiltinCmd::Exit => todo!("the builtin `exit`"),
