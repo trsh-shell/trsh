@@ -239,13 +239,10 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
         match &cx.body().args[id] {
             Arg::Word(word) => self.word(cx, word),
             Arg::Expr(expr) => self.parenthesized(cx, *expr),
-            Arg::Spread(Spread::Word(word)) => {
-                out!(self, "...");
-                self.word(cx, word)
-            }
-            Arg::Spread(Spread::Expr(expr)) => {
-                out!(self, "...");
-                self.parenthesized(cx, *expr)
+            Arg::Spread(spread) => self.spread(cx, spread),
+            Arg::FlagSpread { flag, items } => {
+                out!(self, "{flag}=");
+                self.spread(cx, items)
             }
         }
     }
@@ -285,6 +282,14 @@ impl<'hir> Visitor<'hir> for DebugVisitor<'_, '_, 'hir> {
 }
 
 impl<'hir> DebugVisitor<'_, '_, 'hir> {
+    fn spread(&mut self, cx: Cx<'hir>, spread: &'hir Spread) -> Flow {
+        out!(self, "...");
+        match spread {
+            Spread::Word(word) => self.word(cx, word),
+            Spread::Expr(expr) => self.parenthesized(cx, *expr),
+        }
+    }
+
     fn write(&mut self, args: fmt::Arguments<'_>) -> Flow {
         match self.f.write_fmt(args) {
             Ok(()) => ControlFlow::Continue(()),

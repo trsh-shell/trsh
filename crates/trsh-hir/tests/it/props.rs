@@ -142,6 +142,7 @@ fn arg_kind(arg: &Arg) -> NodeKind {
         Arg::Word(_) => NodeKind::Word,
         Arg::Expr(_) => NodeKind::ExprArg,
         Arg::Spread(_) => NodeKind::Spread,
+        Arg::FlagSpread { .. } => NodeKind::FlagSpread,
     }
 }
 

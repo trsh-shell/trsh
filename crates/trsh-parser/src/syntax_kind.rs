@@ -107,7 +107,7 @@ pub enum NodeKind {
     ExternLet,
 
     // Invocations. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
-    // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
+    // `ExprArg`, `Spread`, `FlagSpread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
     /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
     /// one pipeline too.
     FallbackChain,
@@ -127,6 +127,8 @@ pub enum NodeKind {
     ExprArg,
     /// `...$xs`, `...(expr)`: `...`, then a `WordParts` or a `ParenExpr`.
     Spread,
+    /// `--exclude=...$xs`: a flag's name, `=`, `...`, then a `WordParts` or a `ParenExpr`.
+    FlagSpread,
     Redirect,
     /// `$(…)`
     CommandSubst,

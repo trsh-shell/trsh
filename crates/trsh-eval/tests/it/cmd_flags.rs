@@ -329,6 +329,124 @@ fn null_where_it_must_not_be() {
     );
 }
 
+/// `--exclude=...$xs` passes the flag once for each item, always as its value.
+#[test]
+fn flag_spreads() {
+    check_calls(
+        &[
+            "deploy prod 1 --exclude=...(['a', '--dry', '--', '', 'x=y', 1, true]) -e=...$list z",
+            "deploy prod 1 --exclude=...([]) --tag=...([]) --dry=...([]) --exclude b",
+            "deploy prod 1 --port=...([1, '-2', -2.5])",
+            "deploy prod 1 --tag=...(['-v']) --dry=...([true]) -r=...$list",
+            "deploy prod 1 --tag=...([none]) --region=...([none])",
+            "deploy prod 1 -- --exclude=...(['a', 'b'])",
+            "$command prod 1 --exclude=...$list",
+            "deploy prod 1 --exclude=... --exclude=...a",
+        ],
+        &expect![[r#"
+            > deploy prod 1 --exclude=...(['a', '--dry', '--', '', 'x=y', 1, true]) -e=...$list z
+            {stage: "prod", times: 1, hosts: ["z"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["a", "--dry", "--", "", "x=y", "1", "true", "1"], port: []}
+            > deploy prod 1 --exclude=...([]) --tag=...([]) --dry=...([]) --exclude b
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["b"], port: []}
+            > deploy prod 1 --port=...([1, '-2', -2.5])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: [1, -2, -2.5]}
+            > deploy prod 1 --tag=...(['-v']) --dry=...([true]) -r=...$list
+            {stage: "prod", times: 1, hosts: []}
+            {dry: true, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 1, tag: "-v", exclude: [], port: []}
+            > deploy prod 1 --tag=...([none]) --region=...([none])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 -- --exclude=...(['a', 'b'])
+            {stage: "prod", times: 1, hosts: ["--exclude=a", "--exclude=b"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > $command prod 1 --exclude=...$list
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["1"], port: []}
+            > deploy prod 1 --exclude=... --exclude=...a
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["...", "...a"], port: []}
+        "#]],
+    );
+}
+
+#[test]
+fn mistakes_in_a_flag_spread() {
+    check_calls(
+        &[
+            "deploy prod 1 --tag=...(['a', 'b'])",
+            "deploy prod 1 --tag=a --tag=...(['b'])",
+            "deploy prod 1 --tag=...([none, none])",
+            "deploy prod 1 --dry=...(['yes'])",
+            "deploy prod 1 --port=...([1, 'x'])",
+            "deploy prod 1 --exclude=...([none])",
+            "deploy prod 1 --exclude=...([[1]])",
+            "deploy prod 1 --exclude=...$none",
+            "deploy prod 1 --exclude=...$dash",
+            "deploy prod 1 --exclude=...$list$list",
+            "$command prod 1 --region --exclude=...$list",
+            "$command prod 1 --nope=...$list",
+            "$command prod 1 -vq=...$list",
+            "echo --x=...$dash",
+            "printf %s --x=...({a: 1}) $(echo unreached 1>&2)",
+        ],
+        &expect![[r#"
+            > deploy prod 1 --tag=...(['a', 'b'])
+            main.trsh: runtime error 553..574 `--tag=...(['a', 'b'])`: `--tag` is already passed in this call: each parameter must be passed once
+            > deploy prod 1 --tag=a --tag=...(['b'])
+            main.trsh: runtime error 561..577 `--tag=...(['b'])`: `--tag` is already passed in this call: each parameter must be passed once
+              related 553..560 `--tag=a`
+            > deploy prod 1 --tag=...([none, none])
+            main.trsh: runtime error 553..576 `--tag=...([none, none])`: `--tag` is already passed in this call: each parameter must be passed once
+            > deploy prod 1 --dry=...(['yes'])
+            main.trsh: runtime error 553..571 `--dry=...(['yes'])`: `--dry` is a switch, whose value must be `true` or `false`, not `"yes"`
+            > deploy prod 1 --port=...([1, 'x'])
+            main.trsh: runtime error 553..573 `--port=...([1, 'x'])`: `--port` must be a number, as `3` or `-1.5`, not `"x"`
+            > deploy prod 1 --exclude=...([none])
+            main.trsh: runtime error 553..574 `--exclude=...([none])`: `--exclude` must not be null: only an option with a `?` or a default can be
+            > deploy prod 1 --exclude=...([[1]])
+            main.trsh: runtime error 553..573 `--exclude=...([[1]])`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > deploy prod 1 --exclude=...$none
+            main.trsh: runtime error 553..571 `--exclude=...$none`: `...` must spread a list, not null
+            > deploy prod 1 --exclude=...$dash
+            main.trsh: runtime error 553..571 `--exclude=...$dash`: `...` must spread a list, not a string
+            > deploy prod 1 --exclude=...$list$list
+            main.trsh: runtime error 553..576 `--exclude=...$list$list`: `...` must spread a list, not a string
+            > $command prod 1 --region --exclude=...$list
+            main.trsh: runtime error 555..582 `--region --exclude=...$list`: `--region` must be given a value: if that is `--exclude=1`, write `--region=--exclude=1`
+            > $command prod 1 --nope=...$list
+            main.trsh: runtime error 555..570 `--nope=...$list`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            > $command prod 1 -vq=...$list
+            main.trsh: runtime error 555..567 `-vq=...$list`: `-vq` is several switches, which must not have a value: write each as a word of its own
+            > echo --x=...$dash
+            main.trsh: runtime error 544..556 `--x=...$dash`: `...` must spread a list, not a string
+            > printf %s --x=...({a: 1}) $(echo unreached 1>&2)
+            main.trsh: runtime error 549..564 `--x=...({a: 1})`: `...` must spread a list, not a map
+        "#]],
+    );
+    check_each(
+        &["cmd f --token:str\n    echo $token\nf --token=...(['a'])\nf --token=...([])"],
+        &expect![[r"
+            > cmd f --token:str
+            >     echo $token
+            > f --token=...(['a'])
+            > f --token=...([])
+            a
+            main.trsh: runtime error 80..97 `f --token=...([])`: `f` must be given an argument for `--token`
+        "]],
+    );
+}
+
 #[test]
 fn mistakes_in_a_spread() {
     check_calls(

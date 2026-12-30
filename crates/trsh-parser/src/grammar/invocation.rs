@@ -35,7 +35,10 @@ const REDIRECT: TokenSet = TokenSet::new(&[
     TokenKind::FdDup,
 ]);
 
-const ARG_START: TokenSet = WORD_START.union(REDIRECT);
+/// What an argument after the head, other than a redirect, starts with.
+const ARG_WORD_START: TokenSet = WORD_START.union(TokenSet::new(&[TokenKind::FlagName]));
+
+const ARG_START: TokenSet = ARG_WORD_START.union(REDIRECT);
 
 /// The operators between a pipeline's invocations.
 const PIPE: TokenSet = TokenSet::new(&[TokenKind::Pipe, TokenKind::PipeAll]);
@@ -193,12 +196,20 @@ fn env_assign(p: &mut Parser) {
     m.complete(p, NodeKind::EnvAssign);
 }
 
-/// A whole blank-separated word: a spread, an `(expr)` or plain parts, then its `WordEnd`.
+/// A whole blank-separated word: a spread, a flag spread, an `(expr)` or plain parts, then its
+/// `WordEnd`.
 fn whole_word(p: &mut Parser) {
     let m = p.start();
     let kind = if p.eat(TokenKind::DotDotDot) {
         spread_operand(p);
         NodeKind::Spread
+    } else if p.eat(TokenKind::FlagName) {
+        assert!(
+            p.eat(TokenKind::Eq) && p.eat(TokenKind::DotDotDot),
+            "the lexer follows a FlagName with `=...`"
+        );
+        spread_operand(p);
+        NodeKind::FlagSpread
     } else if p.at(TokenKind::LParen) {
         expr::paren(p);
         NodeKind::ExprArg
@@ -255,7 +266,7 @@ fn word_part(p: &mut Parser) {
 /// as `$dir/lib.trsh`, is reported and skipped in an `Error` node, with a `Missing` path after
 /// it. Words after the path are left to the end of the line.
 pub(super) fn source_path(p: &mut Parser) {
-    if !p.at_set(WORD_START) {
+    if !p.at_set(ARG_WORD_START) {
         p.missing_piece(Expected::Path);
         return;
     }

@@ -541,6 +541,72 @@ fn calls_with_a_spread() {
     );
 }
 
+/// How many times `--port=...$xs` passes its flag is only known when the call runs.
+#[test]
+fn flag_spreads() {
+    check(
+        &format!("stage --token:str {FLAGS}"),
+        &[
+            "deploy a --token=...$xs --exclude=...$xs -e=...(xs) --dry=...$xs",
+            "deploy a --token t --tag=...$xs --tag=...$xs --tag x",
+            "deploy --token=...$xs",
+            "deploy a --exclude=...$xs",
+            "deploy a b --token=...$xs c",
+            "deploy a --token=t --nope=...$xs",
+            "deploy a --token=t --regoin=...$xs",
+            "deploy a --token=t -vq=...$xs",
+            "deploy a --token=t -reu=...$xs",
+            "deploy a --token --exclude=...$xs",
+            "deploy a --token=t --tag=x --exclude=...$xs --tag=y",
+            "deploy a --token=t --exclude=...$xs --nope",
+            "deploy --token=t -- --nope=...$xs",
+            "deploy --token=t -- a b --nope=...$xs",
+            "deploy --token=t -- --nope=...$xs a b c",
+            "deploy a --exclude=...$xs ...$xs",
+            "deploy a ...$xs --nope=...$xs",
+            "deploy a --token=t --retries=...x",
+            "exit --x=...$xs 1 2",
+        ],
+        &expect![[r#"
+            > deploy a --token=...$xs --exclude=...$xs -e=...(xs) --dry=...$xs
+            > deploy a --token t --tag=...$xs --tag=...$xs --tag x
+            > deploy --token=...$xs
+            main.trsh: lower error 195..216: `deploy` must be given an argument for `stage`
+            main.trsh:   related 11..16
+            > deploy a --exclude=...$xs
+            main.trsh: lower error 195..220: `deploy` must be given an argument for `--token`
+            main.trsh:   related 17..24
+            > deploy a b --token=...$xs c
+            main.trsh: lower error 204..222: `deploy` takes 1 argument: it must be given no more
+            > deploy a --token=t --nope=...$xs
+            main.trsh: lower error 214..227: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            > deploy a --token=t --regoin=...$xs
+            main.trsh: lower error 214..229: `deploy` has no flag `--regoin`: did you mean `--region`?
+            > deploy a --token=t -vq=...$xs
+            main.trsh: lower error 214..224: `-vq` is several switches, which must not have a value: write each as a word of its own
+            > deploy a --token=t -reu=...$xs
+            main.trsh: lower error 214..225: `-r` must have a blank or `=` before its value: write `-r=eu`, not `-reu`
+            > deploy a --token --exclude=...$xs
+            main.trsh: lower error 204..228: `--token` must be given a value: if that is `--exclude`, write `--token=--exclude`
+            > deploy a --token=t --tag=x --exclude=...$xs --tag=y
+            main.trsh: lower error 239..246: `--tag` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 214..221
+            > deploy a --token=t --exclude=...$xs --nope
+            main.trsh: lower error 231..237: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            > deploy --token=t -- --nope=...$xs
+            > deploy --token=t -- a b --nope=...$xs
+            main.trsh: lower error 217..218: `deploy` takes 1 argument: it must be given no more
+            > deploy --token=t -- --nope=...$xs a b c
+            main.trsh: lower error 233..234: `deploy` takes 1 argument: it must be given no more
+            > deploy a --exclude=...$xs ...$xs
+            > deploy a ...$xs --nope=...$xs
+            > deploy a --token=t --retries=...x
+            main.trsh: lower error 214..228: `--retries` must be a number, as `3` or `-1.5`, not `"...x"`
+            > exit --x=...$xs 1 2
+        "#]],
+    );
+}
+
 /// The mistakes in a signature are its own; a call is checked against what is left of it.
 #[test]
 fn signatures_with_a_mistake() {

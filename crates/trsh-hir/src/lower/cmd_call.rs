@@ -9,11 +9,12 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::SyntaxNode;
+use ustr::Ustr;
 
 use super::call::Mistake;
 use super::{Lowerer, SlotKind};
 use crate::cmd_args::{
-    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, Stop,
+    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread, Stop,
 };
 use crate::error::LowerErrorKind;
 use crate::hir::{
@@ -34,6 +35,11 @@ enum Passes {
     /// The items of a list, as if they were written there: any number of arguments, flags and
     /// `--` included.
     Spread,
+    /// A flag with each item of a list, any number of times.
+    FlagSpread {
+        flag: Ustr,
+        arg: Written,
+    },
 }
 
 /// A part of an argument, as it is written.
@@ -114,6 +120,10 @@ impl Lowerer<'_> {
                     flag: None,
                 }),
                 Arg::Spread(_) => Passes::Spread,
+                Arg::FlagSpread { flag, items: _ } => Passes::FlagSpread {
+                    flag: *flag,
+                    arg: Written { text: None, range },
+                },
             }
         });
         let args = args.collect();
@@ -225,13 +235,18 @@ fn written_arg(word: &Word, range: &Range<u32>) -> CmdArg<Written> {
 fn check_args(params: &CmdParams, args: &[Passes]) -> Result<(), Stop<Range<u32>>> {
     let mut matcher = Matcher::new(params);
     for (nth, passes) in args.iter().enumerate() {
-        match passes {
-            Passes::One(arg) => matcher.read(arg.clone())?,
-            Passes::Spread => {
-                let mut positionals = matcher.into_positionals();
-                positionals.extend(positionals_after_spread(params, &args[nth..]));
-                return params.check_no_more(&positionals);
+        let read = match passes {
+            Passes::One(arg) => {
+                matcher.read(arg.clone())?;
+                ReadSpread::Flag
             }
+            Passes::FlagSpread { flag, arg } => matcher.read_flag_spread(flag, arg)?,
+            Passes::Spread => ReadSpread::Args,
+        };
+        if let ReadSpread::Args = read {
+            let mut positionals = matcher.into_positionals();
+            positionals.extend(positionals_after_spread(params, &args[nth..]));
+            return params.check_no_more(&positionals);
         }
     }
     params.check(&matcher.finish()?)
@@ -253,7 +268,9 @@ fn positionals_after_spread<'a>(
             return None;
         };
         let may_be_value = match before {
-            Passes::Spread | Passes::One(CmdArg { flag: Some(_), .. }) => has_options,
+            Passes::Spread
+            | Passes::FlagSpread { .. }
+            | Passes::One(CmdArg { flag: Some(_), .. }) => has_options,
             Passes::One(CmdArg { flag: None, .. }) => false,
         };
         (!may_be_value).then(|| arg.clone())
@@ -267,7 +284,7 @@ fn check_words(params: &CmdParams, args: &[Passes]) -> Result<(), Stop<Range<u32
     let mut spreads = false;
     for passes in args {
         match passes {
-            Passes::One(CmdArg { flag: Some(_), .. }) => return Ok(()),
+            Passes::One(CmdArg { flag: Some(_), .. }) | Passes::FlagSpread { .. } => return Ok(()),
             Passes::One(CmdArg { arg, flag: None }) => words.push(arg.clone()),
             Passes::Spread => spreads = true,
         }

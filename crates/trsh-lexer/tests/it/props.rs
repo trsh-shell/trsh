@@ -195,6 +195,7 @@ fn only_in_words(kind: TokenKind) -> bool {
         kind,
         TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag
@@ -212,6 +213,7 @@ fn continues_word(kind: TokenKind) -> bool {
             | TokenKind::DollarParen
             | TokenKind::DollarBrace
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag

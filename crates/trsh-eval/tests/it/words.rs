@@ -208,6 +208,47 @@ fn a_spread_passes_each_item_as_an_argument() {
 }
 
 #[test]
+fn a_flag_spread_passes_the_flag_with_each_item() {
+    check(
+        indoc! {r"
+            let xs = ['a b', 1, '--x', null, [2]]
+            let none = []
+            printf '[%s]' --e=...$xs -e=...(['c']) --e=...$none --e=...([]) end
+            echo
+            echo --e=...$xs -e=...(['c']) --e=...$none end
+            let echo = 'echo'
+            $echo --e=...$xs
+            for p in ['printf', 'echo']
+                $p %s --e=...$none
+            echo
+        "},
+        &expect![[r"
+            [--e=a b][--e=1][--e=--x][--e=null][--e=[2]][-e=c][end]
+            --e=a b --e=1 --e=--x --e=null --e=[2] -e=c end
+            --e=a b --e=1 --e=--x --e=null --e=[2]
+            %s
+
+        "]],
+    );
+}
+
+/// `...` is text anywhere else inside a word.
+#[test]
+fn an_ellipsis_inside_a_word_is_text() {
+    check(
+        indoc! {r#"
+            let xs = [1]
+            echo a...$xs --x=a...$xs --x=... --x=...a --x="...$xs" --x="..."$xs --x=y=...$xs x=...$xs
+            echo ---x...$xs --"x"=...$xs --x='...'${xs}
+        "#},
+        &expect![[r"
+            a...[1] --x=a...[1] --x=... --x=...a --x=...[1] --x=...[1] --x=y=...[1] x=...[1]
+            ---x...[1] --x=...[1] --x=...[1]
+        "]],
+    );
+}
+
+#[test]
 fn an_expr_or_spread_value_with_no_text_is_an_error() {
     check_each(
         &[

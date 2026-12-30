@@ -116,7 +116,7 @@ pub(crate) enum Position {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Word {
     Outside,
-    /// After a leading `...`, where an `(expr)` may follow.
+    /// After a leading `...` or `--name=...`, where an `(expr)` may follow.
     Spread,
     /// Among the word's parts.
     Parts,

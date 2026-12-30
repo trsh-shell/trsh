@@ -346,10 +346,11 @@ fn check_node_ends(src: &str, parsed: &Parsed) {
 }
 
 /// The nodes of whole blank-separated words.
-const WHOLE_WORDS: [NodeKind; 9] = [
+const WHOLE_WORDS: [NodeKind; 10] = [
     NodeKind::Word,
     NodeKind::ExprArg,
     NodeKind::Spread,
+    NodeKind::FlagSpread,
     NodeKind::EnvAssign,
     NodeKind::CmdName,
     NodeKind::PositionalParam,

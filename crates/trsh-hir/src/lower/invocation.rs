@@ -81,6 +81,9 @@ impl<'t> Lowerer<'_> {
                 ast::InvocationArg::Word(word) => args.push(self.lower_word_arg(word)),
                 ast::InvocationArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
                 ast::InvocationArg::Spread(spread) => args.push(self.lower_spread(spread)),
+                ast::InvocationArg::FlagSpread(spread) => {
+                    args.push(self.lower_flag_spread(spread));
+                }
                 ast::InvocationArg::Redirect(redirect) => {
                     redirects.push(self.lower_redirect(redirect, &mut destinations));
                 }
@@ -151,13 +154,25 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_spread(&mut self, spread: ast::Spread<'t>) -> ArgId {
-        let operand = match spread.operand() {
+        let operand = self.lower_spread_operand(spread.operand());
+        self.alloc_arg(Arg::Spread(operand), spread.syntax())
+    }
+
+    fn lower_flag_spread(&mut self, spread: ast::FlagSpread<'t>) -> ArgId {
+        let lowered = Arg::FlagSpread {
+            flag: ustr(spread.name().text()),
+            items: self.lower_spread_operand(spread.operand()),
+        };
+        self.alloc_arg(lowered, spread.syntax())
+    }
+
+    fn lower_spread_operand(&mut self, operand: ast::SpreadOperand<'t>) -> Spread {
+        match operand {
             ast::SpreadOperand::Parts(parts) => Spread::Word(self.lower_word(parts.parts())),
             ast::SpreadOperand::Paren(paren) => {
                 Spread::Expr(self.lower_required_expr(paren.expr()))
             }
-        };
-        self.alloc_arg(Arg::Spread(operand), spread.syntax())
+        }
     }
 
     /// A redirect of an invocation whose outputs already go to `destinations`, which it adds

@@ -89,7 +89,7 @@
 //! line. So every command ends at a token it owns, and nothing looks back.
 //!
 //! **Words.** In invocations and signatures, the lexer ends every blank-separated word with a
-//! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `EnvAssign`,
+//! `WordEnd`. The node of a whole word ends with it (`Word`, `ExprArg`, `Spread`, `FlagSpread`, `EnvAssign`,
 //! `CmdName`, a signature parameter); parts nested inside one of those are in a `WordParts`,
 //! and an `(expr)` in a `ParenExpr`.
 //!

@@ -283,6 +283,7 @@ impl At<'_, '_> {
             Op::Push { src }
             | Op::PushFlag { src, name: _ }
             | Op::PushFlagValue { name: _, src }
+            | Op::PushFlagSpread { name: _, src }
             | Op::PushSpread { src }
             | Op::Head { scope: _, src }
             | Op::HeadSpread { scope: _, src } => self.take(src),

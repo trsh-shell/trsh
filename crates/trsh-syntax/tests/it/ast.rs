@@ -1601,7 +1601,7 @@ fn redirects() {
 #[test]
 fn args_of_every_kind() {
     check(
-        "A= B=1 echo ...$xs ...(f(1)) (a + 1) \"x${y}$(z)\\n\" 'raw' ''\n",
+        "A= B=1 echo ...$xs ...(f(1)) --e=...$xs -e=...(xs) (a + 1) \"x${y}$(z)\\n\" 'raw' ''\n",
         &expect![[r#"
             SourceFile
               CmdDef
@@ -1627,6 +1627,13 @@ fn args_of_every_kind() {
                             callee: NameRef "f"
                             args: ArgList
                               Literal Int "1"
+                          FlagSpread
+                            name: "--e"
+                            operand: WordParts
+                              Var "$xs"
+                          FlagSpread
+                            name: "-e"
+                            operand: ParenExpr expr: NameRef "xs"
                           ExprArg paren: ParenExpr expr: BinaryExpr
                             lhs: NameRef "a"
                             op: Add "+"

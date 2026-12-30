@@ -567,6 +567,12 @@ pub enum Arg {
     Expr(ExprId),
     /// `...$xs`, `...(expr)`
     Spread(Spread),
+    /// `--exclude=...$xs`, `--exclude=...(expr)`: one `--exclude=item` for each item.
+    FlagSpread {
+        /// With its dashes.
+        flag: Ustr,
+        items: Spread,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

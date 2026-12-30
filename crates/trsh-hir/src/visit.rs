@@ -613,7 +613,11 @@ impl<'hir> Visit<'hir> for Arg {
         match self {
             Arg::Word(word) => word.visit_with(cx, v),
             Arg::Expr(expr) => expr.visit_with(cx, v),
-            Arg::Spread(spread) => spread.visit_with(cx, v),
+            Arg::Spread(spread)
+            | Arg::FlagSpread {
+                flag: _,
+                items: spread,
+            } => spread.visit_with(cx, v),
         }
     }
 }

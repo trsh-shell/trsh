@@ -163,6 +163,8 @@ deploy prod --region=$r $x ...$xs
   10  run
 ```
 
+`--exclude=...$xs` is `push.flag --exclude=...r3`, which passes `--exclude=item` for each item of the list, whatever the command is.
+
 Programs and builtins get the text of every argument as it is. For a `cmd` with a block, `run` matches the arguments to its parameters before it makes the frame, so a mistake is an error in the caller:
 
 1. `CmdParams` (in `trsh-hir`) is a `cmd`'s parameters as a table: positionals, flags by name, and types. It is made from the signature once, at the first call.

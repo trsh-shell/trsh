@@ -115,6 +115,9 @@ pub enum FlagArg<V> {
 /// A call's arguments, matched to the parameters they pass.
 pub struct Matched<V: ArgText> {
     pub flags: Vec<PassedFlag<V>>,
+    /// The flags that are given each item of a list that isn't known, so that they may be passed
+    /// or not.
+    pub spread: Vec<FlagIdx>,
     pub positionals: Vec<V>,
 }
 
@@ -134,6 +137,15 @@ pub struct Split<'a, V> {
     pub before: &'a [V],
     pub rest: &'a [V],
     pub after: &'a [V],
+}
+
+/// What the items of a flag spread, as `--exclude=...$xs`, are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadSpread {
+    /// Values of its flag.
+    Flag,
+    /// Arguments, since a `--` came before.
+    Args,
 }
 
 /// Why a call's arguments stop being matched.
@@ -286,16 +298,17 @@ impl CmdParams {
         misuse(mistake, MisuseAt::Call { missing })
     }
 
-    /// Whether `passed` has each option that a call must pass. One whose type is an error may
+    /// Whether `matched` has each option that a call must pass. One whose type is an error may
     /// have been meant not to be.
-    fn check_required<V: ArgText>(&self, passed: &[PassedFlag<V>]) -> Result<(), Stop<V::Place>> {
+    fn check_required<V: ArgText>(&self, matched: &Matched<V>) -> Result<(), Stop<V::Place>> {
         for (index, flag) in self.flags.iter_enumerated() {
             let required = match (flag.need, flag.kind) {
                 (Need::Required, FlagKind::Option(Ok(_))) => true,
                 (Need::Required, FlagKind::Option(Err(_)) | FlagKind::Switch)
                 | (Need::Optional, _) => false,
             };
-            if required && !passed.iter().any(|passed| passed.flag == index) {
+            let mut passed = matched.flags.iter().map(|passed| passed.flag);
+            if required && !passed.any(|flag| flag == index) && !matched.spread.contains(&index) {
                 return Err(self.missing(flag.name));
             }
         }
@@ -323,7 +336,7 @@ impl CmdParams {
     /// parameter's type, where its text is known.
     pub fn check<V: ArgText>(&self, matched: &Matched<V>) -> Result<(), Stop<V::Place>> {
         self.check_count(&matched.positionals)?;
-        self.check_required(&matched.flags)?;
+        self.check_required(matched)?;
         let args = self.split(&matched.positionals);
         let before = self.before.iter().zip(args.before);
         let rest = self.rest.iter().flat_map(|rest| {
@@ -465,6 +478,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             taking: None,
             matched: Matched {
                 flags: Vec::new(),
+                spread: Vec::new(),
                 positionals: Vec::new(),
             },
         }
@@ -487,6 +501,27 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             Some(flag) if self.reading == Reading::Flags => self.read_flag(flag, arg.place()),
             Some(_) | None => self.read_positional(arg),
         }
+    }
+
+    /// Reads the next argument, `arg`, that gives the flag `name` each item of a list that isn't
+    /// known.
+    pub fn read_flag_spread(&mut self, name: &str, arg: &V) -> Result<ReadSpread, Stop<V::Place>> {
+        if let Some(option) = self.taking.take() {
+            let (name, value) = (name.into(), None);
+            return Err(option_before_flag(
+                option,
+                FlagArg::Flag { name, value },
+                arg,
+            ));
+        }
+        if self.reading == Reading::ArgsOnly {
+            return Ok(ReadSpread::Args);
+        }
+        match self.params.flag(name) {
+            Some(flag) => self.matched.spread.push(flag),
+            None => self.read_joined(name, Some(arg), arg.place())?,
+        }
+        Ok(ReadSpread::Flag)
     }
 
     /// What the arguments pass, once all are read.

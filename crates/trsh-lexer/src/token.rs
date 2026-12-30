@@ -105,8 +105,11 @@
 //! (`(expr)`), then parts (`WordText`, `Var`, a `"` or `'` string, `DollarParen … RParen`,
 //! `DollarBrace … RBrace`, or an `Error`), each bracket or string closed by its closer or a
 //! `Cut`. An env assignment is one word:
-//! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
-//! before its `WordEnd`.
+//! `EnvName`, `Eq`, then the value's parts, possibly none. So is a flag spread, as
+//! `--exclude=...$xs`: `FlagName`, `Eq`, `DotDotDot`, then `LParen … RParen` or parts. It is an
+//! argument after the head whose text starts with `-`, with a `...` right after its first `=` and
+//! a `$` or `(` right after that; a `...` anywhere else in a word is text. A word has at least one
+//! token before its `WordEnd`.
 //!
 //! Only a `(` that starts a word (after an optional `...`) opens an `(expr)` argument. A `(`
 //! later in a word is an `Error` with a `ParenInWord` error, running through its matching `)`
@@ -289,6 +292,8 @@ pub enum TokenKind {
     WordText,
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
+    /// `--exclude` in `--exclude=...$xs`; followed by `Eq` and `DotDotDot`.
+    FlagName,
     /// `|`: pipes stdout into the next invocation's stdin.
     Pipe,
     /// `&|`: pipes stdout and stderr into the next invocation's stdin.
@@ -422,6 +427,7 @@ impl TokenKind {
             | TokenKind::Escape
             | TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::Pipe
             | TokenKind::PipeAll
             | TokenKind::PipePipe
@@ -517,6 +523,7 @@ impl TokenKind {
             | TokenKind::Escape
             | TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::Pipe
             | TokenKind::PipeAll
             | TokenKind::PipePipe
@@ -621,7 +628,7 @@ impl TokenKind {
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup => "a redirect",
-            TokenKind::LongFlag | TokenKind::ShortFlag => "a flag",
+            TokenKind::FlagName | TokenKind::LongFlag | TokenKind::ShortFlag => "a flag",
             TokenKind::Error => "an invalid token",
         }
     }

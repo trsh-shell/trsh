@@ -206,6 +206,9 @@ impl<F: Fn(DefId) -> Ustr> Lister<F> {
             Op::PushFlagValue { name, src } => {
                 line("push.flag", format!("{}={src:?}", tables.names[name]))
             }
+            Op::PushFlagSpread { name, src } => {
+                line("push.flag", format!("{}=...{src:?}", tables.names[name]))
+            }
             Op::PushSpread { src } => line("push.all", format!("{src:?}")),
             Op::Head { scope, src } => line("head", format!("{src:?}, scope {}", scope.index())),
             Op::HeadSpread { scope, src } => {

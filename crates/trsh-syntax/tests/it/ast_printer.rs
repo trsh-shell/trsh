@@ -150,6 +150,7 @@ impl<'t> Printer<'t> {
             NodeKind::WordParts => self.word_parts(view(node)),
             NodeKind::ExprArg => self.expr_arg(view(node)),
             NodeKind::Spread => self.spread(view(node)),
+            NodeKind::FlagSpread => self.flag_spread(view(node)),
             NodeKind::Redirect => self.redirect(view(node)),
             NodeKind::CommandSubst => self.command_subst(view(node)),
             NodeKind::Interp => self.interp(view(node)),
@@ -562,6 +563,7 @@ impl<'t> Printer<'t> {
                 ast::InvocationArg::Word(word) => p.word(word),
                 ast::InvocationArg::Expr(arg) => p.expr_arg(arg),
                 ast::InvocationArg::Spread(spread) => p.spread(spread),
+                ast::InvocationArg::FlagSpread(spread) => p.flag_spread(spread),
                 ast::InvocationArg::Redirect(redirect) => p.redirect(redirect),
             });
         });
@@ -614,11 +616,22 @@ impl<'t> Printer<'t> {
 
     fn spread(&mut self, spread: ast::Spread<'t>) {
         self.inline(spread, "Spread", |p| {
-            p.part("operand", spread.operand(), |p, operand| match operand {
-                ast::SpreadOperand::Parts(parts) => p.word_parts(parts),
-                ast::SpreadOperand::Paren(paren) => p.paren_expr(paren),
-            });
+            p.part("operand", spread.operand(), Self::spread_operand);
         });
+    }
+
+    fn flag_spread(&mut self, spread: ast::FlagSpread<'t>) {
+        self.node(spread, "FlagSpread", |p| {
+            p.part("name", spread.name(), Self::token);
+            p.part("operand", spread.operand(), Self::spread_operand);
+        });
+    }
+
+    fn spread_operand(&mut self, operand: ast::SpreadOperand<'t>) {
+        match operand {
+            ast::SpreadOperand::Parts(parts) => self.word_parts(parts),
+            ast::SpreadOperand::Paren(paren) => self.paren_expr(paren),
+        }
     }
 
     fn redirect(&mut self, redirect: ast::Redirect<'t>) {

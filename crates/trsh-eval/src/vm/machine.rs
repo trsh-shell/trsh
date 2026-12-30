@@ -799,6 +799,12 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                         pending.push_flag_value(name, &value, origin)
                     })?;
                 }
+                Op::PushFlagSpread { name, src } => {
+                    let items = self.take(fiber, src);
+                    self.push(fiber, |pending, origin| {
+                        pending.push_flag_spread(tables.names[name], &items, origin)
+                    })?;
+                }
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);
                     self.push_spread(fiber, &value)?;

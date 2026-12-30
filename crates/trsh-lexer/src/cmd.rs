@@ -147,18 +147,39 @@ impl Lexer<'_> {
     }
 
     /// At the head of an invocation, `NAME=` starts an env assignment, and the invocation's head is
-    /// still to come.
+    /// still to come. After it, `--name=...` may start a flag spread.
     fn start_cmd_word(&mut self, state: &mut CmdState, byte: u8) {
-        if state.position == Position::Head
-            && let Some(len) = self.env_name_len()
-        {
-            state.word = Word::Parts;
-            self.bump(TokenKind::EnvName, len);
-            self.bump(TokenKind::Eq, 1);
-            return;
+        match state.position {
+            Position::Head => {
+                if let Some(len) = self.env_name_len() {
+                    state.word = Word::Parts;
+                    self.bump(TokenKind::EnvName, len);
+                    self.bump(TokenKind::Eq, 1);
+                    return;
+                }
+            }
+            Position::Arg => {
+                if let Some(len) = self.flag_spread_name_len() {
+                    state.word = Word::Spread;
+                    self.bump(TokenKind::FlagName, len);
+                    self.bump(TokenKind::Eq, 1);
+                    self.bump(TokenKind::DotDotDot, 3);
+                    return;
+                }
+            }
         }
         state.position = Position::Arg;
         self.start_word(state, byte);
+    }
+
+    /// The length of the `--exclude` that starts `--exclude=...$xs` or `--exclude=...(expr)`.
+    fn flag_spread_name_len(&self) -> Option<u32> {
+        if self.cursor.peek() != Some(b'-') {
+            return None;
+        }
+        let name = self.word_text_len(|byte| byte == b'=');
+        let after = self.cursor.rest()[name as usize..].strip_prefix("=...")?;
+        after.starts_with(['$', '(']).then_some(name)
     }
 
     fn env_name_len(&self) -> Option<u32> {
@@ -238,13 +259,19 @@ impl Lexer<'_> {
     }
 
     fn lex_word_text(&mut self) {
+        let len = self.word_text_len(|_| false);
+        self.bump(TokenKind::WordText, len);
+    }
+
+    /// The length of the plain text here, up to a byte for which `stop` holds, if it has one.
+    fn word_text_len(&self, stop: impl Fn(u8) -> bool) -> u32 {
         let closer = self.innermost_closer().map(|closer| closer.byte);
-        let len = self.cursor.len_until(0, |byte| {
+        self.cursor.len_until(0, |byte| {
             is_blank(byte)
                 || matches!(byte, b'\\' | b'\'' | b'"' | b'$' | b'(' | b')')
                 || is_operator_start(byte)
                 || Some(byte) == closer
-        });
-        self.bump(TokenKind::WordText, len);
+                || stop(byte)
+        })
     }
 }

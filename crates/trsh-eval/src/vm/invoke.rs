@@ -92,6 +92,18 @@ impl Pending<'_> {
         });
         Ok(())
     }
+
+    /// Passes the flag `name` once for each item of a list, with the item as its value.
+    pub(crate) fn push_flag_spread(
+        &mut self,
+        name: Ustr,
+        items: &Value,
+        origin: Origin,
+    ) -> Result<(), RuntimeErrorKind> {
+        spread_items(items)?
+            .iter()
+            .try_for_each(|item| self.push_flag_value(name, item, origin))
+    }
 }
 
 fn texts(args: Vec<PushedArg>) -> Vec<OsString> {
@@ -539,6 +551,7 @@ impl<'io> Machine<'_, '_, 'io> {
         let matched = if args.iter().all(|arg| arg.written == Written::Value) {
             Matched {
                 flags: Vec::new(),
+                spread: Vec::new(),
                 positionals: args,
             }
         } else {
@@ -577,7 +590,11 @@ impl<'io> Machine<'_, '_, 'io> {
                 span.range.end = code.span(last).range.end;
                 (span, None)
             }
-            MisuseAt::Repeat { arg, earlier } => (code.span(arg), Some(code.span(earlier))),
+            MisuseAt::Repeat { arg, earlier } => {
+                let (arg, earlier) = (code.span(arg), code.span(earlier));
+                let related = (earlier != arg).then_some(earlier);
+                (arg, related)
+            }
             MisuseAt::Call { missing: _ } => (self.origin_span(fiber), None),
         };
         let error = RuntimeError::new(RuntimeErrorKind::CmdCall(mistake), span);

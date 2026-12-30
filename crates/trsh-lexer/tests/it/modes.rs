@@ -209,6 +209,158 @@ fn cmd_spread() {
 }
 
 #[test]
+fn cmd_flag_spread() {
+    check(
+        r"echo --exclude=...$files -x=...(xs)$y --x=...$(ls) --x=...${xs}z >f --é=...$xs
+",
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            FlagName "--exclude"
+            Eq "="
+            DotDotDot "..."
+            Var "$files"
+            WordEnd
+            Whitespace " "
+            FlagName "-x"
+            Eq "="
+            DotDotDot "..."
+            LParen "("
+            Ident "xs"
+            RParen ")"
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            FlagName "--x"
+            Eq "="
+            DotDotDot "..."
+            DollarParen "$("
+            WordText "ls"
+            WordEnd
+            RParen ")"
+            WordEnd
+            Whitespace " "
+            FlagName "--x"
+            Eq "="
+            DotDotDot "..."
+            DollarBrace "${"
+            Ident "xs"
+            RBrace "}"
+            WordText "z"
+            WordEnd
+            Whitespace " "
+            RedirectOut ">"
+            WordText "f"
+            WordEnd
+            Whitespace " "
+            FlagName "--é"
+            Eq "="
+            DotDotDot "..."
+            Var "$xs"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+/// A `...` is a flag spread's only right after a flag's `=`, and with a `$` or `(` right after it.
+#[test]
+fn cmd_ellipsis_in_a_word_is_text() {
+    check(
+        r#"echo --x=... --x=...y --x="...$y" --x="..."$y --x=y...$z --x=y=...$z x=...$y x...$y --$x=...$y --x\=...$y ---x...$y
+"#,
+        &expect![[r#"
+            WordText "echo"
+            WordEnd
+            Whitespace " "
+            WordText "--x=..."
+            WordEnd
+            Whitespace " "
+            WordText "--x=...y"
+            WordEnd
+            Whitespace " "
+            WordText "--x="
+            DoubleQuote "\""
+            StrText "..."
+            Var "$y"
+            DoubleQuote "\""
+            WordEnd
+            Whitespace " "
+            WordText "--x="
+            DoubleQuote "\""
+            StrText "..."
+            DoubleQuote "\""
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "--x=y..."
+            Var "$z"
+            WordEnd
+            Whitespace " "
+            WordText "--x=y=..."
+            Var "$z"
+            WordEnd
+            Whitespace " "
+            WordText "x=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "x..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "--"
+            Var "$x"
+            WordText "=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "--x"
+            Error "\\"
+            WordText "=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "---x..."
+            Var "$y"
+            WordEnd
+            Newline "\n"
+            error 98..99: `\` must end a line, where it joins the next one; quote a word to use a literal `\`
+        "#]],
+    );
+    check(
+        r"--x=...$y | --x=...$y && A=1 --x=...$y
+",
+        &expect![[r#"
+            WordText "--x=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            Pipe "|"
+            Whitespace " "
+            WordText "--x=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            Error "&&"
+            WordEnd
+            Whitespace " "
+            WordText "A=1"
+            WordEnd
+            Whitespace " "
+            FlagName "--x"
+            Eq "="
+            DotDotDot "..."
+            Var "$y"
+            WordEnd
+            Newline "\n"
+            error 22..24: `&&` isn't supported: lines already run in sequence and stop on failure, so split the line, or use `||` for a fallback
+        "#]],
+    );
+}
+
+#[test]
 fn cmd_close_paren_is_text_outside_capture() {
     check(
         r"echo a)b $(echo c)d)

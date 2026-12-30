@@ -1038,10 +1038,22 @@ impl<'hir> Compiler<'_, 'hir> {
 
     /// Evaluates `arg`, and passes it to the invocation being built.
     fn push(&self, b: &mut Builder<'hir>, arg: ArgId) {
-        if let Arg::Word(word) = &b.body.args[arg]
-            && let Some(flag) = word.written_flag()
-        {
-            return self.push_flag(b, word, flag, Origin::Arg(arg));
+        let here = Origin::Arg(arg);
+        match &b.body.args[arg] {
+            Arg::Word(word) => {
+                if let Some(flag) = word.written_flag() {
+                    return self.push_flag(b, word, flag, here);
+                }
+            }
+            Arg::FlagSpread { flag, items } => {
+                return b.with_temps(|b| {
+                    let src = b.temp();
+                    self.spread(b, items, here, src);
+                    let name = b.tables.names.push(*flag);
+                    b.emit(Op::PushFlagSpread { name, src }, here);
+                });
+            }
+            Arg::Expr(_) | Arg::Spread(_) => {}
         }
         self.arg(b, arg, |passes, src| match passes {
             Passes::Value => Op::Push { src },
@@ -1090,17 +1102,24 @@ impl<'hir> Compiler<'_, 'hir> {
                     self.expr(b, *expr, src);
                     (Passes::Value, here)
                 }
-                Arg::Spread(Spread::Word(word)) => {
-                    self.word(b, word, here, src);
+                Arg::Spread(spread) => {
+                    self.spread(b, spread, here, src);
                     (Passes::Items, here)
                 }
-                Arg::Spread(Spread::Expr(expr)) => {
-                    self.expr(b, *expr, src);
-                    (Passes::Items, here)
-                }
+                Arg::FlagSpread { .. } => panic!("a flag spread isn't one argument or its items"),
             };
             b.emit(take(passes, src), origin);
         });
+    }
+
+    /// Evaluates what `spread` spreads into `dst`.
+    fn spread(&self, b: &mut Builder<'hir>, spread: &'hir Spread, whole: Origin, dst: Reg) {
+        match spread {
+            Spread::Word(word) => {
+                self.word(b, word, whole, dst);
+            }
+            Spread::Expr(expr) => self.expr(b, *expr, dst),
+        }
     }
 
     /// Evaluates `word` into `dst`: the value of a word that is only a `$` part, or else text.
@@ -1135,7 +1154,9 @@ impl<'hir> Compiler<'_, 'hir> {
                         self.expr(b, *expr, target);
                         Origin::Arg(arg)
                     }
-                    Arg::Spread(_) => panic!("a redirect's target is one argument"),
+                    Arg::Spread(_) | Arg::FlagSpread { .. } => {
+                        panic!("a redirect's target is one argument")
+                    }
                 }
             }
         };

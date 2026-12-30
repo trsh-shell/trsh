@@ -51,7 +51,7 @@ use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use cmd_args::{
     ArgText, CmdArg, CmdParams, FlagArg, FlagIdx, FlagKind, FlagParam, Matched, Matcher, Misuse,
-    MisuseAt, PassedFlag, PositionalParam, Split, Stop, switch_state,
+    MisuseAt, PassedFlag, PositionalParam, ReadSpread, Split, Stop, switch_state,
 };
 pub use error::{
     AssignIn, CallMistake, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind,

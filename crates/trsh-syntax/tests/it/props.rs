@@ -433,6 +433,7 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::EnvAssign => &[T::Eq, T::WordEnd],
         NodeKind::Word | NodeKind::ExprArg => &[T::WordEnd],
         NodeKind::Spread => &[T::DotDotDot, T::WordEnd],
+        NodeKind::FlagSpread => &[T::Eq, T::DotDotDot, T::WordEnd],
         NodeKind::CommandSubst => &[T::DollarParen, T::RParen, T::Cut],
         NodeKind::Interp => &[T::DollarBrace, T::RBrace, T::Cut],
         NodeKind::DqString => &[T::DoubleQuote, T::Cut],
@@ -791,6 +792,8 @@ extern let
     r"cmd c a:num ...b:str --c:[str] --d:num=1 --e:str=
 ",
     r"cmd c a?:num ...b? --c?:str --d?
+",
+    r"echo --a=...$b -c=...(d) --e=...(
 ",
 ];
 

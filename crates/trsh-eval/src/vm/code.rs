@@ -198,6 +198,9 @@ pub(crate) enum Op {
     PushFlag { src: Reg, name: FlagName },
     /// `push.flag name=src`: takes `src`, and passes its text as the value of the flag `name`.
     PushFlagValue { name: NameId, src: Reg },
+    /// `push.flag name=...src`: takes the list in `src`, and passes the flag `name` once for each
+    /// item, with the item's text as its value.
+    PushFlagSpread { name: NameId, src: Reg },
     /// `push.all src`: takes the list in `src`, and passes each item's text as an argument, a flag
     /// if it is written as one.
     PushSpread { src: Reg },

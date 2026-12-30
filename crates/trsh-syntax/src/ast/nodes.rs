@@ -340,6 +340,7 @@ ast! {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),
+        FlagSpread(FlagSpread),
         Redirect(Redirect),
     }
 
@@ -387,6 +388,14 @@ ast! {
 
     /// `...$xs` or `...(expr)`: a list, spread into one argument per element.
     struct Spread {
+        operand: SpreadOperand,
+    }
+
+    /// `--exclude=...$xs` or `--exclude=...(expr)`: a list, spread into one `--exclude=item` per
+    /// element.
+    struct FlagSpread {
+        /// The flag, with its dashes.
+        name: token(FlagName),
         operand: SpreadOperand,
     }
 
