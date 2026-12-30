@@ -8,6 +8,9 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+annotate-snippets = "0.12.18"
+anstream = "1.0"
+clap = { version = "4.6", features = ["derive"] }
 datatest-stable = "0.3.4"
 divan = "0.1.21"
 expect-test = "1.5"
@@ -23,6 +26,7 @@ syntree = "0.20.3"
 tempfile = "3.27"
 tokio = { version = "1.54", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt"] }
 trsh-diag = { path = "crates/trsh-diag" }
+trsh-eval = { path = "crates/trsh-eval" }
 trsh-hir = { path = "crates/trsh-hir" }
 trsh-lexer = { path = "crates/trsh-lexer" }
 trsh-parser = { path = "crates/trsh-parser" }
