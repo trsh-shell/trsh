@@ -23,6 +23,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - AST types are typed views over CST nodes; accessors return `Option` or iterators, so broken code never panics.
 - Front-end phases (lexer, layout, parser, lowering, checker) are pure: they take values and return a result plus diagnostics, and never panic on bad user input. Only the driver and the runtime do I/O.
 - `trsh-eval` compiles the HIR to bytecode and runs it on fibers. `docs/vm.md` describes how; keep it up to date with `crates/trsh-eval/src/vm`.
+- `trsh` is the driver: its library takes a script through every phase and renders errors, and the `trsh` binary is a command line around it. Its tests run the binary.
 - Keep the LSP in mind: every phase must work on broken code and keep spans back to the source.
 
 ## Code
