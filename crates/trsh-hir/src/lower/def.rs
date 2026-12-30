@@ -350,7 +350,9 @@ impl<'t> Lowerer<'_> {
                 ty: param.ty().map(|ty| self.lower_rest_type(ty, param)),
             },
             ast::SigParam::Switch(param) => {
-                if let Ok(flag) = param.long().into_result() {
+                if let Ok(flag) = param.long().into_result()
+                    && param.syntax().first_error().is_none()
+                {
                     let on = MisplacedQuestion::Switch(ustr(flag.text()));
                     self.reject_question(param.question(), on);
                 }

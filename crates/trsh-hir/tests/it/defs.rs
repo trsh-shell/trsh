@@ -303,6 +303,23 @@ fn a_question_mark_makes_an_option_optional() {
 }
 
 #[test]
+fn a_question_mark_with_a_broken_type() {
+    check(
+        indoc! {"
+            cmd c --x?: --y?
+                echo
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 --x:x#0 --y:y#1
+                    echo@prelude
+            main.trsh: lex error 23..24: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            main.trsh: lower error 28..29: `--y` must have a type after its `?`, as `--y?:str`: with none it is a switch, which is false if it isn't passed
+        "]],
+    );
+}
+
+#[test]
 fn question_marks_where_they_must_not_be() {
     check(
         indoc! {"
