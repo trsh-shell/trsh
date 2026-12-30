@@ -167,6 +167,7 @@ fn place_kinds(place: &Place) -> &'static [NodeKind] {
             NodeKind::BinaryExpr,
             NodeKind::FallbackExpr,
             NodeKind::CallExpr,
+            NodeKind::ReturnExpr,
         ],
     }
 }
