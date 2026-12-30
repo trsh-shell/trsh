@@ -599,11 +599,7 @@ impl<'io> Machine<'_, '_, 'io> {
                 span.range.end = code.span(last).range.end;
                 (span, None)
             }
-            MisuseAt::Repeat { arg, earlier } => {
-                let (arg, earlier) = (code.span(arg), code.span(earlier));
-                let related = (earlier != arg).then_some(earlier);
-                (arg, related)
-            }
+            MisuseAt::Repeat { arg, earlier } => (code.span(arg), Some(code.span(earlier))),
             MisuseAt::Call { missing: _ } => (self.origin_span(fiber), None),
         };
         let error = RuntimeError::new(RuntimeErrorKind::CmdCall(mistake), span);

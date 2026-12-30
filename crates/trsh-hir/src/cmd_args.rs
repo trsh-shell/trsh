@@ -87,7 +87,7 @@ pub enum FlagKind {
 /// An argument of a call, or the part of one that is a flag's value.
 pub trait ArgText {
     /// Where an argument is.
-    type Place: Clone;
+    type Place: Clone + PartialEq;
     /// What a parameter that it passes is bound to.
     type Value;
 
@@ -232,7 +232,7 @@ pub enum MisuseAt<P> {
         first: P,
         last: P,
     },
-    /// An argument that passes what `earlier` did.
+    /// An argument that passes what `earlier`, another one, did.
     Repeat {
         arg: P,
         earlier: P,
@@ -796,7 +796,12 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         if let Some(earlier) = flags.find(|passed| once && passed.flag == flag) {
             let earlier = earlier.at.clone();
             let mistake = CallMistake::PassedTwice(name.spelling);
-            return Err(misuse(mistake, MisuseAt::Repeat { arg: at, earlier }));
+            let at = if earlier == at {
+                MisuseAt::Arg(at)
+            } else {
+                MisuseAt::Repeat { arg: at, earlier }
+            };
+            return Err(misuse(mistake, at));
         }
         if let FlagValue::Null(null) = &value
             && !self.params.flags[flag].can_be_null()

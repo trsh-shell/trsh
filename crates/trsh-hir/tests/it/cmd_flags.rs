@@ -348,7 +348,6 @@ fn joined_short_flags() {
             main.trsh: lower error 193..201: `-vq` is several switches, which must not have a value: write each as a word of its own
             > deploy -vv
             main.trsh: lower error 193..196: `--verbose` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 193..196
         "]],
     );
 }

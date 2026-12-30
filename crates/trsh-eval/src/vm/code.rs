@@ -233,7 +233,7 @@ pub(crate) enum Op {
 }
 
 /// What an instruction was compiled from, which an error in it points at.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
     None,
     Expr(ExprId),
