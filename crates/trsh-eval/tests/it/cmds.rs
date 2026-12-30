@@ -106,7 +106,7 @@ fn the_wrong_number_of_arguments_when_it_runs() {
             > cmd two a b
             >     echo $a $b
             > two ...([1, 2, 3])
-            main.trsh: runtime error 48..66 `two ...([1, 2, 3])`: `two` takes 2 arguments: it must be given no more
+            main.trsh: runtime error 52..66 `...([1, 2, 3])`: `two` takes 2 arguments: it must be given no more
             > cmd two a b
             >     echo $a $b
             > let c = 'two'
@@ -116,7 +116,7 @@ fn the_wrong_number_of_arguments_when_it_runs() {
             >     echo none
             > let c = 'none'
             > $c x
-            main.trsh: runtime error 63..67 `$c x`: `none` takes no arguments: it must be given none
+            main.trsh: runtime error 66..67 `x`: `none` takes no arguments: it must be given none
         "]],
     );
 }
@@ -506,18 +506,6 @@ fn a_deep_call_in_a_pipeline_from_nested_blocks() {
             0
         "]],
     );
-}
-
-/// Flags don't run yet. A call that passes one is not a call with too many arguments.
-#[test]
-#[should_panic = "a `cmd`'s flags"]
-fn a_flag_is_not_counted_as_an_argument() {
-    print(indoc! {"
-        cmd main
-            f --dry a
-        cmd f --dry x
-            echo $x
-    "});
 }
 
 /// `late` would print to stderr.

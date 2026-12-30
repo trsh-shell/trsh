@@ -44,6 +44,15 @@ pub fn print_file(loaded: &Loaded, lowered: &Lowered, id: FileId) -> String {
     out
 }
 
+/// Every diagnostic in `fixture`'s root.
+pub fn diagnostics(fixture: &str) -> String {
+    let loaded = load_fixture(fixture);
+    let lowered = lower(&loaded);
+    let mut out = String::new();
+    write_diagnostics(&mut out, &loaded, &lowered, loaded.root);
+    out
+}
+
 /// Lowers `body`, lines of a `cmd` body, [in `cmd main`](in_main), and compares what
 /// [`print`] gives with `expect`.
 pub fn check(body: &str, expect: &Expect) {

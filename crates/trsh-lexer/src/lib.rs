@@ -11,12 +11,14 @@ mod cursor;
 mod debug;
 mod error;
 mod expr;
+mod flag;
 mod frames;
 mod keyword;
 mod layout;
 mod lexer;
 mod line;
 mod nesting;
+mod number;
 mod signature;
 mod source;
 mod strings;
@@ -33,9 +35,11 @@ use layout::{BlockStack, Progress};
 use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
+pub use flag::{is_flag_letter, starts_flag};
 pub use frames::Bracket;
 pub use keyword::{LineKeyword, is_name};
 pub use nesting::MAX_NESTING;
+pub use number::{NumberKind, number_kind};
 pub use source::{Source, SourceTooLarge};
 pub use strings::{ESCAPES, quote, unescape};
 pub use token::{Token, TokenKind};
@@ -81,6 +85,9 @@ pub enum LexErrorKind {
     BareSpread(SpreadPlace),
     /// `-` or `--` with no name, in a signature.
     FlagWithoutName,
+    /// `:` after a parameter's name with no type directly after it; the error covers the rest
+    /// of the word.
+    MalformedType,
     /// A signature word that isn't a name, `...name` or a flag, or junk after one; the error
     /// covers the rest of the word.
     UnexpectedInSignature(char),

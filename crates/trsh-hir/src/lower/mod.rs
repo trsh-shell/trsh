@@ -36,7 +36,7 @@ mod source;
 mod stmt;
 
 use std::collections::{BTreeSet, HashMap};
-use std::num::{IntErrorKind, ParseIntError};
+use std::num::ParseIntError;
 use std::ops::Range;
 use std::str::FromStr;
 
@@ -55,6 +55,7 @@ use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
     LocalDefId, LowerErrorIdx, PlaceId, StmtId,
 };
+use crate::num_text::{TooLarge, int_from_digits};
 use crate::source_map::{BodySourceMap, SourceMap};
 use crate::{Loaded, Lowered, LoweredFile, prelude};
 
@@ -519,22 +520,10 @@ impl<'t, 'p> Lowerer<'p> {
         start: u32,
         too_large: LowerErrorKind,
     ) -> Result<T, ErrorEmitted> {
-        assert!(
-            !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()),
-            "a number is digits: {digits:?}"
-        );
-        match digits.parse() {
-            Ok(number) => Ok(number),
-            Err(error) => {
-                assert_eq!(
-                    *error.kind(),
-                    IntErrorKind::PosOverflow,
-                    "digits only fail to parse by overflowing"
-                );
-                let range = start..start + digits.len() as u32;
-                Err(self.report(too_large, range, None))
-            }
-        }
+        int_from_digits(digits).map_err(|TooLarge| {
+            let range = start..start + digits.len() as u32;
+            self.report(too_large, range, None)
+        })
     }
 
     // Diagnostics.
