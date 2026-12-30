@@ -160,7 +160,7 @@ fn cmd_deploy() {
         &DocExample::CMD_DEPLOY.script(),
         &expect![[r#"
             cmd main@d0
-                cmd deploy@d1 stage#0 ...hosts#1 --dry:dry#2 -v/--verbose:verbose#3 --region:region#4=us-east-1 --retries:retries#5=3
+                cmd deploy@d1 stage#0 ...hosts#1 --dry:dry#2 -v/--verbose:verbose#3 --region:region#4=us-east-1 --retries:retries#5:num=3
                     if dry#2
                         echo@prelude "would deploy to ${stage#0}"
                         return

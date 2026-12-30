@@ -12,10 +12,10 @@ use ustr::{Ustr, ustr};
 use super::block::name_text;
 use super::scope::Scope;
 use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
-use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode, NotNum};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName, SigParam,
-    Signature,
+    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Param, ParamType,
+    SigName, SigParam, Signature, Word,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::text::{StringText, dq_text, sq_text};
@@ -335,9 +335,12 @@ impl<'t> Lowerer<'_> {
 
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
         match param {
-            ast::SigParam::Positional(param) => {
-                SigParam::Positional(self.bind_sig_name(param.name(), &mut sig.bound))
-            }
+            ast::SigParam::Positional(param) => SigParam::Positional {
+                name: self.bind_sig_name(param.name(), &mut sig.bound),
+                ty: param
+                    .ty()
+                    .map(|ty| self.lower_positional_type(ty, ustr(param.name().text()))),
+            },
             ast::SigParam::Rest(param) => SigParam::Rest(self.lower_rest_param(param, sig)),
             ast::SigParam::Switch(param) => {
                 let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
@@ -366,9 +369,42 @@ impl<'t> Lowerer<'_> {
             }
             None => {
                 sig.rest = Some(range);
-                Ok(name)
+                match param.ty() {
+                    Some(ty) => {
+                        let kind = LowerErrorKind::RestWithType(name.spelling);
+                        Err(self.report(kind, ty.syntax().range(), None))
+                    }
+                    None => Ok(name),
+                }
             }
         }
+    }
+
+    /// The type of the positional parameter `name`, which must not be a list's.
+    fn lower_positional_type(
+        &mut self,
+        ty: ast::ParamType<'t>,
+        name: Ustr,
+    ) -> Result<ItemType, ErrorEmitted> {
+        match self.lower_param_type(ty)? {
+            ParamType::One(item) => Ok(item),
+            ParamType::List(_) => {
+                let kind = LowerErrorKind::ListPositional(name);
+                Err(self.report(kind, ty.syntax().range(), None))
+            }
+        }
+    }
+
+    fn lower_param_type(&mut self, ty: ast::ParamType<'t>) -> Result<ParamType, ErrorEmitted> {
+        let name = ty.name();
+        let Some(item) = item_type_named(name.text()) else {
+            let kind = LowerErrorKind::UnknownType(ustr(name.text()));
+            return Err(self.report(kind, name.range(), None));
+        };
+        Ok(match ty.bracket() {
+            Some(_) => ParamType::List(item),
+            None => ParamType::One(item),
+        })
     }
 
     fn lower_option_param(
@@ -376,17 +412,34 @@ impl<'t> Lowerer<'_> {
         param: ast::OptionParam<'t>,
         sig: &mut SigLowering,
     ) -> SigParam {
-        let default = param.default().map(|parts| {
-            self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
-                l.lower_word(parts.parts())
-            })
-        });
+        let default = self.lower_option_default(param);
+        let ty = param.ty().map(|ty| self.lower_param_type(ty));
+        if let Some(default) = &default
+            && let Ok(flag) = param.long().into_result()
+            && let Some(mistake) = default_mistake(ustr(flag.text()), ty, default)
+        {
+            self.report_rule(mistake, option_default_range(param), None);
+        }
         let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
         SigParam::Option {
             short,
             long,
+            ty,
             default,
         }
+    }
+
+    /// An option's default, if it has one: `--sep=` has a word of no parts.
+    fn lower_option_default(&mut self, param: ast::OptionParam<'t>) -> Option<Word> {
+        param.eq()?;
+        Some(match param.default() {
+            Some(parts) => self.with_code_in(CodeIn::NotFn(NotFnCode::ParamDefault), |l| {
+                l.lower_word(parts.parts())
+            }),
+            None => Word {
+                parts: Box::default(),
+            },
+        })
     }
 
     /// A switch's or an option's flags, each recorded as the `cmd`'s, and its long flag bound.
@@ -404,7 +457,8 @@ impl<'t> Lowerer<'_> {
         Flags { short, long }
     }
 
-    /// A short flag, reported if its signature or an enclosing `cmd` already has it.
+    /// A short flag, reported if it is more than a letter, or its signature or an enclosing
+    /// `cmd` already has it.
     fn lower_short_flag(
         &mut self,
         token: SyntaxToken<'t>,
@@ -421,6 +475,9 @@ impl<'t> Lowerer<'_> {
         self.record_flag(sig.cmd, flag, token.range());
         match clash {
             Some((kind, related)) => Err(self.report(kind, token.range(), Some(related))),
+            None if flag.len() > "-v".len() => {
+                Err(self.report(LowerErrorKind::ShortFlagTooLong(flag), token.range(), None))
+            }
             None => Ok(flag),
         }
     }
@@ -545,6 +602,40 @@ fn cmd_name<'t>(name: Required<'t, ast::CmdName<'t>>) -> Required<'t, (Ustr, Syn
 /// A `fn`'s or a global's name, and its node.
 fn name<'t>(name: Required<'t, ast::Name<'t>>) -> Required<'t, (Ustr, SyntaxNode<'t>)> {
     name.map(|name| (name_text(name), name.syntax()))
+}
+
+/// The type of one value that `name` names, if it names one.
+fn item_type_named(name: &str) -> Option<ItemType> {
+    match name {
+        "str" => Some(ItemType::Str),
+        "num" => Some(ItemType::Num),
+        _ => None,
+    }
+}
+
+/// Where `param`'s default is, or its `=` for `--sep=`.
+fn option_default_range(param: ast::OptionParam<'_>) -> Range<u32> {
+    match (param.default(), param.eq()) {
+        (Some(default), _) => default.syntax().range(),
+        (None, Some(eq)) => eq.range(),
+        (None, None) => panic!("an option with no default has no mistake in it"),
+    }
+}
+
+/// What is wrong with `default` for the option `flag` with the type `ty`, if that is known
+/// before the script runs.
+fn default_mistake(
+    flag: Ustr,
+    ty: Option<Result<ParamType, ErrorEmitted>>,
+    default: &Word,
+) -> Option<LowerErrorKind> {
+    match ty?.ok()? {
+        ParamType::List(_) => Some(LowerErrorKind::ListWithDefault(flag)),
+        ParamType::One(ItemType::Str) => None,
+        ParamType::One(ItemType::Num) => {
+            NotNum::check(flag, &default.fixed_text()?).map(LowerErrorKind::NotNum)
+        }
+    }
 }
 
 /// The ABI an `extern` declaration's ABI string names, if it names one.

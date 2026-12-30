@@ -23,8 +23,8 @@ use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
     CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget,
-    Literal, MapEntry, Param, Pipe, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName,
-    SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
+    Literal, MapEntry, Param, ParamType, Pipe, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
+    SigName, SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId,
@@ -429,7 +429,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
 
     fn sig_param(&mut self, cx: Cx<'hir>, param: &'hir SigParam) -> Flow {
         match param {
-            SigParam::Positional(name) => self.sig_name(cx, *name),
+            SigParam::Positional { name, ty } => {
+                self.sig_name(cx, *name)?;
+                self.param_type(cx, ty.map(|ty| ty.map(ParamType::One)))
+            }
             SigParam::Rest(name) => {
                 out!(self, "...");
                 self.sig_name(cx, *name)
@@ -441,25 +444,40 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
             SigParam::Option {
                 short,
                 long,
+                ty,
                 default,
-            } => self.option_param(cx, *short, *long, default.as_ref()),
+            } => {
+                self.short_flag(cx, *short)?;
+                self.sig_name(cx, *long)?;
+                self.param_type(cx, *ty)?;
+                self.option_default(cx, default.as_ref())
+            }
         }
     }
 
-    fn option_param(
-        &mut self,
-        cx: Cx<'hir>,
-        short: Option<Result<Ustr, ErrorEmitted>>,
-        long: Result<SigName, ErrorEmitted>,
-        default: Option<&'hir Word>,
-    ) -> Flow {
-        self.short_flag(cx, short)?;
-        self.sig_name(cx, long)?;
-        out!(self, "=");
-        match default {
-            Some(word) => self.word(cx, word),
-            None => ControlFlow::Continue(()),
+    /// A parameter's type, after its name, or nothing for none.
+    fn param_type(&mut self, cx: Cx<'hir>, ty: Option<Result<ParamType, ErrorEmitted>>) -> Flow {
+        let ty = match ty {
+            Some(Ok(ty)) => ty,
+            Some(Err(error)) => {
+                out!(self, ":");
+                return self.visit_error(cx, error);
+            }
+            None => return ControlFlow::Continue(()),
+        };
+        match ty {
+            ParamType::One(item) => out!(self, ":{}", item.name()),
+            ParamType::List(item) => out!(self, ":[{}]", item.name()),
         }
+        ControlFlow::Continue(())
+    }
+
+    fn option_default(&mut self, cx: Cx<'hir>, default: Option<&'hir Word>) -> Flow {
+        let Some(word) = default else {
+            return ControlFlow::Continue(());
+        };
+        out!(self, "=");
+        self.word(cx, word)
     }
 
     /// A short flag and its slash, or nothing for none.

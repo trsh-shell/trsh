@@ -99,6 +99,239 @@ fn cmd_signature_parts() {
 }
 
 #[test]
+fn cmd_signature_types() {
+    check(
+        indoc! {"
+            cmd c times:num ...rest:str --tag:str -r/--retries:num=3 --exclude:[str] --sep:str=
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "times"
+                        ParamType
+                          Colon ":"
+                          Ident "num"
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        SigName "rest"
+                        ParamType
+                          Colon ":"
+                          Ident "str"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--tag"
+                        ParamType
+                          Colon ":"
+                          Ident "str"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        ShortFlag "-r"
+                        Slash "/"
+                        LongFlag "--retries"
+                        ParamType
+                          Colon ":"
+                          Ident "num"
+                        Eq "="
+                        WordParts
+                          WordText "3"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--exclude"
+                        ParamType
+                          Colon ":"
+                          LBracket "["
+                          Ident "str"
+                          RBracket "]"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--sep"
+                        ParamType
+                          Colon ":"
+                          Ident "str"
+                        Eq "="
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      RunCommand
+                        FallbackChain
+                          Pipeline
+                            Invocation
+                              InvocationHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn a_cmd_name_with_a_type() {
+    check(
+        indoc! {"
+            cmd c:num --a
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      Error -> parse error 0
+                        Colon ":"
+                        Ident "num"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      SwitchParam
+                        LongFlag "--a"
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      RunCommand
+                        FallbackChain
+                          Pipeline
+                            Invocation
+                              InvocationHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            error 18..22: expected the end of the word, found `:`
+        "#]],
+    );
+}
+
+#[test]
+fn malformed_types() {
+    check(
+        indoc! {"
+            cmd c a: num --b:=1 --d:[num ...e:[] ...:num
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "a"
+                        Error ":" -> lex error 0
+                        WordEnd ""
+                      Whitespace " "
+                      PositionalParam
+                        SigName "num"
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        LongFlag "--b"
+                        Error ":=1" -> lex error 1
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        LongFlag "--d"
+                        Error ":[num" -> lex error 2
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        SigName "e"
+                        Error ":[]" -> lex error 3
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        Missing -> lex error 4
+                        Error ":num" -> lex error 4
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      RunCommand
+                        FallbackChain
+                          Pipeline
+                            Invocation
+                              InvocationHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            lex error 20..21: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            lex error 29..32: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            lex error 36..41: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            lex error 46..49: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            lex error 53..57: unexpected `:` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
 fn cmd_without_signature() {
     check(
         indoc! {"

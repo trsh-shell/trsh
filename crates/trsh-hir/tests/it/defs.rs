@@ -235,6 +235,100 @@ fn broken_signatures() {
 }
 
 #[test]
+fn signature_types() {
+    check(
+        indoc! {"
+            cmd c times:num name:str untyped --tag:str -r/--retries:num=3 --n:num='-1.5' --ex:[str] --ns:[num] --sep:str=
+                echo $times $retries
+        "},
+        &expect![[r#"
+            cmd main@d0
+                cmd c@d1 times#0:num name#1:str untyped#2 --tag:tag#3:str -r/--retries:retries#4:num=3 --n:n#5:num="-1.5" --ex:ex#6:[str] --ns:ns#7:[num] --sep:sep#8:str=
+                    echo@prelude ${times#0} ${retries#4}
+        "#]],
+    );
+}
+
+#[test]
+fn types_a_parameter_must_not_have() {
+    check(
+        indoc! {"
+            cmd c times:int names:[str] ...ports:num --a:bool --b:[int] --c:Num
+                echo $times $names $ports $a
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 times#0:<error> names#1:<error> ...<error> --a:a#3:<error> --b:b#4:<error> --c:c#5:<error>
+                    echo@prelude ${times#0} ${names#1} ${ports#2} ${a#3}
+            main.trsh: lower error 25..28: `int` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 34..40: `names` must not have a list type: it takes one argument, and a `...` parameter any number
+            main.trsh: lower error 49..53: `...ports` must not have a type: a `...` parameter is a list of strings
+            main.trsh: lower error 58..62: `bool` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 68..71: `int` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 77..80: `Num` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+        "]],
+    );
+}
+
+#[test]
+fn a_list_option_with_a_default() {
+    check(
+        indoc! {"
+            cmd c --a:[str]=x --b:[num]=
+                echo $a $b
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 --a:a#0:[str]=x --b:b#1:[num]=
+                    echo@prelude ${a#0} ${b#1}
+            main.trsh: lower error 29..30: `--a` must not have a default: an option with a list type is `[]` if it isn't passed
+            main.trsh: lower error 40..41: `--b` must not have a default: an option with a list type is `[]` if it isn't passed
+        "]],
+    );
+}
+
+/// Only a default whose text is fixed is known before the script runs.
+#[test]
+fn a_num_option_with_a_default_that_is_not_a_number() {
+    check(
+        indoc! {r#"
+            let x = 1
+            cmd c --a:num=x --b:num= --c:num="3 " --d:num=1e3 --e:num=+1 --f:num=9223372036854775808 --g:num=- --h:num=$x --i:num=1$x
+                echo $a
+        "#},
+        &expect![[r#"
+            cmd main@d0
+                let x#0 = 1
+                cmd c@d1 --a:a#1:num=x --b:b#2:num= --c:c#3:num="3 " --d:d#4:num=1e3 --e:e#5:num=+1 --f:f#6:num=9223372036854775808 --g:g#7:num=- --h:h#8:num=${x#0} --i:i#9:num=1${x#0}  [captures x#0]
+                    echo@prelude ${a#1}
+            main.trsh: lower error 41..42: `--a` must be a number, as `3` or `-1.5`, not `"x"`
+            main.trsh: lower error 50..51: `--b` must be a number, as `3` or `-1.5`, not `""`
+            main.trsh: lower error 60..64: `--c` must be a number, as `3` or `-1.5`, not `"3 "`
+            main.trsh: lower error 73..76: `--d` must be a number, as `3` or `-1.5`, not `"1e3"`
+            main.trsh: lower error 85..87: `--e` must be a number, as `3` or `-1.5`, not `"+1"`
+            main.trsh: lower error 96..115: `--f` must not be `9223372036854775808`: an int must be between -9223372036854775808 and 9223372036854775807
+            main.trsh: lower error 124..125: `--g` must be a number, as `3` or `-1.5`, not `"-"`
+        "#]],
+    );
+}
+
+#[test]
+fn a_short_flag_of_two_letters() {
+    check(
+        indoc! {"
+            cmd c -ab/--about -v/--verbose
+                echo $about
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 <error>/--about:about#0 -v/--verbose:verbose#1
+                    echo@prelude ${about#0}
+            main.trsh: lower error 19..22: `-ab` must be a single letter, as in `-v/--verbose`: `-vq` passes `-v` and `-q`
+        "]],
+    );
+}
+
+#[test]
 fn missing_names_and_params() {
     check(
         indoc! {"

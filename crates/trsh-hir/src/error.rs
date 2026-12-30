@@ -9,6 +9,7 @@ use ustr::Ustr;
 
 use crate::hir::Jump;
 use crate::ids::LowerErrorIdx;
+use crate::num_text::{NotNumText, num_from_text};
 
 /// A lowering error, by its index in its file's [`LoweredFile::errors`](crate::LoweredFile::errors).
 pub type LowerErrorId = DiagId<LowerErrorIdx>;
@@ -62,6 +63,19 @@ pub enum LowerErrorKind {
     AssignOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
+    /// A short flag of more than one letter, as `-vb/--verbose`, which a call would read as
+    /// several.
+    ShortFlagTooLong(Ustr),
+    /// A parameter's type that is not `num` or `str`, as the `int` of `times:int`.
+    UnknownType(Ustr),
+    /// A type of a rest parameter, `name`.
+    RestWithType(Ustr),
+    /// A list type of a positional parameter, `name`.
+    ListPositional(Ustr),
+    /// A default of an option with a list type, `flag`.
+    ListWithDefault(Ustr),
+    /// A default whose text is fixed and isn't a number, of a parameter with the type `num`.
+    NotNum(NotNum),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
     FlagRedefined(Ustr),
     /// `N>` with an `N` other than 0, 1 and 2.
@@ -124,6 +138,15 @@ pub enum LowerErrorKind {
     RestTwice,
     /// A `cmd`'s `return` of a value that is not an exit code, an int from 0 to 255.
     NotExitCode,
+}
+
+/// Text for a parameter with the type `num` that isn't a number. It displays as the message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotNum {
+    /// The parameter, as its signature spells it.
+    pub param: Ustr,
+    pub found: Box<str>,
+    pub why: NotNumText,
 }
 
 /// The outputs of an invocation that a redirect sends to a second place, and what took each
@@ -219,6 +242,7 @@ impl std::error::Error for LowerError {}
 impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
+            Self::NotNum(ref not_num) => return not_num.fmt(f),
             Self::Undefined(name) => undefined(name),
             Self::BlockWithoutValue => block_without_value(),
             Self::IfWithoutElse => if_without_else(),
@@ -234,6 +258,11 @@ impl fmt::Display for LowerErrorKind {
             Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
+            Self::ShortFlagTooLong(flag) => short_flag_too_long(flag),
+            Self::UnknownType(name) => unknown_type(name),
+            Self::RestWithType(name) => rest_with_type(name),
+            Self::ListPositional(name) => list_positional(name),
+            Self::ListWithDefault(flag) => list_with_default(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
@@ -267,6 +296,33 @@ impl fmt::Display for LowerErrorKind {
             Self::NotExitCode => not_exit_code(),
         };
         f.write_str(&message)
+    }
+}
+
+impl NotNum {
+    /// What is wrong with `text` for `param`, a parameter with the type `num`, if anything.
+    pub fn check(param: Ustr, text: &str) -> Option<NotNum> {
+        let why = num_from_text(text).err()?;
+        Some(NotNum {
+            param,
+            found: text.into(),
+            why,
+        })
+    }
+}
+
+impl fmt::Display for NotNum {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let NotNum { param, found, why } = self;
+        f.write_str(&match why {
+            NotNumText::NotNumber => format!(
+                "`{param}` must be a number, as `3` or `-1.5`, not `{}`",
+                quote(found)
+            ),
+            NotNumText::IntTooLarge => {
+                format!("`{param}` must not be `{found}`: {}", int_too_large())
+            }
+        })
     }
 }
 
@@ -360,6 +416,30 @@ fn assign_outside_fn(name: Ustr) -> String {
 
 fn short_flag_twice(flag: Ustr) -> String {
     format!("`{flag}` is already a short flag here: each short flag must name one parameter")
+}
+
+fn short_flag_too_long(flag: Ustr) -> String {
+    format!("`{flag}` must be a single letter, as in `-v/--verbose`: `-vq` passes `-v` and `-q`")
+}
+
+fn unknown_type(name: Ustr) -> String {
+    format!("`{name}` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`")
+}
+
+fn rest_with_type(name: Ustr) -> String {
+    format!("`...{name}` must not have a type: a `...` parameter is a list of strings")
+}
+
+fn list_positional(name: Ustr) -> String {
+    format!(
+        "`{name}` must not have a list type: it takes one argument, and a `...` parameter any number"
+    )
+}
+
+fn list_with_default(flag: Ustr) -> String {
+    format!(
+        "`{flag}` must not have a default: an option with a list type is `[]` if it isn't passed"
+    )
 }
 
 fn flag_redefined(flag: Ustr) -> String {

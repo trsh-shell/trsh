@@ -84,14 +84,16 @@ pub enum NodeKind {
     FnDef,
     DefaultBlock,
     Signature,
-    /// `stage`
+    /// `stage`, `times:num`
     PositionalParam,
     /// `...hosts`
     RestParam,
     /// `--dry`, `-v/--verbose`
     SwitchParam,
-    /// `--region=us-east-1`, or `--sep=` with the empty string as its default.
+    /// `--region=us-east-1`, `--sep=` with the empty string as its default, or `--tag:str`.
     OptionParam,
+    /// A signature parameter's type: `:num`, `:[num]`.
+    ParamType,
     /// `(users, min_age = 18)`
     ParamList,
     Param,

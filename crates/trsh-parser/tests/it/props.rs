@@ -12,8 +12,8 @@ use trsh_parser::{
     ErrorCause, MAX_RECURSION, MAX_TREE_DEPTH, Node, NodeKind, ParseErrorIdx, Sink, parse, replay,
 };
 use trsh_test_support::{
-    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, insert_wrapped,
-    proptest_config, syntax_heavy,
+    CHAINS, cmd_with_flags, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main,
+    insert_wrapped, proptest_config, syntax_heavy,
 };
 
 /// Lexes `src`.
@@ -393,6 +393,11 @@ proptest! {
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
+    }
+
+    #[test]
+    fn cmds_with_flags(src in cmd_with_flags()) {
         check_all(&in_main(&src));
     }
 

@@ -4,6 +4,7 @@ mod diagnostics;
 mod fixture;
 mod memory_fs;
 
+use indoc::formatdoc;
 use proptest::prelude::*;
 use proptest::test_runner::Config as ProptestConfig;
 
@@ -116,6 +117,27 @@ pub fn syntax_heavy() -> impl Strategy<Value = String> {
         "([ \\t\\n#$(){}\\[\\]\"'\\\\=|<>&;.,:_/*+-]|[a-z0-9]|let |set |cmd |fn |if |else |\\|\\| |for x in |match |try |with |not |not in |and |then |A=1 |>f |2>&1 |elif |    ){0,80}",
     )
     .expect("the regex is valid")
+}
+
+/// Lines of a `cmd` body: a `cmd` whose signature is words of names, flags, types and defaults,
+/// most of them well formed, and a call to it with words written as its flags and arguments.
+pub fn cmd_with_flags() -> impl Strategy<Value = String> {
+    let param = "(a|b-c|\\.\\.\\.d|\\.\\.\\.|(-[e-g]/)?--[e-g]{1,2}|-e|--|\"|3)(:(num|str|\\[num\\]|\\[str\\]|int|\\[|\\[num)?)?(=(3|-1\\.5|x|\\$a|\"y z\"|\\()?)?";
+    let arg =
+        "(--?[e-g]{1,3}|--|x|3|-1|\\.\\.\\.\\$xs|\\$x|\\(1\\)|\"-e\")(=(3|x|true|\\$x|\"-e\")?)?";
+    let words = |regex| {
+        let word = proptest::string::string_regex(regex).expect("the regex is valid");
+        prop::collection::vec(word, 0..6).prop_map(|words| words.join(" "))
+    };
+    (words(param), words(arg)).prop_map(|(params, args)| {
+        formatdoc! {"
+            cmd c {params}
+                echo $a
+            let x = 1
+            let xs = [1]
+            c {args}
+        "}
+    })
 }
 
 /// A doc example, [as a script](DocExample::script), with [`syntax_heavy`] text inserted at

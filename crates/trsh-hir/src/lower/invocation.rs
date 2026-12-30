@@ -12,7 +12,7 @@ use super::expr::sq_string_parts;
 use crate::error::{LowerErrorKind, OutputClash, Taken};
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
-    Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
+    Redirect, RedirectOp, Spread, Word, WordPart,
 };
 use crate::ids::{ArgId, InvocationId};
 
@@ -109,7 +109,7 @@ impl<'t> Lowerer<'_> {
         let (arg, target) = match arg {
             ast::HeadArg::Word(word) => {
                 let lowered = self.lower_word(word.parts());
-                let target = match fixed_text(&lowered) {
+                let target = match lowered.fixed_text() {
                     Some(text) => self.named_head(&text, word.syntax().range()),
                     None => self.dynamic_head(),
                 };
@@ -230,7 +230,7 @@ impl<'t> Lowerer<'_> {
         op: RedirectOp,
     ) -> Result<ArgId, ErrorEmitted> {
         let lowered = self.lower_word(word.parts());
-        if op.opens_file() && fixed_text(&lowered).is_some_and(|text| text.is_empty()) {
+        if op.opens_file() && lowered.fixed_text().is_some_and(|text| text.is_empty()) {
             let range = word.syntax().range();
             return Err(self.report(LowerErrorKind::EmptyRedirectTarget, range, None));
         }
@@ -450,26 +450,6 @@ fn redirected_outputs(op: RedirectOp) -> Vec<Output> {
         }
         RedirectOp::Dup { from, .. } => output(from).into_iter().collect(),
     }
-}
-
-/// The text of `word`, if it is fixed: it has no `$` part, quoted or not, and no error.
-fn fixed_text(word: &Word) -> Option<String> {
-    let mut text = String::new();
-    for part in &word.parts {
-        match part {
-            WordPart::Bare(bare) => text.push_str(bare),
-            WordPart::String(parts) => {
-                for part in parts {
-                    match part {
-                        StringPart::Text(part) => text.push_str(part),
-                        StringPart::Expr(_) | StringPart::Err(_) => return None,
-                    }
-                }
-            }
-            WordPart::Expr(_) | WordPart::Err(_) => return None,
-        }
-    }
-    Some(text)
 }
 
 /// The digits of a redirect operator `N` followed by `op`.

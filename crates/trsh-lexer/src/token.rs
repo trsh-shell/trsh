@@ -121,8 +121,11 @@
 //!
 //! - a name: `SigName` (letters, digits, `_` and `-`, as in `deploy-prod`);
 //! - a rest positional: `DotDotDot SigName`;
-//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, then optionally
-//!   `Eq` and a default value, which is a command word's parts (possibly none).
+//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, optionally a type,
+//!   then optionally `Eq` and a default value, which is a command word's parts (possibly none).
+//!
+//! A type may follow each kind of name too. It is `Colon Ident`, as in `:num`, or
+//! `Colon LBracket Ident RBracket`, as in `:[num]`, always whole and with no blanks in it.
 //!
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.

@@ -1064,6 +1064,106 @@ fn malformed_signature_words() {
 }
 
 #[test]
+fn malformed_types() {
+    check(
+        r"cmd f a: num b:3 --c:=1 --d:[num --e:[] --f:[[num]] g:num=1 --h:num/--i --j:[num]x k:num-x
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            SigName "a"
+            Error ":"
+            WordEnd
+            Whitespace " "
+            SigName "num"
+            WordEnd
+            Whitespace " "
+            SigName "b"
+            Error ":3"
+            WordEnd
+            Whitespace " "
+            LongFlag "--c"
+            Error ":=1"
+            WordEnd
+            Whitespace " "
+            LongFlag "--d"
+            Error ":[num"
+            WordEnd
+            Whitespace " "
+            LongFlag "--e"
+            Error ":[]"
+            WordEnd
+            Whitespace " "
+            LongFlag "--f"
+            Error ":[[num]]"
+            WordEnd
+            Whitespace " "
+            SigName "g"
+            Colon ":"
+            Ident "num"
+            Error "=1"
+            WordEnd
+            Whitespace " "
+            LongFlag "--h"
+            Colon ":"
+            Ident "num"
+            Error "/--i"
+            WordEnd
+            Whitespace " "
+            LongFlag "--j"
+            Colon ":"
+            LBracket "["
+            Ident "num"
+            RBracket "]"
+            Error "x"
+            WordEnd
+            Whitespace " "
+            SigName "k"
+            Colon ":"
+            Ident "num"
+            Error "-x"
+            WordEnd
+            Newline "\n"
+            error 7..8: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 14..16: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 20..23: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 27..32: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 36..39: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 43..51: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 57..59: unexpected `=` in a signature: each word must be a name, `...name` or a flag
+            error 67..71: unexpected `/` in a signature: each word must be a name, `...name` or a flag
+            error 81..82: unexpected `x` in a signature: each word must be a name, `...name` or a flag
+            error 88..90: unexpected `-` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
+fn a_type_with_a_blank_before_it() {
+    check(
+        r"cmd f a :num
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            SigName "a"
+            WordEnd
+            Whitespace " "
+            Error ":num"
+            WordEnd
+            Newline "\n"
+            error 8..12: unexpected `:` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
 fn bare_spread() {
     check(
         r"cmd f ... ...

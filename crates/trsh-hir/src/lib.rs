@@ -39,6 +39,7 @@ mod hir;
 mod ids;
 mod load;
 mod lower;
+mod num_text;
 mod prelude;
 mod source_map;
 mod text;
@@ -49,7 +50,7 @@ use trsh_diag::{Emitted, ErrorEmitted};
 
 pub use error::{
     AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
-    NotFnCode, OutputClash, RunCmd, Taken,
+    NotFnCode, NotNum, OutputClash, RunCmd, Taken,
 };
 pub use hir::*;
 pub use ids::{
@@ -60,6 +61,7 @@ pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
 };
 pub use lower::lower;
+pub use num_text::{NotNumText, NumText, num_from_text};
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,

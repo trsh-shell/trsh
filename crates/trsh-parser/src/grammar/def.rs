@@ -175,7 +175,7 @@ fn signature(p: &mut Parser) {
 /// malformed word a single invalid token.
 fn signature_word(p: &mut Parser) {
     if p.at(TokenKind::SigName) {
-        sig_word(p, Node::new(NodeKind::PositionalParam), Parser::bump);
+        sig_word(p, Node::new(NodeKind::PositionalParam), positional_param);
     } else if p.at(TokenKind::DotDotDot) {
         sig_word(p, Node::new(NodeKind::RestParam), rest_param);
     } else if p.at(TokenKind::LongFlag) || p.at(TokenKind::ShortFlag) {
@@ -198,7 +198,13 @@ fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
     m.complete_node(p, node);
 }
 
-/// `...name`. The lexer makes anything but a name after `...` an invalid token, which it
+/// `name`, or `name:type`.
+fn positional_param(p: &mut Parser) {
+    p.bump();
+    param_type(p);
+}
+
+/// `...name`, or `...name:type`, a type lowering reports. The lexer makes anything but a name after `...` an invalid token, which it
 /// reports: the name is `Missing` for that error, and the token is the word's malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
@@ -207,17 +213,37 @@ fn rest_param(p: &mut Parser) {
         "the lexer follows `...` in a signature with a name or an invalid token"
     );
     p.expect_piece(TokenKind::SigName, Expected::Name);
+    param_type(p);
 }
 
-/// `--name`, `-n/--name`, either with `=default`.
+/// `:type` or `:[type]`, if a parameter has one. The lexer gives only whole types.
+fn param_type(p: &mut Parser) -> Option<CompletedMarker> {
+    if !p.at(TokenKind::Colon) {
+        return None;
+    }
+    let m = p.start();
+    p.bump();
+    let list = p.eat(TokenKind::LBracket);
+    assert!(
+        p.eat(TokenKind::Ident) && (!list || p.eat(TokenKind::RBracket)),
+        "the lexer follows `:` in a signature with a whole type"
+    );
+    Some(m.complete(p, NodeKind::ParamType))
+}
+
+/// `--name`, `-n/--name`, either with `:type`, `=default` or both.
 fn flag_param(p: &mut Parser) {
     let m = p.start();
     flag_names(p);
+    let typed = param_type(p);
     let kind = if p.eat(TokenKind::Eq) {
         default_value(p);
         NodeKind::OptionParam
     } else {
-        NodeKind::SwitchParam
+        match typed {
+            Some(_) => NodeKind::OptionParam,
+            None => NodeKind::SwitchParam,
+        }
     };
     sig_word_end(p);
     m.complete(p, kind);

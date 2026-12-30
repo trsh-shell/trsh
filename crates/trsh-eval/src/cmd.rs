@@ -61,7 +61,7 @@ pub(crate) fn arg_value(arg: &OsString) -> Value {
 pub(crate) fn reject_unsupported(body: &Body, id: InvocationId, signature: &Signature) {
     let declares = signature.params.iter().any(|param| match param {
         SigParam::Switch { .. } | SigParam::Option { .. } => true,
-        SigParam::Positional(_) | SigParam::Rest(_) => false,
+        SigParam::Positional { .. } | SigParam::Rest(_) => false,
     });
     let invocation = &body.invocations[id];
     let passes = invocation.args.iter().any(|&arg| match &body.args[arg] {

@@ -316,7 +316,8 @@ pub enum Stmt {
     Expr(ExprId),
 }
 
-/// A `cmd`'s parameters.
+/// A `cmd`'s parameters, as they are written and in that order: a whole description of its
+/// command line. What a call binds is worked out from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub params: Box<[SigParam]>,
@@ -336,8 +337,8 @@ impl Signature {
         let mut after = Vec::new();
         for param in &self.params {
             match param {
-                SigParam::Positional(name) if rest.is_none() => before.push((*name)?),
-                SigParam::Positional(name) => after.push((*name)?),
+                SigParam::Positional { name, ty: _ } if rest.is_none() => before.push((*name)?),
+                SigParam::Positional { name, ty: _ } => after.push((*name)?),
                 SigParam::Rest(name) => {
                     let earlier = rest.replace((*name)?);
                     assert!(earlier.is_none(), "a second rest parameter is an error");
@@ -390,8 +391,12 @@ impl Positionals {
 /// enclosing `cmd` already has, is an error where it is written, and binds nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SigParam {
-    /// `stage`
-    Positional(Result<SigName, ErrorEmitted>),
+    /// `stage`, `times:num`
+    Positional {
+        name: Result<SigName, ErrorEmitted>,
+        /// `None` if it is written with none, for a string.
+        ty: Option<Result<ItemType, ErrorEmitted>>,
+    },
     /// `...hosts`
     Rest(Result<SigName, ErrorEmitted>),
     /// `-v/--verbose`
@@ -399,13 +404,45 @@ pub enum SigParam {
         short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
     },
-    /// `-r/--region=us-east-1`
+    /// `-r/--region=us-east-1`, `--retries:num=3`, `--tag:str`: written with a type, a default
+    /// or both.
     Option {
         short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
-        /// `None` for `--sep=`, whose default is the empty string.
+        /// `None` if it is written with none, for a string.
+        ty: Option<Result<ParamType, ErrorEmitted>>,
+        /// `None` if it is written with none. The default of `--sep=` is a word of no parts,
+        /// the empty string.
         default: Option<Word>,
     },
+}
+
+/// The type of one value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ItemType {
+    /// `str`
+    Str,
+    /// `num`
+    Num,
+}
+
+impl ItemType {
+    /// Its name, as a signature has it.
+    pub fn name(self) -> &'static str {
+        match self {
+            ItemType::Str => "str",
+            ItemType::Num => "num",
+        }
+    }
+}
+
+/// An option's type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ParamType {
+    /// `num`: the option is passed at most once.
+    One(ItemType),
+    /// `[num]`: the option is passed any number of times, an item each.
+    List(ItemType),
 }
 
 /// A signature's name as written, as `--dry-run`, and the variable it binds, `dry_run`.
@@ -594,6 +631,26 @@ impl Word {
                 ..,
             ] => false,
         }
+    }
+
+    /// Its text, if that is fixed: it has no `$` part, quoted or not, and no error.
+    pub fn fixed_text(&self) -> Option<String> {
+        let mut text = String::new();
+        for part in &self.parts {
+            match part {
+                WordPart::Bare(bare) => text.push_str(bare),
+                WordPart::String(parts) => {
+                    for part in parts {
+                        match part {
+                            StringPart::Text(part) => text.push_str(part),
+                            StringPart::Expr(_) | StringPart::Err(_) => return None,
+                        }
+                    }
+                }
+                WordPart::Expr(_) | WordPart::Err(_) => return None,
+            }
+        }
+        Some(text)
     }
 }
 

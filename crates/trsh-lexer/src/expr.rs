@@ -2,6 +2,7 @@
 
 use crate::frames::{Bracket, Quote};
 use crate::keyword::ExprKeyword;
+use crate::number::{LeadingNumber, NumberKind};
 use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, TokenKind};
 
 impl Lexer<'_> {
@@ -58,21 +59,14 @@ impl Lexer<'_> {
         }
     }
 
-    /// `12` or `1.5`. A `.` only continues a number when a digit follows.
+    /// `12` or `1.5`.
     fn lex_number(&mut self) {
-        let digits = self.cursor.len_while(0, |byte| byte.is_ascii_digit());
-        let fraction = match (self.cursor.peek_at(digits), self.cursor.peek_at(digits + 1)) {
-            (Some(b'.'), Some(next)) if next.is_ascii_digit() => {
-                1 + self
-                    .cursor
-                    .len_while(digits + 1, |byte| byte.is_ascii_digit())
-            }
-            _ => 0,
+        let number = LeadingNumber::of(self.cursor.rest()).expect("the caller saw a digit");
+        let kind = match number.kind {
+            NumberKind::Int => TokenKind::Int,
+            NumberKind::Float => TokenKind::Float,
         };
-        match fraction {
-            0 => self.bump(TokenKind::Int, digits),
-            _ => self.bump(TokenKind::Float, digits + fraction),
-        };
+        self.bump(kind, number.len as u32);
     }
 
     fn lex_name(&mut self) {

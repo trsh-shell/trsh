@@ -278,7 +278,7 @@ impl<'hir> Compiler<'_, 'hir> {
     fn passed_to_cmd(&self, def: DefId, signature: &Signature) -> Vec<Held> {
         let mut given = vec![Held::Nothing; self.vars.count(def) as usize];
         for param in &signature.params {
-            let (SigParam::Positional(name)
+            let (SigParam::Positional { name, ty: _ }
             | SigParam::Rest(name)
             | SigParam::Switch { long: name, .. }
             | SigParam::Option { long: name, .. }) = param;

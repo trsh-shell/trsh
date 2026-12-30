@@ -138,6 +138,7 @@ impl<'t> Printer<'t> {
             | NodeKind::RestParam
             | NodeKind::SwitchParam
             | NodeKind::OptionParam => self.sig_param(view(node)),
+            NodeKind::ParamType => self.param_type(view(node)),
             NodeKind::ParamList => self.param_list(view(node)),
             NodeKind::Param => self.param(view(node)),
             NodeKind::FallbackChain => self.fallback_chain(view(node)),
@@ -496,10 +497,14 @@ impl<'t> Printer<'t> {
         match param {
             ast::SigParam::Positional(param) => {
                 self.inline(param, "PositionalParam", |p| p.token(param.name()));
+                self.indented(|p| p.optional("ty", param.ty(), Self::param_type));
             }
-            ast::SigParam::Rest(param) => self.inline(param, "RestParam", |p| {
-                p.required("name", param.name(), Self::token);
-            }),
+            ast::SigParam::Rest(param) => {
+                self.inline(param, "RestParam", |p| {
+                    p.required("name", param.name(), Self::token);
+                });
+                self.indented(|p| p.optional("ty", param.ty(), Self::param_type));
+            }
             ast::SigParam::Switch(param) => self.node(param, "SwitchParam", |p| {
                 p.optional("short", param.short(), Self::token);
                 p.required("long", param.long(), Self::token);
@@ -507,9 +512,18 @@ impl<'t> Printer<'t> {
             ast::SigParam::Valued(param) => self.node(param, "OptionParam", |p| {
                 p.optional("short", param.short(), Self::token);
                 p.required("long", param.long(), Self::token);
+                p.optional("ty", param.ty(), Self::param_type);
+                p.optional("eq", param.eq(), Self::token);
                 p.optional("default", param.default(), Self::word_parts);
             }),
         }
+    }
+
+    fn param_type(&mut self, ty: ast::ParamType<'t>) {
+        self.node(ty, "ParamType", |p| {
+            p.optional("bracket", ty.bracket(), Self::token);
+            p.part("name", ty.name(), Self::token);
+        });
     }
 
     // Fallback chains and invocations.

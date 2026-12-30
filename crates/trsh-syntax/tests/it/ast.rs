@@ -596,10 +596,14 @@ fn cmd_deploy() {
                         long: "--verbose"
                       OptionParam
                         long: "--region"
+                        eq: "="
                         default: WordParts
                           Text "us-east-1"
                       OptionParam
                         long: "--retries"
+                        ty: ParamType
+                          name: "num"
+                        eq: "="
                         default: WordParts
                           Text "3"
                     block: Block
@@ -687,6 +691,7 @@ fn subcommands() {
                         long: "--verbose"
                       OptionParam
                         long: "--stage"
+                        eq: "="
                         default: WordParts
                           Text "staging"
                     block: Block
@@ -1711,11 +1716,67 @@ fn signature_flags() {
                       RestParam name: Missing <- lex error 29..30: unexpected `2` in a signature: each word must be a name, `...name` or a flag
                       OptionParam
                         long: "--sep"
+                        eq: "="
                       OptionParam
                         short: "-x"
                         long: "--x-long"
+                        eq: "="
                         default: WordParts
                           Text "1"
+                    block: Block
+                      RunCommand chain: FallbackChain
+                        Pipeline
+                          Invocation
+                            head: InvocationHead arg: Word
+                              Text "echo"
+        "#]],
+    );
+}
+
+#[test]
+fn signature_types() {
+    check(
+        indoc! {"
+            cmd c times:num ...rest:str --tag:str -r/--retries:num=3 --exclude:[str] --sep:str=
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                name: CmdName "main"
+                signature: Signature
+                block: Block
+                  CmdDef
+                    name: CmdName "c"
+                    signature: Signature
+                      PositionalParam "times"
+                        ty: ParamType
+                          name: "num"
+                      RestParam name: "rest"
+                        ty: ParamType
+                          name: "str"
+                      OptionParam
+                        long: "--tag"
+                        ty: ParamType
+                          name: "str"
+                      OptionParam
+                        short: "-r"
+                        long: "--retries"
+                        ty: ParamType
+                          name: "num"
+                        eq: "="
+                        default: WordParts
+                          Text "3"
+                      OptionParam
+                        long: "--exclude"
+                        ty: ParamType
+                          bracket: "["
+                          name: "str"
+                      OptionParam
+                        long: "--sep"
+                        ty: ParamType
+                          name: "str"
+                        eq: "="
                     block: Block
                       RunCommand chain: FallbackChain
                         Pipeline

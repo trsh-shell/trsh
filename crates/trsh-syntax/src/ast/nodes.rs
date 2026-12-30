@@ -230,9 +230,10 @@ ast! {
         Valued(OptionParam),
     }
 
-    /// `stage`: a required positional, bound as a string.
+    /// `stage` or `times:num`: a required positional.
     struct PositionalParam {
         name: token(SigName),
+        ty: Option<ParamType>,
     }
 
     /// `...hosts`: the remaining positionals, bound as a list.
@@ -240,6 +241,16 @@ ast! {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
         /// the lexer, and the name is `Missing` for that error.
         name: Required<token(SigName)>,
+        /// A type, which a rest parameter must not have: lowering reports it.
+        ty: Option<ParamType>,
+    }
+
+    /// A parameter's type, `:num` or `:[num]`.
+    struct ParamType {
+        /// The `[` of a list's type.
+        bracket: Option<token(LBracket)>,
+        /// The type's name, or its items'.
+        name: token(Ident),
     }
 
     /// `--dry` or `-v/--verbose`: a switch, bound as a bool.
@@ -251,8 +262,8 @@ ast! {
         long: Required<token(LongFlag)>,
     }
 
-    /// `--region=us-east-1`: an option with a default, bound as a string, or as a number if
-    /// the default is one.
+    /// `--region=us-east-1`, `--retries:num=3` or `--tag:str`: an option, with a type, a default
+    /// or both.
     struct OptionParam {
         /// The short alias, `-r`.
         short: Option<token(ShortFlag)>,
@@ -260,6 +271,9 @@ ast! {
         /// flag alone, which is reported. Never missing after a `/`: the lexer makes `-r/=1` one
         /// invalid token.
         long: Required<token(LongFlag)>,
+        ty: Option<ParamType>,
+        /// The `=` before a default; `None` for an option with no default.
+        eq: Option<token(Eq)>,
         /// The default's parts; `None` for `--sep=`, whose default is the empty string.
         default: Option<WordParts>,
     }

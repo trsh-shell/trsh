@@ -719,6 +719,53 @@ fn signature() {
 }
 
 #[test]
+fn signature_types() {
+    check(
+        r"cmd deploy times:num ...hosts:str --tag:str -r/--retries:num=3 --exclude:[str]
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "deploy"
+            WordEnd
+            Whitespace " "
+            SigName "times"
+            Colon ":"
+            Ident "num"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "hosts"
+            Colon ":"
+            Ident "str"
+            WordEnd
+            Whitespace " "
+            LongFlag "--tag"
+            Colon ":"
+            Ident "str"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-r"
+            Slash "/"
+            LongFlag "--retries"
+            Colon ":"
+            Ident "num"
+            Eq "="
+            WordText "3"
+            WordEnd
+            Whitespace " "
+            LongFlag "--exclude"
+            Colon ":"
+            LBracket "["
+            Ident "str"
+            RBracket "]"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
 fn cmd_operators_split_words() {
     check(
         r"ls|grep x>out a>>b c<in d<<<$x e&>f

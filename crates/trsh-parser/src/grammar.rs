@@ -37,6 +37,13 @@
 //! default        = 'default' Newline block
 //! extern         = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
 //! abi            = DqString | SqString
+//! signature      = (positional | rest | switch | option)*
+//! positional     = SigName param_type? WordEnd
+//! rest           = '...' SigName param_type? WordEnd           (lowering reports the type)
+//! switch         = flag_names WordEnd
+//! option         = flag_names (param_type | param_type? '=' word_parts?) WordEnd
+//! flag_names     = LongFlag | ShortFlag '/' LongFlag
+//! param_type     = ':' Ident | ':' '[' Ident ']'
 //! extern_cmd     = 'cmd' cmd_name signature
 //! extern_fn      = 'fn' name param_list
 //! extern_let     = 'let' name
@@ -64,10 +71,11 @@
 //! `cmd` name a `CmdName`, a named argument's name a `ParamRef`, a slice's end a `SliceEnd`.
 //!
 //! An optional piece never comes before a required one, so a `Missing` node can't be taken for
-//! an absent optional piece, with four exceptions told apart by kind: an `Invocation`'s head
+//! an absent optional piece, with five exceptions told apart by kind: an `Invocation`'s head
 //! comes after any number of `EnvAssign` and `Redirect` children, so it is the first child
 //! that is neither; an `IfCommand`'s `ElifClause`s and `ElseClause` follow its block; a flag
-//! parameter's long flag follows its optional short one, a `ShortFlag` token; and an `extern`
+//! parameter's long flag follows its optional short one, a `ShortFlag` token; a list type's
+//! name follows its `[`; and an `extern`
 //! declaration's name follows its optional ABI, a `DqString` or `SqString`. A slice's start and
 //! end are both optional, and are told apart by kind too: the start is an expression, never
 //! `Missing`, and the end is in a `SliceEnd`. Three required
