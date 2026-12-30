@@ -198,7 +198,9 @@ impl At<'_, '_> {
                 self.read(reg);
                 self.go(end);
             }
-            Op::LogicRhs { op: _, reg } | Op::ToText { reg } => self.read(reg),
+            Op::LogicRhs { op: _, reg } | Op::ToText { reg } | Op::Default { reg, option: _ } => {
+                self.read(reg);
+            }
             Op::Concat { dst, first, count }
             | Op::List { dst, first, count }
             | Op::CallBuiltin {
@@ -279,6 +281,8 @@ impl At<'_, '_> {
             Op::ExitOk | Op::End | Op::Todo { what: _ } => return Flow::Stop,
             Op::Env { name: _, value } => self.expect(value, Held::Optional),
             Op::Push { src }
+            | Op::PushFlag { src, name: _ }
+            | Op::PushFlagValue { name: _, src }
             | Op::PushSpread { src }
             | Op::Head { scope: _, src }
             | Op::HeadSpread { scope: _, src } => self.take(src),

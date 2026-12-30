@@ -1,0 +1,45 @@
+deploy:  ; 6 regs
+   0  jset        r3, 2
+   1  const       r3, "eu"
+   2  begin.cmd   echo
+   3  mov         r5, r0
+   4  push        r5
+   5  mov         r5, r2
+   6  push        r5
+   7  mov         r5, r3
+   8  push        r5
+   9  run
+  10  exitok
+
+main:  ; 5 regs
+   0  const       r0, "us"
+   1  begin.cmd   deploy
+   2  const       r1, "prod"
+   3  push        r1
+   4  const       r1, "--dry"
+   5  push.flag   r1
+   6  mov         r1, r0
+   7  push.flag   --region=r1
+   8  const       r1, "--tag"
+   9  push.flag   r1
+  10  const       r2, "a"
+  11  mov         r3, r0
+  12  text        r3
+  13  concat      r1, r2:2
+  14  push        r1
+  15  const       r1, "--"
+  16  push.flag   r1
+  17  const       r1, "-x"
+  18  push.flag   r1
+  19  run
+  20  begin.cmd   deploy
+  21  const       r2, "--region="
+  22  mov         r3, r0
+  23  text        r3
+  24  const       r4, "-1"
+  25  concat      r1, r2:3
+  26  push.flag   r1
+  27  const       r1, "prod"
+  28  push        r1
+  29  run
+  30  exitok

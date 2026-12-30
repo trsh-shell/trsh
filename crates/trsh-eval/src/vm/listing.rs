@@ -10,7 +10,10 @@ use trsh_lexer::{is_name, quote};
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
-use super::code::{Catch, Code, Op, Pipeline, PipelineId, Reg, Set, StepKey, Tables, Tail, Target};
+use super::code::{
+    Catch, Code, DefaultOf, FlagName, Op, Pipeline, PipelineId, Reg, Set, StepKey, Tables, Tail,
+    Target,
+};
 use crate::run::no_error;
 
 /// The code of each definition in `defs`, each followed by that of its pipelines' invocations.
@@ -182,6 +185,10 @@ impl<F: Fn(DefId) -> Ustr> Lister<F> {
             Op::Exit { src } => line("exit", format!("{src:?}")),
             Op::ExitOk => line("exitok", String::new()),
             Op::End => line("end", String::new()),
+            Op::Default { reg, option } => {
+                let DefaultOf { name, ty } = tables.options[option];
+                line("default", format!("{reg:?}, {name}:{}", ty.name()))
+            }
             Op::Begin { target } => match tables.targets[target] {
                 Target::Def(def) => line("begin.cmd", self.command(def)),
                 Target::Program(name) => line("begin.prog", quote(&name)),
@@ -189,6 +196,16 @@ impl<F: Fn(DefId) -> Ustr> Lister<F> {
             Op::BeginDynamic => line("begin.dyn", String::new()),
             Op::Env { name, value } => line("env", format!("{}, {value:?}", tables.names[name])),
             Op::Push { src } => line("push", format!("{src:?}")),
+            Op::PushFlag { src, name } => {
+                let mnemonic = match name {
+                    FlagName::Fixed => "push.flag",
+                    FlagName::NotFixed => "push.unfixed",
+                };
+                line(mnemonic, format!("{src:?}"))
+            }
+            Op::PushFlagValue { name, src } => {
+                line("push.flag", format!("{}={src:?}", tables.names[name]))
+            }
             Op::PushSpread { src } => line("push.all", format!("{src:?}")),
             Op::Head { scope, src } => line("head", format!("{src:?}, scope {}", scope.index())),
             Op::HeadSpread { scope, src } => {

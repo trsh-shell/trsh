@@ -1,0 +1,528 @@
+//! What a `cmd`'s switches, options and typed parameters are bound to, and the mistakes in a call
+//! that are only found as it runs.
+
+use std::fmt::Write as _;
+
+use expect_test::{Expect, expect};
+use indoc::{formatdoc, indoc};
+
+use crate::common::{check_each, check_exit, check_file, print};
+
+const SIGNATURE: &str = "stage times:num ...hosts --dry -v/--verbose -q/--quiet --region=us-east-1 -r/--retries:num=3 --tag:str -e/--exclude:[str] --port:[num]";
+
+/// `call` in a script whose `cmd deploy`, with [`SIGNATURE`], prints its parameters.
+fn script(call: &str) -> String {
+    formatdoc! {r#"
+        cmd deploy {SIGNATURE}
+            echo "${{to_text({{stage: stage, times: times, hosts: hosts}})}}"
+            echo "${{to_text({{dry: dry, verbose: verbose, quiet: quiet, region: region}})}}"
+            echo "${{to_text({{retries: retries, tag: tag, exclude: exclude, port: port}})}}"
+        fn to_text(map) = "$map"
+        cmd main
+            let command = 'deploy'
+            let yes = true
+            let no = false
+            let dash = '-v'
+            let list = [1]
+            {call}
+    "#}
+}
+
+fn check_calls(calls: &[&str], expect: &Expect) {
+    let mut out = String::new();
+    for call in calls {
+        writeln!(out, "> {call}").unwrap();
+        out.push_str(&print(&script(call)));
+    }
+    expect.assert_eq(&out);
+}
+
+#[test]
+fn what_flags_and_options_bind() {
+    check_calls(
+        &[
+            "deploy prod 1",
+            "deploy --dry prod -v 1.5 a b --region x --retries 5",
+            "deploy -vq prod 0 --region=x -r=-2 --tag t",
+            "deploy prod 1 -e a -e=b --exclude '' --port 1 --port=2.0",
+            "deploy prod 1 --dry=$yes --verbose=$no --quiet=true",
+            "deploy prod 1 --region=$dash --tag $dash $dash",
+            "deploy prod 1 --region= --tag='a b'",
+            "deploy prod (1 + 1) --retries=${2 * 2}",
+            "deploy prod (1 + 1) --retries (2 * 2)",
+            "deploy prod 1 -- --dry -- -x",
+            "deploy prod 1 '--dry' \"-v\" -",
+        ],
+        &expect![[r#"
+            > deploy prod 1
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy --dry prod -v 1.5 a b --region x --retries 5
+            {stage: "prod", times: 1.5, hosts: ["a", "b"]}
+            {dry: true, verbose: true, quiet: false, region: "x"}
+            {retries: 5, tag: null, exclude: [], port: []}
+            > deploy -vq prod 0 --region=x -r=-2 --tag t
+            {stage: "prod", times: 0, hosts: []}
+            {dry: false, verbose: true, quiet: true, region: "x"}
+            {retries: -2, tag: "t", exclude: [], port: []}
+            > deploy prod 1 -e a -e=b --exclude '' --port 1 --port=2.0
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["a", "b", ""], port: [1, 2.0]}
+            > deploy prod 1 --dry=$yes --verbose=$no --quiet=true
+            {stage: "prod", times: 1, hosts: []}
+            {dry: true, verbose: false, quiet: true, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 --region=$dash --tag $dash $dash
+            {stage: "prod", times: 1, hosts: ["-v"]}
+            {dry: false, verbose: false, quiet: false, region: "-v"}
+            {retries: 3, tag: "-v", exclude: [], port: []}
+            > deploy prod 1 --region= --tag='a b'
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: ""}
+            {retries: 3, tag: "a b", exclude: [], port: []}
+            > deploy prod (1 + 1) --retries=${2 * 2}
+            {stage: "prod", times: 2, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 4, tag: null, exclude: [], port: []}
+            > deploy prod (1 + 1) --retries (2 * 2)
+            {stage: "prod", times: 2, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 4, tag: null, exclude: [], port: []}
+            > deploy prod 1 -- --dry -- -x
+            {stage: "prod", times: 1, hosts: ["--dry", "--", "-x"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 '--dry' "-v" -
+            {stage: "prod", times: 1, hosts: ["--dry", "-v", "-"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+        "#]],
+    );
+}
+
+#[test]
+fn the_items_of_a_spread_are_a_command_line() {
+    check_calls(
+        &[
+            "deploy ...(['--dry', 'prod', '1', '--region', '-', '-e=x', 'a'])",
+            "deploy prod ...([1]) --region ...(['x', 'y'])",
+            "deploy prod 1 ...(['--', '-v']) --dry",
+            "deploy prod 1 ...(['--region']) x",
+            "...(['deploy', '-vq', 'prod', 1])",
+            "$command prod 1 --dry",
+        ],
+        &expect![[r#"
+            > deploy ...(['--dry', 'prod', '1', '--region', '-', '-e=x', 'a'])
+            {stage: "prod", times: 1, hosts: ["a"]}
+            {dry: true, verbose: false, quiet: false, region: "-"}
+            {retries: 3, tag: null, exclude: ["x"], port: []}
+            > deploy prod ...([1]) --region ...(['x', 'y'])
+            {stage: "prod", times: 1, hosts: ["y"]}
+            {dry: false, verbose: false, quiet: false, region: "x"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 ...(['--', '-v']) --dry
+            {stage: "prod", times: 1, hosts: ["-v", "--dry"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 ...(['--region']) x
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "x"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > ...(['deploy', '-vq', 'prod', 1])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: true, quiet: true, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > $command prod 1 --dry
+            {stage: "prod", times: 1, hosts: []}
+            {dry: true, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+        "#]],
+    );
+}
+
+#[test]
+fn values_only_known_when_the_call_runs() {
+    check_calls(
+        &[
+            "deploy prod $dash",
+            "deploy prod (1 == 1)",
+            "deploy prod $yes",
+            "deploy prod 1 --retries $dash",
+            "deploy prod 1 --retries=$dash",
+            "deploy prod 1 --retries=\"$dash\"",
+            "deploy prod 1 --port 1 --port=$dash",
+            "deploy prod 1 --dry=$dash",
+            "deploy prod 1 --dry=${1}",
+            "deploy prod 1 --region=$list",
+            "deploy prod 1 --region=${null}",
+            "deploy prod 1 --region (null)",
+            "deploy prod 1 --region=${{a: 1}}",
+            "deploy prod 1 ...([null])",
+        ],
+        &expect![[r#"
+            > deploy prod $dash
+            main.trsh: runtime error 530..535 `$dash`: `times` must be a number, as `3` or `-1.5`, not `"-v"`
+            > deploy prod (1 == 1)
+            main.trsh: runtime error 530..538 `(1 == 1)`: `times` must be a number, as `3` or `-1.5`, not `"true"`
+            > deploy prod $yes
+            main.trsh: runtime error 530..534 `$yes`: `times` must be a number, as `3` or `-1.5`, not `"true"`
+            > deploy prod 1 --retries $dash
+            main.trsh: runtime error 542..547 `$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            > deploy prod 1 --retries=$dash
+            main.trsh: runtime error 532..547 `--retries=$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            > deploy prod 1 --retries="$dash"
+            main.trsh: runtime error 532..549 `--retries="$dash"`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            > deploy prod 1 --port 1 --port=$dash
+            main.trsh: runtime error 541..553 `--port=$dash`: `--port` must be a number, as `3` or `-1.5`, not `"-v"`
+            > deploy prod 1 --dry=$dash
+            main.trsh: runtime error 532..543 `--dry=$dash`: `--dry` is a switch, whose value must be `true` or `false`, not `"-v"`
+            > deploy prod 1 --dry=${1}
+            main.trsh: runtime error 532..542 `--dry=${1}`: `--dry` is a switch, whose value must be `true` or `false`, not `"1"`
+            > deploy prod 1 --region=$list
+            main.trsh: runtime error 532..546 `--region=$list`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > deploy prod 1 --region=${null}
+            main.trsh: runtime error 532..548 `--region=${null}`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > deploy prod 1 --region (null)
+            main.trsh: runtime error 541..547 `(null)`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > deploy prod 1 --region=${{a: 1}}
+            main.trsh: runtime error 532..550 `--region=${{a: 1}}`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            > deploy prod 1 ...([null])
+            main.trsh: runtime error 532..543 `...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+        "#]],
+    );
+}
+
+#[test]
+fn mistakes_in_a_spread() {
+    check_calls(
+        &[
+            "deploy ...(['--nope'])",
+            "deploy ...([-1])",
+            "deploy prod 1 --region ...(['-v'])",
+            "deploy prod 1 --region ...([])",
+            "deploy prod 1 --dry ...(['--dry'])",
+            "deploy ...(['prod']) --verbos",
+            "deploy ...(['prod', 'x'])",
+        ],
+        &expect![[r#"
+            > deploy ...(['--nope'])
+            main.trsh: runtime error 525..540 `...(['--nope'])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            > deploy ...([-1])
+            main.trsh: runtime error 525..534 `...([-1])`: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            > deploy prod 1 --region ...(['-v'])
+            main.trsh: runtime error 532..552 `--region ...(['-v'])`: `--region` must be given a value: if that is `-v`, write `--region=-v`
+            > deploy prod 1 --region ...([])
+            main.trsh: runtime error 532..540 `--region`: `--region` must be given a value, as `--region=…`
+            > deploy prod 1 --dry ...(['--dry'])
+            main.trsh: runtime error 538..552 `...(['--dry'])`: `--dry` is already passed in this call: each parameter must be passed once
+              related 532..537 `--dry`
+            > deploy ...(['prod']) --verbos
+            main.trsh: runtime error 539..547 `--verbos`: `deploy` has no flag `--verbos`: did you mean `--verbose`?
+            > deploy ...(['prod', 'x'])
+            main.trsh: runtime error 525..543 `...(['prod', 'x'])`: `times` must be a number, as `3` or `-1.5`, not `"x"`
+        "#]],
+    );
+}
+
+/// The same mistake reads the same, and points at the same arguments, whether the head is known
+/// before the script runs or not.
+#[test]
+fn a_mistake_reads_the_same_when_the_call_runs() {
+    let mistakes = [
+        "",
+        "prod",
+        "prod x",
+        "prod 9223372036854775808",
+        "--nope prod 1",
+        "--regoin=x prod 1",
+        "-dry",
+        "-x",
+        "-1",
+        "-vx",
+        "--=x",
+        "--$dash",
+        "--re$dash=1",
+        "--\"dry\"",
+        "prod 1 --region",
+        "prod 1 --region -v",
+        "prod 1 --region --tag=x",
+        "prod 1 --region --",
+        "prod 1 --region --$dash",
+        "-r5",
+        "-vr 5",
+        "-vq=true",
+        "-vv",
+        "--dry=yes",
+        "--dry=",
+        "--dry --dry",
+        "-v --verbose",
+        "--region a --region=b",
+        "prod 1 --retries=a",
+        "prod 1 --retries a",
+        "prod 1 --port 1 --port ''",
+    ];
+    for args in mistakes {
+        let before = Printed::of(&script(&format!("deploy {args}")), "lower error ");
+        let running = Printed::of(&script(&format!("$command {args}")), "runtime error ");
+        assert_eq!(before.message, running.message, "{args}");
+        let blamed = running.blamed.replace("$command", "deploy");
+        assert_eq!(before.blamed, blamed, "{args}");
+    }
+}
+
+/// An error, as [`print`] prints it.
+struct Printed {
+    message: String,
+    /// The text it points at.
+    blamed: String,
+}
+
+impl Printed {
+    /// The only error in `script`, of the kind `what`.
+    fn of(script: &str, what: &str) -> Printed {
+        let printed = print(script);
+        let (_, error) = printed
+            .split_once(what)
+            .unwrap_or_else(|| panic!("{printed}"));
+        let line = error.lines().next().expect("an error is a line");
+        let digits = |text: &str| {
+            text.parse::<usize>()
+                .unwrap_or_else(|_| panic!("{printed}"))
+        };
+        let end = line.find([':', ' ']).expect("a range ends");
+        let (from, to) = line[..end].split_once("..").expect("a range has two ends");
+        let blamed = &script[digits(from)..digits(to)];
+        let message = line[end..].trim_start();
+        let message = message
+            .strip_prefix(&format!("`{blamed}`"))
+            .unwrap_or(message);
+        Printed {
+            message: message.trim_start_matches(": ").to_owned(),
+            blamed: blamed.to_owned(),
+        }
+    }
+}
+
+#[test]
+fn more_arguments_than_parameters_when_it_runs() {
+    check_each(
+        &[
+            "cmd one a --dry\n    echo $a\nlet c = 'one'\n$c x --dry y z",
+            "cmd none\n    echo none\nlet c = 'none'\n$c --dry",
+        ],
+        &expect![[r"
+            > cmd one a --dry
+            >     echo $a
+            > let c = 'one'
+            > $c x --dry y z
+            main.trsh: runtime error 78..81 `y z`: `one` takes 1 argument: it must be given no more
+            > cmd none
+            >     echo none
+            > let c = 'none'
+            > $c --dry
+            main.trsh: runtime error 66..71 `--dry`: `none` has no flag `--dry`
+        "]],
+    );
+}
+
+/// Each default is evaluated as the call starts, unless the option is passed.
+#[test]
+fn defaults() {
+    check_exit(
+        indoc! {r#"
+            let count = 0
+            cmd next
+                set count = count + 1
+                echo $count
+            cmd build name --tag="$name-1" --file=$tag --id:num=$(next) --sep= --odd='-x'
+                echo "$name $tag $file ${id + 1} [$sep] $odd"
+            build a
+            build b --tag=t
+            build c --id=10 --file f
+            build d
+            echo $count
+        "#},
+        &expect![[r"
+            a a-1 a-1 2 [] -x
+            b t t 3 [] -x
+            c c-1 f 11 [] -x
+            d d-1 d-1 4 [] -x
+            3
+        "]],
+    );
+}
+
+#[test]
+fn defaults_that_are_not_of_their_type() {
+    check_each(
+        &[
+            "cmd f x --n:num=$x\n    echo $n\nf 1\nf a",
+            "cmd f x --n:num=\"1$x\"\n    echo $n\nf 1\nf a",
+            "cmd f --n:num=${null}\n    echo $n\nf --n 1\nf",
+            "cmd f --n=${[1]}\n    echo $n\nf",
+        ],
+        &expect![[r#"
+            > cmd f x --n:num=$x
+            >     echo $n
+            > f 1
+            > f a
+            1
+            main.trsh: runtime error 29..31 `$x`: `--n` must be a number, as `3` or `-1.5`, not `"a"`
+              in `f`, called at main.trsh 60..63 `f a`
+            > cmd f x --n:num="1$x"
+            >     echo $n
+            > f 1
+            > f a
+            11
+            main.trsh: runtime error 31..33 `$x`: `--n` must be a number, as `3` or `-1.5`, not `"1a"`
+              in `f`, called at main.trsh 63..66 `f a`
+            > cmd f --n:num=${null}
+            >     echo $n
+            > f --n 1
+            > f
+            1
+            main.trsh: runtime error 29..33 `null`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+              in `f`, called at main.trsh 67..68 `f`
+            > cmd f --n=${[1]}
+            >     echo $n
+            > f
+            main.trsh: runtime error 25..28 `[1]`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+              in `f`, called at main.trsh 50..51 `f`
+        "#]],
+    );
+}
+
+/// A number is an int or a float, by how its text is written.
+#[test]
+fn numbers() {
+    check_exit(
+        indoc! {r#"
+            cmd show ...others n:num
+                echo "$n ${n / 2} ${n + 1}"
+            show 3
+            show 4.0
+            show '-4'
+            show '-0.5'
+            show 007
+            show '-9223372036854775808' || echo unreached
+        "#},
+        &expect![[r"
+            3 1.5 4
+            4.0 2.0 5.0
+            -4 -2.0 -3
+            -0.5 -0.25 0.5
+            7 3.5 8
+            -9223372036854775808 -4.611686018427388e18 -9223372036854775807
+        "]],
+    );
+}
+
+#[test]
+fn computed_floats_with_an_exponent_are_not_numbers_as_text() {
+    check_each(
+        &["cmd f n:num\n    echo $n\nlet big = 10000000000.0 * 10000000000.0\nf $big"],
+        &expect![[r#"
+            > cmd f n:num
+            >     echo $n
+            > let big = 10000000000.0 * 10000000000.0
+            > f $big
+            main.trsh: runtime error 91..95 `$big`: `n` must be a number, as `3` or `-1.5`, not `"1e20"`
+        "#]],
+    );
+}
+
+#[test]
+fn bytes_that_are_not_utf8() {
+    check_each(
+        &[
+            "cmd f --x:str\n    printf %s $x | od -An -tx1 | tr -d ' '\nlet b = $(printf '\\377')\nf --x $b",
+            "cmd f --x:str\n    echo $x\nlet b = $(printf '\\377')\nf --x=$b",
+            "cmd f --x:num\n    echo $x\nlet b = $(printf '\\377')\nf --x $b",
+        ],
+        &expect![[r#"
+            > cmd f --x:str
+            >     printf %s $x | od -An -tx1 | tr -d ' '
+            > let b = $(printf '\377')
+            > f --x $b
+            ff
+            > cmd f --x:str
+            >     echo $x
+            > let b = $(printf '\377')
+            > f --x=$b
+            main.trsh: runtime error 78..84 `--x=$b`: bytes formatted as text must be valid UTF-8
+            > cmd f --x:num
+            >     echo $x
+            > let b = $(printf '\377')
+            > f --x $b
+            main.trsh: runtime error 82..84 `$b`: `--x` must be a number, as `3` or `-1.5`, not `"�"`
+        "#]],
+    );
+}
+
+/// A nested `cmd` reads the flags of the one around it.
+#[test]
+fn a_nested_cmd_reads_the_flags_around_it() {
+    check_exit(
+        indoc! {r#"
+            cmd outer --region=a --dry
+                cmd inner --tag=$region
+                    echo "$region $dry $tag"
+                inner
+                inner --tag=t
+            outer
+            outer --region=b --dry
+        "#},
+        &expect![[r"
+            a false a
+            a false t
+            b true b
+            b true t
+        "]],
+    );
+}
+
+#[test]
+fn a_cmd_with_flags_in_a_pipeline_and_a_capture() {
+    check_exit(
+        indoc! {r#"
+            cmd shout text --times:num=1 --loud
+                if loud
+                    echo "$text!" | cat
+                else
+                    echo $text $times
+            shout a --loud | cat
+            echo "${$(shout b --times 2)}"
+            shout ...(['c', '--times=x']) || echo unreached
+        "#},
+        &expect![[r#"
+            a!
+            b 2
+            main.trsh: runtime error 210..233 `...(['c', '--times=x'])`: `--times` must be a number, as `3` or `-1.5`, not `"x"`
+            exit code 1
+        "#]],
+    );
+}
+
+/// Builtins and programs get their arguments as they are written.
+#[test]
+fn builtins_and_programs_take_flags_as_they_are() {
+    check_file(
+        indoc! {r"
+            cmd main
+                let x = 1
+                let none = null
+                let command = 'echo'
+                echo -n --x -- --y=$x --$x --z=$none --l=${1}
+                $command -n --x -- --y=$x --$x --z=$none
+                echo ...(['-n', '--', '--x=1'])
+                printf '%s ' -n --x -- --y=$x --$x --z=$none
+        "},
+        &expect![[r"
+            -n --x -- --y=1 --1 --z=null --l=1
+            -n --x -- --y=1 --1 --z=null
+            -n -- --x=1
+            -n --x -- --y=1 --1 --z=null "]],
+    );
+}

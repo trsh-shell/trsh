@@ -48,6 +48,8 @@ pub struct PositionalParam {
 pub struct FlagParam {
     pub name: SigName,
     pub kind: FlagKind,
+    /// Whether it is an option with a default, evaluated in a call that doesn't pass it.
+    pub has_default: bool,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -194,26 +196,26 @@ impl CmdParams {
                     assert!(earlier.is_none(), "a second rest parameter is an error");
                 }
                 SigParam::Switch { short, long } => {
-                    let kind = FlagKind::Switch;
-                    add_flag(
-                        *short,
-                        FlagParam {
-                            name: (*long)?,
-                            kind,
-                        },
-                    )?;
+                    let flag = FlagParam {
+                        name: (*long)?,
+                        kind: FlagKind::Switch,
+                        has_default: false,
+                    };
+                    add_flag(*short, flag)?;
                 }
                 SigParam::Option {
-                    short, long, ty, ..
+                    short,
+                    long,
+                    ty,
+                    default,
                 } => {
-                    let kind = FlagKind::Option(ty.unwrap_or(Ok(ParamType::One(ItemType::Str))));
-                    add_flag(
-                        *short,
-                        FlagParam {
-                            name: (*long)?,
-                            kind,
-                        },
-                    )?;
+                    let ty = ty.unwrap_or(Ok(ParamType::One(ItemType::Str)));
+                    let flag = FlagParam {
+                        name: (*long)?,
+                        kind: FlagKind::Option(ty),
+                        has_default: default.is_some(),
+                    };
+                    add_flag(*short, flag)?;
                 }
             }
         }
@@ -282,7 +284,7 @@ impl CmdParams {
             check_type(param.name, param.ty, arg)?;
         }
         for passed in &matched.flags {
-            let FlagParam { name, kind } = self.flags[passed.flag];
+            let FlagParam { name, kind, .. } = self.flags[passed.flag];
             if let FlagKind::Option(ty) = kind {
                 let item = ty.map(|(ParamType::One(item) | ParamType::List(item))| item);
                 let value = passed.value.as_ref().expect("an option takes a value");
@@ -564,7 +566,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         value: Option<V>,
         at: V::Place,
     ) -> Result<(), Stop<V::Place>> {
-        let FlagParam { name, kind } = self.params.flags[flag];
+        let FlagParam { name, kind, .. } = self.params.flags[flag];
         let once = match kind {
             FlagKind::Switch | FlagKind::Option(Ok(ParamType::One(_))) => true,
             FlagKind::Option(Ok(ParamType::List(_)) | Err(_)) => false,

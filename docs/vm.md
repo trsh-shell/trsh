@@ -67,7 +67,7 @@ fact(5)            r0  r1  r2  r3  r4  r5
 fact(4)                            r0  r1  ...
 ```
 
-A `cmd`'s frame starts after its caller's registers. Its arguments are text, and are put in its parameters' registers as it is called.
+A `cmd`'s frame starts after its caller's registers. What its arguments bind is put in its parameters' registers as it is called (see [Commands](#commands)).
 
 A binary operation can read a variable's own register. If evaluating the right side might set that variable, as in `x + $(bump)`, the left side is copied first (`operands` in `compile.rs`).
 
@@ -145,6 +145,43 @@ cat <<< $xs
 ```
 
 Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated.
+
+An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'` or a `$x` that holds it:
+
+```
+deploy prod --region=$r $x ...$xs
+
+   1  begin.cmd   deploy
+   2  const       r3, "prod"
+   3  push        r3                a value, never a flag
+   4  mov         r3, r0
+   5  push.flag   --region=r3       a flag, whose name is known
+   6  mov         r3, r1
+   7  push        r3
+   8  mov         r3, r2
+   9  push.all    r3                each item is a flag if it is written as one
+  10  run
+```
+
+Programs and builtins get the text of every argument as it is. For a `cmd` with a block, `run` matches the arguments to its parameters before it makes the frame, so a mistake is an error in the caller:
+
+1. `CmdParams` (in `trsh-hir`) is a `cmd`'s parameters as a table: positionals, flags by name, and types. It is made from the signature once, at the first call.
+2. `Matcher` reads the arguments from left to right, and gives the positionals and the flags passed. Lowering uses the same code for the calls it can check, so the rules and messages are the same. A call with no argument written as a flag skips this step.
+3. `bind` puts each parameter's value in its register: text, a number, a bool or a list.
+
+An option that isn't passed and has a default is left out (`Omitted`), and the `cmd`'s code starts by filling it in, as a `fn`'s does:
+
+```
+cmd build name --tag=latest --jobs:num=4 --limit:num=$jobs
+
+   0  jset        r1, 2
+   1  const       r1, "latest"
+   2  jset        r2, 4
+   3  const       r2, 4
+   4  jset        r3, 7
+   5  mov         r3, r2
+   6  default     r3, --limit:num   make it what an argument with its text would be
+```
 
 The half-built invocation is a scope on the fiber, since evaluating an argument can run other commands. An open capture and here-strings being fed are the other two kinds of scope.
 

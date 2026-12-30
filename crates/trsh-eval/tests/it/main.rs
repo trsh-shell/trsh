@@ -4,6 +4,7 @@
 mod arithmetic;
 mod calls;
 mod captures;
+mod cmd_flags;
 mod cmds;
 mod common;
 mod comparison;

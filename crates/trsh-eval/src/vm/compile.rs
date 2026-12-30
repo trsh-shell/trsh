@@ -8,15 +8,19 @@ use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
     CmdParams, Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, File, FileId,
-    FnCode, HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Param, Pipeline,
-    Place, PlaceId, PlaceRoot, Redirect, RedirectOp, SigParam, Signature, Spread, Stmt, StmtBlock,
-    StmtId, StringPart, ValueRes, Word, WordPart,
+    FnCode, HeadTarget, Invocation, InvocationId, ItemType, Jump, Literal, LocalDefId, Param,
+    ParamType, Pipeline, Place, PlaceId, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
+    Signature, Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word, WordPart, WrittenFlag,
 };
+
+use ustr::Ustr;
 
 use super::check::{Held, check};
 use super::code::{
-    Catch, Code, CodeKind, Op, Origin, Pc, Reg, Set, Step, StepKey, Tables, Tail, Target,
+    Catch, Code, CodeKind, DefaultOf, FlagName, Op, Origin, Pc, Reg, Set, Step, StepKey, Tables,
+    Tail, Target,
 };
+use crate::cmd::param_value;
 use crate::run::{Interp, no_error, valid};
 use crate::value::{Num, Value};
 
@@ -286,12 +290,23 @@ impl<'hir> Compiler<'_, 'hir> {
     fn passed_to_cmd(&self, def: DefId, signature: &Signature) -> Vec<Held> {
         let mut given = vec![Held::Nothing; self.vars.count(def) as usize];
         for param in &signature.params {
-            let (SigParam::Positional { name, ty: _ }
-            | SigParam::Rest(name)
-            | SigParam::Switch { long: name, .. }
-            | SigParam::Option { long: name, .. }) = param;
+            let (name, held) = match param {
+                SigParam::Positional { name, ty: _ }
+                | SigParam::Rest(name)
+                | SigParam::Switch { long: name, .. }
+                | SigParam::Option {
+                    long: name,
+                    default: None,
+                    ..
+                } => (name, Held::Value),
+                SigParam::Option {
+                    long: name,
+                    default: Some(_),
+                    ..
+                } => (name, Held::Optional),
+            };
             let reg = self.vars.reg(def.file, valid(name.as_ref()).binding);
-            given[reg.index as usize] = Held::Value;
+            given[reg.index as usize] = held;
         }
         given
     }
@@ -303,6 +318,9 @@ impl<'hir> Compiler<'_, 'hir> {
                 signature,
                 code: CmdCode::Block(block),
             } => {
+                for param in &signature.params {
+                    self.default(&mut b, param);
+                }
                 self.block(&mut b, valid(block.as_ref()));
                 b.emit(Op::ExitOk, Origin::None);
                 self.finish(b, || self.passed_to_cmd(def, signature))
@@ -339,6 +357,37 @@ impl<'hir> Compiler<'_, 'hir> {
             }
             | DefKind::Global { .. } => panic!("a definition with code of its own"),
         }
+    }
+
+    /// Evaluates the default of `param`, if it is an option with one, in a call that doesn't pass
+    /// it.
+    fn default(&self, b: &mut Builder<'hir>, param: &'hir SigParam) {
+        let SigParam::Option {
+            long,
+            ty,
+            default: Some(default),
+            ..
+        } = param
+        else {
+            return;
+        };
+        let SigName { spelling, binding } = *valid(long.as_ref());
+        let ty = match ty.as_ref().map(|ty| *valid(ty.as_ref())) {
+            Some(ParamType::One(ty)) => ty,
+            None => ItemType::Str,
+            Some(ParamType::List(_)) => panic!("an option with a list type has no default"),
+        };
+        let reg = self.own_var(b, binding);
+        let passed = b.emit_jump(Origin::None, move |to| Op::JumpIfSet { reg, to });
+        if let Some(text) = default.fixed_text() {
+            b.constant(param_value(text.as_ref(), ty), reg);
+        } else {
+            let whole = Origin::Expr(first_expr(default));
+            let origin = self.word(b, default, whole, reg);
+            let option = b.tables.options.push(DefaultOf { name: spelling, ty });
+            b.emit(Op::Default { reg, option }, origin);
+        }
+        b.land(passed);
     }
 
     /// Where `binding` is from `b`'s code: up its stages, then the definitions around it.
@@ -975,10 +1024,7 @@ impl<'hir> Compiler<'_, 'hir> {
             });
         }
         for &arg in args {
-            self.arg(b, arg, |passes, src| match passes {
-                Passes::Value => Op::Push { src },
-                Passes::Items => Op::PushSpread { src },
-            });
+            self.push(b, arg);
         }
         for redirect in redirects {
             b.with_temps(|b| self.redirect(b, redirect, origin));
@@ -988,6 +1034,49 @@ impl<'hir> Compiler<'_, 'hir> {
         if redirects.iter().any(is_here_string) {
             b.emit(Op::JoinFeeds, origin);
         }
+    }
+
+    /// Evaluates `arg`, and passes it to the invocation being built.
+    fn push(&self, b: &mut Builder<'hir>, arg: ArgId) {
+        if let Arg::Word(word) = &b.body.args[arg]
+            && let Some(flag) = word.written_flag()
+        {
+            return self.push_flag(b, word, flag, Origin::Arg(arg));
+        }
+        self.arg(b, arg, |passes, src| match passes {
+            Passes::Value => Op::Push { src },
+            Passes::Items => Op::PushSpread { src },
+        });
+    }
+
+    /// [`push`](Compiler::push) for `word`, which is written as `flag`.
+    fn push_flag(
+        &self,
+        b: &mut Builder<'hir>,
+        word: &'hir Word,
+        flag: WrittenFlag<'hir>,
+        origin: Origin,
+    ) {
+        b.with_temps(|b| {
+            let src = b.temp();
+            if let WrittenFlag::Flag {
+                name,
+                value: Some(value),
+            } = flag
+                && let Some(expr) = value.expr()
+            {
+                self.expr(b, expr, src);
+                let name = b.tables.names.push(Ustr::from(name));
+                b.emit(Op::PushFlagValue { name, src }, origin);
+                return;
+            }
+            let name = match flag {
+                WrittenFlag::End | WrittenFlag::Flag { .. } => FlagName::Fixed,
+                WrittenFlag::NameNotFixed => FlagName::NotFixed,
+            };
+            self.word(b, word, origin, src);
+            b.emit(Op::PushFlag { src, name }, origin);
+        });
     }
 
     /// Evaluates `arg`, and hands it to the instruction `take` gives.
@@ -1053,6 +1142,22 @@ impl<'hir> Compiler<'_, 'hir> {
         let redirect = b.tables.redirects.push(redirect.op);
         b.emit(Op::Redirect { redirect, target }, origin);
     }
+}
+
+/// The first `$` part of `word`, whose text isn't fixed.
+fn first_expr(word: &Word) -> ExprId {
+    let in_string = |part: &StringPart| match part {
+        StringPart::Expr(expr) => Some(*expr),
+        StringPart::Text(_) => None,
+        StringPart::Err(error) => no_error(*error),
+    };
+    let expr = word.parts.iter().find_map(|part| match part {
+        WordPart::Bare(_) => None,
+        WordPart::String(parts) => parts.iter().find_map(in_string),
+        WordPart::Expr(expr) => Some(*expr),
+        WordPart::Err(error) => no_error(*error),
+    });
+    expr.expect("a word whose text isn't fixed has a `$` part")
 }
 
 fn eval_literal(literal: &Literal) -> Value {
