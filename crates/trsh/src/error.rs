@@ -26,6 +26,15 @@ pub enum StartError {
 }
 
 impl RunError {
+    /// Whether to end without a message, as other shells do when the reader of the script's
+    /// output went away.
+    pub fn is_silent(&self) -> bool {
+        match self {
+            RunError::Start(_) => false,
+            RunError::Runtime(error) => error.is_broken_pipe(),
+        }
+    }
+
     /// The exit code of `trsh` for this error.
     pub fn exit_code(&self) -> u8 {
         match self {
