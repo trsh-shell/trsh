@@ -52,6 +52,10 @@ impl ArgText for Written {
         self.text.as_deref().map(Cow::Borrowed)
     }
 
+    fn is_null(&self) -> bool {
+        false
+    }
+
     fn place(&self) -> Range<u32> {
         self.range.clone()
     }

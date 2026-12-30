@@ -144,7 +144,7 @@ cat <<< $xs
    7  join                    wait for the feeding to end
 ```
 
-Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated.
+Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated. Null has no text. After a flag in a call of a `cmd`, as in `--tag $tag`, it is kept until `run`, since there it can leave out an option.
 
 An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'`, a number as `-1`, or a `$x` that holds it:
 

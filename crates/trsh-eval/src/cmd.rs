@@ -52,8 +52,12 @@ pub(crate) enum Written {
     Flag,
     /// As a flag whose name isn't written out, as `--$name`.
     FlagNameNotFixed,
-    /// As a flag whose value is one that has no text as an argument, as null.
+    /// As a flag whose value is null, as `--tag=$tag`.
+    FlagNull,
+    /// As a flag whose value is a list or a map, which has no text as an argument.
     FlagValueKind(ValueKind),
+    /// As a value that is null, after a flag whose value it may be. It has no text.
+    Null,
 }
 
 impl PushedArg {
@@ -62,18 +66,26 @@ impl PushedArg {
         param_value(&self.text, ty)
     }
 
+    /// Whether the next argument is its value, if it is an option.
+    pub(crate) fn may_take_next(&self) -> bool {
+        self.written == Written::Flag
+            && matches!(self.flag(Written::Value), FlagArg::Flag { value: None, .. })
+    }
+
     /// The argument as a `cmd` reads it.
     pub(crate) fn read(self) -> Result<CmdArg<PushedArg>, RuntimeErrorKind> {
         let flag = match self.written {
-            Written::Value => None,
-            Written::Flag => Some(self.flag()),
+            Written::Value | Written::Null => None,
+            Written::Flag => Some(self.flag(Written::Value)),
+            Written::FlagNull => Some(self.flag(Written::Null)),
             Written::FlagNameNotFixed => Some(FlagArg::NameNotFixed),
             Written::FlagValueKind(kind) => return Err(RuntimeErrorKind::ArgKind(kind)),
         };
         Ok(CmdArg { arg: self, flag })
     }
 
-    fn flag(&self) -> FlagArg<PushedArg> {
+    /// It as a flag, whose value, if it has one, is written as `value`.
+    fn flag(&self, value: Written) -> FlagArg<PushedArg> {
         let text = self.text.as_bytes();
         if text == b"--" {
             return FlagArg::End;
@@ -82,9 +94,9 @@ impl PushedArg {
         let name = parts.next().expect("a split gives a first part");
         FlagArg::Flag {
             name: String::from_utf8_lossy(name).into(),
-            value: parts.next().map(|value| PushedArg {
-                text: OsStr::from_bytes(value).to_owned(),
-                written: Written::Value,
+            value: parts.next().map(|text| PushedArg {
+                text: OsStr::from_bytes(text).to_owned(),
+                written: value,
                 origin: self.origin,
             }),
         }
@@ -95,7 +107,11 @@ impl ArgText for PushedArg {
     type Place = Origin;
 
     fn text(&self) -> Option<Cow<'_, str>> {
-        Some(self.text.to_string_lossy())
+        (!self.is_null()).then(|| self.text.to_string_lossy())
+    }
+
+    fn is_null(&self) -> bool {
+        self.written == Written::Null
     }
 
     fn place(&self) -> Origin {

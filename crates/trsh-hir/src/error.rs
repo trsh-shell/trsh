@@ -183,6 +183,8 @@ pub enum CallMistake {
     SwitchValue { switch: Ustr, found: Box<str> },
     /// A switch, or an option without a list type, passed a second time.
     PassedTwice(Ustr),
+    /// Null for a flag that isn't an option a call may leave out.
+    NullValue(Ustr),
     /// An argument for a parameter with the type `num` that isn't a number.
     NotNum(NotNum),
 }
@@ -370,6 +372,7 @@ impl fmt::Display for CallMistake {
             CallMistake::JoinedWithValue { word } => joined_with_value(word),
             CallMistake::SwitchValue { switch, found } => switch_value(*switch, found),
             CallMistake::PassedTwice(flag) => passed_twice(*flag),
+            CallMistake::NullValue(flag) => null_value(*flag),
             CallMistake::NotNum(not_num) => return not_num.fmt(f),
         };
         f.write_str(&message)
@@ -736,6 +739,10 @@ fn switch_value(switch: Ustr, found: &str) -> String {
         "`{switch}` is a switch, whose value must be `true` or `false`, not `{}`",
         quote(found)
     )
+}
+
+fn null_value(flag: Ustr) -> String {
+    format!("`{flag}` must not be null: only an option with a `?` or a default can be")
 }
 
 fn rest_twice() -> String {

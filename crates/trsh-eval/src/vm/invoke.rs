@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use trsh_hir::{
-    CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind, FlagParam,
-    InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, ParamType, PassedFlag, RedirectOp,
-    Stop, is_num_text, switch_state,
+    ArgText, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind,
+    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, ParamType, PassedFlag,
+    RedirectOp, Stop, is_num_text, switch_state,
 };
 use ustr::Ustr;
 
@@ -82,37 +82,14 @@ impl Pending<'_> {
             .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?;
         let written = match value.kind() {
             ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Written::Flag,
-            kind @ (ValueKind::Null | ValueKind::List | ValueKind::Map) => {
-                Written::FlagValueKind(kind)
-            }
+            ValueKind::Null => Written::FlagNull,
+            kind @ (ValueKind::List | ValueKind::Map) => Written::FlagValueKind(kind),
         };
         self.args.push(PushedArg {
             text: format!("{name}={text}").into(),
             written,
             origin,
         });
-        Ok(())
-    }
-
-    pub(crate) fn push_spread(
-        &mut self,
-        value: &Value,
-        origin: Origin,
-    ) -> Result<(), RuntimeErrorKind> {
-        self.push_items(spread_items(value)?, origin)
-    }
-
-    /// Passes the items of a list, read as a command line.
-    fn push_items(&mut self, items: &[Value], origin: Origin) -> Result<(), RuntimeErrorKind> {
-        for item in items {
-            self.push(item, Written::Value, origin)?;
-            let arg = self.args.last_mut().expect("an argument was passed");
-            if let [b'-', _, ..] = arg.text.as_bytes()
-                && !is_num_text(&arg.text.to_string_lossy())
-            {
-                arg.written = Written::Flag;
-            }
-        }
         Ok(())
     }
 }
@@ -135,7 +112,11 @@ fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
 
 /// What the parameter `flag`, at `index`, is bound to in a call that passes `passed`.
 fn flag_slot(index: FlagIdx, flag: &FlagParam, passed: &[PassedFlag<PushedArg>]) -> Slot {
-    let mut passed = passed.iter().filter(|passed| passed.flag == index);
+    let is_null =
+        |passed: &PassedFlag<PushedArg>| passed.value.as_ref().is_some_and(ArgText::is_null);
+    let mut passed = passed
+        .iter()
+        .filter(|passed| passed.flag == index && !is_null(passed));
     let value_of = |passed: &PassedFlag<PushedArg>, ty| {
         let value = passed.value.as_ref();
         value.expect("an option takes a value").value(ty)
@@ -224,6 +205,65 @@ impl<'io> Machine<'_, '_, 'io> {
         push(self.pending(fiber), origin).map_err(|kind| self.error(fiber, kind))
     }
 
+    /// Passes `value` as an argument that is never a flag.
+    pub(crate) fn push_value(&mut self, fiber: FiberId, value: &Value) -> Result<(), RuntimeError> {
+        if let Value::Null = value
+            && self.next_may_be_option_value(fiber)
+        {
+            return self.push(fiber, |pending, origin| {
+                pending.args.push(PushedArg {
+                    text: OsString::new(),
+                    written: Written::Null,
+                    origin,
+                });
+                Ok(())
+            });
+        }
+        self.push(fiber, |pending, origin| {
+            pending.push(value, Written::Value, origin)
+        })
+    }
+
+    /// Whether the next argument may be the value of an option of a `cmd`, as in `--tag $tag`.
+    fn next_may_be_option_value(&mut self, fiber: FiberId) -> bool {
+        let interp = self.interp;
+        let pending = self.pending(fiber);
+        let Some(Resolved::Def(def)) = pending.command else {
+            return false;
+        };
+        let DefKind::Cmd { code, .. } = &interp.def(def).kind else {
+            panic!("a command runs a `cmd`");
+        };
+        match code {
+            CmdCode::Block(_) => pending.args.last().is_some_and(PushedArg::may_take_next),
+            CmdCode::Extern(_) => false,
+        }
+    }
+
+    pub(crate) fn push_spread(
+        &mut self,
+        fiber: FiberId,
+        value: &Value,
+    ) -> Result<(), RuntimeError> {
+        let items = spread_items(value).map_err(|kind| self.error(fiber, kind))?;
+        self.push_items(fiber, items)
+    }
+
+    /// Passes the items of a list, read as a command line.
+    fn push_items(&mut self, fiber: FiberId, items: &[Value]) -> Result<(), RuntimeError> {
+        for item in items {
+            self.push_value(fiber, item)?;
+            let args = &mut self.pending(fiber).args;
+            let arg = args.last_mut().expect("an argument was passed");
+            if let [b'-', _, ..] = arg.text.as_bytes()
+                && !is_num_text(&arg.text.to_string_lossy())
+            {
+                arg.written = Written::Flag;
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn push_env(
         &mut self,
         fiber: FiberId,
@@ -265,7 +305,7 @@ impl<'io> Machine<'_, '_, 'io> {
             return Err(self.error(fiber, RuntimeErrorKind::EmptyHead));
         };
         self.resolve_head(fiber, scope, head.clone())?;
-        self.push(fiber, |pending, origin| pending.push_items(args, origin))
+        self.push_items(fiber, args)
     }
 
     /// Applies a redirect to the invocation being built.
@@ -512,6 +552,13 @@ impl<'io> Machine<'_, '_, 'io> {
             }
             matcher.finish().map_err(call_error)?
         };
+        if let Some(null) = matched.positionals.iter().find(|arg| arg.is_null()) {
+            let span = self.code(fiber).span(null.origin);
+            return Err(RuntimeError::new(
+                RuntimeErrorKind::ArgKind(ValueKind::Null),
+                span,
+            ));
+        }
         params.check(&matched).map_err(call_error)?;
         Ok(matched)
     }

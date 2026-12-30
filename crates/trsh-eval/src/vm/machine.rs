@@ -780,9 +780,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 }
                 Op::Push { src } => {
                     let value = self.take(fiber, src);
-                    self.push(fiber, |pending, origin| {
-                        pending.push(&value, Written::Value, origin)
-                    })?;
+                    self.push_value(fiber, &value)?;
                 }
                 Op::PushFlag { src, name } => {
                     let value = self.take(fiber, src);
@@ -803,7 +801,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 }
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);
-                    self.push(fiber, |pending, origin| pending.push_spread(&value, origin))?;
+                    self.push_spread(fiber, &value)?;
                 }
                 Op::Head { scope, src } => {
                     let head = self.take(fiber, src);

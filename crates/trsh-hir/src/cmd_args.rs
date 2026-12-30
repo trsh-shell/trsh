@@ -55,6 +55,17 @@ pub struct FlagParam {
     pub has_default: bool,
 }
 
+impl FlagParam {
+    /// Whether null can be its value, which leaves it out.
+    fn can_be_null(&self) -> bool {
+        match (self.kind, self.need) {
+            (FlagKind::Option(Ok(ParamType::One(_)) | Err(_)), Need::Optional) => true,
+            (FlagKind::Option(Ok(ParamType::List(_))) | FlagKind::Switch, _)
+            | (FlagKind::Option(_), Need::Required) => false,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub enum FlagKind {
     Switch,
@@ -69,6 +80,9 @@ pub trait ArgText {
 
     /// Its text; `None` if that is only known when the call runs.
     fn text(&self) -> Option<Cow<'_, str>>;
+
+    /// Whether it is known to be null, which has no text.
+    fn is_null(&self) -> bool;
 
     /// Where the argument is.
     fn place(&self) -> Self::Place;
@@ -107,7 +121,8 @@ pub struct Matched<V: ArgText> {
 /// A flag a call passes.
 pub struct PassedFlag<V: ArgText> {
     pub flag: FlagIdx,
-    /// `None` for a switch without one, as `--dry`.
+    /// `None` for a switch without one, as `--dry`. Null leaves out an option that a call
+    /// may leave out.
     pub value: Option<V>,
     /// The argument that names it.
     pub at: V::Place,
@@ -612,6 +627,13 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             let earlier = earlier.at.clone();
             let mistake = CallMistake::PassedTwice(name.spelling);
             return Err(misuse(mistake, MisuseAt::Repeat { arg: at, earlier }));
+        }
+        if let Some(value) = &value
+            && value.is_null()
+            && !self.params.flags[flag].can_be_null()
+        {
+            let mistake = CallMistake::NullValue(name.spelling);
+            return Err(misuse(mistake, MisuseAt::Arg(value.place())));
         }
         self.matched.flags.push(PassedFlag { flag, value, at });
         Ok(())
