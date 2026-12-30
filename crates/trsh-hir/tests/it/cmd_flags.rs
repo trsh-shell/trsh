@@ -331,6 +331,27 @@ fn values_that_are_not_numbers() {
 }
 
 #[test]
+fn rest_arguments_that_are_not_numbers() {
+    check(
+        "first ...ports:num last",
+        &[
+            "deploy a b",
+            "deploy a 1 '-2.5' $x b",
+            "deploy a 1 b c",
+            "deploy a ''  b",
+        ],
+        &expect![[r#"
+            > deploy a b
+            > deploy a 1 '-2.5' $x b
+            > deploy a 1 b c
+            main.trsh: lower error 101..102: `ports` must be a number, as `3` or `-1.5`, not `"b"`
+            > deploy a ''  b
+            main.trsh: lower error 99..101: `ports` must be a number, as `3` or `-1.5`, not `""`
+        "#]],
+    );
+}
+
+#[test]
 fn positionals_around_flags() {
     check(
         &format!("stage target {FLAGS}"),

@@ -327,6 +327,31 @@ fn more_arguments_than_parameters_when_it_runs() {
     );
 }
 
+/// The type of a rest parameter is that of each item.
+#[test]
+fn typed_rest_parameters() {
+    check_each(
+        &[
+            "cmd f a ...ns:num b\n    echo \"$a $ns $b\"\nf 1 2 3.5 '-4' 5\nf 1 2\nf ...(['x', 1, 'y', 'z'])",
+            "cmd f ...names:str\n    echo \"$names\"\nf 1 a",
+        ],
+        &expect![[r#"
+            > cmd f a ...ns:num b
+            >     echo "$a $ns $b"
+            > f 1 2 3.5 '-4' 5
+            > f 1 2
+            > f ...(['x', 1, 'y', 'z'])
+            1 [2, 3.5, -4] 5
+            1 [] 2
+            main.trsh: runtime error 95..118 `...(['x', 1, 'y', 'z'])`: `ns` must be a number, as `3` or `-1.5`, not `"y"`
+            > cmd f ...names:str
+            >     echo "$names"
+            > f 1 a
+            ["1", "a"]
+        "#]],
+    );
+}
+
 /// Each default is evaluated as the call starts, unless the option is passed.
 #[test]
 fn defaults() {

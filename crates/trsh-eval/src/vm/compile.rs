@@ -292,7 +292,7 @@ impl<'hir> Compiler<'_, 'hir> {
         for param in &signature.params {
             let (name, held) = match param {
                 SigParam::Positional { name, ty: _ }
-                | SigParam::Rest(name)
+                | SigParam::Rest { name, ty: _ }
                 | SigParam::Switch { long: name, .. }
                 | SigParam::Option {
                     long: name,

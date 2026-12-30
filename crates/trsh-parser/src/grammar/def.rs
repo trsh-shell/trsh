@@ -204,8 +204,9 @@ fn positional_param(p: &mut Parser) {
     param_type(p);
 }
 
-/// `...name`, or `...name:type`, a type lowering reports. The lexer makes anything but a name after `...` an invalid token, which it
-/// reports: the name is `Missing` for that error, and the token is the word's malformed rest.
+/// `...name`, or `...name:type`. The lexer makes anything but a name after `...` an invalid
+/// token, which it reports: the name is `Missing` for that error, and the token is the word's
+/// malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
     assert!(

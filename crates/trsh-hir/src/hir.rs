@@ -346,8 +346,12 @@ pub enum SigParam {
         /// `None` if it is written with none, for a string.
         ty: Option<Result<ItemType, ErrorEmitted>>,
     },
-    /// `...hosts`
-    Rest(Result<SigName, ErrorEmitted>),
+    /// `...hosts`, `...ports:num`
+    Rest {
+        name: Result<SigName, ErrorEmitted>,
+        /// The type of each item. `None` if it is written with none, for strings.
+        ty: Option<Result<ItemType, ErrorEmitted>>,
+    },
     /// `-v/--verbose`
     Switch {
         short: Option<Result<Ustr, ErrorEmitted>>,

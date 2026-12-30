@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use trsh_hir::{
     CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind, FlagParam,
-    InvocationId, ItemType, Matched, Matcher, Misuse, MisuseAt, ParamType, PassedFlag, RedirectOp,
-    Stop, switch_state,
+    InvocationId, Matched, Matcher, Misuse, MisuseAt, ParamType, PassedFlag, RedirectOp, Stop,
+    switch_state,
 };
 use ustr::Ustr;
 
@@ -548,8 +548,9 @@ impl<'io> Machine<'_, '_, 'io> {
             self.put(fiber, reg, arg.value(*valid(param.ty.as_ref())));
         }
         if let Some(rest) = params.rest {
-            let items = args.rest.iter().map(|arg| arg.value(ItemType::Str));
-            let reg = self.compiled.var(file, rest.binding);
+            let ty = *valid(rest.ty.as_ref());
+            let items = args.rest.iter().map(|arg| arg.value(ty));
+            let reg = self.compiled.var(file, rest.name.binding);
             self.put(fiber, reg, Value::List(items.collect()));
         }
         for (index, flag) in params.flags.iter_enumerated() {

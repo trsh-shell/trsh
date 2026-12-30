@@ -433,9 +433,10 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
                 self.sig_name(cx, *name)?;
                 self.param_type(cx, ty.map(|ty| ty.map(ParamType::One)))
             }
-            SigParam::Rest(name) => {
+            SigParam::Rest { name, ty } => {
                 out!(self, "...");
-                self.sig_name(cx, *name)
+                self.sig_name(cx, *name)?;
+                self.param_type(cx, ty.map(|ty| ty.map(ParamType::One)))
             }
             SigParam::Switch { short, long } => {
                 self.short_flag(cx, *short)?;

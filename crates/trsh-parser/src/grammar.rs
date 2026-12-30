@@ -39,7 +39,7 @@
 //! abi            = DqString | SqString
 //! signature      = (positional | rest | switch | option)*
 //! positional     = SigName param_type? WordEnd
-//! rest           = '...' SigName param_type? WordEnd           (lowering reports the type)
+//! rest           = '...' SigName param_type? WordEnd
 //! switch         = flag_names WordEnd
 //! option         = flag_names (param_type | param_type? '=' word_parts?) WordEnd
 //! flag_names     = LongFlag | ShortFlag '/' LongFlag

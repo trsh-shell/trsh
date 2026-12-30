@@ -241,7 +241,7 @@ ast! {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
         /// the lexer, and the name is `Missing` for that error.
         name: Required<token(SigName)>,
-        /// A type, which a rest parameter must not have: lowering reports it.
+        /// The type of each item.
         ty: Option<ParamType>,
     }
 

@@ -28,7 +28,8 @@ pub struct CmdParams {
     pub cmd: Ustr,
     /// The positional parameters before the rest parameter, or all of them if it has none.
     pub before: Box<[PositionalParam]>,
-    pub rest: Option<SigName>,
+    /// With the type of each item.
+    pub rest: Option<PositionalParam>,
     pub after: Box<[PositionalParam]>,
     pub flags: IndexVec<FlagIdx, FlagParam>,
     /// The flag each long and short name is.
@@ -191,8 +192,11 @@ impl CmdParams {
                         Some(_) => after.push(param),
                     }
                 }
-                SigParam::Rest(name) => {
-                    let earlier = rest.replace((*name)?);
+                SigParam::Rest { name, ty } => {
+                    let earlier = rest.replace(PositionalParam {
+                        name: (*name)?,
+                        ty: ty.unwrap_or(Ok(ItemType::Str)),
+                    });
                     assert!(earlier.is_none(), "a second rest parameter is an error");
                 }
                 SigParam::Switch { short, long } => {
@@ -280,7 +284,12 @@ impl CmdParams {
         self.check_count(&matched.positionals)?;
         let args = self.split(&matched.positionals);
         let before = self.before.iter().zip(args.before);
-        for (param, arg) in before.chain(self.after.iter().zip(args.after)) {
+        let rest = self.rest.iter().flat_map(|rest| {
+            let items = args.rest.iter();
+            items.map(move |item| (rest, item))
+        });
+        let after = self.after.iter().zip(args.after);
+        for (param, arg) in before.chain(rest).chain(after) {
             check_type(param.name, param.ty, arg)?;
         }
         for passed in &matched.flags {

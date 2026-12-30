@@ -238,13 +238,13 @@ fn broken_signatures() {
 fn signature_types() {
     check(
         indoc! {"
-            cmd c times:num name:str untyped --tag:str -r/--retries:num=3 --n:num='-1.5' --ex:[str] --ns:[num] --sep:str=
+            cmd c times:num name:str untyped ...ports:num --tag:str -r/--retries:num=3 --n:num='-1.5' --ex:[str] --ns:[num] --sep:str=
                 echo $times $retries
         "},
         &expect![[r#"
             cmd main@d0
-                cmd c@d1 times#0:num name#1:str untyped#2 --tag:tag#3:str -r/--retries:retries#4:num=3 --n:n#5:num="-1.5" --ex:ex#6:[str] --ns:ns#7:[num] --sep:sep#8:str=
-                    echo@prelude ${times#0} ${retries#4}
+                cmd c@d1 times#0:num name#1:str untyped#2 ...ports#3:num --tag:tag#4:str -r/--retries:retries#5:num=3 --n:n#6:num="-1.5" --ex:ex#7:[str] --ns:ns#8:[num] --sep:sep#9:str=
+                    echo@prelude ${times#0} ${retries#5}
         "#]],
     );
 }
@@ -253,19 +253,19 @@ fn signature_types() {
 fn types_a_parameter_must_not_have() {
     check(
         indoc! {"
-            cmd c times:int names:[str] ...ports:num --a:bool --b:[int] --c:Num
+            cmd c times:int names:[str] ...ports:[num] --a:bool --b:[int] --c:Num
                 echo $times $names $ports $a
         "},
         &expect![[r"
             cmd main@d0
-                cmd c@d1 times#0:<error> names#1:<error> ...<error> --a:a#3:<error> --b:b#4:<error> --c:c#5:<error>
+                cmd c@d1 times#0:<error> names#1:<error> ...ports#2:<error> --a:a#3:<error> --b:b#4:<error> --c:c#5:<error>
                     echo@prelude ${times#0} ${names#1} ${ports#2} ${a#3}
             main.trsh: lower error 25..28: `int` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
             main.trsh: lower error 34..40: `names` must not have a list type: it takes one argument, and a `...` parameter any number
-            main.trsh: lower error 49..53: `...ports` must not have a type: a `...` parameter is a list of strings
-            main.trsh: lower error 58..62: `bool` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
-            main.trsh: lower error 68..71: `int` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
-            main.trsh: lower error 77..80: `Num` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 49..55: `...ports` must not have a list type: its type is that of each item
+            main.trsh: lower error 60..64: `bool` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 70..73: `int` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+            main.trsh: lower error 79..82: `Num` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
         "]],
     );
 }

@@ -349,11 +349,10 @@ impl<'hir> Visit<'hir> for Signature {
 impl<'hir> Visit<'hir> for SigParam {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            SigParam::Positional { name, ty } => {
+            SigParam::Positional { name, ty } | SigParam::Rest { name, ty } => {
                 name.visit_with(cx, v)?;
                 ty.visit_with(cx, v)
             }
-            SigParam::Rest(name) => name.visit_with(cx, v),
             SigParam::Switch { short, long } => {
                 short.visit_with(cx, v)?;
                 long.visit_with(cx, v)

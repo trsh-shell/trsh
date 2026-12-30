@@ -68,8 +68,8 @@ pub enum LowerErrorKind {
     ShortFlagTooLong(Ustr),
     /// A parameter's type that is not `num` or `str`, as the `int` of `times:int`.
     UnknownType(Ustr),
-    /// A type of a rest parameter, `name`.
-    RestWithType(Ustr),
+    /// A list type of a rest parameter, `name`.
+    ListRest(Ustr),
     /// A list type of a positional parameter, `name`.
     ListPositional(Ustr),
     /// A default of an option with a list type, `flag`.
@@ -303,7 +303,7 @@ impl fmt::Display for LowerErrorKind {
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
             Self::ShortFlagTooLong(flag) => short_flag_too_long(flag),
             Self::UnknownType(name) => unknown_type(name),
-            Self::RestWithType(name) => rest_with_type(name),
+            Self::ListRest(name) => list_rest(name),
             Self::ListPositional(name) => list_positional(name),
             Self::ListWithDefault(flag) => list_with_default(flag),
             Self::FlagRedefined(flag) => flag_redefined(flag),
@@ -487,8 +487,8 @@ fn unknown_type(name: Ustr) -> String {
     format!("`{name}` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`")
 }
 
-fn rest_with_type(name: Ustr) -> String {
-    format!("`...{name}` must not have a type: a `...` parameter is a list of strings")
+fn list_rest(name: Ustr) -> String {
+    format!("`...{name}` must not have a list type: its type is that of each item")
 }
 
 fn list_positional(name: Ustr) -> String {

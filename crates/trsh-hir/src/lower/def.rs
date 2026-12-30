@@ -337,11 +337,15 @@ impl<'t> Lowerer<'_> {
         match param {
             ast::SigParam::Positional(param) => SigParam::Positional {
                 name: self.bind_sig_name(param.name(), &mut sig.bound),
-                ty: param
-                    .ty()
-                    .map(|ty| self.lower_positional_type(ty, ustr(param.name().text()))),
+                ty: param.ty().map(|ty| {
+                    let list = LowerErrorKind::ListPositional(ustr(param.name().text()));
+                    self.lower_item_type(ty, list)
+                }),
             },
-            ast::SigParam::Rest(param) => SigParam::Rest(self.lower_rest_param(param, sig)),
+            ast::SigParam::Rest(param) => SigParam::Rest {
+                name: self.lower_rest_name(param, sig),
+                ty: param.ty().map(|ty| self.lower_rest_type(ty, param)),
+            },
             ast::SigParam::Switch(param) => {
                 let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
                 SigParam::Switch { short, long }
@@ -350,8 +354,8 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// A rest parameter, reported if its signature already has one.
-    fn lower_rest_param(
+    /// A rest parameter's name, reported if its signature already has one.
+    fn lower_rest_name(
         &mut self,
         param: ast::RestParam<'t>,
         sig: &mut SigLowering,
@@ -369,29 +373,30 @@ impl<'t> Lowerer<'_> {
             }
             None => {
                 sig.rest = Some(range);
-                match param.ty() {
-                    Some(ty) => {
-                        let kind = LowerErrorKind::RestWithType(name.spelling);
-                        Err(self.report(kind, ty.syntax().range(), None))
-                    }
-                    None => Ok(name),
-                }
+                Ok(name)
             }
         }
     }
 
-    /// The type of the positional parameter `name`, which must not be a list's.
-    fn lower_positional_type(
+    /// The type of each item of the rest parameter `param`, which must not be a list's.
+    fn lower_rest_type(
         &mut self,
         ty: ast::ParamType<'t>,
-        name: Ustr,
+        param: ast::RestParam<'t>,
+    ) -> Result<ItemType, ErrorEmitted> {
+        let name = param.name().into_result().map_err(MissingPiece::emitted)?;
+        self.lower_item_type(ty, LowerErrorKind::ListRest(ustr(name.text())))
+    }
+
+    /// The type of one value, for which a list's is the error `list`.
+    fn lower_item_type(
+        &mut self,
+        ty: ast::ParamType<'t>,
+        list: LowerErrorKind,
     ) -> Result<ItemType, ErrorEmitted> {
         match self.lower_param_type(ty)? {
             ParamType::One(item) => Ok(item),
-            ParamType::List(_) => {
-                let kind = LowerErrorKind::ListPositional(name);
-                Err(self.report(kind, ty.syntax().range(), None))
-            }
+            ParamType::List(_) => Err(self.report(list, ty.syntax().range(), None)),
         }
     }
 
