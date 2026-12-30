@@ -1,0 +1,2 @@
+[env]
+MIMALLOC_DEFINES = "MI_NO_THP"

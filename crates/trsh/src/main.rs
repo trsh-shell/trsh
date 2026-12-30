@@ -4,6 +4,7 @@ use std::path::Path;
 use std::process::ExitCode;
 
 use clap::Parser;
+use mimalloc::MiMalloc;
 use trsh::{RunError, Script, read_error_exit_code, render_read_error, render_run_error};
 use trsh_eval::{Input, Io, Output, ProcessEnv};
 use trsh_hir::{Disk, ReadError};
@@ -29,6 +30,9 @@ struct Cli {
     )]
     script: Vec<OsString>,
 }
+
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();

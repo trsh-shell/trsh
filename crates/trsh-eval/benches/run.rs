@@ -5,8 +5,12 @@ use std::fs::File;
 use std::os::fd::AsFd as _;
 
 use divan::Bencher;
+use mimalloc::MiMalloc;
 use trsh_eval::{Input, Io, Output, ProcessEnv, Valid, run, validate};
 use trsh_test_support::Fixture;
+
+#[global_allocator]
+static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() {
     divan::main();
