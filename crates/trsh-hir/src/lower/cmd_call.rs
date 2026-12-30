@@ -16,7 +16,7 @@ use ustr::Ustr;
 use super::call::Mistake;
 use super::{Lowerer, SlotKind};
 use crate::cmd_args::{
-    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread,
+    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread, Reading,
     SpreadList, Stop, parse_switch_state,
 };
 use crate::error::{CallMistake, LowerErrorKind, NotNum};
@@ -44,6 +44,16 @@ enum Passes {
         flag: Ustr,
         arg: Written,
     },
+}
+
+impl Passes {
+    /// The argument it passes, if that is one.
+    fn one(&self) -> Option<Written> {
+        match self {
+            Passes::One(CmdArg { arg, flag: _ }) => Some(arg.clone()),
+            Passes::Spread | Passes::FlagSpread { .. } => None,
+        }
+    }
 }
 
 /// A part of an argument, as it is written.
@@ -271,8 +281,13 @@ fn check_args(params: &CmdParams, args: &[Passes]) -> Result<(), Stop<Range<u32>
             Passes::Spread => ReadSpread::Args,
         };
         if let ReadSpread::Args = read {
+            let others = &args[nth..];
+            let reading = matcher.reading();
             let mut positionals = matcher.into_positionals();
-            positionals.extend(positionals_after_spread(params, &args[nth..]));
+            match reading {
+                Reading::Flags => positionals.extend(positionals_after_spread(params, others)),
+                Reading::ArgsOnly => positionals.extend(others.iter().filter_map(Passes::one)),
+            }
             return params.check_no_more(&positionals);
         }
     }

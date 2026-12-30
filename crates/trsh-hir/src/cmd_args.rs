@@ -578,8 +578,8 @@ pub struct Matcher<'p, V: ArgText> {
 }
 
 /// Whether an argument written as a flag is one.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reading {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reading {
     Flags,
     /// Not after `--`.
     ArgsOnly,
@@ -604,6 +604,11 @@ impl<'p, V: ArgText> Matcher<'p, V> {
                 positionals: Vec::new(),
             },
         }
+    }
+
+    /// Whether the next argument may be a flag.
+    pub(crate) fn reading(&self) -> Reading {
+        self.reading
     }
 
     /// The positional arguments read so far.

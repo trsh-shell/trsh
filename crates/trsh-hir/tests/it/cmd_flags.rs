@@ -597,13 +597,55 @@ fn flag_spreads() {
             > deploy --token=t -- a b --nope=...$xs
             main.trsh: lower error 217..218: `deploy` takes 1 argument: it must be given no more
             > deploy --token=t -- --nope=...$xs a b c
-            main.trsh: lower error 233..234: `deploy` takes 1 argument: it must be given no more
+            main.trsh: lower error 231..234: `deploy` takes 1 argument: it must be given no more
             > deploy a --exclude=...$xs ...$xs
             > deploy a ...$xs --nope=...$xs
             > deploy a --token=t --retries=...x
             main.trsh: lower error 214..228: `--retries` must be a number, as `3` or `-1.5`, not `"...x"`
             > exit --x=...$xs 1 2
         "#]],
+    );
+}
+
+/// After `--` every word is an argument, whatever a spread holds.
+#[test]
+fn spreads_after_the_flags_end() {
+    check(
+        "--n:[str]",
+        &[
+            "deploy -- --n=...$xs b",
+            "deploy -- --n=...$xs --n",
+            "deploy -- --n=...$xs",
+            "deploy -- ...$xs b",
+            "deploy --n=...$xs -- b",
+            "deploy ...$xs -- b",
+            "deploy ...$xs b",
+        ],
+        &expect![[r"
+            > deploy -- --n=...$xs b
+            main.trsh: lower error 97..98: `deploy` takes no arguments: it must be given none
+            > deploy -- --n=...$xs --n
+            main.trsh: lower error 97..100: `deploy` takes no arguments: it must be given none
+            > deploy -- --n=...$xs
+            > deploy -- ...$xs b
+            main.trsh: lower error 93..94: `deploy` takes no arguments: it must be given none
+            > deploy --n=...$xs -- b
+            main.trsh: lower error 97..98: `deploy` takes no arguments: it must be given none
+            > deploy ...$xs -- b
+            > deploy ...$xs b
+        "]],
+    );
+    check(
+        "stage --n:[str]",
+        &[
+            "deploy -- --n=...$xs b",
+            "deploy -- --n=...$xs b ...$xs --n",
+        ],
+        &expect![[r"
+            > deploy -- --n=...$xs b
+            > deploy -- --n=...$xs b ...$xs --n
+            main.trsh: lower error 112..115: `deploy` takes 1 argument: it must be given no more
+        "]],
     );
 }
 
