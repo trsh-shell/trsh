@@ -33,12 +33,15 @@ jobs:
   bench:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
       - run: rustup toolchain install
-      - name: Check out the base
+      - name: Check out the base (HEAD is the pull request merged into it)
         run: git worktree add --detach base HEAD^
       - uses: Swatinem/rust-cache@v2
         with:
@@ -56,4 +59,17 @@ jobs:
           echo "HEAD_BENCH=$head" >> "$GITHUB_ENV"
           echo "BASE_BENCH=$base" >> "$GITHUB_ENV"
       - name: Compare
-        run: python3 .github/bench.py "$BASE_BENCH" "$HEAD_BENCH" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 .github/bench.py "$BASE_BENCH" "$HEAD_BENCH" | tee bench.md "$GITHUB_STEP_SUMMARY"
+      - name: Comment on the pull request
+        if: >-
+          !cancelled() && github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          [ -s bench.md ] || exit 0
+          printf '\n%s, [run](%s)\n' "$COMMIT" "$RUN" >> bench.md
+          gh pr comment "$PR" --edit-last --create-if-none --body-file bench.md

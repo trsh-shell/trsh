@@ -1,4 +1,4 @@
-"""Compare two builds of the benchmarks and print a markdown table.
+"""Compare two builds of the benchmarks and print a markdown summary.
 
 usage: bench.py BASE HEAD, two divan benchmark binaries. Exits 1 if a benchmark got slower
 by more than LIMIT, in two measurements in a row.
@@ -63,39 +63,60 @@ def overall(runs):
     return {name: statistics.median(r[name] for r in runs) for name in runs[0]}
 
 
-def slower(base, head):
-    return {name for name in base.keys() & head.keys() if head[name] / base[name] - 1 > LIMIT}
+def difference(base, head, name):
+    return head[name] / base[name] - 1
+
+
+def changed(base, head):
+    """The benchmarks that got slower and those that got faster, by more than LIMIT."""
+    both = [name for name in head if name in base]
+    slower = {name for name in both if difference(base, head, name) > LIMIT}
+    faster = {name for name in both if difference(base, head, name) < -LIMIT}
+    return slower, faster
 
 
 def show(us):
     return f"{us / 1e3:.2f} ms" if us >= 1e3 else f"{us:.1f} µs"
 
 
-def print_table(base, head, failed):
+def print_table(base, head, names, slower):
     print("| benchmark | base | this change | difference |")
     print("|---|--:|--:|--:|")
-    for name in head:
-        if name in base:
-            mark = " ❌" if name in failed else ""
-            change = f"{head[name] / base[name] - 1:+.1%}{mark}"
-            print(f"| `{name}` | {show(base[name])} | {show(head[name])} | {change} |")
-        else:
-            print(f"| `{name}` | | {show(head[name])} | new |")
-    for name in base:
+    for name in names:
         if name not in head:
             print(f"| `{name}` | {show(base[name])} | | removed |")
-    print(f"\nMedians of {ROUNDS} alternating runs. ❌ is more than {LIMIT:.0%} slower, measured twice.")
+        elif name not in base:
+            print(f"| `{name}` | | {show(head[name])} | new |")
+        else:
+            mark = " ❌" if name in slower else ""
+            change = f"{difference(base, head, name):+.1%}{mark}"
+            print(f"| `{name}` | {show(base[name])} | {show(head[name])} | {change} |")
+
+
+def print_summary(base, head, slower, faster):
+    names = [*head, *(name for name in base if name not in head)]
+    if slower or faster:
+        print(f"**Benchmarks:** {len(slower)} slower, {len(faster)} faster by more than {LIMIT:.0%}\n")
+        print_table(base, head, [n for n in names if n in slower or n in faster], slower)
+    else:
+        print(f"**Benchmarks:** none changed by more than {LIMIT:.0%}")
+    print(f"\n<details><summary>All {len(names)} benchmarks</summary>\n")
+    print_table(base, head, names, slower)
+    print(f"\nMedians of {ROUNDS} alternating runs. A change over {LIMIT:.0%} is measured twice.")
+    print("\n</details>")
 
 
 def main():
     base_binary, head_binary = sys.argv[1:]
     base, head = measure(base_binary, head_binary)
-    failed = slower(base, head)
-    if failed:
+    slower, faster = changed(base, head)
+    if slower or faster:
         base, head = measure(base_binary, head_binary)
-        failed &= slower(base, head)
-    print_table(base, head, failed)
-    if failed:
+        slower_again, faster_again = changed(base, head)
+        slower &= slower_again
+        faster &= faster_again
+    print_summary(base, head, slower, faster)
+    if slower:
         sys.exit(1)
 
 
