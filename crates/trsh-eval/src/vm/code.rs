@@ -30,13 +30,13 @@ macro_rules! ids {
 }
 
 ids! {
-    CodeId,
     /// An instruction's place in its code.
     Pc,
     ConstId,
     NameId,
     TargetId,
     SetId,
+    CalleeId,
     PipelineId,
     RedirectId,
     TodoId,
@@ -153,7 +153,11 @@ pub(crate) enum Op {
     Next { dst: Reg, iter: Reg, end: Pc },
     /// `call dst, fn, first`: calls a `fn`, whose value goes into `dst`. The callee's frame starts
     /// at `first`, so the arguments there are its first registers, with no copying. Uses one fuel.
-    CallFn { dst: Reg, code: CodeId, first: Reg },
+    CallFn {
+        dst: Reg,
+        callee: CalleeId,
+        first: Reg,
+    },
     /// `callb dst, fn, first:count`: takes the arguments, and runs a builtin `fn` on them. Parks
     /// the fiber if it has to wait to write.
     CallBuiltin {
@@ -268,9 +272,8 @@ pub(crate) enum StepKey {
     Index(ExprId),
 }
 
-#[derive(Debug)]
-pub(crate) struct Pipeline {
-    pub(crate) stages: Box<[CodeId]>,
+pub(crate) struct Pipeline<'hir> {
+    pub(crate) stages: Box<[Code<'hir>]>,
     pub(crate) pipes: Box<[Pipe]>,
 }
 
@@ -287,6 +290,7 @@ pub(crate) struct Code<'hir> {
     pub(crate) catches: Vec<Catch>,
     /// How many registers its frame has.
     pub(crate) regs: usize,
+    pub(crate) tables: Tables<'hir>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -329,15 +333,15 @@ impl Code<'_> {
     }
 }
 
-/// A script's code, and the tables its instructions index.
+/// What a code's instructions name by an id.
 #[derive(Default)]
-pub(crate) struct Program<'hir> {
-    pub(crate) codes: IndexVec<CodeId, Code<'hir>>,
+pub(crate) struct Tables<'hir> {
     pub(crate) consts: IndexVec<ConstId, Value>,
     pub(crate) names: IndexVec<NameId, Ustr>,
     pub(crate) targets: IndexVec<TargetId, Target>,
     pub(crate) sets: IndexVec<SetId, Set>,
-    pub(crate) pipelines: IndexVec<PipelineId, Pipeline>,
+    pub(crate) callees: IndexVec<CalleeId, DefId>,
+    pub(crate) pipelines: IndexVec<PipelineId, Pipeline<'hir>>,
     pub(crate) redirects: IndexVec<RedirectId, RedirectOp>,
     pub(crate) todos: IndexVec<TodoId, &'static str>,
 }

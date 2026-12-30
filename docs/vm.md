@@ -45,14 +45,14 @@ main:  ; 3 regs
 
 ## Code
 
-Every definition is compiled before the script starts, each to a `Code`. Each invocation of a pipeline of two or more also gets one, listed as `main/0`, `main/1` and so on.
+A definition is compiled when it is first called (`Compiled::code`), to a `Code`. Each invocation of a pipeline of two or more in it also gets one, listed as `main/0`, `main/1` and so on.
 
 A `Code` has its instructions, how many registers it needs, and two tables:
 
 - `origins`: for each instruction, the expression, argument, invocation or pipeline it came from. An error looks up its span there, so instructions don't carry spans.
 - `catches`: the ranges a `||` covers.
 
-An instruction is small and `Copy`. Constants, names, assignment paths and the like are in tables on `Program`, and the instruction has an id.
+An instruction is small and `Copy`. Constants, names, assignment paths and the like are in the code's `Tables`, and the instruction has an id.
 
 ## Registers
 

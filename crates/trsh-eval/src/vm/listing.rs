@@ -10,77 +10,44 @@ use trsh_lexer::{is_name, quote};
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
-use super::code::{
-    Catch, Code, CodeId, CodeKind, Op, PipelineId, Program, Reg, SetId, StepKey, Tail, Target,
-};
+use super::code::{Catch, Code, Op, Pipeline, PipelineId, Reg, Set, StepKey, Tables, Tail, Target};
 use crate::run::no_error;
 
-pub(crate) fn listing(program: &Program<'_>, name: impl Fn(DefId) -> Ustr) -> String {
-    let Labels { codes, defs } = Labels::new(program, &name);
+/// The code of each definition in `defs`, each followed by that of its pipelines' invocations.
+pub(crate) fn listing(defs: &[&Code<'_>], name: impl Fn(DefId) -> Ustr) -> String {
     let lister = Lister {
-        program,
-        codes,
-        defs,
+        labels: labels(defs, &name),
         name,
     };
-    let mut out = String::new();
-    for (id, code) in program.codes.iter_enumerated() {
-        if id.index() > 0 {
-            out.push('\n');
-        }
+    let mut codes = Vec::new();
+    for code in defs {
+        let label = &lister.labels[&code.def];
         lister
-            .write_code(&mut out, id, code)
+            .write_code(&mut codes, label, code)
             .expect("writing to a String never fails");
     }
-    out
+    codes.join("\n")
 }
 
-/// What each code is called: its definition's name, numbered if an earlier one has the same, and
-/// for a pipeline's invocation then its place among the definition's.
-struct Labels {
-    codes: IndexVec<CodeId, String>,
-    defs: HashMap<DefId, String>,
+/// What each definition's code is called: its name, numbered if an earlier one has the same.
+fn labels(defs: &[&Code<'_>], name: &impl Fn(DefId) -> Ustr) -> HashMap<DefId, String> {
+    let mut same_name: HashMap<Ustr, usize> = HashMap::new();
+    let label = |code: &&Code<'_>| {
+        let name = name(code.def);
+        let count = same_name.entry(name).or_default();
+        *count += 1;
+        let label = match *count {
+            1 => name.to_string(),
+            count => format!("{name}#{count}"),
+        };
+        (code.def, label)
+    };
+    defs.iter().map(label).collect()
 }
 
-impl Labels {
-    fn new(program: &Program<'_>, name: &impl Fn(DefId) -> Ustr) -> Labels {
-        let mut defs = HashMap::new();
-        let mut same_name: HashMap<Ustr, usize> = HashMap::new();
-        let mut stages: HashMap<DefId, usize> = HashMap::new();
-        let mut codes = IndexVec::new();
-        for code in &program.codes {
-            let label = match code.kind {
-                CodeKind::Def => {
-                    let name = name(code.def);
-                    let label = match next(&mut same_name, name) {
-                        0 => name.to_string(),
-                        earlier => format!("{name}#{}", earlier + 1),
-                    };
-                    defs.insert(code.def, label.clone());
-                    label
-                }
-                CodeKind::Stage => {
-                    format!("{}/{}", defs[&code.def], next(&mut stages, code.def))
-                }
-            };
-            codes.push(label);
-        }
-        Labels { codes, defs }
-    }
-}
-
-/// How many times `key` was counted before.
-fn next<K: std::hash::Hash + Eq>(counts: &mut HashMap<K, usize>, key: K) -> usize {
-    let count = counts.entry(key).or_default();
-    *count += 1;
-    *count - 1
-}
-
-struct Lister<'a, 'hir, F> {
-    program: &'a Program<'hir>,
-    codes: IndexVec<CodeId, String>,
+struct Lister<F> {
     /// The label of each definition that has code.
-    defs: HashMap<DefId, String>,
+    labels: HashMap<DefId, String>,
     name: F,
 }
 
@@ -90,15 +57,26 @@ struct Line {
     operands: String,
 }
 
-impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
-    fn write_code(&self, out: &mut String, id: CodeId, code: &Code<'_>) -> fmt::Result {
+impl<F: Fn(DefId) -> Ustr> Lister<F> {
+    /// Adds the listing of `code` to `codes`, then those of its pipelines' invocations, which are
+    /// numbered from its first pipeline's first.
+    fn write_code(&self, codes: &mut Vec<String>, label: &str, code: &Code<'_>) -> fmt::Result {
+        let mut out = String::new();
+        let mut stages = Vec::new();
+        let mut pipelines = IndexVec::new();
+        for pipeline in &code.tables.pipelines {
+            let first = stages.len();
+            stages.extend(&pipeline.stages);
+            let labels = (first..stages.len()).map(|nth| format!("{label}/{nth}"));
+            pipelines.push(labels.collect::<Vec<_>>());
+        }
         let regs = match code.regs {
             1 => "1 reg".to_owned(),
             regs => format!("{regs} regs"),
         };
-        writeln!(out, "{}:  ; {regs}", self.codes[id])?;
+        writeln!(out, "{label}:  ; {regs}")?;
         for (pc, &op) in code.ops.iter_enumerated() {
-            let Line { mnemonic, operands } = self.line(op);
+            let Line { mnemonic, operands } = self.line(&code.tables, &pipelines, op);
             let line = format!("{:>4}  {mnemonic:<10}  {operands}", pc.index());
             writeln!(out, "{}", line.trim_end())?;
         }
@@ -115,15 +93,23 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
                 "      .catch      {start}..{end} -> {handler}, scopes {scopes}"
             )?;
         }
+        codes.push(out);
+        for (stage, label) in stages.into_iter().zip(pipelines.iter().flatten()) {
+            self.write_code(codes, label, stage)?;
+        }
         Ok(())
     }
 
-    fn line(&self, op: Op) -> Line {
-        let program = self.program;
+    fn line(
+        &self,
+        tables: &Tables<'_>,
+        pipelines: &IndexVec<PipelineId, Vec<String>>,
+        op: Op,
+    ) -> Line {
         let line = |mnemonic, operands| Line { mnemonic, operands };
         match op {
             Op::Const { dst, value } => {
-                let value = program.consts[value].to_quoted_text();
+                let value = tables.consts[value].to_quoted_text();
                 let value = value.expect("no constant holds bytes");
                 line("const", format!("{dst:?}, {value}"))
             }
@@ -159,15 +145,16 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
             }
             Op::Field { dst, base, name } => line(
                 "field",
-                format!("{dst:?}, {base:?}{}", field(program.names[name])),
+                format!("{dst:?}, {base:?}{}", field(tables.names[name])),
             ),
             Op::Index { dst, base, index } => {
                 line("index", format!("{dst:?}, {base:?}[{index:?}]"))
             }
             Op::Slice { dst, first } => line("slice", format!("{dst:?}, {first:?}:3")),
-            Op::Set { set, first, value } => {
-                line("set", format!("{}, {value:?}", self.place(set, first)))
-            }
+            Op::Set { set, first, value } => line(
+                "set",
+                format!("{}, {value:?}", place(&tables.sets[set], first)),
+            ),
             Op::Jump { to } => line("jmp", format!("{}", to.index())),
             Op::JumpUnless { condition, to } => {
                 line("junless", format!("{condition:?}, {}", to.index()))
@@ -177,8 +164,9 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
             Op::Next { dst, iter, end } => {
                 line("next", format!("{dst:?}, {iter:?}, {}", end.index()))
             }
-            Op::CallFn { dst, code, first } => {
-                line("call", format!("{dst:?}, {}, {first:?}", self.codes[code]))
+            Op::CallFn { dst, callee, first } => {
+                let callee = &self.labels[&tables.callees[callee]];
+                line("call", format!("{dst:?}, {callee}, {first:?}"))
             }
             Op::CallBuiltin {
                 dst,
@@ -193,12 +181,12 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
             Op::Exit { src } => line("exit", format!("{src:?}")),
             Op::ExitOk => line("exitok", String::new()),
             Op::End => line("end", String::new()),
-            Op::Begin { target } => match program.targets[target] {
+            Op::Begin { target } => match tables.targets[target] {
                 Target::Def(def) => line("begin.cmd", self.command(def)),
                 Target::Program(name) => line("begin.prog", quote(&name)),
             },
             Op::BeginDynamic => line("begin.dyn", String::new()),
-            Op::Env { name, value } => line("env", format!("{}, {value:?}", program.names[name])),
+            Op::Env { name, value } => line("env", format!("{}, {value:?}", tables.names[name])),
             Op::Push { src } => line("push", format!("{src:?}")),
             Op::PushSpread { src } => line("push.all", format!("{src:?}")),
             Op::Head { scope, src } => line("head", format!("{src:?}, scope {}", scope.index())),
@@ -206,7 +194,7 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
                 line("head.all", format!("{src:?}, scope {}", scope.index()))
             }
             Op::Redirect { redirect, target } => {
-                line("redir", redirection(program.redirects[redirect], target))
+                line("redir", redirection(tables.redirects[redirect], target))
             }
             Op::Run { tail } => match tail {
                 Tail::Tail => line("run.tail", String::new()),
@@ -215,55 +203,52 @@ impl<F: Fn(DefId) -> Ustr> Lister<'_, '_, F> {
             Op::JoinFeeds => line("join", String::new()),
             Op::CaptureBegin => line("cap.begin", String::new()),
             Op::CaptureEnd { dst } => line("cap.end", format!("{dst:?}")),
-            Op::Pipeline { pipeline } => line("pipe", self.stages(pipeline)),
-            Op::Todo { what } => line("todo", quote(program.todos[what])),
+            Op::Pipeline { pipeline } => line(
+                "pipe",
+                stages(&tables.pipelines[pipeline], &pipelines[pipeline]),
+            ),
+            Op::Todo { what } => line("todo", quote(tables.todos[what])),
         }
     }
 
     /// The label of `def`, or its name if it is a builtin.
     fn command(&self, def: DefId) -> String {
-        self.defs
+        self.labels
             .get(&def)
             .cloned()
             .unwrap_or_else(|| (self.name)(def).to_string())
     }
+}
 
-    fn place(&self, set: SetId, first: Reg) -> String {
-        let set = &self.program.sets[set];
-        let mut out = match set.hops {
-            0 => format!("{:?}", set.var),
-            hops => format!("{:?}^{hops}", set.var),
-        };
-        let mut indexes = 0;
-        for step in &set.path {
-            match step.key {
-                StepKey::Field { name, .. } => out.push_str(&field(name)),
-                StepKey::Index(_) => {
-                    write!(out, "[{:?}]", first.nth(indexes))
-                        .expect("writing to a String never fails");
-                    indexes += 1;
-                }
+fn place(set: &Set, first: Reg) -> String {
+    let mut out = match set.hops {
+        0 => format!("{:?}", set.var),
+        hops => format!("{:?}^{hops}", set.var),
+    };
+    let mut indexes = 0;
+    for step in &set.path {
+        match step.key {
+            StepKey::Field { name, .. } => out.push_str(&field(name)),
+            StepKey::Index(_) => {
+                write!(out, "[{:?}]", first.nth(indexes)).expect("writing to a String never fails");
+                indexes += 1;
             }
         }
-        out
     }
+    out
+}
 
-    fn stages(&self, pipeline: PipelineId) -> String {
-        let pipeline = &self.program.pipelines[pipeline];
-        let (first, others) = pipeline
-            .stages
-            .split_first()
-            .expect("a pipeline has invocations");
-        let mut out = self.codes[*first].clone();
-        for (pipe, &stage) in pipeline.pipes.iter().zip(others) {
-            out.push_str(match pipe {
-                Pipe::Out => " | ",
-                Pipe::All => " &| ",
-            });
-            out.push_str(&self.codes[stage]);
-        }
-        out
+fn stages(pipeline: &Pipeline<'_>, labels: &[String]) -> String {
+    let (first, others) = labels.split_first().expect("a pipeline has invocations");
+    let mut out = first.clone();
+    for (pipe, stage) in pipeline.pipes.iter().zip(others) {
+        out.push_str(match pipe {
+            Pipe::Out => " | ",
+            Pipe::All => " &| ",
+        });
+        out.push_str(stage);
     }
+    out
 }
 
 fn binary(dst: Reg, lhs: Reg, rhs: Reg) -> String {

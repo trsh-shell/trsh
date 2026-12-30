@@ -16,7 +16,7 @@ use trsh_hir::{DefId, DefKind, Pipe, RedirectOp};
 
 use super::arena::Arena;
 use super::blame::blame;
-use super::code::{Code, CodeId, CodeKind, Op, Origin, Pc, PipelineId, Reg, SetId, StepKey};
+use super::code::{Code, CodeKind, Op, Origin, Pc, PipelineId, Reg, SetId, StepKey};
 use super::compile::Compiled;
 use super::invoke::{FeedGroup, Pending};
 use super::streams::{Stream, Streams};
@@ -56,8 +56,8 @@ pub(crate) enum Slot {
 }
 
 /// One call, or the code of a pipeline's invocation.
-pub(crate) struct Frame<'io> {
-    pub(crate) code: CodeId,
+pub(crate) struct Frame<'p, 'hir, 'io> {
+    pub(crate) code: &'p Code<'hir>,
     /// The next instruction.
     pub(crate) pc: Pc,
     pub(crate) fiber: FiberId,
@@ -179,8 +179,8 @@ pub(crate) type Stepped = Result<Step, RuntimeError>;
 
 pub(crate) struct Machine<'p, 'hir, 'io> {
     pub(crate) interp: &'p Interp<'hir>,
-    pub(crate) compiled: &'p Compiled<'hir>,
-    pub(crate) frames: Arena<FrameId, Frame<'io>>,
+    pub(crate) compiled: &'p Compiled<'p, 'hir>,
+    pub(crate) frames: Arena<FrameId, Frame<'p, 'hir, 'io>>,
     pub(crate) fibers: Arena<FiberId, Fiber<'io>>,
     ready: VecDeque<FiberId>,
     waiting: FuturesUnordered<LocalBoxFuture<'io, Event>>,
@@ -192,7 +192,7 @@ pub(crate) struct Machine<'p, 'hir, 'io> {
 impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     pub(crate) fn new(
         interp: &'p Interp<'hir>,
-        compiled: &'p Compiled<'hir>,
+        compiled: &'p Compiled<'p, 'hir>,
     ) -> Machine<'p, 'hir, 'io> {
         Machine {
             interp,
@@ -216,7 +216,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         if !signature.params.is_empty() {
             todo!("`cmd main` with parameters");
         }
-        let code = self.compiled.codes[&main];
+        let code = self.compiled.code(main);
         self.start_fiber(code, None, 0, streams, None);
         loop {
             for _ in 0..self.ready.len() {
@@ -240,14 +240,14 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
 
     fn start_fiber(
         &mut self,
-        code: CodeId,
+        code: &'p Code<'hir>,
         link: Option<FrameId>,
         depth: usize,
         streams: Streams<'io>,
         parent: Option<Parent>,
     ) {
         let regs = std::iter::repeat_with(|| Slot::Empty)
-            .take(self.compiled.program.codes[code].regs)
+            .take(code.regs)
             .collect();
         let frames = &mut self.frames;
         let fiber = self.fibers.insert_with(|fiber| {
@@ -384,16 +384,16 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
 
 /// Frames and registers.
 impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
-    pub(crate) fn frame(&self, fiber: FiberId) -> &Frame<'io> {
+    pub(crate) fn frame(&self, fiber: FiberId) -> &Frame<'p, 'hir, 'io> {
         &self.frames[self.fibers[fiber].frame]
     }
 
-    pub(crate) fn frame_mut(&mut self, fiber: FiberId) -> &mut Frame<'io> {
+    pub(crate) fn frame_mut(&mut self, fiber: FiberId) -> &mut Frame<'p, 'hir, 'io> {
         &mut self.frames[self.fibers[fiber].frame]
     }
 
     pub(crate) fn code(&self, fiber: FiberId) -> &'p Code<'hir> {
-        &self.compiled.program.codes[self.frame(fiber).code]
+        self.frame(fiber).code
     }
 
     /// What the instruction `fiber` is in was compiled from.
@@ -463,7 +463,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         let link = self.interp.def(callee).parent.map(|parent| {
             let mut frame = self.fibers[fiber].frame;
             loop {
-                let code = &self.compiled.program.codes[self.frames[frame].code];
+                let code = self.frames[frame].code;
                 if code.kind == CodeKind::Def && code.def == parent {
                     return frame;
                 }
@@ -476,16 +476,16 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     }
 
     /// Calls `code`, whose frame's registers start at `base`: the first `passed` are filled.
-    pub(crate) fn enter(&mut self, fiber: FiberId, frame: Frame<'io>, passed: usize) {
+    pub(crate) fn enter(&mut self, fiber: FiberId, frame: Frame<'p, 'hir, 'io>, passed: usize) {
         let regs = &mut self.fibers[fiber].regs;
         regs.truncate(frame.base + passed);
-        let size = frame.base + self.compiled.program.codes[frame.code].regs;
+        let size = frame.base + frame.code.regs;
         regs.resize_with(size, || Slot::Empty);
         self.fibers[fiber].frame = self.frames.insert(frame);
     }
 
     /// Leaves `fiber`'s innermost frame for its caller, if it has one.
-    fn leave(&mut self, fiber: FiberId) -> Option<Frame<'io>> {
+    fn leave(&mut self, fiber: FiberId) -> Option<Frame<'p, 'hir, 'io>> {
         let depth = self.frame(fiber).scopes;
         self.close_scopes(fiber, depth);
         let caller = match self.frame(fiber).ret {
@@ -496,9 +496,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         let Frame { code, base, .. } = self.frames[caller];
         let regs = &mut self.fibers[fiber].regs;
         regs.truncate(left.base);
-        regs.resize_with(base + self.compiled.program.codes[code].regs, || {
-            Slot::Empty
-        });
+        regs.resize_with(base + code.regs, || Slot::Empty);
         self.fibers[fiber].frame = caller;
         Some(left)
     }
@@ -584,11 +582,9 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     #[expect(clippy::too_many_lines, reason = "an arm for each instruction")]
     fn run_frame(&mut self, fiber: FiberId, fuel: &mut u32) -> Stepped {
         assert!(*fuel > 0, "a fiber that is out of fuel waits for its turn");
-        let compiled = self.compiled;
-        let program = &compiled.program;
         let frame_id = self.fibers[fiber].frame;
         let Frame { code, base, pc, .. } = self.frames[frame_id];
-        let code = &program.codes[code];
+        let tables = &code.tables;
         let mut pc = pc;
 
         macro_rules! slot {
@@ -619,7 +615,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
             pc += 1;
             self.frames[frame_id].pc = pc;
             match op {
-                Op::Const { dst, value } => set!(dst, program.consts[value].clone()),
+                Op::Const { dst, value } => set!(dst, tables.consts[value].clone()),
                 Op::Move { dst, src } => set!(dst, get!(src).clone()),
                 Op::Clear { reg } => slot!(reg) = Slot::Empty,
                 Op::GetUp { dst, hops, var } => {
@@ -683,7 +679,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     dst,
                     base: from,
                     name,
-                } => set!(dst, ok!(access::field(get!(from), program.names[name]))),
+                } => set!(dst, ok!(access::field(get!(from), tables.names[name]))),
                 Op::Index {
                     dst,
                     base: from,
@@ -737,9 +733,9 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                         None => pc = end,
                     }
                 }
-                Op::CallFn { dst, code, first } => {
+                Op::CallFn { dst, callee, first } => {
                     *fuel -= 1;
-                    return self.call_fn(fiber, dst, code, first);
+                    return self.call_fn(fiber, dst, tables.callees[callee], first);
                 }
                 Op::CallBuiltin {
                     dst,
@@ -759,7 +755,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     return Ok(Step::Stop);
                 }
                 Op::Begin { target } => {
-                    let pending = Pending::new(Some(program.targets[target]));
+                    let pending = Pending::new(Some(tables.targets[target]));
                     self.fibers[fiber].scopes.push(Scope::Invocation(pending));
                 }
                 Op::BeginDynamic => {
@@ -767,7 +763,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     self.fibers[fiber].scopes.push(Scope::Invocation(pending));
                 }
                 Op::Env { name, value: reg } => {
-                    let var = OsString::from(program.names[name].as_str());
+                    let var = OsString::from(tables.names[name].as_str());
                     self.push_env(fiber, var, reg)
                         .map_err(|kind| self.error(fiber, kind))?;
                 }
@@ -792,7 +788,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     self.resolve_spread_head(fiber, scope, &items)?;
                 }
                 Op::Redirect { redirect, target } => {
-                    return self.redirect(fiber, program.redirects[redirect], target);
+                    return self.redirect(fiber, tables.redirects[redirect], target);
                 }
                 Op::Run { tail } => {
                     *fuel -= 1;
@@ -802,7 +798,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 Op::CaptureBegin => self.capture_begin(fiber),
                 Op::CaptureEnd { dst } => set!(dst, self.capture_end(fiber)),
                 Op::Pipeline { pipeline } => return self.fork(fiber, pipeline),
-                Op::Todo { what } => todo!("{}", program.todos[what]),
+                Op::Todo { what } => todo!("{}", tables.todos[what]),
             }
         }
     }
@@ -830,7 +826,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         first: Reg,
         new: Value,
     ) -> Result<(), RuntimeError> {
-        let set = &self.compiled.program.sets[set];
+        let set = &self.code(fiber).tables.sets[set];
         let mut indexes = 0;
         let mut path = Vec::with_capacity(set.path.len());
         for step in &set.path {
@@ -859,8 +855,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         })
     }
 
-    fn call_fn(&mut self, fiber: FiberId, dst: Reg, code: CodeId, first: Reg) -> Stepped {
-        let callee = self.compiled.program.codes[code].def;
+    fn call_fn(&mut self, fiber: FiberId, dst: Reg, callee: DefId, first: Reg) -> Stepped {
         let (depth, link) = self
             .call_link(fiber, callee)
             .map_err(|kind| self.error(fiber, kind))?;
@@ -869,7 +864,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         };
         let passed = crate::run::valid(params.as_ref()).len();
         let frame = Frame {
-            code,
+            code: self.compiled.code(callee),
             pc: Pc::from_usize(0),
             fiber,
             base: self.frame(fiber).base + first.index as usize,
@@ -1019,7 +1014,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
 
     /// Starts a fiber for each invocation of `pipeline`, and parks `fiber` until they end.
     fn fork(&mut self, fiber: FiberId, pipeline: PipelineId) -> Stepped {
-        let pipeline = &self.compiled.program.pipelines[pipeline];
+        let pipeline = &self.code(fiber).tables.pipelines[pipeline];
         let streams = self.streams(fiber);
         let stages = stage_streams(&pipeline.pipes, streams)
             .map_err(|error| self.error(fiber, RuntimeErrorKind::Stdio(error)))?;
@@ -1028,7 +1023,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         let running = pipeline.stages.len();
         let results = std::iter::repeat_with(|| None).take(running).collect();
         self.park(fiber, Park::Pipeline { results, running });
-        for (stage, (&code, streams)) in pipeline.stages.iter().zip(stages).enumerate() {
+        for (stage, (code, streams)) in pipeline.stages.iter().zip(stages).enumerate() {
             let parent = Parent { fiber, stage };
             self.start_fiber(code, Some(link), depth, streams, Some(parent));
         }

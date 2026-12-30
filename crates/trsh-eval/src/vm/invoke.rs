@@ -377,10 +377,10 @@ impl<'io> Machine<'_, '_, 'io> {
             .map_err(|kind| self.error(fiber, kind))?;
         let Frame { code, base, .. } = *self.frame(fiber);
         let frame = Frame {
-            code: self.compiled.codes[&def],
+            code: self.compiled.code(def),
             pc: Pc::from_usize(0),
             fiber,
-            base: base + self.compiled.program.codes[code].regs,
+            base: base + code.regs,
             scopes: self.fibers[fiber].scopes.len(),
             depth,
             link,
@@ -395,12 +395,12 @@ impl<'io> Machine<'_, '_, 'io> {
         let (between, last) = others.split_at(others.len() - positionals.after.len());
         let singles = positionals.before.iter().zip(first);
         for (param, arg) in singles.chain(positionals.after.iter().zip(last)) {
-            let reg = self.compiled.vars.reg(def.file, param.binding);
+            let reg = self.compiled.var(def.file, param.binding);
             self.put(fiber, reg, arg_value(arg));
         }
         if let Some(rest) = positionals.rest {
             let items = between.iter().map(arg_value).collect();
-            let reg = self.compiled.vars.reg(def.file, rest.binding);
+            let reg = self.compiled.var(def.file, rest.binding);
             self.put(fiber, reg, Value::List(items));
         }
         Ok(Step::Next)

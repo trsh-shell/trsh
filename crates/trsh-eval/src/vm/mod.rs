@@ -17,13 +17,14 @@ mod streams;
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::io::Io;
 use crate::run::Interp;
+use compile::Compiled;
 use machine::Machine;
 use streams::Streams;
 
 /// Runs `interp`'s script with the input and output `io`.
 pub(crate) async fn run_main(interp: &Interp<'_>, io: Io<'_>) -> Result<u8, RuntimeError> {
     let main = interp.script.main();
-    let compiled = compile::compile(interp);
+    let compiled = Compiled::new(interp);
     let streams = Streams::open(io).map_err(|error| {
         RuntimeError::new(RuntimeErrorKind::Stdio(error), interp.def_span(main))
     })?;
@@ -32,7 +33,13 @@ pub(crate) async fn run_main(interp: &Interp<'_>, io: Io<'_>) -> Result<u8, Runt
 
 /// The bytecode of `interp`'s script, as text.
 pub(crate) fn listing(interp: &Interp<'_>) -> String {
-    listing::listing(&compile::compile(interp).program, |def| {
-        interp.def_name(def)
-    })
+    let compiled = Compiled::new(interp);
+    let files = interp.script.lowered().files.iter();
+    let defs = files.flat_map(|lowered| {
+        let file = &lowered.file;
+        let own = file.defs.iter_enumerated();
+        let own = own.filter(|(_, def)| def.kind.abi().is_none());
+        own.map(|(local, _)| compiled.code(file.def_id(local)))
+    });
+    listing::listing(&defs.collect::<Vec<_>>(), |def| interp.def_name(def))
 }

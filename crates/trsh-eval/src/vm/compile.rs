@@ -1,118 +1,111 @@
-//! Compiling a script's HIR to bytecode, every definition at once, before it runs.
+//! Compiling a script's HIR to bytecode, a definition at a time, as each is first called.
 
-use std::collections::HashMap;
+use std::cell::OnceCell;
 use std::rc::Rc;
 
 use index_vec::{IndexVec, index_vec};
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
-    Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, FileId, FnCode, HeadTarget,
-    Invocation, InvocationId, Jump, Literal, Pipeline, Place, PlaceId, PlaceRoot, Redirect,
-    RedirectOp, Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word, WordPart,
+    Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, File, FileId, FnCode,
+    HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Pipeline, Place, PlaceId,
+    PlaceRoot, Redirect, RedirectOp, Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word,
+    WordPart,
 };
-use ustr::Ustr;
 
 use super::code::{
-    Catch, Code, CodeId, CodeKind, NameId, Op, Origin, Pc, Program, Reg, Set, Step, StepKey, Tail,
-    Target,
+    Catch, Code, CodeKind, Op, Origin, Pc, Reg, Set, Step, StepKey, Tables, Tail, Target,
 };
 use crate::run::{Interp, no_error, valid};
 use crate::value::{Num, Value};
 
-/// A script's code, and what finds its parts by their definitions.
-pub(crate) struct Compiled<'hir> {
-    pub(crate) program: Program<'hir>,
-    pub(crate) codes: HashMap<DefId, CodeId>,
-    pub(crate) vars: Vars,
+/// A script's code: each definition is compiled when its code is first asked for.
+pub(crate) struct Compiled<'a, 'hir> {
+    interp: &'a Interp<'hir>,
+    vars: Vars,
+    codes: IndexVec<FileId, IndexVec<LocalDefId, OnceCell<Box<Code<'hir>>>>>,
+}
+
+impl<'a, 'hir> Compiled<'a, 'hir> {
+    pub(crate) fn new(interp: &'a Interp<'hir>) -> Compiled<'a, 'hir> {
+        let files = &interp.script.lowered().files;
+        let codes = files.iter().map(|lowered| {
+            let defs = lowered.file.defs.iter();
+            defs.map(|_| OnceCell::new()).collect()
+        });
+        Compiled {
+            interp,
+            vars: Vars::new(files.iter().map(|lowered| &lowered.file)),
+            codes: codes.collect(),
+        }
+    }
+
+    /// The code of `def`, which is not a builtin.
+    pub(crate) fn code(&self, def: DefId) -> &Code<'hir> {
+        self.codes[def.file][def.local].get_or_init(|| {
+            tracing::debug!(name = %self.interp.def_name(def), "compiling a definition");
+            let compiler = Compiler {
+                interp: self.interp,
+                vars: &self.vars,
+            };
+            Box::new(compiler.def(def))
+        })
+    }
+
+    pub(crate) fn var(&self, file: FileId, binding: BindingId) -> Reg {
+        self.vars.reg(file, binding)
+    }
 }
 
 /// The register of each variable, in the frame of its definition. A `fn`'s parameters come first,
 /// in order.
-#[derive(Default)]
-pub(crate) struct Vars {
-    regs: HashMap<(FileId, BindingId), Reg>,
-    counts: HashMap<DefId, u32>,
+struct Vars {
+    regs: IndexVec<FileId, IndexVec<BindingId, Reg>>,
+    counts: IndexVec<FileId, IndexVec<LocalDefId, u32>>,
 }
 
 impl Vars {
-    pub(crate) fn reg(&self, file: FileId, binding: BindingId) -> Reg {
-        self.regs[&(file, binding)]
+    fn new<'hir>(files: impl Iterator<Item = &'hir File>) -> Vars {
+        let mut vars = Vars {
+            regs: index_vec![],
+            counts: index_vec![],
+        };
+        for file in files {
+            let mut counts: IndexVec<LocalDefId, u32> = index_vec![0; file.defs.len()];
+            let mut regs: IndexVec<BindingId, Option<Reg>> = index_vec![None; file.bindings.len()];
+            let mut add = |binding: BindingId| {
+                let count = &mut counts[file.bindings[binding].def.local];
+                *regs[binding].get_or_insert_with(|| {
+                    *count += 1;
+                    Reg { index: *count - 1 }
+                })
+            };
+            for def in &file.defs {
+                if let DefKind::Fn { params, .. } = &def.kind {
+                    for param in valid(params.as_ref()) {
+                        add(*valid(param.binding.as_ref()));
+                    }
+                }
+            }
+            vars.regs
+                .push(file.bindings.indices().map(&mut add).collect());
+            vars.counts.push(counts);
+        }
+        vars
+    }
+
+    fn reg(&self, file: FileId, binding: BindingId) -> Reg {
+        self.regs[file][binding]
     }
 
     fn count(&self, def: DefId) -> u32 {
-        self.counts.get(&def).copied().unwrap_or(0)
-    }
-
-    fn add(&mut self, def: DefId, binding: BindingId) {
-        let count = self.counts.entry(def).or_default();
-        let index = *count;
-        self.regs.entry((def.file, binding)).or_insert_with(|| {
-            *count += 1;
-            Reg { index }
-        });
-    }
-}
-
-/// Compiles every definition of `interp`'s script that has code of its own.
-pub(crate) fn compile<'hir>(interp: &Interp<'hir>) -> Compiled<'hir> {
-    let mut vars = Vars::default();
-    let mut defs = Vec::new();
-    for lowered in &interp.script.lowered().files {
-        let file = &lowered.file;
-        for (local, def) in file.defs.iter_enumerated() {
-            let id = file.def_id(local);
-            if let DefKind::Fn { params, .. } = &def.kind {
-                for param in valid(params.as_ref()) {
-                    vars.add(id, *valid(param.binding.as_ref()));
-                }
-            }
-            if def.kind.abi().is_none() {
-                defs.push(id);
-            }
-        }
-        for (binding, declared) in file.bindings.iter_enumerated() {
-            vars.add(declared.def, binding);
-        }
-    }
-    let codes = defs
-        .iter()
-        .enumerate()
-        .map(|(index, &def)| (def, CodeId::from_usize(index)))
-        .collect();
-    let mut compiler = Compiler {
-        interp,
-        vars: &vars,
-        codes: &codes,
-        program: Program::default(),
-        stages: Vec::new(),
-        def_count: defs.len(),
-    };
-    for def in defs {
-        let code = compiler.def(def);
-        compiler.program.codes.push(code);
-    }
-    let Compiler {
-        mut program,
-        stages,
-        ..
-    } = compiler;
-    program.codes.extend(stages);
-    Compiled {
-        program,
-        codes,
-        vars,
+        self.counts[def.file][def.local]
     }
 }
 
 struct Compiler<'a, 'hir> {
     interp: &'a Interp<'hir>,
     vars: &'a Vars,
-    codes: &'a HashMap<DefId, CodeId>,
-    program: Program<'hir>,
-    /// The code of pipelines' invocations, whose ids come after every definition's.
-    stages: Vec<Code<'hir>>,
-    def_count: usize,
 }
 
 /// The code being compiled.
@@ -131,6 +124,7 @@ struct Builder<'hir> {
     /// How many captures and invocations are open.
     scopes: usize,
     loops: Vec<Loop>,
+    tables: Tables<'hir>,
 }
 
 /// A loop's jumps, to patch once its end is known.
@@ -180,6 +174,22 @@ impl Builder<'_> {
         *to = here;
     }
 
+    fn todo(&mut self, what: &'static str) {
+        let what = self.tables.todos.push(what);
+        self.emit(Op::Todo { what }, Origin::None);
+    }
+
+    fn constant(&mut self, value: Value, dst: Reg) {
+        let value = self.tables.consts.push(value);
+        self.emit(Op::Const { dst, value }, Origin::None);
+    }
+
+    fn begin(&mut self, target: Target) -> Op {
+        Op::Begin {
+            target: self.tables.targets.push(target),
+        }
+    }
+
     fn jump(&mut self) -> Pc {
         self.emit(Op::Jump { to: PENDING }, Origin::None)
     }
@@ -224,6 +234,7 @@ impl<'hir> Compiler<'_, 'hir> {
             regs: vars,
             scopes: 0,
             loops: Vec::new(),
+            tables: Tables::default(),
         }
     }
 
@@ -240,10 +251,11 @@ impl<'hir> Compiler<'_, 'hir> {
             origins: b.origins,
             catches: b.catches,
             regs: b.regs as usize,
+            tables: b.tables,
         }
     }
 
-    fn def(&mut self, def: DefId) -> Code<'hir> {
+    fn def(&self, def: DefId) -> Code<'hir> {
         let mut b = self.builder(def, CodeKind::Def, 0);
         match &self.interp.def(def).kind {
             DefKind::Cmd {
@@ -308,31 +320,17 @@ impl<'hir> Compiler<'_, 'hir> {
         assert_eq!(hops, 0, "a variable is declared in the definition it is in");
         reg
     }
-
-    fn todo(&mut self, b: &mut Builder<'hir>, what: &'static str) {
-        let what = self.program.todos.push(what);
-        b.emit(Op::Todo { what }, Origin::None);
-    }
-
-    fn constant(&mut self, b: &mut Builder<'hir>, value: Value, dst: Reg) {
-        let value = self.program.consts.push(value);
-        b.emit(Op::Const { dst, value }, Origin::None);
-    }
-
-    fn name(&mut self, name: Ustr) -> NameId {
-        self.program.names.push(name)
-    }
 }
 
 /// Lines.
 impl<'hir> Compiler<'_, 'hir> {
-    fn block(&mut self, b: &mut Builder<'hir>, block: &'hir Block) {
+    fn block(&self, b: &mut Builder<'hir>, block: &'hir Block) {
         for &command in &block.commands {
             b.with_temps(|b| self.command(b, &b.body.commands[command]));
         }
     }
 
-    fn command(&mut self, b: &mut Builder<'hir>, command: &'hir Command) {
+    fn command(&self, b: &mut Builder<'hir>, command: &'hir Command) {
         match command {
             Command::Let { binding, value } => self.let_(b, *valid(binding.as_ref()), *value),
             Command::Set { place, value } => self.set(b, *valid(place.as_ref()), *value),
@@ -364,21 +362,21 @@ impl<'hir> Compiler<'_, 'hir> {
             }
             Command::Jump(jump) => Self::jump(b, *valid(jump.as_ref())),
             Command::Def(_) => {}
-            Command::Default(_) => self.todo(b, "a `default` block"),
+            Command::Default(_) => b.todo("a `default` block"),
         }
     }
 
-    fn stmt_block(&mut self, b: &mut Builder<'hir>, block: &'hir StmtBlock) {
+    fn stmt_block(&self, b: &mut Builder<'hir>, block: &'hir StmtBlock) {
         self.stmts(b, &block.stmts);
     }
 
-    fn stmts(&mut self, b: &mut Builder<'hir>, stmts: &'hir [StmtId]) {
+    fn stmts(&self, b: &mut Builder<'hir>, stmts: &'hir [StmtId]) {
         for &stmt in stmts {
             b.with_temps(|b| self.stmt(b, &b.body.stmts[stmt]));
         }
     }
 
-    fn stmt(&mut self, b: &mut Builder<'hir>, stmt: &'hir Stmt) {
+    fn stmt(&self, b: &mut Builder<'hir>, stmt: &'hir Stmt) {
         match stmt {
             Stmt::Let { binding, value } => self.let_(b, *valid(binding.as_ref()), *value),
             Stmt::Assign { place, value } => self.set(b, *valid(place.as_ref()), *value),
@@ -408,13 +406,13 @@ impl<'hir> Compiler<'_, 'hir> {
         }
     }
 
-    fn let_(&mut self, b: &mut Builder<'hir>, binding: BindingId, value: ExprId) {
+    fn let_(&self, b: &mut Builder<'hir>, binding: BindingId, value: ExprId) {
         let dst = self.own_var(b, binding);
         self.expr(b, value, dst);
     }
 
     /// Evaluates `value`, then `place`'s indexes from its variable outward, then assigns.
-    fn set(&mut self, b: &mut Builder<'hir>, place: PlaceId, value: ExprId) {
+    fn set(&self, b: &mut Builder<'hir>, place: PlaceId, value: ExprId) {
         let src = b.temp();
         self.expr(b, value, src);
         let mut outward = Vec::new();
@@ -423,7 +421,7 @@ impl<'hir> Compiler<'_, 'hir> {
             match b.body.places[current] {
                 Place::Root(PlaceRoot::Local(binding)) => break binding,
                 Place::Root(PlaceRoot::Global(_)) => {
-                    return self.todo(b, "`set` of a prelude global");
+                    return b.todo("`set` of a prelude global");
                 }
                 Place::Root(PlaceRoot::Err(error))
                 | Place::Slice { error, .. }
@@ -457,7 +455,7 @@ impl<'hir> Compiler<'_, 'hir> {
             self.expr(b, index, first.nth(nth));
         }
         let Location { hops, reg } = self.locate(b, root);
-        let set = self.program.sets.push(Set {
+        let set = b.tables.sets.push(Set {
             hops,
             var: reg,
             path: outward.into(),
@@ -471,11 +469,11 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     fn if_<B>(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         branches: &'hir [Branch<B>],
         else_block: Option<&'hir Result<B, ErrorEmitted>>,
-        mut run: impl FnMut(&mut Self, &mut Builder<'hir>, &'hir B),
+        mut run: impl FnMut(&Self, &mut Builder<'hir>, &'hir B),
     ) {
         let mut ends = Vec::with_capacity(branches.len());
         for Branch { condition, block } in branches {
@@ -493,7 +491,7 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// Evaluates `condition`, and jumps if it doesn't hold: the jump, to patch.
-    fn condition(&mut self, b: &mut Builder<'hir>, condition: ExprId) -> Pc {
+    fn condition(&self, b: &mut Builder<'hir>, condition: ExprId) -> Pc {
         b.with_temps(|b| {
             let reg = self.operand(b, condition);
             let op = Op::JumpUnless {
@@ -505,11 +503,11 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     fn for_(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         binding: BindingId,
         iterable: ExprId,
-        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+        run: impl FnOnce(&Self, &mut Builder<'hir>),
     ) {
         let iter = b.temp();
         let src = match self.own_name(b, iterable) {
@@ -532,10 +530,10 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     fn while_(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         condition: ExprId,
-        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+        run: impl FnOnce(&Self, &mut Builder<'hir>),
     ) {
         let start = b.here();
         let exit = self.condition(b, condition);
@@ -544,11 +542,11 @@ impl<'hir> Compiler<'_, 'hir> {
 
     /// A loop's block and the jump back to `start`. The jump `exit` and each `break` leave it.
     fn loop_(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         start: Pc,
         exit: Pc,
-        run: impl FnOnce(&mut Self, &mut Builder<'hir>),
+        run: impl FnOnce(&Self, &mut Builder<'hir>),
     ) {
         b.loops.push(Loop {
             start,
@@ -589,7 +587,7 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// A register that holds `expr`'s value: a variable's own, or a temporary.
-    fn operand(&mut self, b: &mut Builder<'hir>, expr: ExprId) -> Reg {
+    fn operand(&self, b: &mut Builder<'hir>, expr: ExprId) -> Reg {
         self.own_name(b, expr).unwrap_or_else(|| {
             let dst = b.temp();
             self.expr(b, expr, dst);
@@ -599,7 +597,7 @@ impl<'hir> Compiler<'_, 'hir> {
 
     /// Registers for `first` and `second`, evaluated in order. A variable is copied if evaluating
     /// `second` could set it.
-    fn operands(&mut self, b: &mut Builder<'hir>, first: ExprId, second: ExprId) -> (Reg, Reg) {
+    fn operands(&self, b: &mut Builder<'hir>, first: ExprId, second: ExprId) -> (Reg, Reg) {
         let sets_nothing = matches!(b.body.exprs[second], Expr::Literal(_) | Expr::Name(_));
         let first = if sets_nothing {
             self.operand(b, first)
@@ -612,15 +610,15 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// Evaluates `expr` into `dst`.
-    fn expr(&mut self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
+    fn expr(&self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
         b.with_temps(|b| self.expr_into(b, expr, dst));
     }
 
-    fn expr_into(&mut self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
+    fn expr_into(&self, b: &mut Builder<'hir>, expr: ExprId, dst: Reg) {
         let origin = Origin::Expr(expr);
         match &b.body.exprs[expr] {
             Expr::Err(error) => no_error(*error),
-            Expr::Literal(literal) => self.constant(b, eval_literal(literal), dst),
+            Expr::Literal(literal) => b.constant(eval_literal(literal), dst),
             Expr::Name(ValueRes::Local(binding)) => {
                 let Location { hops, reg } = self.locate(b, *binding);
                 let op = match hops {
@@ -633,7 +631,7 @@ impl<'hir> Compiler<'_, 'hir> {
                 };
                 b.emit(op, Origin::None);
             }
-            Expr::Name(ValueRes::Def(_)) => self.todo(b, "a prelude global"),
+            Expr::Name(ValueRes::Def(_)) => b.todo("a prelude global"),
             Expr::String(parts) => {
                 let parts: Vec<_> = parts.iter().map(TextPart::of_string).collect();
                 self.concat(b, &parts, dst);
@@ -653,7 +651,7 @@ impl<'hir> Compiler<'_, 'hir> {
                 let count = count(items.len());
                 b.emit(Op::List { dst, first, count }, Origin::None);
             }
-            Expr::ListComp { .. } => self.todo(b, "a list comprehension"),
+            Expr::ListComp { .. } => b.todo("a list comprehension"),
             Expr::Map(entries) => {
                 let first = b.temps(entries.len() * 2);
                 for (nth, entry) in entries.iter().enumerate() {
@@ -696,7 +694,7 @@ impl<'hir> Compiler<'_, 'hir> {
             }
             Expr::Field { base, field } => {
                 let base = self.operand(b, *base);
-                let name = self.name(*valid(field.as_ref()));
+                let name = b.tables.names.push(*valid(field.as_ref()));
                 b.emit(Op::Field { dst, base, name }, origin);
             }
             Expr::Index { base, index } => {
@@ -718,14 +716,14 @@ impl<'hir> Compiler<'_, 'hir> {
                 let src = b.temp();
                 match value {
                     Some(value) => self.expr(b, *value, src),
-                    None => self.constant(b, Value::Null, src),
+                    None => b.constant(Value::Null, src),
                 }
                 b.emit(Op::Ret { src }, Origin::None);
             }
         }
     }
 
-    fn optional(&mut self, b: &mut Builder<'hir>, expr: Option<ExprId>, dst: Reg) {
+    fn optional(&self, b: &mut Builder<'hir>, expr: Option<ExprId>, dst: Reg) {
         match expr {
             Some(expr) => self.expr(b, expr, dst),
             None => {
@@ -735,7 +733,7 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     fn binary(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         expr: ExprId,
         op: BinaryOp,
@@ -772,7 +770,7 @@ impl<'hir> Compiler<'_, 'hir> {
 
     /// `callee(args)`: each argument into the register of the parameter it passes.
     fn call(
-        &mut self,
+        &self,
         b: &mut Builder<'hir>,
         call: ExprId,
         callee: DefId,
@@ -800,8 +798,8 @@ impl<'hir> Compiler<'_, 'hir> {
                     let reg = first.nth(nth);
                     b.emit(Op::Clear { reg }, Origin::None);
                 }
-                let code = self.codes[&callee];
-                Op::CallFn { dst, code, first }
+                let callee = b.tables.callees.push(callee);
+                Op::CallFn { dst, callee, first }
             }
             FnCode::Extern(abi) => match valid(abi.as_ref()) {
                 Abi::Builtin => {
@@ -823,19 +821,19 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// Joins `parts`, each value formatted as text.
-    fn concat(&mut self, b: &mut Builder<'hir>, parts: &[TextPart<'hir>], dst: Reg) {
+    fn concat(&self, b: &mut Builder<'hir>, parts: &[TextPart<'hir>], dst: Reg) {
         if let [] | [TextPart::Text(_)] = parts {
             let text = match parts {
                 [TextPart::Text(text)] => Rc::from(*text),
                 _ => Rc::from(""),
             };
-            return self.constant(b, Value::Str(text), dst);
+            return b.constant(Value::Str(text), dst);
         }
         let first = b.temps(parts.len());
         for (nth, part) in parts.iter().enumerate() {
             let reg = first.nth(nth);
             match part {
-                TextPart::Text(text) => self.constant(b, Value::Str(Rc::from(*text)), reg),
+                TextPart::Text(text) => b.constant(Value::Str(Rc::from(*text)), reg),
                 TextPart::Expr(expr) => {
                     self.expr(b, *expr, reg);
                     b.emit(Op::ToText { reg }, Origin::Expr(*expr));
@@ -865,7 +863,7 @@ impl<'hir> TextPart<'hir> {
 
 /// Invocations.
 impl<'hir> Compiler<'_, 'hir> {
-    fn chain(&mut self, b: &mut Builder<'hir>, chain: &'hir FallbackChain) {
+    fn chain(&self, b: &mut Builder<'hir>, chain: &'hir FallbackChain) {
         let (last, before) = chain
             .pipelines
             .split_last()
@@ -884,7 +882,7 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// A lone invocation runs in the code's own fiber; two or more each get one.
-    fn pipeline(&mut self, b: &mut Builder<'hir>, pipeline: &'hir Pipeline) {
+    fn pipeline(&self, b: &mut Builder<'hir>, pipeline: &'hir Pipeline) {
         let (first, last) = match &*pipeline.invocations {
             [first, .., last] => (*first, *last),
             [only] => return self.invocation(b, *only, Tail::NotTail),
@@ -895,17 +893,16 @@ impl<'hir> Compiler<'_, 'hir> {
             let mut stage = self.builder(b.def, CodeKind::Stage, b.stage_depth + 1);
             self.invocation(&mut stage, id, Tail::Tail);
             stage.emit(Op::End, Origin::None);
-            stages.push(CodeId::from_usize(self.def_count + self.stages.len()));
-            self.stages.push(Self::finish(stage));
+            stages.push(Self::finish(stage));
         }
-        let pipeline = self.program.pipelines.push(super::code::Pipeline {
+        let pipeline = b.tables.pipelines.push(super::code::Pipeline {
             stages: stages.into(),
             pipes: pipeline.pipes.clone(),
         });
         b.emit(Op::Pipeline { pipeline }, Origin::Pipeline { first, last });
     }
 
-    fn invocation(&mut self, b: &mut Builder<'hir>, id: InvocationId, tail: Tail) {
+    fn invocation(&self, b: &mut Builder<'hir>, id: InvocationId, tail: Tail) {
         let origin = Origin::Invocation(id);
         let Invocation {
             env_assigns,
@@ -915,8 +912,8 @@ impl<'hir> Compiler<'_, 'hir> {
         } = &b.body.invocations[id];
         let head = valid(head.as_ref());
         let begin = match head.target {
-            HeadTarget::Named(CommandRes::Def(def)) => self.begin(Target::Def(def)),
-            HeadTarget::Named(CommandRes::External(name)) => self.begin(Target::Program(name)),
+            HeadTarget::Named(CommandRes::Def(def)) => b.begin(Target::Def(def)),
+            HeadTarget::Named(CommandRes::External(name)) => b.begin(Target::Program(name)),
             HeadTarget::Named(CommandRes::Err(error)) => no_error(error),
             HeadTarget::Dynamic(_) => Op::BeginDynamic,
         };
@@ -924,7 +921,7 @@ impl<'hir> Compiler<'_, 'hir> {
         b.scopes += 1;
         for assign in env_assigns {
             b.with_temps(|b| {
-                let name = self.name(assign.name);
+                let name = b.tables.names.push(assign.name);
                 let value = b.temp();
                 let origin = match &assign.value {
                     Some(word) => self.word(b, word, origin, value),
@@ -958,14 +955,8 @@ impl<'hir> Compiler<'_, 'hir> {
         }
     }
 
-    fn begin(&mut self, target: Target) -> Op {
-        Op::Begin {
-            target: self.program.targets.push(target),
-        }
-    }
-
     /// Evaluates `arg`, and hands it to the instruction `take` gives.
-    fn arg(&mut self, b: &mut Builder<'hir>, arg: ArgId, take: impl FnOnce(Passes, Reg) -> Op) {
+    fn arg(&self, b: &mut Builder<'hir>, arg: ArgId, take: impl FnOnce(Passes, Reg) -> Op) {
         b.with_temps(|b| {
             let src = b.temp();
             let here = Origin::Arg(arg);
@@ -990,7 +981,7 @@ impl<'hir> Compiler<'_, 'hir> {
 
     /// Evaluates `word` into `dst`: the value of a word that is only a `$` part, or else text.
     /// Gives what an error in it points at: that part, or `whole`.
-    fn word(&mut self, b: &mut Builder<'hir>, word: &'hir Word, whole: Origin, dst: Reg) -> Origin {
+    fn word(&self, b: &mut Builder<'hir>, word: &'hir Word, whole: Origin, dst: Reg) -> Origin {
         if let [WordPart::Expr(expr)] = &*word.parts {
             self.expr(b, *expr, dst);
             return Origin::Expr(*expr);
@@ -1008,7 +999,7 @@ impl<'hir> Compiler<'_, 'hir> {
         whole
     }
 
-    fn redirect(&mut self, b: &mut Builder<'hir>, redirect: &'hir Redirect, invocation: Origin) {
+    fn redirect(&self, b: &mut Builder<'hir>, redirect: &'hir Redirect, invocation: Origin) {
         let target = b.temp();
         let origin = match redirect.target {
             None => invocation,
@@ -1024,7 +1015,7 @@ impl<'hir> Compiler<'_, 'hir> {
                 }
             }
         };
-        let redirect = self.program.redirects.push(redirect.op);
+        let redirect = b.tables.redirects.push(redirect.op);
         b.emit(Op::Redirect { redirect, target }, origin);
     }
 }

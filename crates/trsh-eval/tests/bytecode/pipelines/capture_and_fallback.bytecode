@@ -20,19 +20,6 @@ main:  ; 5 regs
   18  exitok
       .catch      0..4 -> 4, scopes 0
 
-push:  ; 7 regs
-   0  begin.cmd   echo
-   1  const       r3, "pushing "
-   2  mov         r4, r1
-   3  text        r4
-   4  const       r5, " to "
-   5  mov         r6, r0
-   6  text        r6
-   7  concat      r2, r3:4
-   8  push        r2
-   9  run
-  10  exitok
-
 main/0:  ; 1 reg
    0  begin.prog  "git"
    1  const       r0, "rev-parse"
@@ -48,3 +35,16 @@ main/1:  ; 1 reg
    2  push        r0
    3  run.tail
    4  end
+
+push:  ; 7 regs
+   0  begin.cmd   echo
+   1  const       r3, "pushing "
+   2  mov         r4, r1
+   3  text        r4
+   4  const       r5, " to "
+   5  mov         r6, r0
+   6  text        r6
+   7  concat      r2, r3:4
+   8  push        r2
+   9  run
+  10  exitok
