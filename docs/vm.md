@@ -144,7 +144,7 @@ cat <<< $xs
    7  join                    wait for the feeding to end
 ```
 
-Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated. Null has no text. After a flag in a call of a `cmd`, as in `--tag $tag`, it is kept until `run`, since there it can leave out an option.
+Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated. Null has no text. After a flag in a call of a `cmd`, as in `--tag $tag`, it is kept until `run`, since there it can leave out an option. A number is kept beside its text, since a `num` parameter takes it as it is: `0.00001` has the text `1e-5`, which isn't written as a number.
 
 An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'`, a number as `-1`, or a `$x` that holds it:
 
@@ -169,7 +169,7 @@ Programs and builtins get the text of every argument as it is. For a `cmd` with 
 
 1. `CmdParams` (in `trsh-hir`) is a `cmd`'s parameters as a table: positionals, flags by name, and types. It is made from the signature once, at the first call.
 2. `Matcher` reads the arguments from left to right, and gives the positionals and the flags passed. Lowering uses the same code for the calls it can check, so the rules and messages are the same. A call with no argument written as a flag skips this step.
-3. `CmdParams::bind` reads each argument's text as its parameter's type, and the VM puts what that gives in the parameter's register: text, a number, a bool or a list.
+3. `CmdParams::bind` reads each argument's text as its parameter's type, unless it was a number for a `num`, and the VM puts what that gives in the parameter's register: text, a number, a bool or a list.
 
 An option that isn't passed and has a default is left out (`Omitted`), and the `cmd`'s code starts by filling it in, as a `fn`'s does:
 

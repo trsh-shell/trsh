@@ -64,6 +64,7 @@ impl Pending<'_> {
         let text = arg_text(value).map_err(RuntimeErrorKind::ArgKind)?;
         self.args.push(PushedArg {
             text,
+            num: value.num(),
             written,
             origin,
         });
@@ -87,6 +88,7 @@ impl Pending<'_> {
         };
         self.args.push(PushedArg {
             text: format!("{name}={text}").into(),
+            num: value.num(),
             written,
             origin,
         });
@@ -204,6 +206,7 @@ impl<'io> Machine<'_, '_, 'io> {
             return self.push(fiber, |pending, origin| {
                 pending.args.push(PushedArg {
                     text: OsString::new(),
+                    num: None,
                     written: Written::Null,
                     origin,
                 });
@@ -246,7 +249,8 @@ impl<'io> Machine<'_, '_, 'io> {
             self.push_value(fiber, item)?;
             let args = &mut self.pending(fiber).args;
             let arg = args.last_mut().expect("an argument was passed");
-            if let [b'-', _, ..] = arg.text.as_bytes()
+            if arg.num.is_none()
+                && let [b'-', _, ..] = arg.text.as_bytes()
                 && !is_num_text(&arg.text.to_string_lossy())
             {
                 arg.written = Written::Flag;

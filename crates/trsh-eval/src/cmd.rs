@@ -1,5 +1,5 @@
 //! What a call of a `cmd` passes. A parameter is made from the text of the argument that passes
-//! it, whatever kind of value that was.
+//! it, whatever kind of value that was, but a number passes a `num` parameter as it is.
 
 use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
@@ -40,6 +40,8 @@ impl Interp<'_> {
 pub(crate) struct PushedArg {
     /// Its text, or bytes if it is not UTF-8.
     pub(crate) text: OsString,
+    /// The number that it, or its value as a flag, was before it was text.
+    pub(crate) num: Option<Num>,
     pub(crate) written: Written,
     /// Where it is in the invocation's code.
     pub(crate) origin: Origin,
@@ -92,6 +94,7 @@ impl PushedArg {
             name: String::from_utf8_lossy(name).into(),
             value: parts.next().map(|text| PushedArg {
                 text: OsStr::from_bytes(text).to_owned(),
+                num: self.num,
                 written: value,
                 origin: self.origin,
             }),
@@ -116,7 +119,7 @@ impl ArgText for PushedArg {
     }
 
     fn value(&self, param: Ustr, ty: Result<ItemType, ErrorEmitted>) -> Result<Value, NotNum> {
-        valid(ty.as_ref()).parse(param, &self.text).map(typed_value)
+        read_as(*valid(ty.as_ref()), param, self.num, &self.text)
     }
 
     fn switch_state(&self, switch: Ustr) -> Result<Value, CallMistake> {
@@ -132,9 +135,17 @@ pub(crate) fn default_value(
     value: &Value,
 ) -> Result<Value, RuntimeErrorKind> {
     let text = arg_text(value).map_err(RuntimeErrorKind::ArgKind)?;
-    ty.parse(param, &text)
-        .map(typed_value)
+    read_as(ty, param, value.num(), &text)
         .map_err(|not_num| RuntimeErrorKind::CmdCall(CallMistake::NotNum(not_num)))
+}
+
+/// The argument `text`, given to `param`, as a value of the type `ty`. If it was the number `num`,
+/// it stays that number: its text may not be written as one, as `1e-5`.
+fn read_as(ty: ItemType, param: Ustr, num: Option<Num>, text: &OsStr) -> Result<Value, NotNum> {
+    match (ty, num) {
+        (ItemType::Num, Some(num)) => Ok(Value::Num(num)),
+        (ItemType::Num, None) | (ItemType::Str, _) => ty.parse(param, text).map(typed_value),
+    }
 }
 
 pub(crate) fn typed_value(text: TypedText<'_>) -> Value {

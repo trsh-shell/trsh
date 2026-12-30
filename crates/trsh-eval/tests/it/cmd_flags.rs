@@ -748,26 +748,68 @@ fn numbers() {
     );
 }
 
+/// A number passes a `num` parameter as it is, though its text isn't written as a number is.
 #[test]
-fn computed_floats_with_an_exponent_are_not_numbers_as_text() {
-    check_each(
-        &[
-            "cmd f n:num\n    echo $n\nlet big = 10000000000.0 * 10000000000.0\nf $big",
-            "cmd f n:num\n    echo $n\nlet big = -10000000000.0 * 10000000000.0\nf ...([big])",
-        ],
-        &expect![[r#"
-            > cmd f n:num
-            >     echo $n
-            > let big = 10000000000.0 * 10000000000.0
-            > f $big
-            main.trsh: runtime error 91..95 `$big`: `n` must be a number, as `3` or `-1.5`, not `"1e20"`
-            > cmd f n:num
-            >     echo $n
-            > let big = -10000000000.0 * 10000000000.0
-            > f ...([big])
-            main.trsh: runtime error 92..102 `...([big])`: `f` has no flag `-1e20`: to pass it as an argument, quote it or put `--` before it
-        "#]],
-    );
+fn numbers_whose_text_has_an_exponent() {
+    let huge = format!("1{}.0", "0".repeat(400));
+    let script = |call: &str| {
+        formatdoc! {r#"
+            cmd main
+                let rate = 0.00001
+                let low = -10000000000.0 * 10000000000.0
+                let inf = {huge}
+                {call}
+            cmd f ...ns:num --n:num=0 -x/--xs:[num] --s:str='' --d:num=$n
+                echo "$ns $n $xs $s $d"
+        "#}
+    };
+    let mut out = String::new();
+    for call in [
+        "f $rate",
+        "f (rate) (low * 10000000000.0)",
+        "f --n=$rate -x=$rate -x $low",
+        "f --n $rate",
+        "f ...([rate, low, -inf]) --xs ...([low])",
+        "f --xs=...([rate, low])",
+        "f --s=$rate",
+        "f --s $low",
+        "f --n \"$rate\"",
+        "f 1e5",
+        "f -1e5",
+        "f ...(['1e5'])",
+        "f ...(['-1e5'])",
+    ] {
+        writeln!(out, "> {call}").unwrap();
+        out.push_str(&print(&script(call)));
+    }
+    expect![[r#"
+        > f $rate
+        [1e-5] 0 []  0
+        > f (rate) (low * 10000000000.0)
+        [1e-5, -1e30] 0 []  0
+        > f --n=$rate -x=$rate -x $low
+        [] 1e-5 [1e-5, -1e20]  1e-5
+        > f --n $rate
+        [] 1e-5 []  1e-5
+        > f ...([rate, low, -inf]) --xs ...([low])
+        [1e-5, -1e20, -inf] 0 [-1e20]  0
+        > f --xs=...([rate, low])
+        [] 0 [1e-5, -1e20]  0
+        > f --s=$rate
+        [] 0 [] 1e-5 0
+        > f --s $low
+        [] 0 [] -1e20 0
+        > f --n "$rate"
+        main.trsh: runtime error 505..512 `"$rate"`: `--n` must be a number, as `3` or `-1.5`, not `"1e-5"`
+        > f 1e5
+        main.trsh: lower error 501..504: `ns` must be a number, as `3` or `-1.5`, not `"1e5"`
+        > f -1e5
+        main.trsh: lower error 501..505: `f` has no flag `-1e5`: to pass it as an argument, quote it or put `--` before it
+        > f ...(['1e5'])
+        main.trsh: runtime error 501..513 `...(['1e5'])`: `ns` must be a number, as `3` or `-1.5`, not `"1e5"`
+        > f ...(['-1e5'])
+        main.trsh: runtime error 501..514 `...(['-1e5'])`: `f` has no flag `-1e5`: to pass it as an argument, quote it or put `--` before it
+    "#]].assert_eq(&out);
 }
 
 #[test]
