@@ -1,0 +1,19 @@
+copy:  ; 3 regs
+   0  begin.cmd   echo
+   1  mov         r2, r1
+   2  push        r2
+   3  mov         r2, r0
+   4  push.all    r2
+   5  run
+   6  exitok
+
+main:  ; 1 reg
+   0  begin.cmd   copy
+   1  const       r0, "a"
+   2  push        r0
+   3  const       r0, "b"
+   4  push        r0
+   5  const       r0, "c"
+   6  push        r0
+   7  run
+   8  exitok

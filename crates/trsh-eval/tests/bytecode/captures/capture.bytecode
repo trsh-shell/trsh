@@ -1,0 +1,27 @@
+main:  ; 5 regs
+   0  cap.begin
+   1  begin.cmd   echo
+   2  const       r1, "a"
+   3  push        r1
+   4  run
+   5  cap.end     r0
+   6  begin.cmd   echo
+   7  const       r2, "in "
+   8  cap.begin
+   9  begin.cmd   echo
+  10  const       r4, "b"
+  11  push        r4
+  12  run
+  13  cap.end     r3
+  14  text        r3
+  15  concat      r1, r2:2
+  16  push        r1
+  17  cap.begin
+  18  begin.cmd   echo
+  19  const       r2, "c"
+  20  push        r2
+  21  run
+  22  cap.end     r1
+  23  push        r1
+  24  run
+  25  exitok

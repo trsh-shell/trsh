@@ -1,0 +1,13 @@
+main:  ; 3 regs
+   0  const       r1, "a"
+   1  const       r2, "b"
+   2  list        r0, r1:2
+   3  begin.cmd   echo
+   4  const       r1, "first"
+   5  push        r1
+   6  mov         r1, r0
+   7  push.all    r1
+   8  const       r1, "last"
+   9  push        r1
+  10  run
+  11  exitok

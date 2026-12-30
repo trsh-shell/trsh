@@ -1,0 +1,7 @@
+cmd main
+    let a = 7
+    let b = 2
+    let sums = [a + b, a - b, a * b, a / b, a // b, a % b, -a]
+    let orders = [a < b, a <= b, a > b, a >= b]
+    let same = [a == b, a != b, not (a == b)]
+    let has = a in [a]

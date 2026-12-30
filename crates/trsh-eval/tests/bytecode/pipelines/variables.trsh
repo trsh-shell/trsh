@@ -1,0 +1,5 @@
+# An invocation's code has a frame of its own, so main's variables are one link up.
+cmd main
+    let n = 1
+    echo $n | cat
+    echo $n | echo $(echo $n | cat)

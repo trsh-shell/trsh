@@ -1,0 +1,7 @@
+cmd main
+    let tag = $(git rev-parse HEAD | cut -c1-8) || 'dev'
+    for host in ['a', 'b']
+        push $host $tag
+
+cmd push host tag
+    echo "pushing $tag to $host"

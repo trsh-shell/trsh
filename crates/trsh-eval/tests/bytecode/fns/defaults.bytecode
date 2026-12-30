@@ -1,0 +1,22 @@
+f:  ; 7 regs
+   0  jset        r1, 3
+   1  const       r3, 1
+   2  add         r1, r0, r3
+   3  jset        r2, 5
+   4  const       r2, 3
+   5  mov         r4, r0
+   6  mov         r5, r1
+   7  mov         r6, r2
+   8  list        r3, r4:3
+   9  ret         r3
+
+main:  ; 5 regs
+   0  const       r2, 1
+   1  omit        r3
+   2  omit        r4
+   3  call        r0, f, r2
+   4  const       r2, 1
+   5  const       r4, 2
+   6  omit        r3
+   7  call        r1, f, r2
+   8  exitok

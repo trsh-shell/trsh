@@ -13,7 +13,7 @@ trsh is a scripting shell in Rust: commands and pipes look like a shell, values 
 ## Architecture
 
 ```
-text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views -> HIR -> checker / interpreter
+text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views -> HIR -> checker / bytecode -> VM
 ```
 
 - The lexer and the parser don't share state, and the parser never looks at columns. The lexer picks each line's mode (command, expression, signature) lexically and owns layout: it emits `Newline`, `Indent`, `Dedent` and `WordEnd`, and applies the offside rule inside brackets. The token contract is documented in `crates/trsh-lexer/src/token.rs`.
@@ -22,6 +22,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 - The parser's snapshot tests are in `trsh-syntax` and print the CST; the parser's own tests are properties of its events.
 - AST types are typed views over CST nodes; accessors return `Option` or iterators, so broken code never panics.
 - Front-end phases (lexer, layout, parser, lowering, checker) are pure: they take values and return a result plus diagnostics, and never panic on bad user input. Only the driver and the runtime do I/O.
+- `trsh-eval` compiles the HIR to bytecode and runs it on fibers. `docs/vm.md` describes how; keep it up to date with `crates/trsh-eval/src/vm`.
 - Keep the LSP in mind: every phase must work on broken code and keep spans back to the source.
 
 ## Code
@@ -53,7 +54,7 @@ text -> lexer (modes + layout) -> parser (events) -> CST (syntree) -> AST views 
 ## Tests
 
 - Prefer integration tests in a crate's `tests/` directory, which can only use its public API, to unit tests in `src/`. Tests then pin down behaviour rather than internals, and refactors don't break them. A unit test is for a private helper that can't be reached through the API.
-- Each crate has one integration test binary, `tests/it/main.rs`, with the test files as its modules, so shared helpers compile and the library links once. Test helpers or data shared between crates live in the dev-only `trsh-test-support` crate, never in another crate's `tests/` via `#[path]`.
+- Each crate has one integration test binary, `tests/it/main.rs`, with the test files as its modules, so shared helpers compile and the library links once. Test helpers or data shared between crates live in the dev-only `trsh-test-support` crate, never in another crate's `tests/` via `#[path]`. Tests driven by files have a binary of their own, since datatest-stable brings its own harness: `crates/trsh-eval/tests/bytecode.rs` checks each `tests/bytecode/**/*.trsh` against the `.bytecode` next to it.
 - Avoid stubs and mocks: test against the real thing (real processes, real pipes). A test that stubs what it's about only shows the code does what the stub assumes.
 - Test helpers print every diagnostic from every phase they run, so an empty snapshot means there were none.
 - Each feature gets tests, and so does every diagnostic. For every program a feature should accept there are many it should reject: list the ways it can be misused and write a case for each, checking the error reads well.

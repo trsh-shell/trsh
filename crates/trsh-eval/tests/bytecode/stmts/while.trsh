@@ -1,0 +1,8 @@
+cmd main
+    let n = 0
+    while true
+        set n = n + 1
+        if n == 2
+            continue
+        if n > 3
+            break

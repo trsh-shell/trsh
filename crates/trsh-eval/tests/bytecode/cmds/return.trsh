@@ -1,0 +1,7 @@
+cmd main
+    f
+
+cmd f
+    if true
+        return 3
+    return

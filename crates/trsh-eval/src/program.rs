@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
 use std::io::{self, Read as _};
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
@@ -12,11 +13,10 @@ use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
 
 use nix::errno::Errno;
-use tokio::process::Command;
+use tokio::process::{Child, Command};
 
 use crate::error::{LooksLike, RuntimeErrorKind, SpawnError};
 use crate::run::Interp;
-use crate::streams::{Stream, Streams};
 
 /// The working directory and environment variables that a script's programs run with. The
 /// interpreter never changes its own: it passes these to each child.
@@ -36,6 +36,13 @@ impl ProcessEnv {
     }
 }
 
+/// A program's stdin, stdout and stderr.
+pub(crate) struct Stdio {
+    pub(crate) stdin: OwnedFd,
+    pub(crate) stdout: OwnedFd,
+    pub(crate) stderr: OwnedFd,
+}
+
 /// A program to run, as an invocation names it.
 pub(crate) struct Program<'a> {
     /// Its name as the script gives it, which it gets as its `argv[0]`.
@@ -48,21 +55,20 @@ pub(crate) struct Program<'a> {
 }
 
 impl Interp<'_> {
-    /// Runs `program` as a child process on `streams`, and waits for it to exit. Exiting with
-    /// a status other than 0, or being killed by a signal, is an error. The interpreter's copies
-    /// of `streams` are closed once the child starts, so that a pipe's reader sees its end when
-    /// the child closes its own.
-    pub(crate) async fn run_program(
+    /// Starts `program` as a child process on `streams`. The interpreter's copies of `streams`
+    /// are closed once the child starts, so that a pipe's reader sees its end when the child
+    /// closes its own.
+    pub(crate) fn start_program(
         &self,
-        program: Program<'_>,
-        streams: Streams<'_>,
-    ) -> Result<(), RuntimeErrorKind> {
+        program: &Program<'_>,
+        streams: Stdio,
+    ) -> Result<Child, RuntimeErrorKind> {
         let Program {
             name,
             args,
             env_assigns,
             looks_like,
-        } = program;
+        } = *program;
         let spawn_error = |error| RuntimeErrorKind::Spawn {
             program: name.into(),
             error,
@@ -75,13 +81,11 @@ impl Interp<'_> {
         vars.extend(env_assigns.iter().cloned());
         let path = find_program(name, cwd, &vars)
             .ok_or_else(|| spawn_error(SpawnError::NotOnPath(looks_like)))?;
-        let Streams {
+        let Stdio {
             stdin,
             stdout,
             stderr,
         } = streams;
-        let own = |stream: Stream<'_>| stream.into_owned().map_err(RuntimeErrorKind::Stdio);
-        let (stdin, stdout, stderr) = (own(stdin)?, own(stdout)?, own(stderr)?);
         let mut command = Command::new(&path);
         command
             .arg0(name)
@@ -94,13 +98,18 @@ impl Interp<'_> {
             .stderr(stderr);
         let spawned = command.spawn();
         drop(command);
-        let mut child = spawned.map_err(|error| spawn_error(spawn_failure(error, &path)))?;
-        let status = child.wait().await.map_err(|error| RuntimeErrorKind::Wait {
-            program: name.into(),
-            error,
-        })?;
-        check_exit(name, status)
+        spawned.map_err(|error| spawn_error(spawn_failure(error, &path)))
     }
+}
+
+/// Waits for `child`, which runs the program `name`, to exit. Exiting with a status other than
+/// 0, or being killed by a signal, is an error.
+pub(crate) async fn wait_for(name: &OsStr, mut child: Child) -> Result<(), RuntimeErrorKind> {
+    let status = child.wait().await.map_err(|error| RuntimeErrorKind::Wait {
+        program: name.into(),
+        error,
+    })?;
+    check_exit(name, status)
 }
 
 /// The file the program `name` is, run in `cwd` with the environment variables `vars`. A name

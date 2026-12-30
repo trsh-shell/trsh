@@ -1,0 +1,15 @@
+main:  ; 0 regs
+   0  pipe        main/0 | main/1
+   1  exitok
+
+main/0:  ; 0 regs
+   0  begin.prog  "ls"
+   1  run.tail
+   2  end
+
+main/1:  ; 1 reg
+   0  begin.prog  "wc"
+   1  const       r0, "-l"
+   2  push        r0
+   3  run.tail
+   4  end

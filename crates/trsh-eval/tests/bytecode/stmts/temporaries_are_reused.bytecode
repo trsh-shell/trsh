@@ -1,0 +1,10 @@
+main:  ; 5 regs
+   0  const       r3, 1
+   1  const       r4, 2
+   2  list        r0, r3:2
+   3  const       r3, 3
+   4  list        r1, r3:1
+   5  mov         r3, r0
+   6  mov         r4, r1
+   7  list        r2, r3:2
+   8  exitok

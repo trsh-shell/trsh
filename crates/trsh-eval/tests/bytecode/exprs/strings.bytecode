@@ -1,0 +1,16 @@
+main:  ; 10 regs
+   0  const       r0, "x"
+   1  const       r1, "no parts"
+   2  mov         r4, r0
+   3  text        r4
+   4  concat      r2, r4:1
+   5  const       r4, "a "
+   6  mov         r8, r0
+   7  const       r9, "y"
+   8  add         r5, r8, r9
+   9  text        r5
+  10  const       r6, " b "
+  11  mov         r7, r0
+  12  text        r7
+  13  concat      r3, r4:4
+  14  exitok

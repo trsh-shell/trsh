@@ -33,6 +33,15 @@ impl Value {
     }
 }
 
+impl Value {
+    /// The value as text inside a list or map, where a string is quoted.
+    pub(crate) fn to_quoted_text(&self) -> Result<String, TextError> {
+        let mut out = String::new();
+        write_nested(&mut out, self)?;
+        Ok(out)
+    }
+}
+
 /// A value inside a list or map, where a string is quoted.
 fn write_nested(out: &mut String, value: &Value) -> Result<(), TextError> {
     match value {

@@ -8,13 +8,14 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+datatest-stable = "0.3.4"
 divan = "0.1.21"
 expect-test = "1.5"
-futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 indoc = "2"
 index_vec = "0.1.4"
 indexmap = "2.15"
-nix = { version = "0.30", features = ["signal"] }
+nix = { version = "0.30", features = ["fs", "signal"] }
 proptest = "1.11"
 stacker = "0.1.25"
 syntree = "0.20.3"

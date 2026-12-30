@@ -1,0 +1,3 @@
+cmd main
+    let a = $(echo a)
+    echo "in $(echo b)" $(echo c)

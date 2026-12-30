@@ -1,0 +1,18 @@
+main:  ; 1 reg
+   0  const       r0, 1
+   1  begin.cmd   outer
+   2  run
+   3  exitok
+
+outer:  ; 1 reg
+   0  const       r0, 2
+   1  begin.cmd   inner
+   2  run
+   3  exitok
+
+inner:  ; 3 regs
+   0  getup       r1, r0^2
+   1  getup       r2, r0^1
+   2  add         r0, r1, r2
+   3  set         r0^2, r0
+   4  exitok

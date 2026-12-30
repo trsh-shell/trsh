@@ -1,0 +1,8 @@
+cmd main
+    produce | consume
+
+cmd produce
+    echo a
+
+cmd consume
+    cat > out

@@ -1,0 +1,5 @@
+cmd main
+    let name = 'x'
+    let plain = "no parts"
+    let one = "$name"
+    let many = "a ${name + 'y'} b $name"

@@ -1,0 +1,8 @@
+cmd main
+    let m = {a: [1, 2, 3]}
+    let a = m.a
+    let b = m.a[0]
+    let c = m['a']
+    let d = m.a[1:2]
+    let e = m.a[:2]
+    let f = m.a[1:]

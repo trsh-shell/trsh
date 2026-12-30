@@ -1,0 +1,22 @@
+main:  ; 0 regs
+   0  begin.cmd   a
+   1  run
+   2  begin.cmd   b
+   3  run
+   4  exitok
+
+a:  ; 1 reg
+   0  call        r0, f, r1
+   1  exitok
+
+b:  ; 1 reg
+   0  call        r0, f#2, r1
+   1  exitok
+
+f:  ; 1 reg
+   0  const       r0, 1
+   1  ret         r0
+
+f#2:  ; 1 reg
+   0  const       r0, 2
+   1  ret         r0

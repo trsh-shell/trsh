@@ -1,0 +1,14 @@
+main:  ; 2 regs
+   0  cap.begin
+   1  begin.prog  "git"
+   2  const       r1, "describe"
+   3  push        r1
+   4  run
+   5  jmp         10
+   6  begin.cmd   echo
+   7  const       r1, "none"
+   8  push        r1
+   9  run
+  10  cap.end     r0
+  11  exitok
+      .catch      1..6 -> 6, scopes 1

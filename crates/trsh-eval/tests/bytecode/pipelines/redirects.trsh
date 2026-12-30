@@ -1,0 +1,2 @@
+cmd main
+    sort <<< "b" | cat 2> err

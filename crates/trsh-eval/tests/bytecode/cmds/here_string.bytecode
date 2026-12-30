@@ -1,0 +1,15 @@
+main:  ; 3 regs
+   0  const       r1, "a"
+   1  const       r2, 1
+   2  map         r0, r1:2
+   3  begin.prog  "cat"
+   4  mov         r1, r0
+   5  redir       <<< r1
+   6  run
+   7  join
+   8  begin.prog  "cat"
+   9  const       r1, "text"
+  10  redir       <<< r1
+  11  run
+  12  join
+  13  exitok

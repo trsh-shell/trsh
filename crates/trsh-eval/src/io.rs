@@ -1,11 +1,9 @@
 //! Where a script reads its input and writes its output.
 
 use std::io;
-use std::os::fd::{AsFd, BorrowedFd};
+use std::os::fd::BorrowedFd;
 
 use tokio::io::{AsyncWrite, AsyncWriteExt as _};
-
-use crate::sink::{BlockingWriter, WriterFd};
 
 /// Where a script reads its input and writes its output.
 pub struct Io<'io> {
@@ -37,32 +35,10 @@ pub enum Output<'io> {
     Fd(BorrowedFd<'io>),
 }
 
-impl Output<'_> {
-    /// The same output, borrowed for a shorter time, as for a command run inside a command.
-    pub(crate) fn reborrow(&mut self) -> Output<'_> {
-        match self {
-            Output::Stdout => Output::Stdout,
-            Output::Stderr => Output::Stderr,
-            Output::Writer(writer) => Output::Writer(&mut **writer),
-            Output::Fd(fd) => Output::Fd(*fd),
-        }
-    }
-
-    /// Writes all of `bytes`, flushed, so that they come before anything written after.
-    pub(crate) async fn write_all(&mut self, bytes: &[u8]) -> io::Result<()> {
-        match self {
-            Output::Stdout => write_flushed(&mut tokio::io::stdout(), bytes).await,
-            Output::Stderr => write_flushed(&mut tokio::io::stderr(), bytes).await,
-            Output::Writer(writer) => write_flushed(writer, bytes).await,
-            Output::Fd(fd) => {
-                let mut writer = BlockingWriter::new(WriterFd::Borrowed(fd.as_fd()));
-                write_flushed(&mut writer, bytes).await
-            }
-        }
-    }
-}
-
-async fn write_flushed(writer: &mut (impl AsyncWrite + Unpin), bytes: &[u8]) -> io::Result<()> {
+pub(crate) async fn write_flushed(
+    writer: &mut (impl AsyncWrite + Unpin),
+    bytes: &[u8],
+) -> io::Result<()> {
     writer.write_all(bytes).await?;
     writer.flush().await
 }

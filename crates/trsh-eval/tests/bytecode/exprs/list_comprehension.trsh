@@ -1,0 +1,4 @@
+# Not run yet: it compiles to an instruction that panics.
+cmd main
+    let xs = [1, 2]
+    let ys = [x + 1 for x in xs]

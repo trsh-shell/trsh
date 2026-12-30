@@ -1,0 +1,4 @@
+cmd main
+    let v = 1
+    A=1 B="x $v" C= env
+    D=$v env

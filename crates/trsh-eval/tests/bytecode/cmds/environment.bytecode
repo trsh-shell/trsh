@@ -1,0 +1,18 @@
+main:  ; 4 regs
+   0  const       r0, 1
+   1  begin.prog  "env"
+   2  const       r1, "1"
+   3  env         A, r1
+   4  const       r2, "x "
+   5  mov         r3, r0
+   6  text        r3
+   7  concat      r1, r2:2
+   8  env         B, r1
+   9  omit        r1
+  10  env         C, r1
+  11  run
+  12  begin.prog  "env"
+  13  mov         r1, r0
+  14  env         D, r1
+  15  run
+  16  exitok

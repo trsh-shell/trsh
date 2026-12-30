@@ -1,0 +1,26 @@
+main:  ; 13 regs
+   0  const       r0, 7
+   1  const       r1, 2
+   2  add         r6, r0, r1
+   3  sub         r7, r0, r1
+   4  mul         r8, r0, r1
+   5  div         r9, r0, r1
+   6  floordiv    r10, r0, r1
+   7  rem         r11, r0, r1
+   8  neg         r12, r0
+   9  list        r2, r6:7
+  10  lt          r6, r0, r1
+  11  le          r7, r0, r1
+  12  gt          r8, r0, r1
+  13  ge          r9, r0, r1
+  14  list        r3, r6:4
+  15  eq          r6, r0, r1
+  16  ne          r7, r0, r1
+  17  eq          r9, r0, r1
+  18  not         r8, r9
+  19  list        r4, r6:3
+  20  mov         r6, r0
+  21  mov         r8, r0
+  22  list        r7, r8:1
+  23  in          r5, r6, r7
+  24  exitok

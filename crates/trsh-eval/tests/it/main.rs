@@ -17,6 +17,7 @@ mod indexing;
 mod io;
 mod logic;
 mod loops;
+mod machine;
 mod pipelines;
 mod places;
 mod redirects;

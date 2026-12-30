@@ -1,0 +1,18 @@
+main:  ; 0 regs
+   0  pipe        main/0 | main/1
+   1  exitok
+
+main/0:  ; 1 reg
+   0  begin.prog  "sort"
+   1  const       r0, "b"
+   2  redir       <<< r0
+   3  run.tail
+   4  join
+   5  end
+
+main/1:  ; 1 reg
+   0  begin.prog  "cat"
+   1  const       r0, "err"
+   2  redir       2> r0
+   3  run.tail
+   4  end

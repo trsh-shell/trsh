@@ -1,0 +1,4 @@
+cmd main
+    let xs = {a: 1}
+    cat <<< $xs
+    cat <<< "text"

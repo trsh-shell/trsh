@@ -1,0 +1,3 @@
+cmd main
+    let xs = ['a', 'b']
+    echo first ...$xs last
