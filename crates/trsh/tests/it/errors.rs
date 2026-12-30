@@ -1,5 +1,8 @@
 //! How errors are shown, and their exit codes.
 
+use std::io;
+use std::process::Command;
+
 use expect_test::expect;
 use indoc::indoc;
 
@@ -334,4 +337,26 @@ fn command_beside_main() {
             exit code 2
         "]],
     );
+}
+
+/// The reader of the script's output went away: other shells end without a message, with the
+/// exit code of a program `SIGPIPE` killed.
+#[test]
+fn a_closed_output_is_silent() {
+    let dir = dir_with(&[
+        ("program.trsh", "cmd main\n    yes\n"),
+        ("builtin.trsh", "cmd main\n    echo hello\n"),
+    ]);
+    for script in ["program.trsh", "builtin.trsh"] {
+        let (reader, writer) = io::pipe().expect("a pipe can be made");
+        drop(reader);
+        let output = Command::new(env!("CARGO_BIN_EXE_trsh"))
+            .arg(script)
+            .current_dir(dir.path())
+            .stdout(writer)
+            .output()
+            .expect("trsh runs");
+        assert_eq!(String::from_utf8_lossy(&output.stderr), "", "{script}");
+        assert_eq!(output.status.code(), Some(141), "{script}");
+    }
 }

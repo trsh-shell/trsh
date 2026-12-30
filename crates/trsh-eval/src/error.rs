@@ -11,6 +11,7 @@ use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
 
+use crate::pipeline::is_broken_pipe;
 use crate::value::ValueKind;
 
 /// An error while a script runs: what went wrong, and where.
@@ -296,11 +297,19 @@ impl RuntimeError {
         }
     }
 
+    /// Whether the script stopped because the reader of its output went away, as in
+    /// `trsh main.trsh | head -1`: other shells say nothing about it.
+    pub fn is_broken_pipe(&self) -> bool {
+        is_broken_pipe(&self.kind)
+    }
+
     /// The exit code of a script that stops with this error, as zsh gives: a program's own
     /// status, 128 and the signal's number for one killed by a signal, 127 for a program that
-    /// isn't there and 126 for one that can't be started; else 1.
+    /// isn't there and 126 for one that can't be started; else 1. A builtin whose reader went
+    /// away exits as a program that `SIGPIPE` killed.
     pub fn exit_code(&self) -> i32 {
         match &self.kind {
+            kind if is_broken_pipe(kind) => 128 + Signal::SIGPIPE as i32,
             RuntimeErrorKind::InvocationsFailed { invocations } => {
                 exit_invocation(invocations).exit_code()
             }

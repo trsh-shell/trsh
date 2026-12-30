@@ -64,7 +64,9 @@ fn main() -> ExitCode {
     match result {
         Ok(code) => code.into(),
         Err(error) => {
-            report(&render_run_error(&script, &cwd, &error));
+            if !error.is_silent() {
+                report(&render_run_error(&script, &cwd, &error));
+            }
             error.exit_code().into()
         }
     }
