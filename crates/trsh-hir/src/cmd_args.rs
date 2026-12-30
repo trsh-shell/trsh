@@ -259,16 +259,6 @@ impl CmdParams {
         let mut after = Vec::new();
         let mut flags = IndexVec::new();
         let mut by_name = HashMap::new();
-        let mut add_flag = |short: Option<Result<Ustr, ErrorEmitted>>, flag: FlagParam| {
-            let index = flags.push(flag);
-            let earlier = by_name.insert(flag.name.spelling, index);
-            assert!(earlier.is_none(), "a second long flag is an error");
-            if let Some(short) = short {
-                let earlier = by_name.insert(short?, index);
-                assert!(earlier.is_none(), "a second short flag is an error");
-            }
-            Ok(())
-        };
         for param in &signature.params {
             match param {
                 SigParam::Positional { name, ty } => {
@@ -295,7 +285,7 @@ impl CmdParams {
                         need: Need::Optional,
                         has_default: false,
                     };
-                    add_flag(*short, flag)?;
+                    name_flag(&mut by_name, flags.push(flag), flag.name.spelling, *short)?;
                 }
                 SigParam::Option {
                     short,
@@ -311,7 +301,7 @@ impl CmdParams {
                         need: *need,
                         has_default: default.is_some(),
                     };
-                    add_flag(*short, flag)?;
+                    name_flag(&mut by_name, flags.push(flag), flag.name.spelling, *short)?;
                 }
             }
         }
@@ -525,6 +515,22 @@ impl ItemType {
             }
         }
     }
+}
+
+/// Records that `long` and `short` name the flag at `index`.
+fn name_flag(
+    by_name: &mut HashMap<Ustr, FlagIdx>,
+    index: FlagIdx,
+    long: Ustr,
+    short: Option<Result<Ustr, ErrorEmitted>>,
+) -> Result<(), ErrorEmitted> {
+    let earlier = by_name.insert(long, index);
+    assert!(earlier.is_none(), "a second long flag is an error");
+    if let Some(short) = short {
+        let earlier = by_name.insert(short?, index);
+        assert!(earlier.is_none(), "a second short flag is an error");
+    }
+    Ok(())
 }
 
 impl PositionalParam {
