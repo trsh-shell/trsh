@@ -146,7 +146,7 @@ cat <<< $xs
 
 Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated. Null has no text. After a flag in a call of a `cmd`, as in `--tag $tag`, it is kept until `run`, since there it can leave out an option. A number is kept beside its text, since a `num` parameter takes it as it is: `0.00001` has the text `1e-5`, which isn't written as a number.
 
-An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'`, a number as `-1`, or a `$x` that holds it:
+An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'`, or a `$x` that holds it. A word is written as a flag if it starts with `--`, or with `-` and a letter, so `-1` isn't one:
 
 ```
 deploy prod --region=$r $x ...$xs

@@ -121,7 +121,6 @@ fn unknown_flags() {
             > deploy --=x
             main.trsh: lower error 193..197: `--` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
             > deploy -=x
-            main.trsh: lower error 193..196: `-` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
             > deploy ---=$xs
             main.trsh: lower error 193..200: `---` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
             > deploy --=...$xs
@@ -183,6 +182,7 @@ fn flags_whose_name_is_not_written_out() {
         &[
             "deploy --$x",
             "deploy -$x",
+            "deploy -v$x",
             "deploy --re$x=1",
             "deploy --\"dry\"",
             "deploy --dry$x",
@@ -192,7 +192,8 @@ fn flags_whose_name_is_not_written_out() {
             > deploy --$x
             main.trsh: lower error 193..197: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy -$x
-            main.trsh: lower error 193..196: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            > deploy -v$x
+            main.trsh: lower error 193..197: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --re$x=1
             main.trsh: lower error 193..201: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --"dry"
@@ -280,9 +281,9 @@ fn required_options() {
     );
 }
 
-/// A word that is all of a number is a value, and any other that starts with `-` a flag.
+/// A word that starts with `-` is only a flag if another `-` or a letter is next.
 #[test]
-fn negative_numbers() {
+fn words_that_start_with_a_dash() {
     check(
         &format!("n:num {FLAGS}"),
         &[
@@ -298,24 +299,31 @@ fn negative_numbers() {
             "deploy -1 -2",
             "deploy 1 --dry -2",
             "deploy 1 --retries -1x",
+            "deploy 1 --retries -.5",
+            "deploy 1 --region -5x --tag -1$x -e -$x",
+            "deploy -5x=...$xs",
+            "deploy -=x",
+            "deploy -_",
+            "deploy -é",
+            "deploy -",
+            "deploy -x5",
+            "deploy -x5$x",
             "deploy ...$xs -1 -2",
         ],
         &expect![[r#"
             > deploy -1
             > deploy -1x
-            main.trsh: lower error 190..193: `deploy` has no flag `-1x`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 190..193: `n` must be a number, as `3` or `-1.5`, not `"-1x"`
             > deploy -1.
-            main.trsh: lower error 190..193: `deploy` has no flag `-1.`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 190..193: `n` must be a number, as `3` or `-1.5`, not `"-1."`
             > deploy -.5
-            main.trsh: lower error 190..193: `deploy` has no flag `-.5`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 190..193: `n` must be a number, as `3` or `-1.5`, not `"-.5"`
             > deploy --1
             main.trsh: lower error 190..193: `deploy` has no flag `--1`: to pass it as an argument, quote it or put `--` before it
             > deploy -1=2
-            main.trsh: lower error 190..194: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 190..194: `n` must be a number, as `3` or `-1.5`, not `"-1=2"`
             > deploy -1$x
-            main.trsh: lower error 190..194: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy -1""
-            main.trsh: lower error 190..194: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy -99999999999999999999
             main.trsh: lower error 190..211: `n` must not be `-99999999999999999999`: an int must be between -9223372036854775808 and 9223372036854775807
             > deploy -1 -2
@@ -323,7 +331,23 @@ fn negative_numbers() {
             > deploy 1 --dry -2
             main.trsh: lower error 198..200: `deploy` takes 1 argument: it must be given no more
             > deploy 1 --retries -1x
-            main.trsh: lower error 192..205: `--retries` must be given a value: if that is `-1x`, write `--retries=-1x`
+            main.trsh: lower error 202..205: `--retries` must be a number, as `3` or `-1.5`, not `"-1x"`
+            > deploy 1 --retries -.5
+            main.trsh: lower error 202..205: `--retries` must be a number, as `3` or `-1.5`, not `"-.5"`
+            > deploy 1 --region -5x --tag -1$x -e -$x
+            > deploy -5x=...$xs
+            > deploy -=x
+            main.trsh: lower error 190..193: `n` must be a number, as `3` or `-1.5`, not `"-=x"`
+            > deploy -_
+            main.trsh: lower error 190..192: `n` must be a number, as `3` or `-1.5`, not `"-_"`
+            > deploy -é
+            main.trsh: lower error 190..193: `n` must be a number, as `3` or `-1.5`, not `"-é"`
+            > deploy -
+            main.trsh: lower error 190..191: `n` must be a number, as `3` or `-1.5`, not `"-"`
+            > deploy -x5
+            main.trsh: lower error 190..193: `deploy` has no flag `-x5`: to pass it as an argument, quote it or put `--` before it
+            > deploy -x5$x
+            main.trsh: lower error 190..195: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy ...$xs -1 -2
         "#]],
     );

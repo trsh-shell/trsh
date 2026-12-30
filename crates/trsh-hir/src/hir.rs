@@ -6,13 +6,13 @@ use std::collections::HashMap;
 use index_vec::IndexVec;
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{BinaryOpKind, PrefixOpKind};
+use trsh_syntax::starts_flag;
 use ustr::Ustr;
 
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
     LocalDefId, ParamIdx, PlaceId, StmtId,
 };
-use crate::num_text::is_num_text;
 
 /// The definitions, bindings and bodies of one file. Its top level holds only definitions,
 /// those with no parent, in the order of their ids.
@@ -590,7 +590,7 @@ pub struct Word {
 
 impl Word {
     /// Whether it is written as a flag, as `-v` or `--region=$r`: it starts with an unquoted
-    /// `-` with something after it, and isn't a number, as `-1` is.
+    /// `--`, or `-` and a letter.
     pub fn is_flag(&self) -> bool {
         self.written_flag().is_some()
     }
@@ -601,10 +601,7 @@ impl Word {
         let WordPart::Bare(text) = first else {
             return None;
         };
-        if !text.starts_with('-') {
-            return None;
-        }
-        if rest.is_empty() && (text.len() == 1 || is_num_text(text)) {
+        if !starts_flag(text.as_bytes()) {
             return None;
         }
         Some(match text.split_once('=') {

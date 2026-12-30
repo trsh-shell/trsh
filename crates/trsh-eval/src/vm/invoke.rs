@@ -11,8 +11,9 @@ use std::rc::Rc;
 use trsh_hir::{
     ArgText, Bound, BoundFlag, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId,
     FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, SpreadList,
-    Stop, is_num_text,
+    Stop,
 };
+use trsh_syntax::starts_flag;
 use ustr::Ustr;
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
@@ -274,10 +275,7 @@ impl<'io> Machine<'_, '_, 'io> {
             self.push_value(fiber, item)?;
             let args = &mut self.pending(fiber).args;
             let arg = args.last_mut().expect("an argument was passed");
-            if arg.num.is_none()
-                && let [b'-', _, ..] = arg.text.as_bytes()
-                && !is_num_text(&arg.text.to_string_lossy())
-            {
+            if arg.num.is_none() && starts_flag(arg.text.as_bytes()) {
                 arg.written = Written::Flag;
             }
         }

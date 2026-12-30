@@ -1,6 +1,7 @@
 //! Command mode: words, word parts, redirects and pipes.
 
 use crate::cursor::{is_blank, is_operator_start};
+use crate::flag::starts_flag;
 use crate::frames::{Bracket, CmdState, Position, Quote, Word};
 use crate::{DollarPlace, LexErrorKind, Lexer, LinePlace, SpreadPlace, TokenKind};
 
@@ -174,7 +175,7 @@ impl Lexer<'_> {
 
     /// The length of the `--exclude` that starts `--exclude=...$xs` or `--exclude=...(expr)`.
     fn flag_spread_name_len(&self) -> Option<u32> {
-        if self.cursor.peek() != Some(b'-') {
+        if !starts_flag(self.cursor.rest().as_bytes()) {
             return None;
         }
         let name = self.word_text_len(|byte| byte == b'=');

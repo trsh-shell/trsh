@@ -6,7 +6,9 @@ use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
 use trsh_syntax::ast::{self, AstNode, MissingPiece, Required};
-use trsh_syntax::{ErrorCause, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind};
+use trsh_syntax::{
+    ErrorCause, SyntaxElement, SyntaxNode, SyntaxPtr, SyntaxToken, TokenKind, is_flag_letter,
+};
 use ustr::{Ustr, ustr};
 
 use super::block::name_text;
@@ -516,7 +518,7 @@ impl<'t> Lowerer<'_> {
         self.record_flag(sig.cmd, flag, token.range());
         match clash {
             Some((kind, related)) => Err(self.report(kind, token.range(), Some(related))),
-            None if !matches!(flag.as_bytes(), [b'-', letter] if letter.is_ascii_alphabetic()) => {
+            None if !matches!(flag.as_bytes(), [b'-', letter] if is_flag_letter(*letter)) => {
                 Err(self.report(
                     LowerErrorKind::ShortFlagNotLetter(flag),
                     token.range(),

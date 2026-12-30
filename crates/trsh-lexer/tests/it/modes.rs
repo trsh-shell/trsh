@@ -330,7 +330,7 @@ fn cmd_ellipsis_in_a_word_is_text() {
         "#]],
     );
     check(
-        r"--x=...$y | --x=...$y && A=1 --x=...$y
+        r"--x=...$y | --x=...$y && A=1 --x=...$y -1=...$y -=...$y
 ",
         &expect![[r#"
             WordText "--x=..."
@@ -352,6 +352,14 @@ fn cmd_ellipsis_in_a_word_is_text() {
             FlagName "--x"
             Eq "="
             DotDotDot "..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "-1=..."
+            Var "$y"
+            WordEnd
+            Whitespace " "
+            WordText "-=..."
             Var "$y"
             WordEnd
             Newline "\n"

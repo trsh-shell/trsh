@@ -11,6 +11,7 @@ mod cursor;
 mod debug;
 mod error;
 mod expr;
+mod flag;
 mod frames;
 mod keyword;
 mod layout;
@@ -34,6 +35,7 @@ use layout::{BlockStack, Progress};
 use trsh_diag::{DiagId, Diagnostics, Emitted};
 
 pub use error::{DollarPlace, LinePlace, SpreadPlace};
+pub use flag::{is_flag_letter, starts_flag};
 pub use frames::Bracket;
 pub use keyword::{LineKeyword, is_name};
 pub use nesting::MAX_NESTING;

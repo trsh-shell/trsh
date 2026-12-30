@@ -107,7 +107,7 @@
 //! `Cut`. An env assignment is one word:
 //! `EnvName`, `Eq`, then the value's parts, possibly none. So is a flag spread, as
 //! `--exclude=...$xs`: `FlagName`, `Eq`, `DotDotDot`, then `LParen … RParen` or parts. It is an
-//! argument after the head whose text starts with `-`, with a `...` right after its first `=` and
+//! argument after the head that is written as a flag, with a `...` right after its first `=` and
 //! a `$` or `(` right after that; a `...` anywhere else in a word is text. A word has at least one
 //! token before its `WordEnd`.
 //!

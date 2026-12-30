@@ -67,7 +67,7 @@ pub use load::{
     Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
 };
 pub use lower::lower;
-pub use num_text::{NotNumText, NumText, is_num_text};
+pub use num_text::{NotNumText, NumText};
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,

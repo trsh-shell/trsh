@@ -56,6 +56,9 @@ fn what_flags_and_options_bind() {
             "deploy prod 1 '--dry' \"-v\" -",
             "deploy prod -1 -2.5 --retries -5 --port -1 --port -2.0",
             "$command prod -1 -2.5 --retries -5",
+            "deploy -5x -1 -.5 -1. -1$dash -$dash --region -5x --tag -1$yes",
+            "$command -5x -1 -.5 -1. --region -5x --tag -1$yes",
+            "$command ...(['-5x', '-1', '-.5', '-1.', '--region', '-5x', '-'])",
             "deploy ...(['prod', -1, '-2.5', '--retries', '-5'])",
         ],
         &expect![[r#"
@@ -115,6 +118,18 @@ fn what_flags_and_options_bind() {
             {stage: "prod", times: -1, hosts: ["-2.5"]}
             {dry: false, verbose: false, quiet: false, region: "us-east-1"}
             {retries: -5, tag: null, exclude: [], port: []}
+            > deploy -5x -1 -.5 -1. -1$dash -$dash --region -5x --tag -1$yes
+            {stage: "-5x", times: -1, hosts: ["-.5", "-1.", "-1-v", "--v"]}
+            {dry: false, verbose: false, quiet: false, region: "-5x"}
+            {retries: 3, tag: "-1true", exclude: [], port: []}
+            > $command -5x -1 -.5 -1. --region -5x --tag -1$yes
+            {stage: "-5x", times: -1, hosts: ["-.5", "-1."]}
+            {dry: false, verbose: false, quiet: false, region: "-5x"}
+            {retries: 3, tag: "-1true", exclude: [], port: []}
+            > $command ...(['-5x', '-1', '-.5', '-1.', '--region', '-5x', '-'])
+            {stage: "-5x", times: -1, hosts: ["-.5", "-1.", "-"]}
+            {dry: false, verbose: false, quiet: false, region: "-5x"}
+            {retries: 3, tag: null, exclude: [], port: []}
             > deploy ...(['prod', -1, '-2.5', '--retries', '-5'])
             {stage: "prod", times: -1, hosts: ["-2.5"]}
             {dry: false, verbose: false, quiet: false, region: "us-east-1"}
@@ -523,6 +538,9 @@ fn mistakes_in_a_spread() {
         &[
             "deploy ...(['--nope'])",
             "deploy ...(['-1x'])",
+            "deploy prod ...(['-1x'])",
+            "deploy prod ...(['-inf'])",
+            "deploy prod 1 ...(['-_', '-'])",
             "deploy prod ...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])",
             "deploy prod ...(['-99999999999999999999'])",
             "deploy prod 1 --region ...(['-v'])",
@@ -535,9 +553,17 @@ fn mistakes_in_a_spread() {
             > deploy ...(['--nope'])
             main.trsh: runtime error 546..561 `...(['--nope'])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
             > deploy ...(['-1x'])
-            main.trsh: runtime error 546..558 `...(['-1x'])`: `deploy` has no flag `-1x`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: runtime error 539..558 `deploy ...(['-1x'])`: `deploy` must be given an argument for `times`
+            > deploy prod ...(['-1x'])
+            main.trsh: runtime error 551..563 `...(['-1x'])`: `times` must be a number, as `3` or `-1.5`, not `"-1x"`
+            > deploy prod ...(['-inf'])
+            main.trsh: runtime error 551..564 `...(['-inf'])`: `deploy` has no flag `-inf`: to pass it as an argument, quote it or put `--` before it
+            > deploy prod 1 ...(['-_', '-'])
+            {stage: "prod", times: 1, hosts: ["-_", "-"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
             > deploy prod ...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])
-            main.trsh: runtime error 551..611 `...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])`: `--retries` must be given a value: if that is `-1x`, write `--retries=-1x`
+            main.trsh: runtime error 551..611 `...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])`: `--retries` must be a number, as `3` or `-1.5`, not `"-1x"`
             > deploy prod ...(['-99999999999999999999'])
             main.trsh: runtime error 551..581 `...(['-99999999999999999999'])`: `times` must not be `-99999999999999999999`: an int must be between -9223372036854775808 and 9223372036854775807
             > deploy prod 1 --region ...(['-v'])
@@ -569,6 +595,8 @@ fn a_mistake_reads_the_same_when_the_call_runs() {
         "-dry",
         "-x",
         "-1x",
+        "prod -5x",
+        "prod -.5",
         "prod -1x",
         "prod -99999999999999999999",
         "-vx",
@@ -886,11 +914,11 @@ fn numbers_whose_text_has_an_exponent() {
         > f 1e5
         main.trsh: lower error 501..504: `ns` must be a number, as `3` or `-1.5`, not `"1e5"`
         > f -1e5
-        main.trsh: lower error 501..505: `f` has no flag `-1e5`: to pass it as an argument, quote it or put `--` before it
+        main.trsh: lower error 501..505: `ns` must be a number, as `3` or `-1.5`, not `"-1e5"`
         > f ...(['1e5'])
         main.trsh: runtime error 501..513 `...(['1e5'])`: `ns` must be a number, as `3` or `-1.5`, not `"1e5"`
         > f ...(['-1e5'])
-        main.trsh: runtime error 501..514 `...(['-1e5'])`: `f` has no flag `-1e5`: to pass it as an argument, quote it or put `--` before it
+        main.trsh: runtime error 501..514 `...(['-1e5'])`: `ns` must be a number, as `3` or `-1.5`, not `"-1e5"`
     "#]].assert_eq(&out);
 }
 

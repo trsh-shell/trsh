@@ -36,8 +36,8 @@ pub use ptr::SyntaxPtr;
 pub use syntax::{SyntaxElement, SyntaxNode, SyntaxToken, TokenAtOffset};
 pub use trsh_diag::ErrorEmitted;
 pub use trsh_lexer::{
-    ESCAPES, LexError, LexErrorId, NumberKind, SourceTooLarge, TokenKind, number_kind, quote,
-    unescape,
+    ESCAPES, LexError, LexErrorId, NumberKind, SourceTooLarge, TokenKind, is_flag_letter,
+    number_kind, quote, starts_flag, unescape,
 };
 pub use trsh_parser::{ErrorCause, MAX_TREE_DEPTH, NodeKind, ParseError, ParseErrorId, SyntaxKind};
 
