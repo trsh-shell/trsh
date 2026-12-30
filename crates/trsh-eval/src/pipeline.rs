@@ -37,7 +37,7 @@ pub(crate) fn pipeline_outcome(
 /// Whether `kind` is the error of a command that stopped because the reader of its output
 /// went away: a program that `SIGPIPE` killed, or a builtin whose write found the pipe
 /// closed.
-fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
+pub(crate) fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
     match kind {
         RuntimeErrorKind::ProgramKilled { signal, .. } => *signal == Signal::SIGPIPE as i32,
         RuntimeErrorKind::Write(error) => error.kind() == io::ErrorKind::BrokenPipe,

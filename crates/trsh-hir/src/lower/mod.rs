@@ -94,10 +94,10 @@ pub fn lower(loaded: &Loaded) -> Lowered {
                 lowerer.reject_commands(source.items(), role, &top);
                 match role {
                     Role::Prelude => {}
-                    Role::Root => main = Some(lowerer.main(&top)),
-                    Role::Sourced => lowerer.reject_main(&mut top.scope),
+                    Role::Root => main = Some(lowerer.main(&top, file.tainted_by_errors())),
+                    Role::Sourced => lowerer.reject_main(&mut top),
                 }
-                top.scope
+                top
             }
         };
         lowerer.check_calls();
@@ -126,13 +126,6 @@ pub fn lower(loaded: &Loaded) -> Lowered {
 
 fn source_file(tree: &SyntaxTree) -> ast::SourceFile<'_> {
     ast::SourceFile::cast(tree.root()).expect("the root is a SourceFile")
-}
-
-/// A file's top-level definitions, lowered: allocated as `defs`, and in `scope` but for
-/// those with no name to be in scope under.
-struct TopLevel {
-    defs: Range<LocalDefId>,
-    scope: Scope,
 }
 
 /// What a file is lowered as.

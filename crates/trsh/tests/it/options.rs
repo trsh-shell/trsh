@@ -13,16 +13,16 @@ fn help() {
         &expect![[r"
             Runs trsh scripts
 
-            Usage: trsh [OPTIONS] [SCRIPT] [ARGS]...
+            Usage: trsh [OPTIONS] <SCRIPT> [ARGS]...
 
             Arguments:
-              [SCRIPT] [ARGS]...  The script to run, then its arguments
+              <SCRIPT> [ARGS]...  The script to run, then its arguments
 
             Options:
-              -c, --command <TEXT>  Run TEXT as the script: SCRIPT and ARGS are then its arguments
-              -n, --check           Check the script for errors without running it
-              -h, --help            Print help
-              -V, --version         Print version
+              -c             SCRIPT is the text of the script, not the file it is in
+              -n, --check    Check the script for errors without running it
+              -h, --help     Print help
+              -V, --version  Print version
             exit code 0
         "]],
     );
@@ -73,7 +73,7 @@ fn unknown_option() {
             [stderr]
             [stderr]   tip: to pass '--nope' as a value, use '-- --nope'
             [stderr]
-            [stderr] Usage: trsh [OPTIONS] [SCRIPT] [ARGS]...
+            [stderr] Usage: trsh [OPTIONS] <SCRIPT> [ARGS]...
             [stderr]
             [stderr] For more information, try '--help'.
             exit code 2
@@ -253,9 +253,10 @@ fn command_may_be_empty() {
 }
 
 #[test]
-fn command_may_start_with_a_dash() {
-    check_command(
-        "-x",
+fn command_that_starts_with_a_dash_follows_two() {
+    check(
+        &[],
+        &["-c", "--", "-x"],
         &expect![[r"
             [stderr] error: no program named `-x` was found on PATH
             [stderr]  --> <command line>:1:1
@@ -352,7 +353,10 @@ fn command_needs_text() {
         &[],
         &["-c"],
         &expect![[r"
-            [stderr] error: a value is required for '--command <TEXT>' but none was supplied
+            [stderr] error: the following required arguments were not provided:
+            [stderr]   <SCRIPT> [ARGS]...
+            [stderr]
+            [stderr] Usage: trsh -c <SCRIPT> [ARGS]...
             [stderr]
             [stderr] For more information, try '--help'.
             exit code 2
@@ -385,4 +389,25 @@ fn command_with_main_takes_arguments_as_a_script_does() {
             exit code 2
         "]],
     );
+}
+
+/// As in other shells, `-c` is a flag, so options may come between it and the text.
+#[test]
+fn options_before_the_command() {
+    let checked = expect![[r"
+        exit code 0
+    "]];
+    check(&[], &["-cn", "echo hello"], &checked);
+    check(&[], &["-c", "-n", "echo hello"], &checked);
+}
+
+#[test]
+fn options_after_the_command_are_its_arguments() {
+    let passed = expect![[r"
+        [stderr] error: the script takes no arguments: only a `cmd main` can take them
+        exit code 2
+    "]];
+    for option in ["-n", "-x", "--help"] {
+        check(&[], &["-c", "echo hello", option], &passed);
+    }
 }

@@ -143,3 +143,17 @@ fn empty_script() {
         "]],
     );
 }
+
+/// A pipe has no path of its own, so what it sources is relative to the working directory.
+#[test]
+fn runs_a_script_read_from_a_pipe() {
+    check_with_stdin(
+        &[("lib.trsh", "cmd greet\n    echo hello from lib\n")],
+        &["/dev/stdin"],
+        "source ./lib.trsh\ngreet\n",
+        &expect![[r"
+            hello from lib
+            exit code 0
+        "]],
+    );
+}

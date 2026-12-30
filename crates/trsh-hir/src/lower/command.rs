@@ -9,8 +9,9 @@ use ustr::ustr;
 
 use super::block::{ForParts, IfParts, LowerBlock};
 use super::def::def_ids;
+use super::scope::Scope;
 use super::source::Exports;
-use super::{Lowerer, Role, TopLevel};
+use super::{Lowerer, Role};
 use crate::error::{DefPlace, LowerErrorKind};
 use crate::hir::{Block, BodyKind, Command, Expr, Jump, Literal, Namespace};
 use crate::ids::{CommandId, DefId, ExprId, FileId, LocalDefId};
@@ -38,14 +39,14 @@ impl<'t> LowerBlock<'t> for ast::Block<'t> {
 }
 
 impl<'t> Lowerer<'_> {
-    /// The file's definitions, in a scope of their own that they are hoisted into, inside the
-    /// scope of what its `source` lines, which read `sources`, bring in from `exports`.
+    /// Lowers the file's definitions, in a scope of their own that they are hoisted into, and
+    /// that this returns, inside the scope of what its `source` lines, which read `sources`, bring in from `exports`.
     pub(super) fn lower_items(
         &mut self,
         items: Many<'t, ast::Item<'t>>,
         sources: &[Result<FileId, ErrorEmitted>],
         exports: &Exports,
-    ) -> TopLevel {
+    ) -> Scope {
         let definitions = items
             .clone()
             .filter_map(item_command)
@@ -54,10 +55,10 @@ impl<'t> Lowerer<'_> {
         let own = self.hoist(defs.clone());
         let brought_in = self.sourced_scope(source_lines(items, sources), exports, &own);
         let (scope, _) = self.with_scope_of(brought_in, |l| {
-            let ((), own) = l.with_scope_of(own, |l| l.lower_top_level(definitions, defs.clone()));
+            let ((), own) = l.with_scope_of(own, |l| l.lower_top_level(definitions, defs));
             own
         });
-        TopLevel { defs, scope }
+        scope
     }
 
     /// The file's `definitions`, allocated as `defs`.
@@ -76,12 +77,13 @@ impl<'t> Lowerer<'_> {
 
     /// Reports each run of commands among `items`, the top level of a file of definitions, at
     /// its first one's first token. A run after a definition with a syntax error may be lines
-    /// that error moved out of it, and is part of it.
+    /// that error moved out of it, and is part of it. A command with a syntax
+    /// error is reported already.
     pub(super) fn reject_commands(
         &mut self,
         items: Many<'t, ast::Item<'t>>,
         role: Role,
-        top: &TopLevel,
+        top: &Scope,
     ) {
         let mut before = Before::Other;
         for item in items {
@@ -94,7 +96,7 @@ impl<'t> Lowerer<'_> {
                     }
                 }
                 Some(command) => {
-                    if let Before::Other = before {
+                    if let (Before::Other, None) = (before, command.syntax().first_error()) {
                         self.reject_command(command, role, top);
                     }
                     Before::Command
@@ -103,12 +105,11 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    fn reject_command(&mut self, command: ast::Command<'t>, role: Role, top: &TopLevel) {
+    fn reject_command(&mut self, command: ast::Command<'t>, role: Role, top: &Scope) {
         let range = first_token_range(command.syntax());
         match role {
             Role::Root => {
                 let main = top
-                    .scope
                     .top_level(Namespace::Command, ustr(MAIN))
                     .expect("a script of definitions and commands defines `cmd main`");
                 let related = self.defs[main.local].name_range.clone();
