@@ -12,20 +12,17 @@ main:  ; 5 regs
   10  push        r1
   11  mov         r1, r0
   12  push        r1
-  13  const       r2, "--flag="
-  14  mov         r3, r0
-  15  text        r3
-  16  concat      r1, r2:2
-  17  push        r1
-  18  const       r2, "a"
-  19  mov         r3, r0
-  20  text        r3
-  21  const       r4, "b"
-  22  concat      r1, r2:3
-  23  push        r1
-  24  const       r2, 1
-  25  const       r3, 2
-  26  add         r1, r2, r3
-  27  push        r1
-  28  run
-  29  exitok
+  13  mov         r1, r0
+  14  push.flag   --flag=r1
+  15  const       r2, "a"
+  16  mov         r3, r0
+  17  text        r3
+  18  const       r4, "b"
+  19  concat      r1, r2:3
+  20  push        r1
+  21  const       r2, 1
+  22  const       r3, 2
+  23  add         r1, r2, r3
+  24  push        r1
+  25  run
+  26  exitok

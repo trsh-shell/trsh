@@ -16,13 +16,15 @@ use trsh_hir::{DefId, DefKind, Pipe, RedirectOp};
 
 use super::arena::Arena;
 use super::blame::blame;
-use super::code::{Code, CodeKind, Op, Origin, Pc, PipelineId, Reg, SetId, StepKey};
+use super::code::{
+    Code, CodeKind, DefaultOf, FlagName, Op, Origin, Pc, PipelineId, Reg, SetId, StepKey,
+};
 use super::compile::Compiled;
 use super::invoke::{FeedGroup, Pending};
 use super::streams::{Stream, Streams};
 use crate::access::{self, AccessPart, Key, ProjectionPart};
 use crate::builtin::{self, BuiltinFn};
-use crate::cmd::exit_code_of;
+use crate::cmd::{Written, default_value, exit_code_of};
 use crate::error::{CallSite, Operator, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::iter::{ForIter, for_iter};
@@ -771,17 +773,39 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     self.push_env(fiber, var, reg)
                         .map_err(|kind| self.error(fiber, kind))?;
                 }
+                Op::Default { reg, option } => {
+                    let DefaultOf { name, ty } = tables.options[option];
+                    let value = default_value(name, ty, get!(reg));
+                    set!(reg, value.map_err(|kind| self.error(fiber, kind))?);
+                }
                 Op::Push { src } => {
                     let value = self.take(fiber, src);
-                    self.pending(fiber)
-                        .push(&value)
-                        .map_err(|kind| self.error(fiber, kind))?;
+                    self.push_value(fiber, &value)?;
+                }
+                Op::PushFlag { src, name } => {
+                    let value = self.take(fiber, src);
+                    let written = match name {
+                        FlagName::Fixed => Written::Flag,
+                        FlagName::NotFixed => Written::FlagNameNotFixed,
+                    };
+                    self.push(fiber, |pending, origin| {
+                        pending.push(&value, written, origin)
+                    })?;
+                }
+                Op::PushFlagValue { name, src } => {
+                    let value = self.take(fiber, src);
+                    let name = tables.names[name];
+                    self.push(fiber, |pending, origin| {
+                        pending.push_flag_value(name, &value, origin)
+                    })?;
+                }
+                Op::PushFlagSpread { name, src } => {
+                    let items = self.take(fiber, src);
+                    self.push_flag_spread(fiber, tables.names[name], &items)?;
                 }
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);
-                    self.pending(fiber)
-                        .push_spread(&value)
-                        .map_err(|kind| self.error(fiber, kind))?;
+                    self.push_spread(fiber, &value)?;
                 }
                 Op::Head { scope, src } => {
                     let head = self.take(fiber, src);

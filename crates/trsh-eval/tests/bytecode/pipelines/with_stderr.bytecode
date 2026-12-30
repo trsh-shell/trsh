@@ -17,6 +17,6 @@ main/1:  ; 1 reg
 main/2:  ; 1 reg
    0  begin.prog  "wc"
    1  const       r0, "-l"
-   2  push        r0
+   2  push.flag   r0
    3  run.tail
    4  end

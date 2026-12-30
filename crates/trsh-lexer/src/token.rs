@@ -105,8 +105,11 @@
 //! (`(expr)`), then parts (`WordText`, `Var`, a `"` or `'` string, `DollarParen … RParen`,
 //! `DollarBrace … RBrace`, or an `Error`), each bracket or string closed by its closer or a
 //! `Cut`. An env assignment is one word:
-//! `EnvName`, `Eq`, then the value's parts, possibly none. A word has at least one token
-//! before its `WordEnd`.
+//! `EnvName`, `Eq`, then the value's parts, possibly none. So is a flag spread, as
+//! `--exclude=...$xs`: `FlagName`, `Eq`, `DotDotDot`, then `LParen … RParen` or parts. It is an
+//! argument after the head that is written as a flag, with a `...` right after its first `=` and
+//! a `$` or `(` right after that; a `...` anywhere else in a word is text. A word has at least one
+//! token before its `WordEnd`.
 //!
 //! Only a `(` that starts a word (after an optional `...`) opens an `(expr)` argument. A `(`
 //! later in a word is an `Error` with a `ParenInWord` error, running through its matching `)`
@@ -121,8 +124,12 @@
 //!
 //! - a name: `SigName` (letters, digits, `_` and `-`, as in `deploy-prod`);
 //! - a rest positional: `DotDotDot SigName`;
-//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, then optionally
-//!   `Eq` and a default value, which is a command word's parts (possibly none).
+//! - a flag: `ShortFlag` or `LongFlag`, optionally `Slash` and another flag, optionally a type,
+//!   then optionally `Eq` and a default value, which is a command word's parts (possibly none).
+//!
+//! A type may follow each kind of name too. It is `Colon Ident`, as in `:num`, or
+//! `Colon LBracket Ident RBracket`, as in `:[num]`, always whole and with no blanks in it.
+//! A `Question` may be right after the name, before the type.
 //!
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
@@ -285,6 +292,8 @@ pub enum TokenKind {
     WordText,
     /// `NAME` in `NAME=value cmd`; followed by `Eq`.
     EnvName,
+    /// `--exclude` in `--exclude=...$xs`; followed by `Eq` and `DotDotDot`.
+    FlagName,
     /// `|`: pipes stdout into the next invocation's stdin.
     Pipe,
     /// `&|`: pipes stdout and stderr into the next invocation's stdin.
@@ -317,6 +326,8 @@ pub enum TokenKind {
     LongFlag,
     /// `-n`
     ShortFlag,
+    /// `?`: marks an option that a call may leave out.
+    Question,
 
     /// Text the lexer couldn't make a token of. It stands for the `LexError` that covers it.
     Error,
@@ -401,6 +412,7 @@ impl TokenKind {
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
+            | TokenKind::Question
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -415,6 +427,7 @@ impl TokenKind {
             | TokenKind::Escape
             | TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::Pipe
             | TokenKind::PipeAll
             | TokenKind::PipePipe
@@ -495,6 +508,7 @@ impl TokenKind {
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
+            | TokenKind::Question
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -509,6 +523,7 @@ impl TokenKind {
             | TokenKind::Escape
             | TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::Pipe
             | TokenKind::PipeAll
             | TokenKind::PipePipe
@@ -587,6 +602,7 @@ impl TokenKind {
             TokenKind::DotDotDot => "`...`",
             TokenKind::Comma => "`,`",
             TokenKind::Colon => "`:`",
+            TokenKind::Question => "`?`",
             TokenKind::LParen => "`(`",
             TokenKind::RParen => "`)`",
             TokenKind::LBracket => "`[`",
@@ -612,7 +628,7 @@ impl TokenKind {
             | TokenKind::FdRedirectOut
             | TokenKind::FdRedirectAppend
             | TokenKind::FdDup => "a redirect",
-            TokenKind::LongFlag | TokenKind::ShortFlag => "a flag",
+            TokenKind::FlagName | TokenKind::LongFlag | TokenKind::ShortFlag => "a flag",
             TokenKind::Error => "an invalid token",
         }
     }

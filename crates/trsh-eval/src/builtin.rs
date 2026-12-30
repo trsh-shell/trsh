@@ -1,6 +1,5 @@
 use std::collections::HashMap;
-use std::ffi::{OsStr, OsString};
-use std::os::unix::ffi::OsStrExt as _;
+use std::ffi::OsStr;
 
 use trsh_hir::{Abi, Def, DefId, DefKind, DefWhat, LocalDefId, Lowered, LoweredFile};
 
@@ -198,14 +197,19 @@ pub(crate) fn len(value: &Value) -> Result<Value, RuntimeErrorKind> {
 }
 
 /// What `echo ...words` writes.
-pub(crate) fn echo_line(words: &[OsString]) -> Result<Vec<u8>, RuntimeErrorKind> {
-    if words
-        .iter()
-        .any(|word| str::from_utf8(word.as_bytes()).is_err())
-    {
-        return Err(RuntimeErrorKind::NonUtf8Echo);
+pub(crate) fn echo_line<'a>(
+    words: impl Iterator<Item = &'a OsStr>,
+) -> Result<Vec<u8>, RuntimeErrorKind> {
+    let mut line = Vec::new();
+    for (nth, word) in words.enumerate() {
+        let word = word.to_str().ok_or(RuntimeErrorKind::NonUtf8Echo)?;
+        if nth > 0 {
+            line.push(b' ');
+        }
+        line.extend_from_slice(word.as_bytes());
     }
-    Ok(line(words.join(OsStr::new(" ")).as_bytes()))
+    line.push(b'\n');
+    Ok(line)
 }
 
 /// What `print(value)` writes.

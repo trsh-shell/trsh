@@ -56,6 +56,7 @@ impl fmt::Display for LexErrorKind {
             Self::UnexpectedChar(found) => unexpected_char(found),
             Self::BareSpread(place) => bare_spread(place),
             Self::FlagWithoutName => flag_without_name(),
+            Self::MalformedType => malformed_type(),
             Self::UnexpectedInSignature(found) => unexpected_in_signature(found),
             Self::Unclosed(bracket) => unclosed(bracket),
             Self::ParenInWord => paren_in_word(),
@@ -150,6 +151,10 @@ fn bare_spread(place: SpreadPlace) -> String {
 
 fn flag_without_name() -> String {
     "a flag must have a name after its dashes, as in `-v` or `--verbose`".to_owned()
+}
+
+fn malformed_type() -> String {
+    "`:` must be directly followed by a type, as in `:num` or `:[num]`".to_owned()
 }
 
 fn unexpected_in_signature(found: char) -> String {

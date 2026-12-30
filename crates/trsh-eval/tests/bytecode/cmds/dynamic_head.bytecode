@@ -4,7 +4,7 @@ main:  ; 5 regs
    2  mov         r2, r0
    3  head        r2, scope 0
    4  const       r2, "-l"
-   5  push        r2
+   5  push.flag   r2
    6  run
    7  begin.dyn
    8  mov         r3, r0
@@ -13,7 +13,7 @@ main:  ; 5 regs
   11  concat      r2, r3:2
   12  head        r2, scope 1
   13  const       r2, "-l"
-  14  push        r2
+  14  push.flag   r2
   15  run
   16  const       r2, "ls"
   17  const       r3, "-l"
