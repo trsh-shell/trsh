@@ -6,7 +6,7 @@ use std::{fmt, io};
 
 use nix::sys::signal::Signal;
 
-use trsh_hir::{ArithOp, DefWhat, FileId, LogicOp, LowerErrorKind, OrderOp};
+use trsh_hir::{ArithOp, CallMistake, DefWhat, FileId, LogicOp, LowerErrorKind, OrderOp};
 use trsh_lexer::quote;
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
@@ -161,10 +161,8 @@ pub enum RuntimeErrorKind {
     MissingKey(Rc<str>),
     /// A call that would nest deeper than the limit, the `usize`.
     CallsTooDeep(usize),
-    /// An invocation of `cmd` that passes nothing for `param`, a positional parameter of it.
-    MissingCmdArg { cmd: Ustr, param: Ustr },
-    /// An invocation of `cmd` with arguments past the last of its `max` positional parameters.
-    TooManyCmdArgs { cmd: Ustr, max: usize },
+    /// A call of a `cmd` whose arguments don't match its parameters.
+    CmdCall(CallMistake),
     /// A `cmd`'s `return` of a value that is not an exit code.
     NotExitCode(NotExitCode),
     /// `len` of a value that has no length: not a string, a list or a map.
@@ -380,8 +378,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
-            | RuntimeErrorKind::MissingCmdArg { .. }
-            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::CmdCall(_)
             | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_) => 1,
         }
@@ -438,8 +435,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
-            | RuntimeErrorKind::MissingCmdArg { .. }
-            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::CmdCall(_)
             | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_)
             | RuntimeErrorKind::NeedleNotString { .. } => self,
@@ -500,8 +496,7 @@ impl RuntimeError {
             | RuntimeErrorKind::SliceBackwards { .. }
             | RuntimeErrorKind::MissingKey(_)
             | RuntimeErrorKind::CallsTooDeep(_)
-            | RuntimeErrorKind::MissingCmdArg { .. }
-            | RuntimeErrorKind::TooManyCmdArgs { .. }
+            | RuntimeErrorKind::CmdCall(_)
             | RuntimeErrorKind::NotExitCode(_)
             | RuntimeErrorKind::NoLength(_)
             | RuntimeErrorKind::NeedleNotString { .. } => false,
@@ -607,16 +602,7 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::CallsTooDeep(limit) => {
                 write!(f, "calls must not nest more than {limit} deep")
             }
-            RuntimeErrorKind::MissingCmdArg { cmd, param } => LowerErrorKind::MissingCmdArg {
-                cmd: *cmd,
-                param: *param,
-            }
-            .fmt(f),
-            RuntimeErrorKind::TooManyCmdArgs { cmd, max } => LowerErrorKind::TooManyCmdArgs {
-                cmd: *cmd,
-                max: *max,
-            }
-            .fmt(f),
+            RuntimeErrorKind::CmdCall(mistake) => mistake.fmt(f),
             RuntimeErrorKind::NotExitCode(found) => write_not_exit_code(f, *found),
             RuntimeErrorKind::NoLength(found) => {
                 write!(f, "`len` must take a string, a list or a map, not {found}")

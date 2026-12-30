@@ -1,3 +1,4 @@
 cmd main
     let xs = ['a', 'b']
     echo first ...$xs last
+    echo --x=...$xs -y=...(['c'])

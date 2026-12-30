@@ -1290,6 +1290,9 @@ fn cmd_deploy() {
                       Whitespace " "
                       OptionParam
                         LongFlag "--retries"
+                        ParamType
+                          Colon ":"
+                          Ident "num"
                         Eq "="
                         WordParts
                           WordText "3"

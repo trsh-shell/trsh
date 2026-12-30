@@ -122,6 +122,7 @@ fn a_source_path_must_be_written_out() {
             source ${name}.trsh
             source (path)
             source ...$paths
+            source --x=...$paths
         "#},
         &expect![[r#"
             SourceFile
@@ -206,12 +207,26 @@ fn a_source_path_must_be_written_out() {
                     WordEnd ""
                 Missing -> parse error 5
                 Newline "\n"
+              SourceCommand
+                SourceKw "source"
+                Whitespace " "
+                Error -> parse error 6
+                  FlagSpread
+                    FlagName "--x"
+                    Eq "="
+                    DotDotDot "..."
+                    WordParts
+                      Var "$paths"
+                    WordEnd ""
+                Missing -> parse error 6
+                Newline "\n"
             error 7..20: a `source` path must be written out, not computed: every file is read before the script runs
             error 28..43: a `source` path must be written out, not computed: every file is read before the script runs
             error 51..67: a `source` path must be written out, not computed: every file is read before the script runs
             error 75..87: a `source` path must be written out, not computed: every file is read before the script runs
             error 95..101: a `source` path must be written out, not computed: every file is read before the script runs
             error 109..118: a `source` path must be written out, not computed: every file is read before the script runs
+            error 126..139: a `source` path must be written out, not computed: every file is read before the script runs
         "#]],
     );
 }

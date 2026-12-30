@@ -12,7 +12,7 @@ use super::expr::sq_string_parts;
 use crate::error::{LowerErrorKind, OutputClash, Taken};
 use crate::hir::{
     Arg, CommandRes, EnvAssign, FallbackChain, Fd, Head, HeadTarget, Invocation, Pipe, Pipeline,
-    Redirect, RedirectOp, Spread, StringPart, Word, WordPart,
+    Redirect, RedirectOp, Spread, Word, WordPart,
 };
 use crate::ids::{ArgId, InvocationId};
 
@@ -81,6 +81,9 @@ impl<'t> Lowerer<'_> {
                 ast::InvocationArg::Word(word) => args.push(self.lower_word_arg(word)),
                 ast::InvocationArg::Expr(expr) => args.push(self.lower_expr_arg(expr)),
                 ast::InvocationArg::Spread(spread) => args.push(self.lower_spread(spread)),
+                ast::InvocationArg::FlagSpread(spread) => {
+                    args.push(self.lower_flag_spread(spread));
+                }
                 ast::InvocationArg::Redirect(redirect) => {
                     redirects.push(self.lower_redirect(redirect, &mut destinations));
                 }
@@ -109,7 +112,7 @@ impl<'t> Lowerer<'_> {
         let (arg, target) = match arg {
             ast::HeadArg::Word(word) => {
                 let lowered = self.lower_word(word.parts());
-                let target = match fixed_text(&lowered) {
+                let target = match lowered.fixed_text() {
                     Some(text) => self.named_head(&text, word.syntax().range()),
                     None => self.dynamic_head(),
                 };
@@ -152,13 +155,25 @@ impl<'t> Lowerer<'_> {
     }
 
     fn lower_spread(&mut self, spread: ast::Spread<'t>) -> ArgId {
-        let operand = match spread.operand() {
+        let operand = self.lower_spread_operand(spread.operand());
+        self.alloc_arg(Arg::Spread(operand), spread.syntax())
+    }
+
+    fn lower_flag_spread(&mut self, spread: ast::FlagSpread<'t>) -> ArgId {
+        let lowered = Arg::FlagSpread {
+            flag: ustr(spread.name().text()),
+            items: self.lower_spread_operand(spread.operand()),
+        };
+        self.alloc_arg(lowered, spread.syntax())
+    }
+
+    fn lower_spread_operand(&mut self, operand: ast::SpreadOperand<'t>) -> Spread {
+        match operand {
             ast::SpreadOperand::Parts(parts) => Spread::Word(self.lower_word(parts.parts())),
             ast::SpreadOperand::Paren(paren) => {
                 Spread::Expr(self.lower_required_expr(paren.expr()))
             }
-        };
-        self.alloc_arg(Arg::Spread(operand), spread.syntax())
+        }
     }
 
     /// A redirect of an invocation whose outputs already go to `destinations`, which it adds
@@ -231,7 +246,7 @@ impl<'t> Lowerer<'_> {
         op: RedirectOp,
     ) -> Result<ArgId, ErrorEmitted> {
         let lowered = self.lower_word(word.parts());
-        if op.opens_file() && fixed_text(&lowered).is_some_and(|text| text.is_empty()) {
+        if op.opens_file() && lowered.fixed_text().is_some_and(|text| text.is_empty()) {
             let range = word.syntax().range();
             return Err(self.report(LowerErrorKind::EmptyRedirectTarget, range, None));
         }
@@ -451,26 +466,6 @@ fn redirected_outputs(op: RedirectOp) -> Vec<Output> {
         }
         RedirectOp::Dup { from, .. } => output(from).into_iter().collect(),
     }
-}
-
-/// The text of `word`, if it is fixed: it has no `$` part, quoted or not, and no error.
-fn fixed_text(word: &Word) -> Option<String> {
-    let mut text = String::new();
-    for part in &word.parts {
-        match part {
-            WordPart::Bare(bare) => text.push_str(bare),
-            WordPart::String(parts) => {
-                for part in parts {
-                    match part {
-                        StringPart::Text(part) => text.push_str(part),
-                        StringPart::Expr(_) | StringPart::Err(_) => return None,
-                    }
-                }
-            }
-            WordPart::Expr(_) | WordPart::Err(_) => return None,
-        }
-    }
-    Some(text)
 }
 
 /// The digits of a redirect operator `N` followed by `op`.

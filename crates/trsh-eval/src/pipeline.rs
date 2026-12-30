@@ -82,8 +82,7 @@ pub(crate) fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::SliceBackwards { .. }
         | RuntimeErrorKind::MissingKey(_)
         | RuntimeErrorKind::CallsTooDeep(_)
-        | RuntimeErrorKind::MissingCmdArg { .. }
-        | RuntimeErrorKind::TooManyCmdArgs { .. }
+        | RuntimeErrorKind::CmdCall(_)
         | RuntimeErrorKind::NotExitCode(_)
         | RuntimeErrorKind::NoLength(_)
         | RuntimeErrorKind::NeedleNotString { .. } => false,
