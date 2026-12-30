@@ -385,7 +385,8 @@ impl<'io> Machine<'_, '_, 'io> {
         Ok(Step::Next)
     }
 
-    /// Runs the invocation built.
+    /// Runs the invocation built. Inlined, it makes every other instruction slower.
+    #[inline(never)]
     pub(crate) fn run_invocation(&mut self, fiber: FiberId, tail: Tail) -> Stepped {
         let Some(Scope::Invocation(pending)) = self.fibers[fiber].scopes.pop() else {
             panic!("an invocation is being built");
@@ -510,7 +511,7 @@ impl<'io> Machine<'_, '_, 'io> {
                 .check_count(&args)
                 .map_err(|stop| self.call_error(fiber, stop))?;
             let cmd = self.interp.script.builtins().cmd(def);
-            return self.run_builtin(fiber, cmd, &texts(args), &streams);
+            return self.run_builtin(fiber, cmd, &args, &streams);
         }
         reject_unsupported(self.code(fiber).body, self.invocation_id(fiber));
         assert!(
@@ -632,11 +633,12 @@ impl<'io> Machine<'_, '_, 'io> {
         &mut self,
         fiber: FiberId,
         cmd: BuiltinCmd,
-        words: &[OsString],
+        args: &[PushedArg],
         streams: &Streams<'io>,
     ) -> Stepped {
         match cmd {
             BuiltinCmd::Echo => {
+                let words = args.iter().map(|arg| arg.text.as_os_str());
                 let line = builtin::echo_line(words).map_err(|kind| self.error(fiber, kind))?;
                 Ok(self.write(fiber, &streams.stdout, line, WrittenBy::Cmd))
             }
