@@ -24,7 +24,7 @@ index_vec::define_index_type! {
 }
 
 /// A `cmd`'s parameters, as a call's arguments are matched to them.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct CmdParams {
     /// The `cmd`'s name.
     pub cmd: Ustr,

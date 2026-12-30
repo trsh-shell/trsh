@@ -14,7 +14,7 @@ use ustr::Ustr;
 
 use crate::error::{NotExitCode, RuntimeErrorKind};
 use crate::invocation::arg_text;
-use crate::run::{Interp, valid};
+use crate::run::{Interp, no_error, valid};
 use crate::value::{Num, Value, ValueKind};
 use crate::vm::Origin;
 
@@ -26,8 +26,8 @@ impl Interp<'_> {
             panic!("a command runs a `cmd`");
         };
         let subcommands = def.subcommands(self.hir(cmd.file));
-        let params = CmdParams::new(self.def_name(cmd), signature, subcommands);
-        valid(params.as_ref()).clone()
+        CmdParams::new(self.def_name(cmd), signature, subcommands)
+            .unwrap_or_else(|error| no_error(error))
     }
 
     pub(crate) fn def_name(&self, def: DefId) -> Ustr {

@@ -5,6 +5,7 @@
 //! recorded as they are lowered and checked once all its definitions are.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::ops::Range;
 
@@ -151,17 +152,23 @@ impl Lowerer<'_> {
     /// Checks every recorded call of a `cmd`, reporting the first mistake in each.
     pub(super) fn check_cmd_calls(&mut self) {
         let calls = std::mem::take(&mut self.cmd_calls);
+        let mut called = HashMap::new();
         let mistakes: Vec<Mistake> = calls
             .iter()
-            .filter_map(|call| self.cmd_call_mistake(call))
+            .filter_map(|call| {
+                let takes = called
+                    .entry(call.cmd)
+                    .or_insert_with(|| self.cmd_takes(call.cmd));
+                self.cmd_call_mistake(call, takes.as_ref().ok()?)
+            })
             .collect();
         self.report_mistakes(mistakes);
     }
 
-    fn cmd_call_mistake(&self, call: &CmdCall) -> Option<Mistake> {
-        let checked = match self.cmd_takes(call.cmd).ok()? {
-            Takes::Matched(params) => check_args(&params, &call.args),
-            Takes::AsWritten(params) => check_words(&params, &call.args),
+    fn cmd_call_mistake(&self, call: &CmdCall, takes: &Takes) -> Option<Mistake> {
+        let checked = match takes {
+            Takes::Matched(params) => check_args(params, &call.args),
+            Takes::AsWritten(params) => check_words(params, &call.args),
         };
         let Misuse { mistake, at } = match checked.err()? {
             Stop::Misuse(misuse) => misuse,
