@@ -42,4 +42,14 @@ main:  ; 5 regs
   27  const       r1, "prod"
   28  push        r1
   29  run
-  30  exitok
+  30  begin.cmd   deploy
+  31  const       r1, "-1"
+  32  push        r1
+  33  const       r1, "-2.5"
+  34  push        r1
+  35  const       r1, "--region"
+  36  push.flag   r1
+  37  const       r1, "-3"
+  38  push        r1
+  39  run
+  40  exitok

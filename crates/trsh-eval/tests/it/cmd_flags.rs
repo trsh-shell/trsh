@@ -52,6 +52,9 @@ fn what_flags_and_options_bind() {
             "deploy prod (1 + 1) --retries (2 * 2)",
             "deploy prod 1 -- --dry -- -x",
             "deploy prod 1 '--dry' \"-v\" -",
+            "deploy prod -1 -2.5 --retries -5 --port -1 --port -2.0",
+            "$command prod -1 -2.5 --retries -5",
+            "deploy ...(['prod', -1, '-2.5', '--retries', '-5'])",
         ],
         &expect![[r#"
             > deploy prod 1
@@ -98,6 +101,18 @@ fn what_flags_and_options_bind() {
             {stage: "prod", times: 1, hosts: ["--dry", "-v", "-"]}
             {dry: false, verbose: false, quiet: false, region: "us-east-1"}
             {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod -1 -2.5 --retries -5 --port -1 --port -2.0
+            {stage: "prod", times: -1, hosts: ["-2.5"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: -5, tag: null, exclude: [], port: [-1, -2.0]}
+            > $command prod -1 -2.5 --retries -5
+            {stage: "prod", times: -1, hosts: ["-2.5"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: -5, tag: null, exclude: [], port: []}
+            > deploy ...(['prod', -1, '-2.5', '--retries', '-5'])
+            {stage: "prod", times: -1, hosts: ["-2.5"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: -5, tag: null, exclude: [], port: []}
         "#]],
     );
 }
@@ -199,7 +214,9 @@ fn mistakes_in_a_spread() {
     check_calls(
         &[
             "deploy ...(['--nope'])",
-            "deploy ...([-1])",
+            "deploy ...(['-1x'])",
+            "deploy prod ...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])",
+            "deploy prod ...(['-99999999999999999999'])",
             "deploy prod 1 --region ...(['-v'])",
             "deploy prod 1 --region ...([])",
             "deploy prod 1 --dry ...(['--dry'])",
@@ -209,8 +226,12 @@ fn mistakes_in_a_spread() {
         &expect![[r#"
             > deploy ...(['--nope'])
             main.trsh: runtime error 526..541 `...(['--nope'])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
-            > deploy ...([-1])
-            main.trsh: runtime error 526..535 `...([-1])`: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            > deploy ...(['-1x'])
+            main.trsh: runtime error 526..538 `...(['-1x'])`: `deploy` has no flag `-1x`: to pass it as an argument, quote it or put `--` before it
+            > deploy prod ...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])
+            main.trsh: runtime error 531..591 `...([-1, '-v', '-99999999999999999999', '--retries', '-1x'])`: `--retries` must be given a value: if that is `-1x`, write `--retries=-1x`
+            > deploy prod ...(['-99999999999999999999'])
+            main.trsh: runtime error 531..561 `...(['-99999999999999999999'])`: `times` must not be `-99999999999999999999`: an int must be between -9223372036854775808 and 9223372036854775807
             > deploy prod 1 --region ...(['-v'])
             main.trsh: runtime error 533..553 `--region ...(['-v'])`: `--region` must be given a value: if that is `-v`, write `--region=-v`
             > deploy prod 1 --region ...([])
@@ -239,7 +260,9 @@ fn a_mistake_reads_the_same_when_the_call_runs() {
         "--regoin=x prod 1",
         "-dry",
         "-x",
-        "-1",
+        "-1x",
+        "prod -1x",
+        "prod -99999999999999999999",
         "-vx",
         "--=x",
         "--$dash",
@@ -490,13 +513,21 @@ fn numbers() {
 #[test]
 fn computed_floats_with_an_exponent_are_not_numbers_as_text() {
     check_each(
-        &["cmd f n:num\n    echo $n\nlet big = 10000000000.0 * 10000000000.0\nf $big"],
+        &[
+            "cmd f n:num\n    echo $n\nlet big = 10000000000.0 * 10000000000.0\nf $big",
+            "cmd f n:num\n    echo $n\nlet big = -10000000000.0 * 10000000000.0\nf ...([big])",
+        ],
         &expect![[r#"
             > cmd f n:num
             >     echo $n
             > let big = 10000000000.0 * 10000000000.0
             > f $big
             main.trsh: runtime error 91..95 `$big`: `n` must be a number, as `3` or `-1.5`, not `"1e20"`
+            > cmd f n:num
+            >     echo $n
+            > let big = -10000000000.0 * 10000000000.0
+            > f ...([big])
+            main.trsh: runtime error 92..102 `...([big])`: `f` has no flag `-1e20`: to pass it as an argument, quote it or put `--` before it
         "#]],
     );
 }
@@ -586,11 +617,13 @@ fn builtins_and_programs_take_flags_as_they_are() {
                 $command -n --x -- --y=$x --$x --z=$none
                 echo ...(['-n', '--', '--x=1'])
                 printf '%s ' -n --x -- --y=$x --$x --z=$none
+                echo -1 -2.5
         "},
         &expect![[r"
             -n --x -- --y=1 --1 --z=null --l=1
             -n --x -- --y=1 --1 --z=null
             -n -- --x=1
-            -n --x -- --y=1 --1 --z=null "]],
+            -n --x -- --y=1 --1 --z=null -1 -2.5
+        "]],
     );
 }

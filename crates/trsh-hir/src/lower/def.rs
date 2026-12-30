@@ -514,8 +514,12 @@ impl<'t> Lowerer<'_> {
         self.record_flag(sig.cmd, flag, token.range());
         match clash {
             Some((kind, related)) => Err(self.report(kind, token.range(), Some(related))),
-            None if flag.len() > "-v".len() => {
-                Err(self.report(LowerErrorKind::ShortFlagTooLong(flag), token.range(), None))
+            None if !matches!(flag.as_bytes(), [b'-', letter] if letter.is_ascii_alphabetic()) => {
+                Err(self.report(
+                    LowerErrorKind::ShortFlagNotLetter(flag),
+                    token.range(),
+                    None,
+                ))
             }
             None => Ok(flag),
         }

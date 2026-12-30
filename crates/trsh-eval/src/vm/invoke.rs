@@ -11,7 +11,7 @@ use std::rc::Rc;
 use trsh_hir::{
     CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind, FlagParam,
     InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, ParamType, PassedFlag, RedirectOp,
-    Stop, switch_state,
+    Stop, is_num_text, switch_state,
 };
 use ustr::Ustr;
 
@@ -107,7 +107,9 @@ impl Pending<'_> {
         for item in items {
             self.push(item, Written::Value, origin)?;
             let arg = self.args.last_mut().expect("an argument was passed");
-            if let [b'-', _, ..] = arg.text.as_bytes() {
+            if let [b'-', _, ..] = arg.text.as_bytes()
+                && !is_num_text(&arg.text.to_string_lossy())
+            {
                 arg.written = Written::Flag;
             }
         }

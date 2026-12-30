@@ -5,3 +5,4 @@ cmd main
     let region = 'us'
     deploy prod --dry --region=$region --tag "a$region" -- -x
     deploy --region="$region-1" prod
+    deploy -1 -2.5 --region -3

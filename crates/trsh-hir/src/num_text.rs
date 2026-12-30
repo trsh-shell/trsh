@@ -46,6 +46,14 @@ pub fn num_from_text(text: &str) -> Result<NumText<'_>, NotNumText> {
     }
 }
 
+/// Whether `text` is written as a number, one too large included.
+pub fn is_num_text(text: &str) -> bool {
+    match num_from_text(text) {
+        Ok(_) | Err(NotNumText::IntTooLarge) => true,
+        Err(NotNumText::NotNumber) => false,
+    }
+}
+
 /// The int `digits` write.
 pub(crate) fn int_from_digits<T: FromStr<Err = ParseIntError>>(
     digits: &str,

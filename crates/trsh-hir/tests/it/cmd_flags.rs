@@ -46,6 +46,9 @@ fn calls_with_no_mistake() {
             "deploy --region - prod 1 -",
             "deploy $x $x '--nope' (x)",
             "deploy prod '-1'",
+            "deploy prod -1 -2.5 --retries -5 -007",
+            "deploy --port -1 --port -2.0 prod 0",
+            "deploy --region -1 prod -0",
             "deploy prod '-9223372036854775808'",
         ],
         &expect![[r#"
@@ -62,6 +65,9 @@ fn calls_with_no_mistake() {
             > deploy --region - prod 1 -
             > deploy $x $x '--nope' (x)
             > deploy prod '-1'
+            > deploy prod -1 -2.5 --retries -5 -007
+            > deploy --port -1 --port -2.0 prod 0
+            > deploy --region -1 prod -0
             > deploy prod '-9223372036854775808'
         "#]],
     );
@@ -105,7 +111,6 @@ fn unknown_flags() {
             > deploy -x
             main.trsh: lower error 193..195: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
             > deploy -1
-            main.trsh: lower error 193..195: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
             > deploy -vx
             main.trsh: lower error 193..196: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
             > deploy -xv
@@ -204,7 +209,6 @@ fn options_without_a_value() {
             > deploy --region --
             main.trsh: lower error 193..204: `--region` must be given a value: if that is `--`, write `--region=--`
             > deploy --retries -1
-            main.trsh: lower error 193..205: `--retries` must be given a value: if that is `-1`, write `--retries=-1`
         "]],
     );
 }
@@ -253,6 +257,55 @@ fn required_options() {
         > deploy
         main.trsh: lower error 19..25: `string` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
     "]],
+    );
+}
+
+/// A word that is all of a number is a value, and any other that starts with `-` a flag.
+#[test]
+fn negative_numbers() {
+    check(
+        &format!("n:num {FLAGS}"),
+        &[
+            "deploy -1",
+            "deploy -1x",
+            "deploy -1.",
+            "deploy -.5",
+            "deploy --1",
+            "deploy -1=2",
+            "deploy -1$x",
+            "deploy -1\"\"",
+            "deploy -99999999999999999999",
+            "deploy -1 -2",
+            "deploy 1 --dry -2",
+            "deploy 1 --retries -1x",
+            "deploy ...$xs -1 -2",
+        ],
+        &expect![[r#"
+            > deploy -1
+            > deploy -1x
+            main.trsh: lower error 190..193: `deploy` has no flag `-1x`: to pass it as an argument, quote it or put `--` before it
+            > deploy -1.
+            main.trsh: lower error 190..193: `deploy` has no flag `-1.`: to pass it as an argument, quote it or put `--` before it
+            > deploy -.5
+            main.trsh: lower error 190..193: `deploy` has no flag `-.5`: to pass it as an argument, quote it or put `--` before it
+            > deploy --1
+            main.trsh: lower error 190..193: `deploy` has no flag `--1`: to pass it as an argument, quote it or put `--` before it
+            > deploy -1=2
+            main.trsh: lower error 190..194: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            > deploy -1$x
+            main.trsh: lower error 190..194: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            > deploy -1""
+            main.trsh: lower error 190..194: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            > deploy -99999999999999999999
+            main.trsh: lower error 190..211: `n` must not be `-99999999999999999999`: an int must be between -9223372036854775808 and 9223372036854775807
+            > deploy -1 -2
+            main.trsh: lower error 193..195: `deploy` takes 1 argument: it must be given no more
+            > deploy 1 --dry -2
+            main.trsh: lower error 198..200: `deploy` takes 1 argument: it must be given no more
+            > deploy 1 --retries -1x
+            main.trsh: lower error 192..205: `--retries` must be given a value: if that is `-1x`, write `--retries=-1x`
+            > deploy ...$xs -1 -2
+        "#]],
     );
 }
 

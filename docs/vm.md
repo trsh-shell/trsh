@@ -146,7 +146,7 @@ cat <<< $xs
 
 Each `push` turns its value into text at once, so a bad argument is reported before the ones after it are evaluated.
 
-An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'` or a `$x` that holds it:
+An argument also keeps how it was written, since a `cmd` reads `--dry` as a flag, but not `'--dry'`, a number as `-1`, or a `$x` that holds it:
 
 ```
 deploy prod --region=$r $x ...$xs

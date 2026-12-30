@@ -63,9 +63,9 @@ pub enum LowerErrorKind {
     AssignOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
-    /// A short flag of more than one letter, as `-vb/--verbose`, which a call would read as
-    /// several.
-    ShortFlagTooLong(Ustr),
+    /// A short flag that isn't one letter, as `-vb/--verbose`, which a call would read as
+    /// several, or `-1/--one`, which it would read as a number.
+    ShortFlagNotLetter(Ustr),
     /// A parameter's type that is not `num` or `str`, as the `int` of `times:int`.
     UnknownType(Ustr),
     /// A list type of a rest parameter, `name`.
@@ -316,7 +316,7 @@ impl fmt::Display for LowerErrorKind {
             Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
-            Self::ShortFlagTooLong(flag) => short_flag_too_long(flag),
+            Self::ShortFlagNotLetter(flag) => short_flag_not_letter(flag),
             Self::UnknownType(name) => unknown_type(name),
             Self::ListRest(name) => list_rest(name),
             Self::ListPositional(name) => list_positional(name),
@@ -495,8 +495,13 @@ fn short_flag_twice(flag: Ustr) -> String {
     format!("`{flag}` is already a short flag here: each short flag must name one parameter")
 }
 
-fn short_flag_too_long(flag: Ustr) -> String {
-    format!("`{flag}` must be a single letter, as in `-v/--verbose`: `-vq` passes `-v` and `-q`")
+fn short_flag_not_letter(flag: Ustr) -> String {
+    let message = format!("`{flag}` must be a single letter, as in `-v/--verbose`");
+    if flag.len() > "-v".len() {
+        format!("{message}: `-vq` passes `-v` and `-q`")
+    } else {
+        message
+    }
 }
 
 fn unknown_type(name: Ustr) -> String {

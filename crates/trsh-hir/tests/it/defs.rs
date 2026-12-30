@@ -351,17 +351,19 @@ fn a_num_option_with_a_default_that_is_not_a_number() {
 }
 
 #[test]
-fn a_short_flag_of_two_letters() {
+fn short_flags_that_are_not_one_letter() {
     check(
         indoc! {"
-            cmd c -ab/--about -v/--verbose
+            cmd c -ab/--about -v/--verbose -1/--one -_/--under
                 echo $about
         "},
         &expect![[r"
             cmd main@d0
-                cmd c@d1 <error>/--about:about#0 -v/--verbose:verbose#1
+                cmd c@d1 <error>/--about:about#0 -v/--verbose:verbose#1 <error>/--one:one#2 <error>/--under:under#3
                     echo@prelude ${about#0}
             main.trsh: lower error 19..22: `-ab` must be a single letter, as in `-v/--verbose`: `-vq` passes `-v` and `-q`
+            main.trsh: lower error 44..46: `-1` must be a single letter, as in `-v/--verbose`
+            main.trsh: lower error 53..55: `-_` must be a single letter, as in `-v/--verbose`
         "]],
     );
 }
