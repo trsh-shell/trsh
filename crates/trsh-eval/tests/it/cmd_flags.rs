@@ -244,6 +244,10 @@ fn null_options() {
             "deploy prod 1 ...(['--tag', null, '--region', 'x'])",
             "$command prod 1 --region $none",
             "deploy prod 1 --tag=\"$none\"",
+            "deploy prod 1 --tag=...(['a', null])",
+            "deploy prod 1 --tag=...([null, 'a', null])",
+            "deploy prod 1 --tag=...([null, null])",
+            "deploy prod 1 ...(['--tag', null, '--tag', 'a'])",
         ],
         &expect![[r#"
             > deploy prod 1 --tag=$none --region=$none -r=$none
@@ -266,6 +270,22 @@ fn null_options() {
             {stage: "prod", times: 1, hosts: []}
             {dry: false, verbose: false, quiet: false, region: "us-east-1"}
             {retries: 3, tag: "null", exclude: [], port: []}
+            > deploy prod 1 --tag=...(['a', null])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: "a", exclude: [], port: []}
+            > deploy prod 1 --tag=...([null, 'a', null])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: "a", exclude: [], port: []}
+            > deploy prod 1 --tag=...([null, null])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > deploy prod 1 ...(['--tag', null, '--tag', 'a'])
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: "a", exclude: [], port: []}
         "#]],
     );
 }
@@ -280,6 +300,9 @@ fn null_where_it_must_not_be() {
             "deploy prod 1 --tag=$none --tag=$none",
             "deploy prod 1 --tag=x --tag $none",
             "deploy prod 1 --region $none --region=x",
+            "$command prod 1 --region $none --region=x",
+            "deploy prod 1 --tag=...(['a', null, 'b'])",
+            "deploy prod 1 --dry=...([yes, null])",
             "deploy $none 1",
             "deploy prod $none",
             "deploy prod 1 --dry $none",
@@ -307,6 +330,13 @@ fn null_where_it_must_not_be() {
             > deploy prod 1 --region $none --region=x
             main.trsh: lower error 568..578: `--region` is already passed in this call: each parameter must be passed once
             main.trsh:   related 553..561
+            > $command prod 1 --region $none --region=x
+            main.trsh: runtime error 570..580 `--region=x`: `--region` is already passed in this call: each parameter must be passed once
+              related 555..563 `--region`
+            > deploy prod 1 --tag=...(['a', null, 'b'])
+            main.trsh: runtime error 553..580 `--tag=...(['a', null, 'b'])`: `--tag` is already passed in this call: each parameter must be passed once
+            > deploy prod 1 --dry=...([yes, null])
+            main.trsh: runtime error 553..575 `--dry=...([yes, null])`: `--dry` must not be null: only an option with a `?` or a default can be
             > deploy $none 1
             main.trsh: runtime error 546..551 `$none`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
             > deploy prod $none
@@ -406,7 +436,6 @@ fn mistakes_in_a_flag_spread() {
         &[
             "deploy prod 1 --tag=...(['a', 'b'])",
             "deploy prod 1 --tag=a --tag=...(['b'])",
-            "deploy prod 1 --tag=...([none, none])",
             "deploy prod 1 --dry=...(['yes'])",
             "deploy prod 1 --port=...([1, 'x'])",
             "deploy prod 1 --exclude=...([none])",
@@ -426,8 +455,6 @@ fn mistakes_in_a_flag_spread() {
             > deploy prod 1 --tag=a --tag=...(['b'])
             main.trsh: runtime error 561..577 `--tag=...(['b'])`: `--tag` is already passed in this call: each parameter must be passed once
               related 553..560 `--tag=a`
-            > deploy prod 1 --tag=...([none, none])
-            main.trsh: runtime error 553..576 `--tag=...([none, none])`: `--tag` is already passed in this call: each parameter must be passed once
             > deploy prod 1 --dry=...(['yes'])
             main.trsh: runtime error 553..571 `--dry=...(['yes'])`: `--dry` is a switch, whose value must be `true` or `false`, not `"yes"`
             > deploy prod 1 --port=...([1, 'x'])

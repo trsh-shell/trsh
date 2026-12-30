@@ -790,7 +790,8 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         Ok(switches)
     }
 
-    /// Passes `flag`, which only an option with a list type may be more than once.
+    /// Passes `flag`, which only an option with a list type may be more than once. A null item of a
+    /// spread doesn't pass it.
     fn pass(
         &mut self,
         flag: FlagIdx,
@@ -802,8 +803,13 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             FlagKind::Switch | FlagKind::Option(Ok(ParamType::One(_))) => true,
             FlagKind::Option(Ok(ParamType::List(_)) | Err(_)) => false,
         };
+        let is_null = |value: &FlagValue<V>| matches!(value, FlagValue::Null(_));
+        let is_repeat = |passed: &&PassedFlag<V>| {
+            let null_item = passed.at == at && (is_null(&passed.value) || is_null(&value));
+            passed.flag == flag && !null_item
+        };
         let mut flags = self.matched.flags.iter();
-        if let Some(earlier) = flags.find(|passed| once && passed.flag == flag) {
+        if let Some(earlier) = flags.find(|passed| once && is_repeat(passed)) {
             let earlier = earlier.at.clone();
             let mistake = CallMistake::PassedTwice(name.spelling);
             let at = if earlier == at {
