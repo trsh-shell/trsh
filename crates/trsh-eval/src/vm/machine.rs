@@ -545,9 +545,14 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         }
     }
 
-    /// The here-strings of the invocation `fiber` is running, if they are still being fed: an
-    /// error waits for them before it leaves the invocation.
+    /// The here-strings of the invocation that `fiber`'s innermost frame is running, if they are
+    /// still being fed: an error waits for them before it leaves the invocation. It leaves a
+    /// `cmd`'s frame before it waits for the caller's, as that frame holds the end they are read
+    /// from.
     fn unfed(&self, fiber: FiberId) -> Option<Rc<FeedGroup>> {
+        if self.fibers[fiber].scopes.len() == self.frame(fiber).scopes {
+            return None;
+        }
         match self.fibers[fiber].scopes.last() {
             Some(Scope::Feeds(group)) if group.is_running() => Some(Rc::clone(group)),
             Some(Scope::Feeds(_) | Scope::Capture { .. } | Scope::Invocation(_)) | None => None,

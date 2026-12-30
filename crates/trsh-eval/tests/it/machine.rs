@@ -1,5 +1,6 @@
 //! The machine's own mechanisms: unwinding, waking, taking turns, and what it recurses over.
 
+use std::fmt::Write as _;
 use std::fs::{self, File};
 use std::io;
 use std::os::fd::AsFd as _;
@@ -8,7 +9,7 @@ use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
 use expect_test::expect;
-use indoc::{formatdoc, indoc};
+use indoc::{formatdoc, indoc, writedoc};
 use tokio::io::AsyncWrite;
 use trsh_eval::{Input, Io, Output};
 use trsh_test_support::in_main;
@@ -84,6 +85,45 @@ fn a_here_string_is_fed_after_its_command_fails() {
     assert_eq!(copied(), LEN + 1);
 }
 
+/// The `cmd` holds the end of the pipe that its caller's here-string is fed into.
+#[test]
+fn an_error_leaves_a_cmd_with_a_here_string_it_never_read() {
+    let printed = print(indoc! {r"
+        cmd main
+            let s = 'x'
+            while len(s) < 200000
+                set s = s + s
+            cmd fails
+                false
+            cmd nested
+                fails
+            cmd reads_a_little
+                head -c 1
+                false
+            cmd recovers
+                false || wc -c
+            fails <<< $s || echo a
+            nested <<< $s || echo b
+            reads_a_little <<< $s || echo c
+            recovers <<< $s
+            let x = $(fails <<< $s) || 'd'
+            echo $x
+            fails <<< $s | cat || echo e
+            fails <<< $s
+    "});
+    expect![[r"
+        a
+        b
+        xc
+        262145
+        d
+        e
+        main.trsh: runtime error 95..100 `false`: `false` exited with status 1
+          in `fails`, called at main.trsh 420..432 `fails <<< $s`
+    "]]
+    .assert_eq(&printed);
+}
+
 /// A writer that fails every write.
 struct Broken;
 
@@ -136,6 +176,95 @@ fn a_loop_lets_the_other_invocations_run() {
         "},
         &expect![[r"
             true
+        "]],
+    );
+}
+
+#[test]
+fn a_loop_goes_on_after_its_turn() {
+    check(
+        indoc! {"
+            let n = 0
+            while n < 30001
+                set n = n + 1
+            echo $n
+        "},
+        &expect![[r"
+            30001
+        "]],
+    );
+}
+
+/// Calls take turns too: `busy` makes more than a turn's worth of them, without a jump.
+#[test]
+fn calls_let_the_other_invocations_run() {
+    check_file(
+        indoc! {"
+            fn calls(n) = n == 0 or (calls(n - 1) and calls(n - 1))
+            cmd main
+                let done = false
+                let seen = false
+                cmd busy
+                    let x = calls(14)
+                    set seen = done
+                cmd stop
+                    set done = true
+                busy | stop
+                echo $seen
+        "},
+        &expect![[r"
+            true
+        "]],
+    );
+}
+
+#[test]
+fn commands_let_the_other_invocations_run() {
+    let mut cmds = String::from(indoc! {"
+        cmd c0
+            let x = 1
+    "});
+    for n in 1..=14 {
+        writedoc! {cmds, "
+            cmd c{n}
+                c{below}
+                c{below}
+        ", below = n - 1}
+        .expect("a string can be written to");
+    }
+    let main = indoc! {"
+        cmd main
+            let done = false
+            let seen = false
+            cmd busy
+                c14
+                set seen = done
+            cmd stop
+                set done = true
+            busy | stop
+            echo $seen
+    "};
+    check_file(
+        &format!("{cmds}{main}"),
+        &expect![[r"
+            true
+        "]],
+    );
+}
+
+/// The first program closes its output, then waits for the second to see the end of it.
+#[test]
+fn a_pipe_ends_when_its_program_closes_it() {
+    let (_dir, path) = temp_dir();
+    let ended = path.join("ended");
+    let body = formatdoc! {r#"
+        sh -c 'exec >&-; for i in $(seq 300); do test -e "$0" && exit; sleep 0.01; done; exit 1' '{0}' | sh -c 'cat; touch "$0"' '{0}'
+        echo ended
+    "#, ended.display()};
+    check(
+        &body,
+        &expect![[r"
+            ended
         "]],
     );
 }
