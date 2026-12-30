@@ -7,7 +7,7 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, RedirectOp};
+use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, Need, RedirectOp};
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
@@ -157,12 +157,17 @@ impl<'io> Machine<'_, '_, 'io> {
 
     /// Checks that each variable `cmd`, which a head known only now names, needs is declared.
     fn check_needs(&mut self, fiber: FiberId, cmd: DefId) -> Result<(), RuntimeError> {
-        let Some(binding) = self.undeclared_need(fiber, cmd) else {
+        let Some(need) = self.undeclared_need(fiber, cmd) else {
             return Ok(());
         };
+        let Need {
+            binding,
+            captured_by,
+        } = need;
         Err(RuntimeError::command_too_early(
             self.interp.def_name(cmd),
             self.interp.binding(cmd.file, binding).name,
+            (captured_by != cmd).then(|| self.interp.def_name(captured_by)),
             self.origin_span(fiber),
             self.interp.binding_span(cmd.file, binding),
         ))

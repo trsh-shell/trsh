@@ -55,7 +55,12 @@ pub enum RuntimeErrorKind {
     /// A head known only when it runs whose value is neither a string nor bytes.
     HeadKind(ValueKind),
     /// A head known only when it runs that names a `cmd` which needs `variable`, not declared yet.
-    CommandTooEarly { name: Ustr, variable: Ustr },
+    CommandTooEarly {
+        name: Ustr,
+        variable: Ustr,
+        /// The definition it uses that captures the variable, if it doesn't itself.
+        through: Option<Ustr>,
+    },
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
     /// A redirect's target whose value has no text a path can hold.
@@ -291,11 +296,16 @@ impl RuntimeError {
     pub(crate) fn command_too_early(
         name: Ustr,
         variable: Ustr,
+        through: Option<Ustr>,
         span: Span,
         declared: Span,
     ) -> RuntimeError {
         RuntimeError {
-            kind: RuntimeErrorKind::CommandTooEarly { name, variable },
+            kind: RuntimeErrorKind::CommandTooEarly {
+                name,
+                variable,
+                through,
+            },
             span,
             related: Some(declared),
             calls: Vec::new(),
@@ -538,9 +548,14 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::HeadKind(found) => {
                 write!(f, "a command's head must be a string, not {found}")
             }
-            RuntimeErrorKind::CommandTooEarly { name, variable } => LowerErrorKind::UsedTooEarly {
+            RuntimeErrorKind::CommandTooEarly {
+                name,
+                variable,
+                through,
+            } => LowerErrorKind::UsedTooEarly {
                 name: *name,
                 variable: *variable,
+                through: *through,
                 what: DefWhat::Cmd,
             }
             .fmt(f),

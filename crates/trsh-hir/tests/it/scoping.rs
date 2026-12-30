@@ -658,7 +658,7 @@ fn what_a_definition_needs_through_others_counts() {
                 cmd c@d3  [captures x#0]
                     b@d2
                     echo@prelude ${x#0}
-            main.trsh: lower error 0..1: `a` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+            main.trsh: lower error 0..1: `a` uses `x` through `c`, but `x` is not declared yet: a `cmd` must be used only after the variables it uses are declared
             main.trsh:   related 6..7
         "]],
     );

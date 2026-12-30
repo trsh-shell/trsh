@@ -5,15 +5,21 @@
 //! its own. What it uses may be lowered after it, so a file's uses are recorded as they are
 //! lowered and checked once all its definitions are.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::ops::Range;
 
 use index_vec::{IndexVec, index_vec};
+use ustr::Ustr;
 
 use super::Lowerer;
 use super::call::Mistake;
 use crate::error::LowerErrorKind;
+use crate::hir::{Capture, Need};
 use crate::ids::{BindingId, DefId, LocalDefId};
+
+/// What a definition needs, by variable.
+type Needs = BTreeMap<BindingId, Need>;
 
 /// A use of a definition of the file: a call of a `fn`, or an invocation of a `cmd`.
 pub(super) struct DefUse {
@@ -51,47 +57,77 @@ impl Lowerer<'_> {
             .filter_map(|site| self.use_mistake(site, &needs[site.used]))
             .collect();
         for (slot, needs) in self.defs.iter_mut().zip(needs) {
-            slot.needs = needs.into_iter().collect();
+            slot.needs = needs.into_values().collect();
         }
         self.report_mistakes(mistakes);
     }
 
     /// The variables each definition needs.
-    fn needs(&self, uses: &[DefUse]) -> IndexVec<LocalDefId, BTreeSet<BindingId>> {
+    fn needs(&self, uses: &[DefUse]) -> IndexVec<LocalDefId, Needs> {
         let mut used_by: IndexVec<LocalDefId, Vec<LocalDefId>> =
             index_vec![Vec::new(); self.defs.len()];
         for site in uses {
             used_by[site.used].push(site.user);
         }
-        let mut needs: IndexVec<LocalDefId, BTreeSet<BindingId>> =
-            index_vec![BTreeSet::new(); self.defs.len()];
-        let mut found: Vec<(LocalDefId, BindingId)> = Vec::new();
-        for (def, slot) in self.defs.iter_enumerated() {
-            found.extend(slot.captures.iter().map(|capture| (def, capture.binding)));
-        }
-        while let Some((def, binding)) = found.pop() {
-            let is_own = self.bindings[binding].def == self.def_id(def);
-            if !is_own && needs[def].insert(binding) {
-                found.extend(used_by[def].iter().map(|&user| (user, binding)));
+        let mut needs = self.captured();
+        let mut to_pass_on: Vec<(LocalDefId, Need)> = needs
+            .iter_enumerated()
+            .flat_map(|(def, needs)| needs.values().map(move |&need| (def, need)))
+            .collect();
+        while let Some((def, need)) = to_pass_on.pop() {
+            for &user in &used_by[def] {
+                let is_own = self.bindings[need.binding].def == self.def_id(user);
+                if !is_own && let Entry::Vacant(entry) = needs[user].entry(need.binding) {
+                    entry.insert(need);
+                    to_pass_on.push((user, need));
+                }
             }
         }
         needs
     }
 
-    fn use_mistake(&self, site: &DefUse, needs: &BTreeSet<BindingId>) -> Option<Mistake> {
+    /// The variables each definition captures.
+    fn captured(&self) -> IndexVec<LocalDefId, Needs> {
+        let captured = self.defs.iter_enumerated().map(|(def, slot)| {
+            let captured_by = self.def_id(def);
+            let captures = slot.captures.iter().map(|&Capture { binding, .. }| {
+                let need = Need {
+                    binding,
+                    captured_by,
+                };
+                (binding, need)
+            });
+            captures.collect()
+        });
+        captured.collect()
+    }
+
+    fn use_mistake(&self, site: &DefUse, needs: &Needs) -> Option<Mistake> {
         let user = self.def_id(site.user);
-        let &undeclared = needs
+        let &Need {
+            binding,
+            captured_by,
+        } = needs
             .range(site.next_binding..)
-            .find(|&&binding| self.bindings[binding].def == user)?;
-        let slot = &self.defs[site.used];
+            .map(|(_, need)| need)
+            .find(|need| self.bindings[need.binding].def == user)?;
+        let through = (captured_by.local != site.used).then(|| self.used_name(captured_by.local));
         Some(Mistake {
             kind: LowerErrorKind::UsedTooEarly {
-                name: slot.name.expect("a definition is used by its name"),
-                what: slot.kind.what(),
-                variable: self.bindings[undeclared].name,
+                name: self.used_name(site.used),
+                what: self.defs[site.used].kind.what(),
+                variable: self.bindings[binding].name,
+                through,
             },
             range: site.range.clone(),
-            related: Some(self.source_map.bindings[undeclared].range()),
+            related: Some(self.source_map.bindings[binding].range()),
         })
+    }
+
+    /// The name of `def`, which something uses.
+    fn used_name(&self, def: LocalDefId) -> Ustr {
+        self.defs[def]
+            .name
+            .expect("a definition is used by its name")
     }
 }

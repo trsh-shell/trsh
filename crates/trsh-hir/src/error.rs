@@ -46,6 +46,8 @@ pub enum LowerErrorKind {
         name: Ustr,
         what: DefWhat,
         variable: Ustr,
+        /// The definition it uses that captures the variable, if it doesn't itself.
+        through: Option<Ustr>,
     },
     /// A second definition of one name, in one namespace, in one place; `first` is what the
     /// first one is.
@@ -239,7 +241,8 @@ impl fmt::Display for LowerErrorKind {
                 name,
                 what,
                 variable,
-            } => used_too_early(name, what, variable),
+                through,
+            } => used_too_early(name, what, variable, through),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
@@ -323,9 +326,15 @@ fn callee_not_a_name() -> String {
     "a call must name the `fn` it calls, as `f(x)`: a function is not a value".to_owned()
 }
 
-fn used_too_early(name: Ustr, what: DefWhat, variable: Ustr) -> String {
+fn used_too_early(name: Ustr, what: DefWhat, variable: Ustr, through: Option<Ustr>) -> String {
+    let uses = match through {
+        None => format!("`{name}` uses `{variable}`, which is not declared yet"),
+        Some(through) => format!(
+            "`{name}` uses `{variable}` through `{through}`, but `{variable}` is not declared yet"
+        ),
+    };
     format!(
-        "`{name}` uses `{variable}`, which is not declared yet: {} must be used only after the variables it uses are declared",
+        "{uses}: {} must be used only after the variables it uses are declared",
         def_what(what)
     )
 }
