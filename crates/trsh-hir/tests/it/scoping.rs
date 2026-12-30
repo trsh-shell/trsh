@@ -20,7 +20,7 @@ fn a_local_fn_called_above_its_definition_is_an_error() {
                 echo@prelude (<error>(2))
                 fn double@d1(n#0)
                     { (n#0 * 2) }
-            main.trsh: lower error 19..25: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 19..25: `double` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 37..43
         "]],
     );
@@ -175,7 +175,7 @@ fn local_fns_cannot_call_each_other() {
                 fn is_odd@d2(n#1)
                     { ((n#1 != 0) and is_even@d1((n#1 - 1))) }
                 echo@prelude (is_even@d1(4))
-            main.trsh: lower error 45..51: `is_odd` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 45..51: `is_odd` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 66..72
         "]],
     );
@@ -245,7 +245,7 @@ fn a_local_cmd_run_above_its_definition_is_an_error() {
                 <error>
                 cmd greet@d1
                     echo@prelude hi
-            main.trsh: lower error 13..18: `greet` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env greet`
+            main.trsh: lower error 13..18: `greet` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env greet`
             main.trsh:   related 27..32
         "]],
     );
@@ -267,7 +267,7 @@ fn a_local_fn_called_in_a_block_above_its_definition_is_an_error() {
                     echo@prelude (<error>(2))
                 fn double@d1(n#0)
                     { (n#0 * 2) }
-            main.trsh: lower error 35..41: `double` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 35..41: `double` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 53..59
         "]],
     );
@@ -291,7 +291,7 @@ fn a_subcommand_cannot_run_a_sibling_defined_below_it() {
                 cmd test@d2
                     echo@prelude ok
                 build@d1
-            main.trsh: lower error 31..35: `test` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env test`
+            main.trsh: lower error 31..35: `test` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env test`
             main.trsh:   related 44..48
         "]],
     );
@@ -432,7 +432,7 @@ fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
                 <error> status
                 cmd git@d1
                     echo@prelude no
-            main.trsh: lower error 13..16: `git` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env git`
+            main.trsh: lower error 13..16: `git` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env git`
             main.trsh:   related 32..35
         "]],
     );
@@ -481,7 +481,7 @@ fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
                 cmd c@d2
                     echo@prelude c
                 a@d1
-            main.trsh: lower error 45..46: `c` is defined below: a `cmd` in a `cmd` must be defined before it is used; to run the program, write `env c`
+            main.trsh: lower error 45..46: `c` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env c`
             main.trsh:   related 65..66
         "]],
     );
@@ -522,7 +522,7 @@ fn a_local_fn_used_as_a_value_above_its_definition_is_an_error() {
                 let g#0 = <error>
                 fn f@d1()
                     { 1 }
-            main.trsh: lower error 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 21..22: `f` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 30..31
         "]],
     );

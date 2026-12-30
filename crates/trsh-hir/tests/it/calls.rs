@@ -236,7 +236,7 @@ fn a_call_of_an_undefined_fn_or_one_defined_below() {
                 fn later@d1(n#2)
                     { n#2 }
             main.trsh: lower error 21..25: `nope` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 41..46: `later` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 41..46: `later` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 57..62
         "]],
     );

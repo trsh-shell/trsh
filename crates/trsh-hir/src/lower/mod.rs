@@ -18,6 +18,11 @@
 //! root's `cmd main` runs: a sourced file must not define one. The prelude, the first file,
 //! is lowered the same way, in no scope and with no `cmd main`.
 //!
+//! A script with commands at its top level and no `cmd main` is those commands: it is lowered
+//! as if they were the lines of a `cmd main` with no parameters, so its definitions are in scope
+//! from where they are defined, and can read its variables. Commands beside a `cmd main` or in a
+//! sourced file are reported, and not lowered.
+//!
 //! Any file may declare `extern "builtin"`; an `extern` with any other ABI is reported, and
 //! still defines its name, its ABI an error. An `extern`'s body holds only its defaults.
 //!
@@ -76,17 +81,27 @@ pub fn lower(loaded: &Loaded) -> Lowered {
             Role::Root | Role::Sourced => vec![Scope::of(&exports[loaded.prelude])],
         };
         let mut lowerer = Lowerer::new(&files, id, scopes);
-        let items = source_file(&file.tree).items();
-        let mut top = lowerer.lower_items(items, &file.sources, &exports);
-        match role {
-            Role::Prelude => {}
-            Role::Root => main = Some(lowerer.main(&top)),
-            Role::Sourced => lowerer.reject_main(&mut top.scope),
-        }
+        let source = source_file(&file.tree);
+        let scope = match TopKind::of(role, source) {
+            TopKind::Commands => {
+                main = Some(Ok(lowerer.lower_script(source, &file.sources, &exports)));
+                Scope::default()
+            }
+            TopKind::Definitions => {
+                let mut top = lowerer.lower_items(source.items(), &file.sources, &exports);
+                lowerer.reject_commands(source.items(), role, &top);
+                match role {
+                    Role::Prelude => {}
+                    Role::Root => main = Some(lowerer.main(&top)),
+                    Role::Sourced => lowerer.reject_main(&mut top.scope),
+                }
+                top.scope
+            }
+        };
         lowerer.check_calls();
         lowerer.check_cmd_calls();
         let file_lowered = lowerer.finish();
-        exports.push(top.scope.exports());
+        exports.push(scope.exports());
         if let Role::Prelude = role {
             prelude::assert_clean(&file.tree, &file_lowered);
         }
@@ -122,7 +137,7 @@ struct TopLevel {
 enum Role {
     /// The prelude, in no scope.
     Prelude,
-    /// The script run, whose `cmd main` runs it.
+    /// The script run.
     Root,
     /// A file a `source` line reads.
     Sourced,
@@ -136,6 +151,32 @@ impl Role {
             Role::Root
         } else {
             Role::Sourced
+        }
+    }
+}
+
+/// What a file's top level is.
+#[derive(Debug, Clone, Copy)]
+enum TopKind {
+    /// Definitions, hoisted, any other command reported.
+    Definitions,
+    /// The commands of a script with no `cmd main`, which run in order, or an empty script.
+    Commands,
+}
+
+impl TopKind {
+    /// What `file` is. Only the script run can be commands, and not if it defines `cmd main`,
+    /// nor if it holds only definitions, which leaves nothing to run.
+    fn of(role: Role, file: ast::SourceFile<'_>) -> TopKind {
+        let is_empty = file.items().next().is_none();
+        match role {
+            Role::Root
+                if !command::defines_main(file.items())
+                    && (is_empty || command::has_commands(file.items())) =>
+            {
+                TopKind::Commands
+            }
+            Role::Prelude | Role::Sourced | Role::Root => TopKind::Definitions,
         }
     }
 }

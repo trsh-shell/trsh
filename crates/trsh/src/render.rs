@@ -6,7 +6,7 @@ use std::path::Path;
 
 use annotate_snippets::{AnnotationKind, Group, Level, Renderer, Snippet, Title};
 use trsh_eval::{CallSite, Invalid, RuntimeError, RuntimeErrorKind, Span};
-use trsh_hir::{FileId, ReadError};
+use trsh_hir::{FileId, Origin, ReadError};
 
 use crate::error::{RunError, StartError};
 use crate::script::Script;
@@ -34,6 +34,10 @@ pub fn render_run_error(script: &Script, cwd: &Path, error: &RunError) -> String
         RunError::Start(StartError::MainHasParams { main }) => {
             let title = "running a `cmd main` with parameters is not supported yet";
             render(&[sources.error(title.to_owned(), main, None)])
+        }
+        RunError::Start(StartError::ArgsWithoutMain) => {
+            let title = "the script takes no arguments: only a `cmd main` can take them";
+            render(&[Group::with_title(Level::ERROR.primary_title(title))])
         }
         RunError::Start(StartError::TooManyArgs { main }) => {
             let title = "the script takes no arguments: its `cmd main` has no parameters";
@@ -149,12 +153,13 @@ impl<'a> Sources<'a> {
     }
 
     fn path(&self, file: FileId) -> String {
-        match &self.script.loaded().files[file].path {
-            Some(path) => {
+        match &self.script.loaded().files[file].origin {
+            Origin::Path(path) => {
                 let shown = path.strip_prefix(self.cwd).unwrap_or(path);
                 shown.display().to_string()
             }
-            None => "<prelude>".to_owned(),
+            Origin::Prelude => "<prelude>".to_owned(),
+            Origin::CommandLine => "<command line>".to_owned(),
         }
     }
 

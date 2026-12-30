@@ -93,3 +93,53 @@ fn sources_files_next_to_the_script() {
         "]],
     );
 }
+
+/// A script with no `cmd main` runs its commands.
+#[test]
+fn runs_commands_at_the_top_level() {
+    check_script(
+        indoc! {"
+            #!/usr/bin/env trsh
+            let name = 'you'
+            cmd greet
+                echo hello $name
+            greet
+            return 3
+        "},
+        &expect![[r"
+            hello you
+            exit code 3
+        "]],
+    );
+}
+
+#[test]
+fn stops_at_the_first_failure_at_the_top_level() {
+    check_script(
+        indoc! {"
+            echo before
+            false
+            echo after
+        "},
+        &expect![[r"
+            before
+            [stderr] error: `false` exited with status 1
+            [stderr]  --> main.trsh:2:1
+            [stderr]   |
+            [stderr] 2 | false
+            [stderr]   | ^^^^^
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn empty_script() {
+    check(
+        &[("main.trsh", "")],
+        &["main.trsh"],
+        &expect![[r"
+            exit code 0
+        "]],
+    );
+}

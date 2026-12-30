@@ -350,7 +350,7 @@ fn a_source_must_not_be_in_a_block() {
 }
 
 #[test]
-fn a_source_ends_a_run_of_commands_at_the_top_level() {
+fn a_source_after_a_command_at_the_top_level() {
     check_file(
         indoc! {"
             echo hi
@@ -358,20 +358,19 @@ fn a_source_ends_a_run_of_commands_at_the_top_level() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                RunCommand
-                  FallbackChain
-                    Pipeline
-                      Invocation
-                        InvocationHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
-                        Whitespace " "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
                         Word
-                          WordText "hi"
+                          WordText "echo"
                           WordEnd ""
-                  Newline "\n"
+                      Whitespace " "
+                      Word
+                        WordText "hi"
+                        WordEnd ""
+                Newline "\n"
               SourceCommand
                 SourceKw "source"
                 Whitespace " "
@@ -379,7 +378,6 @@ fn a_source_ends_a_run_of_commands_at_the_top_level() {
                   WordText "./lib.trsh"
                   WordEnd ""
                 Newline "\n"
-            error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
 }

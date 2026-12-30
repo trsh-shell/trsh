@@ -23,4 +23,5 @@ mod props;
 mod resolve;
 mod scoping;
 mod sources;
+mod top_level;
 mod visit;

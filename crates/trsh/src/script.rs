@@ -3,6 +3,7 @@ use std::path::Path;
 
 use trsh_eval::{Io, ProcessEnv, Span, Valid};
 use trsh_hir::{DefKind, FileSystem, Loaded, Lowered, ReadError};
+use trsh_syntax::{NodeKind, TooLarge};
 
 use crate::error::{RunError, StartError};
 
@@ -17,9 +18,22 @@ pub struct Script {
 impl Script {
     /// Loads and lowers the script at `path` in `fs`. Fails only if it can't be read.
     pub fn load(fs: &impl FileSystem, path: &Path) -> Result<Script, ReadError> {
-        let loaded = trsh_hir::load(fs, path)?;
+        trsh_hir::load(fs, path).map(Script::lower)
+    }
+
+    /// Loads and lowers the script `text`, an argument on the command line. The files it
+    /// sources are read from `fs`, relative to `dir`. Fails only if it is too large.
+    pub fn from_command_line(
+        fs: &impl FileSystem,
+        dir: &Path,
+        text: String,
+    ) -> Result<Script, TooLarge> {
+        trsh_hir::load_command_line(fs, dir, text).map(Script::lower)
+    }
+
+    fn lower(loaded: Loaded) -> Script {
         let lowered = trsh_hir::lower(&loaded);
-        Ok(Script { loaded, lowered })
+        Script { loaded, lowered }
     }
 
     pub fn loaded(&self) -> &Loaded {
@@ -57,21 +71,26 @@ impl Script {
                 main: self.main_line(script),
             });
         }
-        if !args.is_empty() {
-            return Err(StartError::TooManyArgs {
-                main: self.main_line(script),
-            });
+        if args.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        let main = self.lowered.files[main.file].source_map.defs[main.local];
+        Err(if main.kind() == NodeKind::SourceFile.into() {
+            StartError::ArgsWithoutMain
+        } else {
+            StartError::TooManyArgs {
+                main: self.main_line(script),
+            }
+        })
     }
 
-    /// The first line of `cmd main`.
+    /// The first line of the script's `cmd main`, which it must define.
     fn main_line(&self, script: &Valid<'_>) -> Span {
         let main = script.main();
         let range = self.lowered.files[main.file].source_map.defs[main.local].range();
         let text =
             &self.loaded.files[main.file].tree.text()[range.start as usize..range.end as usize];
-        let line = text.lines().next().expect("a definition isn't empty");
+        let line = text.lines().next().expect("a `cmd main` has a first line");
         Span {
             file: main.file,
             range: range.start..range.start + line.len() as u32,

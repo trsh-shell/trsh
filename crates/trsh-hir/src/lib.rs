@@ -4,7 +4,7 @@
 //! all the I/O. Then [`lower`] walks each file's typed AST views once, resolving each name as
 //! it goes (see the `lower` module), and gives the file's [`File`]: its definitions, its
 //! variables ([`Binding`]s) and its [`Body`]s; and the script's `cmd main`, which runs it. A
-//! file's top level holds only definitions and `source` lines. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
+//! script with no `cmd main` is lowered as one that its commands are the lines of. A body is code that runs as one unit, a `cmd`'s or `fn`'s body or a `default`
 //! block, and holds its commands, expressions, invocations, arguments and places in arenas of
 //! its own, indexed by typed ids. Definitions and bindings are the file's, so a body can refer
 //! to those of the bodies around it.
@@ -57,7 +57,8 @@ pub use ids::{
     LoadErrorIdx, LocalDefId, LowerErrorIdx, ParamIdx, PlaceId, StmtId,
 };
 pub use load::{
-    Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, ReadError, load,
+    Disk, FileSystem, LoadError, LoadErrorId, LoadErrorKind, Loaded, LoadedFile, Origin, ReadError,
+    load, load_command_line,
 };
 pub use lower::lower;
 pub use source_map::{BodySourceMap, SourceMap};
@@ -85,7 +86,8 @@ pub struct Lowered {
     pub prelude: FileId,
     /// The script run.
     pub root: FileId,
-    /// The root's `cmd main`, which runs it; an error if it has none.
+    /// The root's `cmd main`, or the one its commands are the lines of, which runs it; an error
+    /// if it has nothing to run.
     pub main: Result<DefId, ErrorEmitted>,
     /// An error if the lexer, the parser or lowering reported one. The HIR holds an error
     /// value only if this is `Some`.

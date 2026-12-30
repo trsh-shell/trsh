@@ -89,7 +89,6 @@ fn parents_up_to_the_root() {
             "Pipeline@0..7",
             "FallbackChain@0..7",
             "RunCommand@0..8",
-            "Error@0..8",
             "SourceFile@0..8",
         ]
     "#]]
@@ -240,7 +239,6 @@ fn siblings_and_ancestors() {
             [
                 Name@4..5,
                 LetCommand@0..10,
-                Error@0..10,
                 SourceFile@0..10,
             ],
         )

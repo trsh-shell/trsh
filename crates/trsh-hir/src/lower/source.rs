@@ -10,6 +10,7 @@ use trsh_syntax::ast::{self, AstNode};
 use ustr::{Ustr, ustr};
 
 use super::Lowerer;
+use super::command::MAIN;
 use super::scope::Scope;
 use crate::error::{ClashWith, LowerErrorKind};
 use crate::hir::Namespace;
@@ -113,7 +114,7 @@ impl<'t> Lowerer<'_> {
     /// Reports a sourced file's `cmd main`, which would never run, and takes it out of the
     /// file's top-level names, `own`, so no file that sources it brings it in.
     pub(super) fn reject_main(&mut self, own: &mut Scope) {
-        if let Some(main) = own.remove_command(ustr("main")) {
+        if let Some(main) = own.remove_command(ustr(MAIN)) {
             let range = self.defs[main.local].name_range.clone();
             self.report_rule(LowerErrorKind::MainInSourcedFile, range, None);
         }

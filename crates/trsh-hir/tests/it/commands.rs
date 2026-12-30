@@ -533,7 +533,8 @@ fn break_and_continue_at_a_file_s_top_level() {
         &expect![[r"
             cmd main@d0
                 <error>
-            main.trsh: error 0..5: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+            main.trsh: lower error 0..5: a script with a `cmd main` must have only definitions and `source` lines beside it: put commands in `cmd main`
+            main.trsh:   related 10..14
             main.trsh: lower error 19..27: `continue` must be in a `for` or `while` loop
         "]],
     );

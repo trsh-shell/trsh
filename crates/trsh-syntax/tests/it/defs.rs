@@ -436,8 +436,7 @@ fn option_with_an_empty_default() {
     );
 }
 
-/// A command at the top level is parsed, in an `Error` node reported at its first token,
-/// with the commands right after it.
+/// Commands go at the top level, all but `default`, which is in an `Error` node.
 #[test]
 fn a_command_at_the_top_level() {
     check_file(
@@ -452,18 +451,17 @@ fn a_command_at_the_top_level() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                LetCommand
-                  LetKw "let"
-                  Whitespace " "
-                  Name
-                    Ident "x"
-                  Whitespace " "
-                  Eq "="
-                  Whitespace " "
-                  Literal
-                    Int "1"
-                  Newline "\n"
+              LetCommand
+                LetKw "let"
+                Whitespace " "
+                Name
+                  Ident "x"
+                Whitespace " "
+                Eq "="
+                Whitespace " "
+                Literal
+                  Int "1"
+                Newline "\n"
               CmdDef
                 CmdKw "cmd"
                 Whitespace " "
@@ -489,26 +487,26 @@ fn a_command_at_the_top_level() {
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              Error -> parse error 1
-                IfCommand
-                  IfKw "if"
-                  Whitespace " "
-                  NameRef
-                    Ident "x"
-                  Newline "\n"
-                  Block
-                    Indent ""
-                    Whitespace "    "
-                    RunCommand
-                      FallbackChain
-                        Pipeline
-                          Invocation
-                            InvocationHead
-                              Word
-                                WordText "echo"
-                                WordEnd ""
-                      Newline "\n"
-                    Dedent ""
+              IfCommand
+                IfKw "if"
+                Whitespace " "
+                NameRef
+                  Ident "x"
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+              Error -> parse error 0
                 DefaultBlock
                   DefaultKw "default"
                   Newline "\n"
@@ -525,25 +523,22 @@ fn a_command_at_the_top_level() {
                                 WordEnd ""
                       Newline "\n"
                     Dedent ""
-            error 0..3: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
-            error 31..33: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+            error 45..52: a `default` block must be in a `cmd`, which runs it when no subcommand is given
         "#]],
     );
 }
 
-/// A run of top-level commands is one error, at its first: a mistake that moves a whole
-/// body out of its `cmd` is one error. Lines that are errors anyway, as an orphan `else` or a
-/// line led by an invalid token, keep their own errors, and continue the run with no
-/// top-level report of their own: `echo c` after the `else` is in the run too.
+/// Lines that are errors anyway, as an orphan `else` or a line led by an invalid token, keep
+/// their own errors, and the commands around them have none.
 #[test]
-fn a_run_of_top_level_commands_is_one_error() {
+fn errors_among_top_level_commands() {
     expect![[r#"
         [
-            "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
             "error 27..31: `else` must follow an `if` or `elif` block",
             "lex error 48..49: this `)` doesn't close any open bracket",
         ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
+    "#]]
+    .assert_debug_eq(&file_diagnostics(indoc! {"
         echo a
         echo b
         let y = f(x)
@@ -675,16 +670,14 @@ fn a_definition_in_a_block_under_an_error_is_not_reported_again() {
 fn a_block_under_a_misplaced_line_is_part_of_the_run() {
     expect![[r#"
         [
-            "error 38..42: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
-            "lex error 60..64: this line's indentation must match an enclosing block",
+            "error 26..32: `source` must be at the top level of a file: what it brings in is in scope in the whole file",
         ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
-        cmd main
-            cmd build
-                echo a
-        echo b
-                echo c
-            echo d
+    "#]]
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if x
+            source ./a.trsh
+                echo b
+            source ./c.trsh
     "}));
 }
 
@@ -706,13 +699,13 @@ fn a_misplaced_run_after_a_header_without_its_block_is_that_error() {
     "}));
 }
 
-/// A header that lost its block at the end of its own block: the misplaced lines after that
-/// block are the lost block, part of its error.
+/// A header that lost its block at the end of a `cmd`'s block is one error, and the top level
+/// allows the commands after it. Whether a script's commands may be there is lowering's to say.
 #[test]
-fn a_misplaced_run_after_a_block_ending_in_a_header_without_its_block_is_that_error() {
+fn a_command_after_a_cmd_ending_in_a_header_without_its_block_is_no_error() {
     expect![[r#"
         [
-            "error 18..26: expected an indented block, found the end of the block",
+            "error 18..18: expected an indented block, found the end of the block",
         ]
     "#]]
     .assert_debug_eq(&file_diagnostics(indoc! {"
@@ -722,7 +715,7 @@ fn a_misplaced_run_after_a_block_ending_in_a_header_without_its_block_is_that_er
     "}));
     expect![[r#"
         [
-            "error 20..28: expected an indented block, found the end of the block",
+            "error 20..20: expected an indented block, found the end of the block",
         ]
     "#]]
     .assert_debug_eq(&file_diagnostics(indoc! {"
@@ -772,14 +765,14 @@ fn a_misplaced_definition_after_a_header_without_its_block_is_that_error() {
 fn a_definition_in_a_block_under_a_misplaced_line_is_not_reported() {
     expect![[r#"
         [
-            "error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`",
+            "error 26..32: `source` must be at the top level of a file: what it brings in is in scope in the whole file",
         ]
-    "#]].assert_debug_eq(&file_diagnostics(indoc! {"
-        echo a
-            fn f()
-                1
-        cmd main
-            echo
+    "#]]
+    .assert_debug_eq(&diagnostics(indoc! {"
+        if x
+            source ./a.trsh
+                fn f()
+                    1
     "}));
 }
 

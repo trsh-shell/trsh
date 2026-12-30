@@ -375,10 +375,9 @@ const MISTAKES: [char; 24] = [
 /// doc example, as a script. A cut gives one error however many frames it cuts, so the worst
 /// are mistakes that turn other text into code: a line break inside a comment, after which its
 /// text is a `for` command; or one inside a string, after which its closing quote opens a
-/// new one. The worst, 7, is such a line break in `cmd main`'s body that splits the rest of
-/// the line out to column 0 or 1: the lexer closes every block there, so the rest is a
-/// command at the top level, one error; at column 1 it is also misaligned, one lexer error;
-/// and a later line back at its old column is misaligned with the blocks left open, one more.
+/// new one. Such a line break in `cmd main`'s body can split the rest of the line out to column
+/// 1, where it is misaligned, one lexer error; and a later line back at its old column is
+/// misaligned with the blocks left open, one more.
 const DIAGNOSTICS_PER_MISTAKE: usize = 7;
 
 proptest! {

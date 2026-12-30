@@ -1018,6 +1018,7 @@ dependencies = [
  "tempfile",
  "trsh-eval",
  "trsh-hir",
+ "trsh-syntax",
 ]
 
 [[package]]

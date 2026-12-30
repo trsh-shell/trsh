@@ -87,38 +87,17 @@ fn points_at_a_related_span() {
 }
 
 #[test]
-fn script_without_main() {
+fn script_of_definitions_without_main() {
     check_script(
         indoc! {"
-            echo hello
+            cmd mian
+                echo hello
         "},
         &expect![[r"
-            [stderr] error: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+            [stderr] error: this script has nothing to run: beside its definitions it must have commands or a `cmd main`
             [stderr]  --> main.trsh:1:1
             [stderr]   |
-            [stderr] 1 | echo hello
-            [stderr]   | ^^^^
-            [stderr]
-            [stderr] error: a script must define `cmd main`, which runs it: its signature parses the script's arguments
-            [stderr]  --> main.trsh:1:1
-            [stderr]   |
-            [stderr] 1 | echo hello
-            [stderr]   | ^
-            exit code 2
-        "]],
-    );
-}
-
-#[test]
-fn empty_script() {
-    check(
-        &[("main.trsh", "")],
-        &["main.trsh"],
-        &expect![[r"
-            [stderr] error: a script must define `cmd main`, which runs it: its signature parses the script's arguments
-            [stderr]  --> main.trsh:1:1
-            [stderr]   |
-            [stderr] 1 |
+            [stderr] 1 | cmd mian
             [stderr]   | ^
             exit code 2
         "]],
@@ -331,6 +310,28 @@ fn every_failure_of_a_pipeline() {
             [stderr] 2 |     sh -c 'exit 3' | sh -c 'exit 4'
             [stderr]   |                      ^^
             exit code 4
+        "]],
+    );
+}
+
+#[test]
+fn command_beside_main() {
+    check_script(
+        indoc! {"
+            cmd main
+                echo a
+            echo b
+        "},
+        &expect![[r"
+            [stderr] error: a script with a `cmd main` must have only definitions and `source` lines beside it: put commands in `cmd main`
+            [stderr]  --> main.trsh:3:1
+            [stderr]   |
+            [stderr] 1 | cmd main
+            [stderr]   |     ----
+            [stderr] 2 |     echo a
+            [stderr] 3 | echo b
+            [stderr]   | ^^^^
+            exit code 2
         "]],
     );
 }

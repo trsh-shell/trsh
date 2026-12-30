@@ -65,13 +65,23 @@ pub struct Loaded {
 /// A file, read and parsed.
 #[derive(Debug)]
 pub struct LoadedFile {
-    /// Its canonical path; `None` for the prelude, which is built in.
-    pub path: Option<PathBuf>,
+    pub origin: Origin,
     pub tree: SyntaxTree,
     /// What each of its `source` lines reads, in order: a file, or the error that says why
     /// there is none.
     pub sources: Box<[Result<FileId, ErrorEmitted>]>,
     pub errors: Emitted<LoadErrorIdx, LoadError>,
+}
+
+/// Where a file's text came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Origin {
+    /// Built in.
+    Prelude,
+    /// The file at this canonical path.
+    Path(PathBuf),
+    /// An argument on the command line.
+    CommandLine,
 }
 
 /// A loading error, by its index in its file's [`LoadedFile::errors`].
@@ -103,45 +113,72 @@ pub enum ReadError {
 /// Reads and parses the script at `root` and every file it sources, through `fs`. Fails only
 /// if the root can't be read; a file a `source` line can't read is an error at that line.
 pub fn load(fs: &impl FileSystem, root: &Path) -> Result<Loaded, ReadError> {
-    let mut loader = Loader {
-        fs,
-        files: IndexVec::new(),
-        loaded: HashMap::new(),
-        open: Vec::new(),
-    };
-    let prelude = loader.files.push(LoadedFile {
-        path: None,
-        tree: prelude::parse(),
-        sources: Box::new([]),
-        errors: Diagnostics::new().finish(),
-    });
+    let mut loader = Loader::new(fs);
     let root = fs.canonicalize(root).map_err(ReadError::Io)?;
     let tree = loader.read(&root)?;
     let root = loader.load_file(root, tree);
-    assert_eq!(root, loader.files.last_idx(), "the root is loaded last");
-    let tainted_by_errors = loader.files.iter().find_map(|file| {
-        file.tree
-            .tainted_by_errors()
-            .or(file.errors.tainted_by_errors())
-    });
-    Ok(Loaded {
-        files: loader.files,
-        prelude,
-        root,
-        tainted_by_errors,
-    })
+    Ok(loader.finish(root))
+}
+
+/// Parses the script `text`, an argument on the command line, and reads and parses every file
+/// it sources, through `fs`, each path relative to `dir`.
+pub fn load_command_line(
+    fs: &impl FileSystem,
+    dir: &Path,
+    text: String,
+) -> Result<Loaded, TooLarge> {
+    let tree = SyntaxTree::parse(text)?;
+    let mut loader = Loader::new(fs);
+    let root = loader.load_tree(Origin::CommandLine, dir, tree);
+    Ok(loader.finish(root))
 }
 
 struct Loader<'fs, F> {
     fs: &'fs F,
     files: IndexVec<FileId, LoadedFile>,
+    prelude: FileId,
     /// Each file loaded, by its canonical path.
     loaded: HashMap<PathBuf, FileId>,
     /// The files whose sources are being loaded, the root first.
     open: Vec<PathBuf>,
 }
 
-impl<F: FileSystem> Loader<'_, F> {
+impl<'fs, F: FileSystem> Loader<'fs, F> {
+    /// A loader that has loaded the prelude alone.
+    fn new(fs: &'fs F) -> Self {
+        let mut files = IndexVec::new();
+        let prelude = files.push(LoadedFile {
+            origin: Origin::Prelude,
+            tree: prelude::parse(),
+            sources: Box::new([]),
+            errors: Diagnostics::new().finish(),
+        });
+        Loader {
+            fs,
+            files,
+            prelude,
+            loaded: HashMap::new(),
+            open: Vec::new(),
+        }
+    }
+
+    /// What it loaded, for the script `root`, which it loaded last.
+    fn finish(self, root: FileId) -> Loaded {
+        assert_eq!(root, self.files.last_idx(), "the root is loaded last");
+        assert!(self.open.is_empty(), "every file is loaded");
+        let tainted_by_errors = self.files.iter().find_map(|file| {
+            file.tree
+                .tainted_by_errors()
+                .or(file.errors.tainted_by_errors())
+        });
+        Loaded {
+            files: self.files,
+            prelude: self.prelude,
+            root,
+            tainted_by_errors,
+        }
+    }
+
     /// Loads the sources of the file at `path`, which parses to `tree`, then the file.
     fn load_file(&mut self, path: PathBuf, tree: SyntaxTree) -> FileId {
         let dir = path
@@ -149,25 +186,31 @@ impl<F: FileSystem> Loader<'_, F> {
             .expect("a canonical file path has a parent")
             .to_owned();
         self.open.push(path.clone());
-        let mut errors = Diagnostics::new();
-        let sources = source_lines(&tree)
-            .map(|line| self.load_source(line, &dir, &mut errors))
-            .collect();
+        let id = self.load_tree(Origin::Path(path.clone()), &dir, tree);
         let open = self.open.pop();
         assert_eq!(
             open.as_ref(),
             Some(&path),
             "a file's sources are loaded inside it"
         );
-        let id = self.files.push(LoadedFile {
-            path: Some(path.clone()),
-            tree,
-            sources,
-            errors: errors.finish(),
-        });
         let first = self.loaded.insert(path, id);
         assert_eq!(first, None, "a file is loaded once");
         id
+    }
+
+    /// Loads the sources of the file `tree`, from `origin`, their paths relative to `dir`,
+    /// then the file.
+    fn load_tree(&mut self, origin: Origin, dir: &Path, tree: SyntaxTree) -> FileId {
+        let mut errors = Diagnostics::new();
+        let sources = source_lines(&tree)
+            .map(|line| self.load_source(line, dir, &mut errors))
+            .collect();
+        self.files.push(LoadedFile {
+            origin,
+            tree,
+            sources,
+            errors: errors.finish(),
+        })
     }
 
     /// The file a `source` line in `dir` reads, loaded if it isn't yet.
@@ -214,7 +257,7 @@ fn source_lines(tree: &SyntaxTree) -> impl Iterator<Item = ast::SourceCommand<'_
         .items()
         .filter_map(|item| match item {
             ast::Item::Source(line) => Some(line),
-            ast::Item::Definition(_) => None,
+            ast::Item::Command(_) => None,
         })
 }
 

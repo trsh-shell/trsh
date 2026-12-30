@@ -49,6 +49,7 @@ fn stmt_kinds(stmt: &Stmt) -> &'static [NodeKind] {
 
 /// What a definition is lowered from.
 const DEF_KINDS: &[NodeKind] = &[
+    NodeKind::SourceFile,
     NodeKind::CmdDef,
     NodeKind::FnDef,
     NodeKind::ExternCmd,
@@ -301,8 +302,8 @@ fn check_source_map(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     }
 }
 
-/// Each use of a name outside `Error` nodes, a bare name, a `$name` in an expression or a
-/// `$name` in a word or string, is lowered once, to an expression or a place. A call's
+/// Each use of a name outside `Error` nodes and commands beside a `cmd main`, a bare name, a
+/// `$name` in an expression or a `$name` in a word or string, is lowered once, to an expression or a place. A call's
 /// callee is lowered as part of its call, which holds the `fn` it names.
 fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
     let mut lowered_uses: HashMap<SyntaxPtr, usize> = HashMap::new();
@@ -311,11 +312,21 @@ fn check_every_use_is_lowered(src: &str, tree: &SyntaxTree, lowered: &Lowered) {
             *lowered_uses.entry(ptr).or_default() += 1;
         }
     }
+    let runs_commands = lowered.main.is_ok_and(|main| {
+        lowered.root().source_map.defs[main.local].kind() == node(NodeKind::SourceFile)
+    });
     let mut open = vec![tree.root()];
     while let Some(parent) = open.pop() {
         for child in parent.children() {
             let is_use = match child {
                 SyntaxElement::Node(node) if node.kind() == NodeKind::Error => continue,
+                SyntaxElement::Node(node)
+                    if parent.kind() == NodeKind::SourceFile
+                        && !runs_commands
+                        && !DEF_KINDS.contains(&node.kind()) =>
+                {
+                    continue;
+                }
                 SyntaxElement::Node(node)
                     if parent.kind() == NodeKind::CallExpr && node.kind() != NodeKind::ArgList =>
                 {

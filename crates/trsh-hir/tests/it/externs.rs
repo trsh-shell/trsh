@@ -146,7 +146,7 @@ fn an_extern_used_above_it_in_a_cmd_block() {
             cmd main@d0
                 let x#0 = <error>(1)
                 extern "builtin" fn f@d1(x#1)
-            main.trsh: lower error 21..22: `f` is defined below: a `fn` in a `cmd` must be defined before it is used
+            main.trsh: lower error 21..22: `f` is defined below: a `fn` among commands must be defined before it is used
             main.trsh:   related 50..51
         "#]],
     );
@@ -165,7 +165,7 @@ fn an_extern_let_used_above_it_in_a_cmd_block() {
             cmd main@d0
                 echo@prelude ${<error>}
                 extern "builtin" let g@d1
-            main.trsh: lower error 18..20: `g` is defined below: a `let` global in a `cmd` must be defined before it is used
+            main.trsh: lower error 18..20: `g` is defined below: a `let` global among commands must be defined before it is used
             main.trsh:   related 46..47
         "#]],
     );

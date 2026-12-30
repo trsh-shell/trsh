@@ -3,16 +3,31 @@
 use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
-use trsh_syntax::SyntaxNode;
 use trsh_syntax::ast::{self, AstNode, Many, PrefixOpKind};
+use trsh_syntax::{SyntaxElement, SyntaxNode};
+use ustr::ustr;
 
 use super::block::{ForParts, IfParts, LowerBlock};
 use super::def::def_ids;
 use super::source::Exports;
-use super::{Lowerer, TopLevel};
-use crate::error::LowerErrorKind;
-use crate::hir::{Block, BodyKind, Command, Expr, Jump, Literal};
-use crate::ids::{CommandId, ExprId, FileId, LocalDefId};
+use super::{Lowerer, Role, TopLevel};
+use crate::error::{DefPlace, LowerErrorKind};
+use crate::hir::{Block, BodyKind, Command, Expr, Jump, Literal, Namespace};
+use crate::ids::{CommandId, DefId, ExprId, FileId, LocalDefId};
+
+/// The name of the `cmd` that runs a script.
+pub(super) const MAIN: &str = "main";
+
+/// What comes before a line at the top level of a file of definitions.
+#[derive(Debug, Clone, Copy)]
+enum Before {
+    /// A command, reported or part of the error before it.
+    Command,
+    /// A definition with a syntax error.
+    BrokenDefinition,
+    /// A definition or a `source` line, or nothing.
+    Other,
+}
 
 impl<'t> LowerBlock<'t> for ast::Block<'t> {
     type Lowered = Block;
@@ -31,16 +46,13 @@ impl<'t> Lowerer<'_> {
         sources: &[Result<FileId, ErrorEmitted>],
         exports: &Exports,
     ) -> TopLevel {
-        let lines: Vec<_> = items.clone().filter_map(item_source).collect();
-        assert_eq!(
-            lines.len(),
-            sources.len(),
-            "each source line reads a file or not"
-        );
-        let definitions = items.filter_map(item_definition);
-        let defs = self.alloc_defs(definitions.clone());
+        let definitions = items
+            .clone()
+            .filter_map(item_command)
+            .filter_map(command_definition);
+        let defs = self.alloc_defs(definitions.clone(), DefPlace::File);
         let own = self.hoist(defs.clone());
-        let brought_in = self.sourced_scope(lines.into_iter().zip(sources), exports, &own);
+        let brought_in = self.sourced_scope(source_lines(items, sources), exports, &own);
         let (scope, _) = self.with_scope_of(brought_in, |l| {
             let ((), own) = l.with_scope_of(own, |l| l.lower_top_level(definitions, defs.clone()));
             own
@@ -62,11 +74,87 @@ impl<'t> Lowerer<'_> {
         assert_eq!(defs.next(), None, "every definition is lowered");
     }
 
-    /// A block's commands, in a scope of their own that its definitions enter as each is
-    /// reached.
+    /// Reports each run of commands among `items`, the top level of a file of definitions, at
+    /// its first one's first token. A run after a definition with a syntax error may be lines
+    /// that error moved out of it, and is part of it.
+    pub(super) fn reject_commands(
+        &mut self,
+        items: Many<'t, ast::Item<'t>>,
+        role: Role,
+        top: &TopLevel,
+    ) {
+        let mut before = Before::Other;
+        for item in items {
+            before = match item_command(item) {
+                None => Before::Other,
+                Some(command) if command_definition(command).is_some() => {
+                    match command.syntax().first_error() {
+                        Some(_) => Before::BrokenDefinition,
+                        None => Before::Other,
+                    }
+                }
+                Some(command) => {
+                    if let Before::Other = before {
+                        self.reject_command(command, role, top);
+                    }
+                    Before::Command
+                }
+            };
+        }
+    }
+
+    fn reject_command(&mut self, command: ast::Command<'t>, role: Role, top: &TopLevel) {
+        let range = first_token_range(command.syntax());
+        match role {
+            Role::Root => {
+                let main = top
+                    .scope
+                    .top_level(Namespace::Command, ustr(MAIN))
+                    .expect("a script of definitions and commands defines `cmd main`");
+                let related = self.defs[main.local].name_range.clone();
+                self.report_rule(LowerErrorKind::CommandBesideMain, range, Some(related));
+            }
+            Role::Sourced | Role::Prelude => {
+                self.report_rule(LowerErrorKind::CommandInSourcedFile, range, None);
+            }
+        }
+    }
+
+    /// Lowers `file`, a script with no `cmd main`, as the `cmd main` its commands are the
+    /// lines of, in the scope of what its `source` lines bring in, as [`Lowerer::lower_items`]
+    /// does.
+    pub(super) fn lower_script(
+        &mut self,
+        file: ast::SourceFile<'t>,
+        sources: &[Result<FileId, ErrorEmitted>],
+        exports: &Exports,
+    ) -> DefId {
+        self.lower_implicit_main(file.syntax(), |l| {
+            let commands = file.items().filter_map(item_command);
+            let definitions = commands.clone().filter_map(command_definition);
+            let defs = l.alloc_defs(definitions, DefPlace::File);
+            let own = l.hoist(defs.clone());
+            let brought_in = l.sourced_scope(source_lines(file.items(), sources), exports, &own);
+            let (block, _) = l.with_scope_of(brought_in, |l| l.lower_block_of(commands, defs));
+            block
+        })
+    }
+
+    /// A block's commands.
     pub(super) fn lower_commands(&mut self, commands: Many<'t, ast::Command<'t>>) -> Block {
+        let definitions = commands.clone().filter_map(command_definition);
+        let defs = self.alloc_defs(definitions, DefPlace::Cmd);
+        self.lower_block_of(commands, defs)
+    }
+
+    /// A block's `commands`, their definitions allocated as `defs`, in a scope of their own
+    /// that its definitions enter as each is reached.
+    fn lower_block_of(
+        &mut self,
+        commands: impl Iterator<Item = ast::Command<'t>>,
+        defs: Range<LocalDefId>,
+    ) -> Block {
         self.with_scope(|l| {
-            let defs = l.alloc_defs(commands.clone().filter_map(command_definition));
             l.top_scope().set_unreached(defs);
             let commands = commands.map(|command| l.lower_command(command)).collect();
             assert!(l.top_scope().all_reached(), "every definition is lowered");
@@ -217,19 +305,67 @@ impl<'t> Lowerer<'_> {
     }
 }
 
-/// The definition `item` is, if it is one.
-fn item_definition(item: ast::Item<'_>) -> Option<ast::Definition<'_>> {
+/// The command `item` is, a definition or not, unless it is a `source` line.
+fn item_command(item: ast::Item<'_>) -> Option<ast::Command<'_>> {
     match item {
-        ast::Item::Definition(definition) => Some(definition),
+        ast::Item::Command(command) => Some(command),
         ast::Item::Source(_) => None,
     }
+}
+
+/// Whether one of `items` is a `cmd main`.
+pub(super) fn defines_main<'t>(mut items: Many<'t, ast::Item<'t>>) -> bool {
+    items.any(|item| {
+        item_command(item)
+            .and_then(command_definition)
+            .is_some_and(is_main)
+    })
+}
+
+fn is_main(definition: ast::Definition<'_>) -> bool {
+    let name = match definition {
+        ast::Definition::Cmd(def) => def.name(),
+        ast::Definition::ExternCmd(decl) => decl.name(),
+        ast::Definition::Fn(_) | ast::Definition::ExternFn(_) | ast::Definition::ExternLet(_) => {
+            return false;
+        }
+    };
+    name.present()
+        .is_some_and(|name| name.name().text() == MAIN)
+}
+
+/// Whether one of `items` is a command other than a definition.
+pub(super) fn has_commands<'t>(mut items: Many<'t, ast::Item<'t>>) -> bool {
+    items.any(|item| item_command(item).is_some_and(|c| command_definition(c).is_none()))
+}
+
+/// The `source` lines among `items`, each with what it reads, from `sources`.
+fn source_lines<'t, 's>(
+    items: Many<'t, ast::Item<'t>>,
+    sources: &'s [Result<FileId, ErrorEmitted>],
+) -> impl Iterator<Item = (ast::SourceCommand<'t>, &'s Result<FileId, ErrorEmitted>)> {
+    let lines: Vec<_> = items.filter_map(item_source).collect();
+    assert_eq!(
+        lines.len(),
+        sources.len(),
+        "each source line reads a file or not"
+    );
+    lines.into_iter().zip(sources)
+}
+
+fn first_token_range(node: SyntaxNode<'_>) -> Range<u32> {
+    node.descendants()
+        .filter_map(SyntaxElement::into_token)
+        .find(|token| !token.kind().is_trivia())
+        .expect("a command has a token")
+        .range()
 }
 
 /// The `source` line `item` is, if it is one.
 fn item_source(item: ast::Item<'_>) -> Option<ast::SourceCommand<'_>> {
     match item {
         ast::Item::Source(line) => Some(line),
-        ast::Item::Definition(_) => None,
+        ast::Item::Command(_) => None,
     }
 }
 
