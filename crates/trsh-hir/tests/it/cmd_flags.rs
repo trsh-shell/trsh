@@ -146,12 +146,23 @@ fn a_cmd_with_no_parameters() {
 fn builtins() {
     check(
         "",
-        &["echo -n --x", "exit -1 --x 2", "exit 1 2"],
+        &[
+            "echo -n --x",
+            "exit -1 --x 2",
+            "exit 1 2",
+            "exit ...$xs",
+            "exit ...$xs 1",
+            "exit ...$xs 1 2",
+        ],
         &expect![[r"
             > echo -n --x
             > exit -1 --x 2
             > exit 1 2
             main.trsh: lower error 74..75: `exit` takes 1 argument: it must be given no more
+            > exit ...$xs
+            > exit ...$xs 1
+            > exit ...$xs 1 2
+            main.trsh: lower error 81..82: `exit` takes 1 argument: it must be given no more
         "]],
     );
 }
@@ -488,6 +499,30 @@ fn positionals_around_flags() {
             > deploy a b -- -c
             main.trsh: lower error 204..206: `deploy` takes 2 arguments: it must be given no more
         "]],
+    );
+}
+
+#[test]
+fn a_typed_positional_after_the_rest() {
+    check(
+        "...hosts times:num",
+        &[
+            "deploy a 1",
+            "deploy 1",
+            "deploy a b",
+            "deploy b",
+            "deploy 1 b",
+        ],
+        &expect![[r#"
+            > deploy a 1
+            > deploy 1
+            > deploy a b
+            main.trsh: lower error 94..95: `times` must be a number, as `3` or `-1.5`, not `"b"`
+            > deploy b
+            main.trsh: lower error 92..93: `times` must be a number, as `3` or `-1.5`, not `"b"`
+            > deploy 1 b
+            main.trsh: lower error 94..95: `times` must be a number, as `3` or `-1.5`, not `"b"`
+        "#]],
     );
 }
 

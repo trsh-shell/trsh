@@ -167,6 +167,7 @@ fn unchecked_calls() {
                 cmd child
                     echo
             one )
+            one 1 )
             parent child
             parent child --flag 1
         "},
@@ -178,9 +179,11 @@ fn unchecked_calls() {
                     cmd child@d3
                         echo@prelude
                 one@d1 <error>
+                one@d1 1 <error>
                 parent@d2 child
                 parent@d2 child --flag 1
             main.trsh: lex error 94..95: this `)` doesn't close any open bracket
+            main.trsh: lex error 106..107: this `)` doesn't close any open bracket
         "]],
     );
 }

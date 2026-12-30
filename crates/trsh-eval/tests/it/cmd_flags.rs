@@ -46,6 +46,7 @@ fn what_flags_and_options_bind() {
             "deploy --dry prod -v 1.5 a b --region x --retries 5",
             "deploy -vq prod 0 --region=x -r=-2 --tag t",
             "deploy prod 1 -e a -e=b --exclude '' --port 1 --port=2.0",
+            "deploy prod 1 -e a,b --exclude=c,d --port 1",
             "deploy prod 1 --dry=$yes --verbose=$no --quiet=true",
             "deploy prod 1 --region=$dash --tag $dash $dash",
             "deploy prod 1 --region= --tag='a b'",
@@ -74,6 +75,10 @@ fn what_flags_and_options_bind() {
             {stage: "prod", times: 1, hosts: []}
             {dry: false, verbose: false, quiet: false, region: "us-east-1"}
             {retries: 3, tag: null, exclude: ["a", "b", ""], port: [1, 2.0]}
+            > deploy prod 1 -e a,b --exclude=c,d --port 1
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: ["a,b", "c,d"], port: [1]}
             > deploy prod 1 --dry=$yes --verbose=$no --quiet=true
             {stage: "prod", times: 1, hosts: []}
             {dry: true, verbose: false, quiet: true, region: "us-east-1"}
@@ -680,13 +685,25 @@ fn a_required_option_that_is_not_passed_when_it_runs() {
 }
 
 #[test]
-fn a_builtin_s_arguments_written_as_flags_are_counted() {
+fn a_builtin_s_arguments_are_counted() {
     check_each(
-        &["exit -1 --x"],
+        &[
+            "exit -1 --x",
+            "exit ...([])",
+            "let name = 'exit'\n$name",
+            "exit ...([1, 2])",
+        ],
         &expect![[r"
-        > exit -1 --x
-        main.trsh: runtime error 21..24 `--x`: `exit` takes 1 argument: it must be given no more
-    "]],
+            > exit -1 --x
+            main.trsh: runtime error 21..24 `--x`: `exit` takes 1 argument: it must be given no more
+            > exit ...([])
+            main.trsh: runtime error 13..25 `exit ...([])`: `exit` must be given an argument for `code`
+            > let name = 'exit'
+            > $name
+            main.trsh: runtime error 35..40 `$name`: `exit` must be given an argument for `code`
+            > exit ...([1, 2])
+            main.trsh: runtime error 18..29 `...([1, 2])`: `exit` takes 1 argument: it must be given no more
+        "]],
     );
 }
 
