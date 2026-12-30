@@ -12,7 +12,7 @@ use ustr::{Ustr, ustr};
 use super::block::name_text;
 use super::command::MAIN;
 use super::scope::Scope;
-use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
+use super::{CodeIn, DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode};
 use crate::hir::{
     Abi, BindingKind, Block, BodyKind, CmdCode, DefKind, FnCode, Namespace, Param, SigName,
@@ -95,32 +95,30 @@ impl<'t> Lowerer<'_> {
     }
 
     /// The `cmd main` of a script of definitions, which runs it, once they, `top`, are lowered.
-    /// With none, a top-level `cmd` whose name is an error may be it, and nothing more is
-    /// reported; otherwise a `fn main` is reported at its name, or, with neither, the script
-    /// at its start, the first place a reader looks.
-    pub(super) fn main(&mut self, top: &TopLevel) -> Result<DefId, ErrorEmitted> {
+    /// With none, a syntax or loading error in the file, `reported`, may hide what it runs, and
+    /// nothing more is reported; otherwise a `fn main` is reported at its name, or, with
+    /// neither, the script at its start, the first place a reader looks.
+    pub(super) fn main(
+        &mut self,
+        top: &Scope,
+        reported: Option<ErrorEmitted>,
+    ) -> Result<DefId, ErrorEmitted> {
         let main = ustr(MAIN);
-        if let Some(def) = top.scope.top_level(Namespace::Command, main) {
+        if let Some(def) = top.top_level(Namespace::Command, main) {
             return Ok(def);
         }
-        let unnamed_cmd = def_ids(top.defs.clone()).find_map(|local| {
-            let slot = &self.defs[local];
-            match (&slot.kind, slot.name) {
-                (SlotKind::Cmd { .. }, Err(error)) => Some(error),
-                (SlotKind::Cmd { .. }, Ok(_)) | (SlotKind::Fn | SlotKind::Global, _) => None,
-            }
-        });
+        if let Some(reported) = reported {
+            return Err(reported);
+        }
         let fn_main = top
-            .scope
             .top_level(Namespace::Value, main)
             .filter(|&def| self.def_what(def) == DefWhat::Fn);
-        Err(match (unnamed_cmd, fn_main) {
-            (Some(error), _) => error,
-            (None, Some(def)) => {
+        Err(match fn_main {
+            Some(def) => {
                 let range = self.defs[def.local].name_range.clone();
                 self.report(LowerErrorKind::FnMain, range, None)
             }
-            (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
+            None => self.report(LowerErrorKind::MissingMain, 0..0, None),
         })
     }
 

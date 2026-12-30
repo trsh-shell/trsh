@@ -199,3 +199,88 @@ fn commands_after_a_main_without_its_block_are_part_of_that_error() {
         "]],
     );
 }
+
+/// The script would run something but for the error, so that is the only one.
+#[test]
+fn broken_commands_are_what_the_script_runs() {
+    check_file(
+        indoc! {"
+            default
+                echo hi
+        "},
+        &expect![[r"
+            cmd main@d0
+            main.trsh: error 0..7: a `default` block must be in a `cmd`, which runs it when no subcommand is given
+        "]],
+    );
+    check_file(
+        indoc! {"
+            fn f() = 1
+            default
+                echo hi
+        "},
+        &expect![[r"
+            fn f@d0()
+                1
+            main.trsh: error 11..18: a `default` block must be in a `cmd`, which runs it when no subcommand is given
+        "]],
+    );
+    check_file(
+        indoc! {"
+            fn f( = 1
+        "},
+        &expect![[r"
+            fn f@d0(<error> = 1)
+                <error>
+            main.trsh: lex error 4..5: this `(` must be closed with `)`
+            main.trsh: error 5..5: expected a name, found `=`
+        "]],
+    );
+    check_file(
+        indoc! {"
+            source ./missing.trsh
+        "},
+        &expect![[r"
+            main.trsh: load error 7..21: can't read `./missing.trsh`: entity not found
+        "]],
+    );
+    check_file(
+        indoc! {"
+            cmd
+                echo hi
+        "},
+        &expect![[r"
+            cmd <error>@d0
+                echo@prelude hi
+            main.trsh: error 3..3: expected a name, found the end of the line
+        "]],
+    );
+}
+
+#[test]
+fn a_command_with_a_syntax_error_beside_main_is_one_error() {
+    check_file(
+        indoc! {r#"
+            cmd main
+                echo m
+            "unterminated
+        "#},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude m
+            main.trsh: lex error 20..21: this string must be closed with a matching quote on the same line
+        "]],
+    );
+    check_file(
+        indoc! {"
+            cmd main
+                echo m
+            $
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude m
+            main.trsh: lex error 20..21: `$` must be followed by a name, `(` or `{`; quote it as '$' for a literal dollar sign
+        "]],
+    );
+}
