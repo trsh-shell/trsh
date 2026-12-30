@@ -1,0 +1,612 @@
+//! Matching a call's arguments to a `cmd`'s parameters.
+//!
+//! [`CmdParams`] is made from a [`Signature`], and a [`Matcher`] reads a call's arguments against
+//! it, one at a time: lowering does for the calls it knows, and the interpreter as any other call
+//! runs, so that the rules and the messages are the same.
+
+use std::borrow::Cow;
+use std::collections::HashMap;
+
+use index_vec::IndexVec;
+use trsh_diag::ErrorEmitted;
+use ustr::Ustr;
+
+use crate::error::{CallMistake, NotNum, UnknownFlagHint};
+use crate::hir::{ItemType, ParamType, SigName, SigParam, Signature, Subcommands};
+use crate::ids::BindingId;
+
+index_vec::define_index_type! {
+    /// A switch's or an option's place in [`CmdParams::flags`].
+    pub struct FlagIdx = u32;
+    MAX_INDEX = u32::MAX as usize;
+}
+
+/// A `cmd`'s parameters, as a call's arguments are matched to them.
+#[derive(Debug, Clone)]
+pub struct CmdParams {
+    /// The `cmd`'s name.
+    pub cmd: Ustr,
+    /// The positional parameters before the rest parameter, or all of them if it has none.
+    pub before: Box<[PositionalParam]>,
+    pub rest: Option<SigName>,
+    pub after: Box<[PositionalParam]>,
+    pub flags: IndexVec<FlagIdx, FlagParam>,
+    /// The flag each long and short name is.
+    by_name: HashMap<Ustr, FlagIdx>,
+    subcommands: Subcommands,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PositionalParam {
+    pub name: SigName,
+    /// An error if the type is not one a parameter can have.
+    pub ty: Result<ItemType, ErrorEmitted>,
+}
+
+/// A switch or an option.
+#[derive(Debug, Clone, Copy)]
+pub struct FlagParam {
+    pub name: SigName,
+    pub kind: FlagKind,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub enum FlagKind {
+    Switch,
+    /// An option, with its type, or the error in that.
+    Option(Result<ParamType, ErrorEmitted>),
+}
+
+/// An argument of a call, or the part of one that is a flag's value.
+pub trait ArgText {
+    /// Where an argument is.
+    type Place: Clone;
+
+    /// Its text; `None` if that is only known when the call runs.
+    fn text(&self) -> Option<Cow<'_, str>>;
+
+    /// Where the argument is.
+    fn place(&self) -> Self::Place;
+}
+
+/// An argument of a call.
+#[derive(Debug, Clone)]
+pub struct CmdArg<V> {
+    /// The whole of it.
+    pub arg: V,
+    /// What it is as a flag, if it is written as one.
+    pub flag: Option<FlagArg<V>>,
+}
+
+/// An argument written as a flag.
+#[derive(Debug, Clone)]
+pub enum FlagArg<V> {
+    /// `--`, after which nothing is a flag.
+    End,
+    /// `-v`, `-vq`, `--region` or `--region=x`.
+    Flag {
+        /// With its dashes.
+        name: Box<str>,
+        value: Option<V>,
+    },
+    /// One whose name isn't written out, as `--$name`.
+    NameNotFixed,
+}
+
+/// A call's arguments, matched to the parameters they pass.
+pub struct Matched<V: ArgText> {
+    pub flags: Vec<PassedFlag<V>>,
+    pub positionals: Vec<V>,
+}
+
+/// A flag a call passes.
+pub struct PassedFlag<V: ArgText> {
+    pub flag: FlagIdx,
+    /// `None` for a switch without one, as `--dry`.
+    pub value: Option<V>,
+    /// The argument that names it.
+    pub at: V::Place,
+}
+
+/// The positional arguments, by the parameters they pass.
+#[derive(Debug, Clone, Copy)]
+pub struct Split<'a, V> {
+    pub before: &'a [V],
+    pub rest: &'a [V],
+    pub after: &'a [V],
+}
+
+/// Why a call's arguments stop being matched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Stop<P> {
+    Misuse(Misuse<P>),
+    /// The argument may name a subcommand, whose the ones after it are.
+    Subcommand,
+}
+
+/// A mistake in a call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Misuse<P> {
+    pub mistake: CallMistake,
+    pub at: MisuseAt<P>,
+}
+
+/// What part of a call a mistake is in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MisuseAt<P> {
+    Arg(P),
+    /// The arguments from `first` to `last`.
+    Args {
+        first: P,
+        last: P,
+    },
+    /// An argument that passes what `earlier` did.
+    Repeat {
+        arg: P,
+        earlier: P,
+    },
+    /// All of it: it doesn't pass this parameter.
+    Call {
+        missing: BindingId,
+    },
+}
+
+impl CmdParams {
+    /// The parameters of `cmd`, whose signature is `signature`; or the error that leaves them
+    /// unknown: a syntax error in the signature, or one in a parameter's name.
+    pub fn new(
+        cmd: Ustr,
+        signature: &Signature,
+        subcommands: Subcommands,
+    ) -> Result<CmdParams, ErrorEmitted> {
+        if let Some(error) = signature.syntax_error {
+            return Err(error);
+        }
+        let mut before = Vec::new();
+        let mut rest = None;
+        let mut after = Vec::new();
+        let mut flags = IndexVec::new();
+        let mut by_name = HashMap::new();
+        let mut add_flag = |short: Option<Result<Ustr, ErrorEmitted>>, flag: FlagParam| {
+            let index = flags.push(flag);
+            let earlier = by_name.insert(flag.name.spelling, index);
+            assert!(earlier.is_none(), "a second long flag is an error");
+            if let Some(short) = short {
+                let earlier = by_name.insert(short?, index);
+                assert!(earlier.is_none(), "a second short flag is an error");
+            }
+            Ok(())
+        };
+        for param in &signature.params {
+            match param {
+                SigParam::Positional { name, ty } => {
+                    let param = PositionalParam {
+                        name: (*name)?,
+                        ty: ty.unwrap_or(Ok(ItemType::Str)),
+                    };
+                    match rest {
+                        None => before.push(param),
+                        Some(_) => after.push(param),
+                    }
+                }
+                SigParam::Rest(name) => {
+                    let earlier = rest.replace((*name)?);
+                    assert!(earlier.is_none(), "a second rest parameter is an error");
+                }
+                SigParam::Switch { short, long } => {
+                    let kind = FlagKind::Switch;
+                    add_flag(
+                        *short,
+                        FlagParam {
+                            name: (*long)?,
+                            kind,
+                        },
+                    )?;
+                }
+                SigParam::Option {
+                    short, long, ty, ..
+                } => {
+                    let kind = FlagKind::Option(ty.unwrap_or(Ok(ParamType::One(ItemType::Str))));
+                    add_flag(
+                        *short,
+                        FlagParam {
+                            name: (*long)?,
+                            kind,
+                        },
+                    )?;
+                }
+            }
+        }
+        Ok(CmdParams {
+            cmd,
+            before: before.into(),
+            rest,
+            after: after.into(),
+            flags,
+            by_name,
+            subcommands,
+        })
+    }
+
+    /// The most positional arguments a call can pass; `None` for any number.
+    pub fn max_positionals(&self) -> Option<usize> {
+        match self.rest {
+            Some(_) => None,
+            None => Some(self.before.len() + self.after.len()),
+        }
+    }
+
+    fn flag(&self, name: &str) -> Option<FlagIdx> {
+        let name = Ustr::from_existing(name)?;
+        self.by_name.get(&name).copied()
+    }
+
+    /// Whether `args` pass each positional parameter, and no more.
+    pub fn check_count<V: ArgText>(&self, args: &[V]) -> Result<(), Stop<V::Place>> {
+        let mut required = self.before.iter().chain(&self.after);
+        if let Some(missing) = required.nth(args.len()) {
+            let SigName { spelling, binding } = missing.name;
+            let mistake = CallMistake::MissingArg {
+                cmd: self.cmd,
+                param: spelling,
+            };
+            return Err(misuse(mistake, MisuseAt::Call { missing: binding }));
+        }
+        self.check_no_more(args)
+    }
+
+    /// Whether `args`, positional arguments, are no more than its positional parameters.
+    pub fn check_no_more<V: ArgText>(&self, args: &[V]) -> Result<(), Stop<V::Place>> {
+        let Some(max) = self.max_positionals() else {
+            return Ok(());
+        };
+        match (&args[max.min(args.len())..], self.subcommands) {
+            ([], _) => Ok(()),
+            ([..], Subcommands::Some) => Err(Stop::Subcommand),
+            ([first, ..], Subcommands::None) => {
+                let last = args.last().expect("there are too many arguments");
+                let mistake = CallMistake::TooManyArgs { cmd: self.cmd, max };
+                let (first, last) = (first.place(), last.place());
+                Err(misuse(mistake, MisuseAt::Args { first, last }))
+            }
+        }
+    }
+
+    /// Whether `matched` passes each positional parameter, and each value is of its parameter's
+    /// type, where its text is known.
+    pub fn check<V: ArgText>(&self, matched: &Matched<V>) -> Result<(), Stop<V::Place>> {
+        self.check_count(&matched.positionals)?;
+        let args = self.split(&matched.positionals);
+        let before = self.before.iter().zip(args.before);
+        for (param, arg) in before.chain(self.after.iter().zip(args.after)) {
+            check_type(param.name, param.ty, arg)?;
+        }
+        for passed in &matched.flags {
+            let FlagParam { name, kind } = self.flags[passed.flag];
+            if let FlagKind::Option(ty) = kind {
+                let item = ty.map(|(ParamType::One(item) | ParamType::List(item))| item);
+                let value = passed.value.as_ref().expect("an option takes a value");
+                check_type(name, item, value)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// `args`, whose number [`check`](CmdParams::check) passed, by the parameters they pass.
+    pub fn split<'a, V>(&self, args: &'a [V]) -> Split<'a, V> {
+        let (before, others) = args.split_at(self.before.len());
+        let (rest, after) = others.split_at(others.len() - self.after.len());
+        Split {
+            before,
+            rest,
+            after,
+        }
+    }
+
+    /// What to say of `name`, a flag it doesn't have.
+    fn unknown_flag(&self, name: &str) -> CallMistake {
+        let hint = match self.similar_flag(name) {
+            Some(flag) => UnknownFlagHint::DidYouMean(flag),
+            None if self.max_positionals() == Some(0) => UnknownFlagHint::None,
+            None => UnknownFlagHint::EndFlags,
+        };
+        CallMistake::UnknownFlag {
+            cmd: self.cmd,
+            flag: name.into(),
+            hint,
+        }
+    }
+
+    /// The flag `name` was most likely meant to be, if one is close: the same name with another
+    /// number of dashes, one it starts, or one a few letters away.
+    fn similar_flag(&self, name: &str) -> Option<Ustr> {
+        let bare = name.trim_start_matches('-');
+        if bare.is_empty() {
+            return None;
+        }
+        let distance = |flag: &str| {
+            let flag = flag.trim_start_matches('-');
+            if flag == bare {
+                Some(0)
+            } else if flag.len() == 1 || bare.len() == 1 {
+                None
+            } else if flag.starts_with(bare) {
+                Some(1)
+            } else {
+                let distance = strsim::damerau_levenshtein(flag, bare);
+                (distance <= bare.len().max(3) / 3).then_some(distance)
+            }
+        };
+        let mut flags: Vec<Ustr> = self.by_name.keys().copied().collect();
+        flags.sort_unstable();
+        let close = flags
+            .into_iter()
+            .filter_map(|flag| Some((distance(&flag)?, flag)));
+        close
+            .min_by_key(|(distance, _)| *distance)
+            .map(|(_, flag)| flag)
+    }
+}
+
+/// Whether `value` is of the type `ty`, that of `param`, where its text is known.
+fn check_type<V: ArgText>(
+    param: SigName,
+    ty: Result<ItemType, ErrorEmitted>,
+    value: &V,
+) -> Result<(), Stop<V::Place>> {
+    let Ok(ItemType::Num) = ty else { return Ok(()) };
+    let mistake = value
+        .text()
+        .and_then(|text| NotNum::check(param.spelling, &text));
+    match mistake {
+        Some(not_num) => {
+            let at = MisuseAt::Arg(value.place());
+            Err(misuse(CallMistake::NotNum(not_num), at))
+        }
+        None => Ok(()),
+    }
+}
+
+/// The switch's state that `text`, the value it is given, sets.
+pub fn switch_state(text: &str) -> Option<bool> {
+    match text {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
+    }
+}
+
+fn misuse<P>(mistake: CallMistake, at: MisuseAt<P>) -> Stop<P> {
+    Stop::Misuse(Misuse { mistake, at })
+}
+
+/// Reads a call's arguments, in order.
+pub struct Matcher<'p, V: ArgText> {
+    params: &'p CmdParams,
+    reading: Reading,
+    /// The option just read, which takes the next argument as its value.
+    taking: Option<Taking<V::Place>>,
+    matched: Matched<V>,
+}
+
+/// Whether an argument written as a flag is one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Flags,
+    /// Not after `--`.
+    ArgsOnly,
+}
+
+struct Taking<P> {
+    flag: FlagIdx,
+    /// As it is written, `-r` or `--region`.
+    written: Box<str>,
+    at: P,
+}
+
+impl<'p, V: ArgText> Matcher<'p, V> {
+    pub fn new(params: &'p CmdParams) -> Self {
+        Matcher {
+            params,
+            reading: Reading::Flags,
+            taking: None,
+            matched: Matched {
+                flags: Vec::new(),
+                positionals: Vec::new(),
+            },
+        }
+    }
+
+    /// The positional arguments read so far.
+    pub fn into_positionals(self) -> Vec<V> {
+        self.matched.positionals
+    }
+
+    /// Reads the next argument.
+    pub fn read(&mut self, CmdArg { arg, flag }: CmdArg<V>) -> Result<(), Stop<V::Place>> {
+        if let Some(option) = self.taking.take() {
+            return match flag {
+                Some(flag) => Err(option_before_flag(option, flag, &arg)),
+                None => self.pass(option.flag, Some(arg), option.at),
+            };
+        }
+        match flag {
+            Some(flag) if self.reading == Reading::Flags => self.read_flag(flag, arg.place()),
+            Some(_) | None => self.read_positional(arg),
+        }
+    }
+
+    /// What the arguments pass, once all are read.
+    pub fn finish(self) -> Result<Matched<V>, Stop<V::Place>> {
+        match self.taking {
+            Some(Taking { written, at, .. }) => {
+                let mistake = CallMistake::OptionWithoutValue { option: written };
+                Err(misuse(mistake, MisuseAt::Arg(at)))
+            }
+            None => Ok(self.matched),
+        }
+    }
+
+    fn read_positional(&mut self, arg: V) -> Result<(), Stop<V::Place>> {
+        if self.params.subcommands == Subcommands::Some
+            && self.params.max_positionals() == Some(self.matched.positionals.len())
+        {
+            return Err(Stop::Subcommand);
+        }
+        self.matched.positionals.push(arg);
+        Ok(())
+    }
+
+    fn read_flag(&mut self, flag: FlagArg<V>, at: V::Place) -> Result<(), Stop<V::Place>> {
+        let (name, value) = match flag {
+            FlagArg::End => {
+                self.reading = Reading::ArgsOnly;
+                return Ok(());
+            }
+            FlagArg::NameNotFixed => {
+                return Err(misuse(CallMistake::FlagNameNotFixed, MisuseAt::Arg(at)));
+            }
+            FlagArg::Flag { name, value } => (name, value),
+        };
+        let Some(flag) = self.params.flag(&name) else {
+            return self.read_joined(&name, value.as_ref(), at);
+        };
+        match (self.params.flags[flag].kind, value) {
+            (FlagKind::Switch, value) => self.read_switch(flag, value, at),
+            (FlagKind::Option(_), Some(value)) => self.pass(flag, Some(value), at),
+            (FlagKind::Option(_), None) => {
+                self.taking = Some(Taking {
+                    flag,
+                    written: name,
+                    at,
+                });
+                Ok(())
+            }
+        }
+    }
+
+    fn read_switch(
+        &mut self,
+        flag: FlagIdx,
+        value: Option<V>,
+        at: V::Place,
+    ) -> Result<(), Stop<V::Place>> {
+        if let Some(text) = value.as_ref().and_then(ArgText::text)
+            && switch_state(&text).is_none()
+        {
+            let mistake = CallMistake::SwitchValue {
+                switch: self.params.flags[flag].name.spelling,
+                found: text.into(),
+            };
+            return Err(misuse(mistake, MisuseAt::Arg(at)));
+        }
+        self.pass(flag, value, at)
+    }
+
+    /// Switches in one word, `-vq`. The `cmd` has no flag named `word`, the whole of it.
+    fn read_joined(
+        &mut self,
+        word: &str,
+        value: Option<&V>,
+        at: V::Place,
+    ) -> Result<(), Stop<V::Place>> {
+        let switches = match (self.joined_switches(word), value) {
+            (Ok(switches), None) => switches,
+            (Ok(_), Some(_)) => {
+                let mistake = CallMistake::JoinedWithValue { word: word.into() };
+                return Err(misuse(mistake, MisuseAt::Arg(at)));
+            }
+            (Err(mistake), _) => return Err(misuse(mistake, MisuseAt::Arg(at))),
+        };
+        switches
+            .into_iter()
+            .try_for_each(|switch| self.pass(switch, None, at.clone()))
+    }
+
+    fn joined_switches(&self, word: &str) -> Result<Vec<FlagIdx>, CallMistake> {
+        let unknown = |flag: &str| Err(self.params.unknown_flag(flag));
+        let letters = word.trim_start_matches('-');
+        if word.starts_with("--")
+            || letters.chars().count() < 2
+            || self.params.flag(&format!("--{letters}")).is_some()
+        {
+            return unknown(word);
+        }
+        let mut switches = Vec::new();
+        for (at, letter) in letters.char_indices() {
+            let written = format!("-{letter}");
+            let Some(flag) = self.params.flag(&written) else {
+                return unknown(if at == 0 { word } else { &written });
+            };
+            match self.params.flags[flag].kind {
+                FlagKind::Switch => switches.push(flag),
+                FlagKind::Option(_) if at == 0 => {
+                    return Err(CallMistake::ValueAttached {
+                        option: written.into(),
+                        value: letters[letter.len_utf8()..].into(),
+                    });
+                }
+                FlagKind::Option(_) => {
+                    return Err(CallMistake::OptionJoined {
+                        option: written.into(),
+                        word: word.into(),
+                    });
+                }
+            }
+        }
+        Ok(switches)
+    }
+
+    /// Passes `flag`, which only an option with a list type may be more than once.
+    fn pass(
+        &mut self,
+        flag: FlagIdx,
+        value: Option<V>,
+        at: V::Place,
+    ) -> Result<(), Stop<V::Place>> {
+        let FlagParam { name, kind } = self.params.flags[flag];
+        let once = match kind {
+            FlagKind::Switch | FlagKind::Option(Ok(ParamType::One(_))) => true,
+            FlagKind::Option(Ok(ParamType::List(_)) | Err(_)) => false,
+        };
+        let mut flags = self.matched.flags.iter();
+        if let Some(earlier) = flags.find(|passed| once && passed.flag == flag) {
+            let earlier = earlier.at.clone();
+            let mistake = CallMistake::PassedTwice(name.spelling);
+            return Err(misuse(mistake, MisuseAt::Repeat { arg: at, earlier }));
+        }
+        self.matched.flags.push(PassedFlag { flag, value, at });
+        Ok(())
+    }
+}
+
+/// `option` followed by `arg`, written as the flag `flag`, which isn't its value.
+fn option_before_flag<V: ArgText>(
+    option: Taking<V::Place>,
+    flag: FlagArg<V>,
+    arg: &V,
+) -> Stop<V::Place> {
+    let Taking {
+        written: option,
+        at: first,
+        ..
+    } = option;
+    let mistake = match flag {
+        FlagArg::End => CallMistake::OptionBeforeFlag {
+            option,
+            flag: "--".into(),
+        },
+        FlagArg::Flag { name, .. } => CallMistake::OptionBeforeFlag {
+            option,
+            flag: arg.text().map_or(name, Into::into),
+        },
+        FlagArg::NameNotFixed => CallMistake::OptionWithoutValue { option },
+    };
+    misuse(
+        mistake,
+        MisuseAt::Args {
+            first,
+            last: arg.place(),
+        },
+    )
+}

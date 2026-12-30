@@ -33,6 +33,7 @@
 //! - a map's key is a string's parts, a bare key one run of text;
 //! - `>`, `>>` and `>&M` name file descriptor 1.
 
+mod cmd_args;
 mod debug;
 mod error;
 mod hir;
@@ -48,9 +49,13 @@ mod visit;
 use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
+pub use cmd_args::{
+    ArgText, CmdArg, CmdParams, FlagArg, FlagIdx, FlagKind, FlagParam, Matched, Matcher, Misuse,
+    MisuseAt, PassedFlag, PositionalParam, Split, Stop, switch_state,
+};
 pub use error::{
-    AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
-    NotFnCode, NotNum, OutputClash, RunCmd, Taken,
+    AssignIn, CallMistake, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind,
+    NotAFn, NotFnCode, NotNum, OutputClash, RunCmd, Taken, UnknownFlagHint,
 };
 pub use hir::*;
 pub use ids::{

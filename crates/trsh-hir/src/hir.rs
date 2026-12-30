@@ -67,11 +67,22 @@ pub struct Def {
 
 impl Def {
     /// Whether a `cmd` is defined in this one, a definition of `file`.
-    pub fn has_subcommands(&self, file: &File) -> bool {
-        self.children
-            .iter()
-            .any(|child| matches!(file.defs[child.local].kind, DefKind::Cmd { .. }))
+    pub fn subcommands(&self, file: &File) -> Subcommands {
+        let is_cmd = |child: &DefId| matches!(file.defs[child.local].kind, DefKind::Cmd { .. });
+        if self.children.iter().any(is_cmd) {
+            Subcommands::Some
+        } else {
+            Subcommands::None
+        }
     }
+}
+
+/// Whether `cmd`s are defined in a `cmd`, so that an argument past its last parameter may name
+/// one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Subcommands {
+    None,
+    Some,
 }
 
 /// What a definition is, and its code, in its body.
@@ -317,74 +328,12 @@ pub enum Stmt {
 }
 
 /// A `cmd`'s parameters, as they are written and in that order: a whole description of its
-/// command line. What a call binds is worked out from it.
+/// command line. Calls are matched to the [`CmdParams`](crate::CmdParams) made from it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub params: Box<[SigParam]>,
     /// The first syntax error in it, if any: `params` may then lack some that were written.
     pub syntax_error: Option<ErrorEmitted>,
-}
-
-impl Signature {
-    /// Its positional parameters, or the error that leaves them unknown: a syntax error in the
-    /// signature, or the error in the name of one.
-    pub fn positionals(&self) -> Result<Positionals, ErrorEmitted> {
-        if let Some(error) = self.syntax_error {
-            return Err(error);
-        }
-        let mut before = Vec::new();
-        let mut rest = None;
-        let mut after = Vec::new();
-        for param in &self.params {
-            match param {
-                SigParam::Positional { name, ty: _ } if rest.is_none() => before.push((*name)?),
-                SigParam::Positional { name, ty: _ } => after.push((*name)?),
-                SigParam::Rest(name) => {
-                    let earlier = rest.replace((*name)?);
-                    assert!(earlier.is_none(), "a second rest parameter is an error");
-                }
-                SigParam::Switch { .. } | SigParam::Option { .. } => {}
-            }
-        }
-        Ok(Positionals {
-            before: before.into(),
-            rest,
-            after: after.into(),
-        })
-    }
-}
-
-/// A signature's positional parameters. The arguments pass `before` from the first on and
-/// `after` up to the last, and `rest` takes those between.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Positionals {
-    pub before: Box<[SigName]>,
-    pub rest: Option<SigName>,
-    pub after: Box<[SigName]>,
-}
-
-/// Why a number of arguments doesn't match a signature's positional parameters.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CountMismatch {
-    /// No argument is left for this parameter, the first such.
-    Missing(SigName),
-    /// There are more arguments than the `max` parameters.
-    TooMany { max: usize },
-}
-
-impl Positionals {
-    /// Whether `count` arguments pass each parameter.
-    pub fn check_count(&self, count: usize) -> Result<(), CountMismatch> {
-        let mut required = self.before.iter().chain(&self.after);
-        if let Some(&missing) = required.nth(count) {
-            return Err(CountMismatch::Missing(missing));
-        }
-        let max = self.before.len() + self.after.len();
-        if self.rest.is_none() && count > max {
-            return Err(CountMismatch::TooMany { max });
-        }
-        Ok(())
-    }
 }
 
 /// A `cmd`'s parameter. A name its signature already binds, or a flag its signature or an
@@ -622,36 +571,97 @@ impl Word {
     /// Whether it is written as a flag, as `-v` or `--region=$r`: it starts with an unquoted
     /// `-` with something after it.
     pub fn is_flag(&self) -> bool {
-        match &*self.parts {
-            [WordPart::Bare(text)] => text.starts_with('-') && text.len() > 1,
-            [WordPart::Bare(text), ..] => text.starts_with('-'),
-            []
-            | [
-                WordPart::String(_) | WordPart::Expr(_) | WordPart::Err(_),
-                ..,
-            ] => false,
+        self.written_flag().is_some()
+    }
+
+    /// What it is as a flag, if it [is written as one](Word::is_flag).
+    pub fn written_flag(&self) -> Option<WrittenFlag<'_>> {
+        let (first, rest) = self.parts.split_first()?;
+        let WordPart::Bare(text) = first else {
+            return None;
+        };
+        if !text.starts_with('-') || (text.len() == 1 && rest.is_empty()) {
+            return None;
         }
+        Some(match text.split_once('=') {
+            Some((name, value)) => WrittenFlag::Flag {
+                name,
+                value: Some(FlagValue { start: value, rest }),
+            },
+            None if !rest.is_empty() => WrittenFlag::NameNotFixed,
+            None if &**text == "--" => WrittenFlag::End,
+            None => WrittenFlag::Flag {
+                name: text,
+                value: None,
+            },
+        })
     }
 
     /// Its text, if that is fixed: it has no `$` part, quoted or not, and no error.
     pub fn fixed_text(&self) -> Option<String> {
         let mut text = String::new();
-        for part in &self.parts {
-            match part {
-                WordPart::Bare(bare) => text.push_str(bare),
-                WordPart::String(parts) => {
-                    for part in parts {
-                        match part {
-                            StringPart::Text(part) => text.push_str(part),
-                            StringPart::Expr(_) | StringPart::Err(_) => return None,
-                        }
-                    }
-                }
-                WordPart::Expr(_) | WordPart::Err(_) => return None,
-            }
-        }
+        push_fixed_text(&mut text, &self.parts)?;
         Some(text)
     }
+}
+
+/// A word written as a flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrittenFlag<'a> {
+    /// `--`
+    End,
+    /// `-v`, `--region`, `--region=$r`
+    Flag {
+        /// With its dashes.
+        name: &'a str,
+        value: Option<FlagValue<'a>>,
+    },
+    /// A flag whose name isn't written out, as `--$name` or `--"dry"`.
+    NameNotFixed,
+}
+
+/// What is after the `=` of a word written as a flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlagValue<'a> {
+    /// The rest of the text the `=` is in.
+    start: &'a str,
+    rest: &'a [WordPart],
+}
+
+impl FlagValue<'_> {
+    /// Its text, if that is fixed.
+    pub fn fixed_text(self) -> Option<String> {
+        let mut text = self.start.to_owned();
+        push_fixed_text(&mut text, self.rest)?;
+        Some(text)
+    }
+
+    /// The expression that is all of it, as in `--region=$region`.
+    pub fn expr(self) -> Option<ExprId> {
+        match self.rest {
+            [WordPart::Expr(expr)] if self.start.is_empty() => Some(*expr),
+            _ => None,
+        }
+    }
+}
+
+/// Adds the text of `parts` to `text`, if all of it is fixed.
+fn push_fixed_text(text: &mut String, parts: &[WordPart]) -> Option<()> {
+    for part in parts {
+        match part {
+            WordPart::Bare(bare) => text.push_str(bare),
+            WordPart::String(parts) => {
+                for part in parts {
+                    match part {
+                        StringPart::Text(part) => text.push_str(part),
+                        StringPart::Expr(_) | StringPart::Err(_) => return None,
+                    }
+                }
+            }
+            WordPart::Expr(_) | WordPart::Err(_) => return None,
+        }
+    }
+    Some(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

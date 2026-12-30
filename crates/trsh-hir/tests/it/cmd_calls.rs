@@ -1,5 +1,5 @@
-//! Invocations of a `cmd`, checked against its positional parameters before the script runs, and
-//! a `cmd`'s `return`s of literals.
+//! Invocations of a `cmd`, checked against its parameters before the script runs, and a `cmd`'s
+//! `return`s of literals.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -155,8 +155,8 @@ fn cmds_of_another_file_and_below() {
     );
 }
 
-/// What arguments there are isn't known after a syntax error in the line, and flags and
-/// subcommands aren't checked yet.
+/// What arguments there are isn't known after a syntax error in the line, and subcommands aren't
+/// checked yet.
 #[test]
 fn unchecked_calls() {
     check(
@@ -167,8 +167,8 @@ fn unchecked_calls() {
                 cmd child
                     echo
             one )
-            one --flag
             parent child
+            parent child --flag 1
         "},
         &expect![[r"
             cmd main@d0
@@ -178,8 +178,8 @@ fn unchecked_calls() {
                     cmd child@d3
                         echo@prelude
                 one@d1 <error>
-                one@d1 --flag
                 parent@d2 child
+                parent@d2 child --flag 1
             main.trsh: lex error 94..95: this `)` doesn't close any open bracket
         "]],
     );

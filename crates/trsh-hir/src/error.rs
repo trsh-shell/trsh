@@ -130,14 +130,56 @@ pub enum LowerErrorKind {
     PassedTwice(Ustr),
     /// A call that passes nothing for `param`, a parameter of `callee` with no default.
     MissingArg { callee: Ustr, param: Ustr },
-    /// An invocation of `cmd` that passes nothing for `param`, a positional parameter of it.
-    MissingCmdArg { cmd: Ustr, param: Ustr },
-    /// Arguments of an invocation past the last of `cmd`'s `max` positional parameters.
-    TooManyCmdArgs { cmd: Ustr, max: usize },
+    /// A call of a `cmd` whose arguments don't match its parameters.
+    CmdCall(CallMistake),
     /// A signature with two rest parameters, as `...a ...b`.
     RestTwice,
     /// A `cmd`'s `return` of a value that is not an exit code, an int from 0 to 255.
     NotExitCode,
+}
+
+/// Why a call's arguments don't match the parameters of the `cmd` it calls. It displays as the
+/// message, before the script runs or when the call does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallMistake {
+    /// Nothing passes `param`, a positional parameter.
+    MissingArg { cmd: Ustr, param: Ustr },
+    /// Arguments past the last of `max` positional parameters.
+    TooManyArgs { cmd: Ustr, max: usize },
+    /// A flag that the `cmd` doesn't have.
+    UnknownFlag {
+        cmd: Ustr,
+        flag: Box<str>,
+        hint: UnknownFlagHint,
+    },
+    /// A word written as a flag whose name isn't written out, as `--$name`.
+    FlagNameNotFixed,
+    /// An option at the end of the call.
+    OptionWithoutValue { option: Box<str> },
+    /// An option followed by a word written as a flag, as `--region -v`.
+    OptionBeforeFlag { option: Box<str>, flag: Box<str> },
+    /// An option's value attached to its short flag, as the `eu` of `-reu`.
+    ValueAttached { option: Box<str>, value: Box<str> },
+    /// An option's short flag after others in one word, as in `-vr`.
+    OptionJoined { option: Box<str>, word: Box<str> },
+    /// Switches in one word with a value, as `-vq=true`.
+    JoinedWithValue { word: Box<str> },
+    /// A switch's value that isn't `true` or `false`.
+    SwitchValue { switch: Ustr, found: Box<str> },
+    /// A switch, or an option without a list type, passed a second time.
+    PassedTwice(Ustr),
+    /// An argument for a parameter with the type `num` that isn't a number.
+    NotNum(NotNum),
+}
+
+/// What a message about an unknown flag suggests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnknownFlagHint {
+    /// A flag close to it.
+    DidYouMean(Ustr),
+    /// To end the flags before it, if it is an argument.
+    EndFlags,
+    None,
 }
 
 /// Text for a parameter with the type `num` that isn't a number. It displays as the message.
@@ -243,6 +285,7 @@ impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
             Self::NotNum(ref not_num) => return not_num.fmt(f),
+            Self::CmdCall(ref mistake) => return mistake.fmt(f),
             Self::Undefined(name) => undefined(name),
             Self::BlockWithoutValue => block_without_value(),
             Self::IfWithoutElse => if_without_else(),
@@ -290,10 +333,28 @@ impl fmt::Display for LowerErrorKind {
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
             Self::PassedTwice(name) => passed_twice(name),
             Self::MissingArg { callee, param } => missing_arg(callee, param),
-            Self::MissingCmdArg { cmd, param } => missing_cmd_arg(cmd, param),
-            Self::TooManyCmdArgs { cmd, max } => too_many_cmd_args(cmd, max),
             Self::RestTwice => rest_twice(),
             Self::NotExitCode => not_exit_code(),
+        };
+        f.write_str(&message)
+    }
+}
+
+impl fmt::Display for CallMistake {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            CallMistake::MissingArg { cmd, param } => missing_cmd_arg(*cmd, *param),
+            CallMistake::TooManyArgs { cmd, max } => too_many_cmd_args(*cmd, *max),
+            CallMistake::UnknownFlag { cmd, flag, hint } => unknown_flag(*cmd, flag, *hint),
+            CallMistake::FlagNameNotFixed => flag_name_not_fixed(),
+            CallMistake::OptionWithoutValue { option } => option_without_value(option),
+            CallMistake::OptionBeforeFlag { option, flag } => option_before_flag(option, flag),
+            CallMistake::ValueAttached { option, value } => value_attached(option, value),
+            CallMistake::OptionJoined { option, word } => option_joined(option, word),
+            CallMistake::JoinedWithValue { word } => joined_with_value(word),
+            CallMistake::SwitchValue { switch, found } => switch_value(*switch, found),
+            CallMistake::PassedTwice(flag) => passed_twice(*flag),
+            CallMistake::NotNum(not_num) => return not_num.fmt(f),
         };
         f.write_str(&message)
     }
@@ -588,6 +649,52 @@ fn too_many_cmd_args(cmd: Ustr, max: usize) -> String {
         1 => format!("`{cmd}` takes 1 argument: it must be given no more"),
         n => format!("`{cmd}` takes {n} arguments: it must be given no more"),
     }
+}
+
+fn unknown_flag(cmd: Ustr, flag: &str, hint: UnknownFlagHint) -> String {
+    let message = format!("`{cmd}` has no flag `{flag}`");
+    match hint {
+        UnknownFlagHint::DidYouMean(similar) => format!("{message}: did you mean `{similar}`?"),
+        UnknownFlagHint::EndFlags => {
+            format!("{message}: to pass it as an argument, quote it or put `--` before it")
+        }
+        UnknownFlagHint::None => message,
+    }
+}
+
+fn flag_name_not_fixed() -> String {
+    "a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it".to_owned()
+}
+
+fn option_without_value(option: &str) -> String {
+    format!("`{option}` must be given a value, as `{option}=…`")
+}
+
+fn option_before_flag(option: &str, flag: &str) -> String {
+    format!("`{option}` must be given a value: if that is `{flag}`, write `{option}={flag}`")
+}
+
+fn value_attached(option: &str, value: &str) -> String {
+    format!(
+        "`{option}` must have a blank or `=` before its value: write `{option}={value}`, not `{option}{value}`"
+    )
+}
+
+fn option_joined(option: &str, word: &str) -> String {
+    format!("`{option}` takes a value, so it must be a word of its own, not part of `{word}`")
+}
+
+fn joined_with_value(word: &str) -> String {
+    format!(
+        "`{word}` is several switches, which must not have a value: write each as a word of its own"
+    )
+}
+
+fn switch_value(switch: Ustr, found: &str) -> String {
+    format!(
+        "`{switch}` is a switch, whose value must be `true` or `false`, not `{}`",
+        quote(found)
+    )
 }
 
 fn rest_twice() -> String {

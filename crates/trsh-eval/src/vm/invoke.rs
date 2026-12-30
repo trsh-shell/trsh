@@ -16,7 +16,7 @@ use super::machine::{
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
-use crate::cmd::{arg_value, positionals, reject_unsupported};
+use crate::cmd::{PushedArg, call_error, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::invocation::{ArgValue, Resolved, arg_text, looks_like_assignment};
 use crate::program::{Program, wait_for};
@@ -28,7 +28,7 @@ use crate::value::Value;
 pub(crate) struct Pending<'io> {
     command: Option<Resolved>,
     env: Vec<(OsString, OsString)>,
-    args: Vec<OsString>,
+    args: Vec<PushedArg>,
     /// Its streams, redirected; `None` before its first redirect.
     streams: Option<Streams<'io>>,
     feeds: Vec<Feed>,
@@ -49,8 +49,8 @@ impl Pending<'_> {
     }
 
     pub(crate) fn push(&mut self, value: &Value) -> Result<(), RuntimeErrorKind> {
-        self.args
-            .push(arg_text(value).map_err(RuntimeErrorKind::ArgKind)?);
+        let text = arg_text(value).map_err(RuntimeErrorKind::ArgKind)?;
+        self.args.push(PushedArg { text });
         Ok(())
     }
 
@@ -59,6 +59,10 @@ impl Pending<'_> {
             .iter()
             .try_for_each(|item| self.push(item))
     }
+}
+
+fn texts(args: Vec<PushedArg>) -> Vec<OsString> {
+    args.into_iter().map(|arg| arg.text).collect()
 }
 
 fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
@@ -258,8 +262,8 @@ impl<'io> Machine<'_, '_, 'io> {
             self.start_feeds(fiber, feeds);
         }
         match command.expect("an invocation's head is known when it runs") {
-            Resolved::Def(def) => self.run_def(fiber, def, &args, &env, streams),
-            Resolved::Program(name) => self.run_program(fiber, name, &args, &env, streams),
+            Resolved::Def(def) => self.run_def(fiber, def, args, &env, streams),
+            Resolved::Program(name) => self.run_program(fiber, name, &texts(args), &env, streams),
         }
     }
 
@@ -345,33 +349,26 @@ impl<'io> Machine<'_, '_, 'io> {
         &mut self,
         fiber: FiberId,
         def: DefId,
-        args: &[OsString],
+        args: Vec<PushedArg>,
         env: &[(OsString, OsString)],
         streams: Streams<'io>,
     ) -> Stepped {
         let DefKind::Cmd { signature, code } = &self.interp.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
-        let check = |machine: &Self| {
-            machine
-                .interp
-                .check_arg_count(def, signature, args.len(), || machine.origin_span(fiber))
-        };
+        let params = self.compiled.cmd_params(def);
+        let checked = params.check_count(&args).map_err(call_error);
         if let CmdCode::Extern(_) = code {
-            check(self)?;
-            return self.run_builtin(
-                fiber,
-                self.interp.script.builtins().cmd(def),
-                args,
-                &streams,
-            );
+            checked.map_err(|kind| self.error(fiber, kind))?;
+            let cmd = self.interp.script.builtins().cmd(def);
+            return self.run_builtin(fiber, cmd, &texts(args), &streams);
         }
         reject_unsupported(self.code(fiber).body, self.invocation_id(fiber), signature);
         assert!(
             env.is_empty(),
             "variables set for a `cmd` aren't supported yet"
         );
-        check(self)?;
+        checked.map_err(|kind| self.error(fiber, kind))?;
         let (depth, link) = self
             .call_link(fiber, def)
             .map_err(|kind| self.error(fiber, kind))?;
@@ -390,16 +387,14 @@ impl<'io> Machine<'_, '_, 'io> {
             streams: Some(Rc::new(streams)),
         };
         self.enter(fiber, frame, 0);
-        let positionals = positionals(signature);
-        let (first, others) = args.split_at(positionals.before.len());
-        let (between, last) = others.split_at(others.len() - positionals.after.len());
-        let singles = positionals.before.iter().zip(first);
-        for (param, arg) in singles.chain(positionals.after.iter().zip(last)) {
-            let reg = self.compiled.var(def.file, param.binding);
-            self.put(fiber, reg, arg_value(arg));
+        let args = params.split(&args);
+        let singles = params.before.iter().zip(args.before);
+        for (param, arg) in singles.chain(params.after.iter().zip(args.after)) {
+            let reg = self.compiled.var(def.file, param.name.binding);
+            self.put(fiber, reg, arg.value());
         }
-        if let Some(rest) = positionals.rest {
-            let items = between.iter().map(arg_value).collect();
+        if let Some(rest) = params.rest {
+            let items = args.rest.iter().map(PushedArg::value).collect();
             let reg = self.compiled.var(def.file, rest.binding);
             self.put(fiber, reg, Value::List(items));
         }

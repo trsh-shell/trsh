@@ -7,10 +7,10 @@ use index_vec::{IndexVec, index_vec};
 use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
-    Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, File, FileId, FnCode,
-    HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Param, Pipeline, Place,
-    PlaceId, PlaceRoot, Redirect, RedirectOp, SigParam, Signature, Spread, Stmt, StmtBlock, StmtId,
-    StringPart, ValueRes, Word, WordPart,
+    CmdParams, Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, File, FileId,
+    FnCode, HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Param, Pipeline,
+    Place, PlaceId, PlaceRoot, Redirect, RedirectOp, SigParam, Signature, Spread, Stmt, StmtBlock,
+    StmtId, StringPart, ValueRes, Word, WordPart,
 };
 
 use super::check::{Held, check};
@@ -25,19 +25,18 @@ pub(crate) struct Compiled<'a, 'hir> {
     interp: &'a Interp<'hir>,
     vars: Vars,
     codes: IndexVec<FileId, IndexVec<LocalDefId, OnceCell<Box<Code<'hir>>>>>,
+    /// The parameters of each `cmd`, once it is called.
+    params: IndexVec<FileId, IndexVec<LocalDefId, OnceCell<Box<CmdParams>>>>,
 }
 
 impl<'a, 'hir> Compiled<'a, 'hir> {
     pub(crate) fn new(interp: &'a Interp<'hir>) -> Compiled<'a, 'hir> {
         let files = &interp.script.lowered().files;
-        let codes = files.iter().map(|lowered| {
-            let defs = lowered.file.defs.iter();
-            defs.map(|_| OnceCell::new()).collect()
-        });
         Compiled {
             interp,
             vars: Vars::new(files.iter().map(|lowered| &lowered.file)),
-            codes: codes.collect(),
+            codes: files.iter().map(|file| cell_per_def(&file.file)).collect(),
+            params: files.iter().map(|file| cell_per_def(&file.file)).collect(),
         }
     }
 
@@ -53,9 +52,18 @@ impl<'a, 'hir> Compiled<'a, 'hir> {
         })
     }
 
+    /// The parameters of `cmd`.
+    pub(crate) fn cmd_params(&self, cmd: DefId) -> &CmdParams {
+        self.params[cmd.file][cmd.local].get_or_init(|| Box::new(self.interp.cmd_params(cmd)))
+    }
+
     pub(crate) fn var(&self, file: FileId, binding: BindingId) -> Reg {
         self.vars.reg(file, binding)
     }
+}
+
+fn cell_per_def<T>(file: &File) -> IndexVec<LocalDefId, OnceCell<T>> {
+    file.defs.iter().map(|_| OnceCell::new()).collect()
 }
 
 /// The register of each variable, in the frame of its definition. A `fn`'s parameters come first,

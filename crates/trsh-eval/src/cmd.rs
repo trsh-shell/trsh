@@ -1,46 +1,29 @@
 //! What a call of a `cmd` checks and passes. Each positional parameter is the text of the
 //! argument that passes it, whatever kind of value that was.
 
+use std::borrow::Cow;
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt as _;
 
-use trsh_hir::{Arg, Body, CountMismatch, DefId, InvocationId, Positionals, SigParam, Signature};
+use trsh_hir::{
+    Arg, ArgText, Body, CmdParams, DefId, DefKind, InvocationId, SigParam, Signature, Stop,
+};
 use ustr::Ustr;
 
-use crate::error::{NotExitCode, RuntimeError, RuntimeErrorKind, Span};
+use crate::error::{NotExitCode, RuntimeErrorKind};
 use crate::run::{Interp, valid};
 use crate::value::{Num, Value};
 
 impl Interp<'_> {
-    /// Checks that `count` arguments, which the invocation at `span` passes, pass each
-    /// positional parameter of `cmd`, whose signature is `signature`.
-    pub(crate) fn check_arg_count(
-        &self,
-        cmd: DefId,
-        signature: &Signature,
-        count: usize,
-        span: impl FnOnce() -> Span,
-    ) -> Result<(), RuntimeError> {
-        let Err(mismatch) = positionals(signature).check_count(count) else {
-            return Ok(());
+    /// The parameters of `cmd`.
+    pub(crate) fn cmd_params(&self, cmd: DefId) -> CmdParams {
+        let def = self.def(cmd);
+        let DefKind::Cmd { signature, .. } = &def.kind else {
+            panic!("a command runs a `cmd`");
         };
-        let name = self.def_name(cmd);
-        let kind = match mismatch {
-            CountMismatch::Missing(param) => RuntimeErrorKind::MissingCmdArg {
-                cmd: name,
-                param: param.spelling,
-            },
-            CountMismatch::TooMany { .. } if self.has_subcommands(cmd) => {
-                todo!("a subcommand")
-            }
-            CountMismatch::TooMany { max } => RuntimeErrorKind::TooManyCmdArgs { cmd: name, max },
-        };
-        Err(RuntimeError::new(kind, span()))
-    }
-
-    fn has_subcommands(&self, cmd: DefId) -> bool {
-        let file = &self.script.lowered().files[cmd.file].file;
-        self.def(cmd).has_subcommands(file)
+        let subcommands = def.subcommands(self.hir(cmd.file));
+        let params = CmdParams::new(self.def_name(cmd), signature, subcommands);
+        valid(params.as_ref()).clone()
     }
 
     pub(crate) fn def_name(&self, def: DefId) -> Ustr {
@@ -48,13 +31,35 @@ impl Interp<'_> {
     }
 }
 
-pub(crate) fn positionals(signature: &Signature) -> Positionals {
-    valid(signature.positionals().as_ref()).clone()
+/// An argument an invocation passes.
+pub(crate) struct PushedArg {
+    /// Its text, or bytes if it is not UTF-8.
+    pub(crate) text: OsString,
 }
 
-/// An argument as a parameter is bound to it: its text, or bytes if it is not UTF-8.
-pub(crate) fn arg_value(arg: &OsString) -> Value {
-    Value::text_or_bytes(arg.clone().into_vec())
+impl PushedArg {
+    /// What a parameter is bound to.
+    pub(crate) fn value(&self) -> Value {
+        Value::text_or_bytes(self.text.clone().into_vec())
+    }
+}
+
+impl ArgText for PushedArg {
+    type Place = ();
+
+    fn text(&self) -> Option<Cow<'_, str>> {
+        Some(self.text.to_string_lossy())
+    }
+
+    fn place(&self) {}
+}
+
+/// The error in a call that `stop` stopped at.
+pub(crate) fn call_error(stop: Stop<()>) -> RuntimeErrorKind {
+    match stop {
+        Stop::Misuse(misuse) => RuntimeErrorKind::CmdCall(misuse.mistake),
+        Stop::Subcommand => todo!("a subcommand"),
+    }
 }
 
 /// Stops at what calls of a `cmd` don't run yet: flags, and variables set for one call.

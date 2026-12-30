@@ -34,8 +34,13 @@ pub fn num_from_text(text: &str) -> Result<NumText<'_>, NotNumText> {
     };
     match number_kind(literal).ok_or(NotNumText::NotNumber)? {
         NumberKind::Int => {
-            let int: i64 = int_from_digits(literal).map_err(|TooLarge| NotNumText::IntTooLarge)?;
-            Ok(NumText::Int(if negative { -int } else { int }))
+            let size: u64 = int_from_digits(literal).map_err(|TooLarge| NotNumText::IntTooLarge)?;
+            let int = if negative {
+                0_i64.checked_sub_unsigned(size)
+            } else {
+                0_i64.checked_add_unsigned(size)
+            };
+            int.map(NumText::Int).ok_or(NotNumText::IntTooLarge)
         }
         NumberKind::Float => Ok(NumText::Float(text)),
     }
