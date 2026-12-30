@@ -11,6 +11,7 @@ workspace = true
 annotate-snippets.workspace = true
 anstream.workspace = true
 clap.workspace = true
+mimalloc.workspace = true
 trsh-eval.workspace = true
 trsh-hir.workspace = true
 
