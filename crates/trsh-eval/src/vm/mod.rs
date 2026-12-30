@@ -18,6 +18,7 @@ mod streams;
 use crate::error::{RuntimeError, RuntimeErrorKind};
 use crate::io::Io;
 use crate::run::Interp;
+pub(crate) use code::Origin;
 use compile::Compiled;
 use machine::Machine;
 use streams::Streams;

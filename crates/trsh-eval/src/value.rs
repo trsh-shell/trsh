@@ -29,6 +29,19 @@ impl Value {
         }
     }
 
+    /// It, if it is a number.
+    pub(crate) fn num(&self) -> Option<Num> {
+        match self {
+            Value::Num(num) => Some(*num),
+            Value::Str(_)
+            | Value::Bool(_)
+            | Value::Null
+            | Value::List(_)
+            | Value::Map(_)
+            | Value::Bytes(_) => None,
+        }
+    }
+
     pub fn kind(&self) -> ValueKind {
         match self {
             Value::Str(_) => ValueKind::Str,

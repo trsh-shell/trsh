@@ -230,9 +230,12 @@ ast! {
         Valued(OptionParam),
     }
 
-    /// `stage`: a required positional, bound as a string.
+    /// `stage` or `times:num`: a required positional.
     struct PositionalParam {
         name: token(SigName),
+        /// A `?`, which a positional parameter must not have: lowering reports it.
+        question: Option<token(Question)>,
+        ty: Option<ParamType>,
     }
 
     /// `...hosts`: the remaining positionals, bound as a list.
@@ -240,6 +243,18 @@ ast! {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
         /// the lexer, and the name is `Missing` for that error.
         name: Required<token(SigName)>,
+        /// A `?`, which a rest parameter must not have: lowering reports it.
+        question: Option<token(Question)>,
+        /// The type of each item.
+        ty: Option<ParamType>,
+    }
+
+    /// A parameter's type, `:num` or `:[num]`.
+    struct ParamType {
+        /// The `[` of a list's type.
+        bracket: Option<token(LBracket)>,
+        /// The type's name, or its items'.
+        name: token(Ident),
     }
 
     /// `--dry` or `-v/--verbose`: a switch, bound as a bool.
@@ -249,10 +264,12 @@ ast! {
         /// The long flag, `--verbose`, after which the switch is named. `Missing` after a `/`
         /// with none, and for a short flag alone, which is reported.
         long: Required<token(LongFlag)>,
+        /// A `?`, which a switch must not have: lowering reports it.
+        question: Option<token(Question)>,
     }
 
-    /// `--region=us-east-1`: an option with a default, bound as a string, or as a number if
-    /// the default is one.
+    /// `--region=us-east-1`, `--retries:num=3` or `--tag?:str`: an option, with a type, a default
+    /// or both.
     struct OptionParam {
         /// The short alias, `-r`.
         short: Option<token(ShortFlag)>,
@@ -260,6 +277,11 @@ ast! {
         /// flag alone, which is reported. Never missing after a `/`: the lexer makes `-r/=1` one
         /// invalid token.
         long: Required<token(LongFlag)>,
+        /// The `?` after the name of an option that a call may leave out.
+        question: Option<token(Question)>,
+        ty: Option<ParamType>,
+        /// The `=` before a default; `None` for an option with no default.
+        eq: Option<token(Eq)>,
         /// The default's parts; `None` for `--sep=`, whose default is the empty string.
         default: Option<WordParts>,
     }
@@ -318,6 +340,7 @@ ast! {
         Word(Word),
         Expr(ExprArg),
         Spread(Spread),
+        FlagSpread(FlagSpread),
         Redirect(Redirect),
     }
 
@@ -365,6 +388,14 @@ ast! {
 
     /// `...$xs` or `...(expr)`: a list, spread into one argument per element.
     struct Spread {
+        operand: SpreadOperand,
+    }
+
+    /// `--exclude=...$xs` or `--exclude=...(expr)`: a list, spread into one `--exclude=item` per
+    /// element.
+    struct FlagSpread {
+        /// The flag, with its dashes.
+        name: token(FlagName),
         operand: SpreadOperand,
     }
 

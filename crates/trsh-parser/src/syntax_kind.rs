@@ -84,14 +84,16 @@ pub enum NodeKind {
     FnDef,
     DefaultBlock,
     Signature,
-    /// `stage`
+    /// `stage`, `times:num`
     PositionalParam,
     /// `...hosts`
     RestParam,
     /// `--dry`, `-v/--verbose`
     SwitchParam,
-    /// `--region=us-east-1`, or `--sep=` with the empty string as its default.
+    /// `--region=us-east-1`, `--sep=` with the empty string as its default, or `--tag:str`.
     OptionParam,
+    /// A signature parameter's type: `:num`, `:[num]`.
+    ParamType,
     /// `(users, min_age = 18)`
     ParamList,
     Param,
@@ -105,7 +107,7 @@ pub enum NodeKind {
     ExternLet,
 
     // Invocations. The node of a whole blank-separated word ends with its `WordEnd`: a `Word`,
-    // `ExprArg`, `Spread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
+    // `ExprArg`, `Spread`, `FlagSpread` or `EnvAssign`. Parts inside one of those are in a `WordParts`.
     /// Pipelines joined by `||`: each runs if the one before it fails. Always present, around
     /// one pipeline too.
     FallbackChain,
@@ -125,6 +127,8 @@ pub enum NodeKind {
     ExprArg,
     /// `...$xs`, `...(expr)`: `...`, then a `WordParts` or a `ParenExpr`.
     Spread,
+    /// `--exclude=...$xs`: a flag's name, `=`, `...`, then a `WordParts` or a `ParenExpr`.
+    FlagSpread,
     Redirect,
     /// `$(…)`
     CommandSubst,

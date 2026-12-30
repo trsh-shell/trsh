@@ -1034,6 +1034,7 @@ dependencies = [
  "index_vec",
  "indoc",
  "proptest",
+ "strsim",
  "tempfile",
  "trsh-diag",
  "trsh-syntax",

@@ -748,6 +748,8 @@ fn cmd_deploy() {
             WordEnd
             Whitespace " "
             LongFlag "--retries"
+            Colon ":"
+            Ident "num"
             Eq "="
             WordText "3"
             WordEnd

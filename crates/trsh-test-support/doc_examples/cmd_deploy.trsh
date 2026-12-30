@@ -1,4 +1,4 @@
-cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries=3
+cmd deploy stage ...hosts --dry -v/--verbose --region=us-east-1 --retries:num=3
     # Deploy the app to STAGE on the given HOSTS.
     if dry
         echo "would deploy to $stage"

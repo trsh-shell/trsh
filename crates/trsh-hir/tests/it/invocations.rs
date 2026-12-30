@@ -29,13 +29,13 @@ fn args_of_every_kind() {
         indoc! {"
             let xs = [1]
             let y = 2
-            A= B=1 echo ...$xs ...(len(xs)) (y + 1) \"x${y}$(z)\\n\" 'raw' '' \"\" a$y\"q\"
+            A= B=1 echo ...$xs ...(len(xs)) --e=...$xs -e=...(xs) --e=...$y.z --e=...x (y + 1) \"x${y}$(z)\\n\" 'raw' '' \"\" a$y\"q\"
         "},
         &expect![[r#"
             cmd main@d0
                 let xs#0 = [1]
                 let y#1 = 2
-                A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) ((y#1 + 1)) "x${y#1}${$(z@path)}\n" "raw" "" "" a${y#1}"q"
+                A= B=1 echo@prelude ...${xs#0} ...(len@prelude(xs#0)) --e=...${xs#0} -e=...(xs#0) --e=...${y#1}.z --e=...x ((y#1 + 1)) "x${y#1}${$(z@path)}\n" "raw" "" "" a${y#1}"q"
         "#]],
     );
 }
