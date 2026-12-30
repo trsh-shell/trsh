@@ -163,7 +163,7 @@ deploy prod --region=$r $x ...$xs
   10  run
 ```
 
-`--exclude=...$xs` is `push.flag --exclude=...r3`, which passes `--exclude=item` for each item of the list, whatever the command is. For a `cmd` with a block, an empty list still leaves an argument, which passes nothing: in `--region --exclude=...$xs eu` the `eu` isn't `--region`'s value, however long the list is.
+`--exclude=...$xs` is `push.flag --exclude=...r3`, which passes `--exclude=item` for each item of the list, whatever the command is. For a `cmd` with a block, an empty list still leaves an argument, which passes nothing: in `--region --exclude=...$xs eu` the `eu` isn't `--region`'s value, however long the list is. An item with no text, as null or a list, is an error for a program or a builtin; a `cmd` gets it as `--exclude=$item` passes it.
 
 Programs and builtins get the text of every argument as it is. For a `cmd` with a block, `run` matches the arguments to its parameters before it makes the frame, so a mistake is an error in the caller:
 

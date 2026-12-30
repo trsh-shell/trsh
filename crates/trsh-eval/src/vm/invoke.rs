@@ -236,7 +236,7 @@ impl<'io> Machine<'_, '_, 'io> {
 
     /// Passes the flag `name` once for each item of a list, with the item as its value. A `cmd`
     /// reads one with no items too, since it ends what is before it, as in
-    /// `--region --exclude=...$xs`.
+    /// `--region --exclude=...$xs`, and decides itself what an item with no text means.
     pub(crate) fn push_flag_spread(
         &mut self,
         fiber: FiberId,
@@ -244,7 +244,8 @@ impl<'io> Machine<'_, '_, 'io> {
         items: &Value,
     ) -> Result<(), RuntimeError> {
         let items = spread_items(items).map_err(|kind| self.error(fiber, kind))?;
-        if items.is_empty() && self.calls_block(fiber) {
+        let calls_block = self.calls_block(fiber);
+        if items.is_empty() && calls_block {
             let origin = self.origin(fiber);
             self.pending(fiber).args.push(PushedArg {
                 text: name.as_str().into(),
@@ -255,6 +256,9 @@ impl<'io> Machine<'_, '_, 'io> {
         }
         items.iter().try_for_each(|item| {
             self.push(fiber, |pending, origin| {
+                if !calls_block {
+                    arg_text(item).map_err(RuntimeErrorKind::ArgKind)?;
+                }
                 pending.push_flag_value(name, item, origin)
             })
         })
