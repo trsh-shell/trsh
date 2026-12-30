@@ -144,16 +144,13 @@ fn an_extern_used_above_it_in_a_cmd_block() {
         "#},
         &expect![[r#"
             cmd main@d0
-                let x#0 = <error>(1)
+                let x#0 = f@d1(1)
                 extern "builtin" fn f@d1(x#1)
-            main.trsh: lower error 21..22: `f` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 50..51
         "#]],
     );
 }
 
-/// A local `extern let` is in scope from where it is declared, and a use above it says what it
-/// is.
+/// A local `extern let` is in scope in its whole block.
 #[test]
 fn an_extern_let_used_above_it_in_a_cmd_block() {
     check(
@@ -163,10 +160,8 @@ fn an_extern_let_used_above_it_in_a_cmd_block() {
         "#},
         &expect![[r#"
             cmd main@d0
-                echo@prelude ${<error>}
+                echo@prelude ${g@d1}
                 extern "builtin" let g@d1
-            main.trsh: lower error 18..20: `g` is defined below: a `let` global among commands must be defined before it is used
-            main.trsh:   related 46..47
         "#]],
     );
 }

@@ -41,8 +41,12 @@ pub enum LowerErrorKind {
     CmdInExpr(Ustr, RunCmd),
     /// A call of something other than a name, as `xs[0](1)`.
     CalleeNotAName,
-    /// A use of a definition above it in a `cmd`'s block; `what` is what the definition is.
-    DefinedBelow { name: Ustr, what: DefWhat },
+    /// A use of a definition, `what`, above the declaration of `variable`, which it needs.
+    UsedTooEarly {
+        name: Ustr,
+        what: DefWhat,
+        variable: Ustr,
+    },
     /// A second definition of one name, in one namespace, in one place; `first` is what the
     /// first one is.
     DefinedTwice {
@@ -231,7 +235,11 @@ impl fmt::Display for LowerErrorKind {
             Self::NotAFn(name, what) => not_a_fn(name, what),
             Self::CmdInExpr(name, run) => cmd_in_expr(name, run),
             Self::CalleeNotAName => callee_not_a_name(),
-            Self::DefinedBelow { name, what } => defined_below(name, what),
+            Self::UsedTooEarly {
+                name,
+                what,
+                variable,
+            } => used_too_early(name, what, variable),
             Self::DefinedTwice { name, first, place } => defined_twice(name, first, place),
             Self::BoundTwice(name) => bound_twice(name),
             Self::NotAVariable(name) => not_a_variable(name),
@@ -315,15 +323,11 @@ fn callee_not_a_name() -> String {
     "a call must name the `fn` it calls, as `f(x)`: a function is not a value".to_owned()
 }
 
-fn defined_below(name: Ustr, what: DefWhat) -> String {
-    let message = format!(
-        "`{name}` is defined below: {} among commands must be defined before it is used",
+fn used_too_early(name: Ustr, what: DefWhat, variable: Ustr) -> String {
+    format!(
+        "`{name}` uses `{variable}`, which is not declared yet: {} must be used only after the variables it uses are declared",
         def_what(what)
-    );
-    match what {
-        DefWhat::Fn | DefWhat::Global => message,
-        DefWhat::Cmd => format!("{message}; to run the program, write `env {name}`"),
-    }
+    )
 }
 
 fn defined_twice(name: Ustr, first: DefWhat, place: DefPlace) -> String {

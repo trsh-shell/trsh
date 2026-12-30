@@ -53,8 +53,8 @@ pub enum RuntimeErrorKind {
     EmptyHead,
     /// A head known only when it runs whose value is neither a string nor bytes.
     HeadKind(ValueKind),
-    /// A head known only when it runs that names a `cmd` defined below it.
-    CommandDefinedBelow(Ustr),
+    /// A head known only when it runs that names a `cmd` which needs `variable`, not declared yet.
+    CommandTooEarly { name: Ustr, variable: Ustr },
     /// A spread argument, `...$xs`, whose value is not a list.
     SpreadNotList(ValueKind),
     /// A redirect's target whose value has no text a path can hold.
@@ -285,13 +285,18 @@ impl RuntimeError {
         }
     }
 
-    /// A head known only when it runs, at `span`, that names the `cmd` `name`, defined below
-    /// at `defined`.
-    pub(crate) fn command_defined_below(name: Ustr, span: Span, defined: Span) -> RuntimeError {
+    /// A head known only when it runs, at `span`, that names the `cmd` `name`, which needs
+    /// `variable`, not declared yet, but later at `declared`.
+    pub(crate) fn command_too_early(
+        name: Ustr,
+        variable: Ustr,
+        span: Span,
+        declared: Span,
+    ) -> RuntimeError {
         RuntimeError {
-            kind: RuntimeErrorKind::CommandDefinedBelow(name),
+            kind: RuntimeErrorKind::CommandTooEarly { name, variable },
             span,
-            related: Some(defined),
+            related: Some(declared),
             calls: Vec::new(),
         }
     }
@@ -333,7 +338,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)
-            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::CommandTooEarly { .. }
             | RuntimeErrorKind::OperandKind { .. }
             | RuntimeErrorKind::JoinKinds { .. }
             | RuntimeErrorKind::Unordered { .. }
@@ -378,7 +383,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)
-            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::CommandTooEarly { .. }
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
@@ -444,7 +449,7 @@ impl RuntimeError {
             | RuntimeErrorKind::EnvValueKind(_)
             | RuntimeErrorKind::EmptyHead
             | RuntimeErrorKind::HeadKind(_)
-            | RuntimeErrorKind::CommandDefinedBelow(_)
+            | RuntimeErrorKind::CommandTooEarly { .. }
             | RuntimeErrorKind::SpreadNotList(_)
             | RuntimeErrorKind::RedirectTargetKind(_)
             | RuntimeErrorKind::EmptyRedirectTarget
@@ -524,8 +529,9 @@ impl fmt::Display for RuntimeErrorKind {
             RuntimeErrorKind::HeadKind(found) => {
                 write!(f, "a command's head must be a string, not {found}")
             }
-            RuntimeErrorKind::CommandDefinedBelow(name) => LowerErrorKind::DefinedBelow {
+            RuntimeErrorKind::CommandTooEarly { name, variable } => LowerErrorKind::UsedTooEarly {
                 name: *name,
+                variable: *variable,
                 what: DefWhat::Cmd,
             }
             .fmt(f),

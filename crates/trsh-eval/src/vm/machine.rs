@@ -12,7 +12,7 @@ use futures_util::future::LocalBoxFuture;
 use futures_util::stream::FuturesUnordered;
 use futures_util::{FutureExt as _, StreamExt as _};
 use indexmap::IndexMap;
-use trsh_hir::{DefId, DefKind, Pipe, RedirectOp};
+use trsh_hir::{BindingId, DefId, DefKind, Pipe, RedirectOp};
 
 use super::arena::Arena;
 use super::blame::blame;
@@ -463,19 +463,34 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         if depth > MAX_CALL_DEPTH {
             return Err(RuntimeErrorKind::CallsTooDeep(MAX_CALL_DEPTH));
         }
-        let link = self.interp.def(callee).parent.map(|parent| {
-            let mut frame = self.fibers[fiber].frame;
-            loop {
-                let code = self.frames[frame].code;
-                if code.kind == CodeKind::Def && code.def == parent {
-                    return frame;
-                }
-                frame = self.frames[frame]
-                    .link
-                    .expect("code runs inside each definition around it");
+        let parent = self.interp.def(callee).parent;
+        Ok((depth, parent.map(|parent| self.frame_of(fiber, parent))))
+    }
+
+    /// The frame of the call of `def` that `fiber`'s innermost frame is in: `def` is what it runs
+    /// or a definition around that.
+    fn frame_of(&self, fiber: FiberId, def: DefId) -> FrameId {
+        let mut frame = self.fibers[fiber].frame;
+        loop {
+            let code = self.frames[frame].code;
+            if code.kind == CodeKind::Def && code.def == def {
+                return frame;
             }
-        });
-        Ok((depth, link))
+            frame = self.frames[frame]
+                .link
+                .expect("code runs inside each definition around it");
+        }
+    }
+
+    /// The first variable `def` needs that is not declared yet, if `fiber` used it now.
+    pub(crate) fn undeclared_need(&mut self, fiber: FiberId, def: DefId) -> Option<BindingId> {
+        let needs = &self.interp.def(def).needs;
+        needs.iter().copied().find(|&binding| {
+            let owner = self.interp.binding(def.file, binding).def;
+            let frame = self.frame_of(fiber, owner);
+            let reg = self.compiled.var(def.file, binding);
+            matches!(self.slot_of(frame, reg), Slot::Empty)
+        })
     }
 
     /// Calls `code`, whose frame's registers start at `base`: the first `passed` are filled.

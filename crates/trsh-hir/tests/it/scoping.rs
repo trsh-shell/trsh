@@ -1,5 +1,5 @@
-//! When a definition is in scope: a top-level one throughout the script, one in a `cmd` from
-//! where it is defined, and what its body sees.
+//! When a definition is in scope: throughout its block, but used only after the variables it
+//! needs are declared; and what its body sees.
 
 use expect_test::expect;
 use indoc::indoc;
@@ -7,7 +7,7 @@ use indoc::indoc;
 use crate::common::check_file;
 
 #[test]
-fn a_local_fn_called_above_its_definition_is_an_error() {
+fn a_local_fn_is_called_above_its_definition() {
     check_file(
         indoc! {"
             cmd main
@@ -17,11 +17,9 @@ fn a_local_fn_called_above_its_definition_is_an_error() {
         "},
         &expect![[r"
             cmd main@d0
-                echo@prelude (<error>(2))
+                echo@prelude (double@d1(2))
                 fn double@d1(n#0)
                     { (n#0 * 2) }
-            main.trsh: lower error 19..25: `double` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 37..43
         "]],
     );
 }
@@ -158,7 +156,7 @@ fn a_local_fn_calls_itself() {
 }
 
 #[test]
-fn local_fns_cannot_call_each_other() {
+fn local_fns_call_each_other() {
     check_file(
         indoc! {"
             cmd main
@@ -171,12 +169,10 @@ fn local_fns_cannot_call_each_other() {
         &expect![[r"
             cmd main@d0
                 fn is_even@d1(n#0)
-                    { ((n#0 == 0) or <error>((n#0 - 1))) }
+                    { ((n#0 == 0) or is_odd@d2((n#0 - 1))) }
                 fn is_odd@d2(n#1)
                     { ((n#1 != 0) and is_even@d1((n#1 - 1))) }
                 echo@prelude (is_even@d1(4))
-            main.trsh: lower error 45..51: `is_odd` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 66..72
         "]],
     );
 }
@@ -232,7 +228,7 @@ fn a_local_fn_defined_twice_is_an_error_even_with_a_use_between() {
 }
 
 #[test]
-fn a_local_cmd_run_above_its_definition_is_an_error() {
+fn a_local_cmd_is_run_above_its_definition() {
     check_file(
         indoc! {"
             cmd main
@@ -242,17 +238,15 @@ fn a_local_cmd_run_above_its_definition_is_an_error() {
         "},
         &expect![[r"
             cmd main@d0
-                <error>
+                greet@d1
                 cmd greet@d1
                     echo@prelude hi
-            main.trsh: lower error 13..18: `greet` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env greet`
-            main.trsh:   related 27..32
         "]],
     );
 }
 
 #[test]
-fn a_local_fn_called_in_a_block_above_its_definition_is_an_error() {
+fn a_local_fn_is_called_in_a_block_above_its_definition() {
     check_file(
         indoc! {"
             cmd main
@@ -264,17 +258,15 @@ fn a_local_fn_called_in_a_block_above_its_definition_is_an_error() {
         &expect![[r"
             cmd main@d0
                 if true
-                    echo@prelude (<error>(2))
+                    echo@prelude (double@d1(2))
                 fn double@d1(n#0)
                     { (n#0 * 2) }
-            main.trsh: lower error 35..41: `double` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 53..59
         "]],
     );
 }
 
 #[test]
-fn a_subcommand_cannot_run_a_sibling_defined_below_it() {
+fn a_subcommand_runs_a_sibling_defined_below_it() {
     check_file(
         indoc! {"
             cmd main
@@ -287,12 +279,10 @@ fn a_subcommand_cannot_run_a_sibling_defined_below_it() {
         &expect![[r"
             cmd main@d0
                 cmd build@d1
-                    <error>
+                    test@d2
                 cmd test@d2
                     echo@prelude ok
                 build@d1
-            main.trsh: lower error 31..35: `test` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env test`
-            main.trsh:   related 44..48
         "]],
     );
 }
@@ -319,10 +309,8 @@ fn a_local_cmd_does_not_set_a_variable_declared_below_it() {
     );
 }
 
-/// Above a local definition its name means what it means around it: here the top-level
-/// `fn`.
 #[test]
-fn above_a_local_definition_its_name_is_the_one_around_it() {
+fn a_local_definition_shadows_the_one_around_it_in_its_whole_block() {
     check_file(
         indoc! {"
             cmd main
@@ -336,7 +324,7 @@ fn above_a_local_definition_its_name_is_the_one_around_it() {
         "},
         &expect![[r"
             cmd main@d0
-                echo@prelude (double@d1(2))
+                echo@prelude (double@d2(2))
                 fn double@d2(n#0)
                     { (n#0 + n#0) }
                 echo@prelude (double@d2(2))
@@ -396,9 +384,8 @@ fn a_local_cmd_defined_twice_is_an_error_even_with_a_use_between() {
     );
 }
 
-/// Defining the `fn` first wouldn't make `set` right either, so the error doesn't suggest it.
 #[test]
-fn set_above_a_local_fn_of_its_name_is_undefined() {
+fn set_above_a_local_fn_of_its_name_is_an_error() {
     check_file(
         indoc! {"
             cmd main
@@ -411,15 +398,14 @@ fn set_above_a_local_fn_of_its_name_is_undefined() {
                 set <error> = 1
                 fn f@d1()
                     { 1 }
-            main.trsh: lower error 17..18: `f` is not defined here: a name must be declared before it is used
+            main.trsh: lower error 17..18: an assignment must change a variable, and `f` is not one
         "]],
     );
 }
 
-/// With nothing of its name in scope, an invocation head above a local `cmd` of its name is an
-/// error, not the program on `PATH`.
+/// It is never the program on `PATH`.
 #[test]
-fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
+fn a_command_above_a_local_cmd_of_its_name_is_that_cmd() {
     check_file(
         indoc! {"
             cmd main
@@ -429,17 +415,16 @@ fn an_external_command_above_a_local_cmd_of_its_name_is_an_error() {
         "},
         &expect![[r"
             cmd main@d0
-                <error> status
+                git@d1 status
                 cmd git@d1
                     echo@prelude no
-            main.trsh: lower error 13..16: `git` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env git`
-            main.trsh:   related 32..35
+            main.trsh: lower error 17..23: `git` takes no arguments: it must be given none
         "]],
     );
 }
 
 #[test]
-fn a_prelude_command_above_a_local_cmd_of_its_name_is_the_prelude_one() {
+fn a_local_cmd_shadows_a_prelude_command_in_its_whole_block() {
     check_file(
         indoc! {"
             cmd main
@@ -450,7 +435,7 @@ fn a_prelude_command_above_a_local_cmd_of_its_name_is_the_prelude_one() {
         "},
         &expect![[r"
             cmd main@d0
-                echo@prelude hi
+                echo@d1 hi
                 cmd echo@d1 word#0
                     printf@path hi
                 echo@d1 hi
@@ -458,9 +443,9 @@ fn a_prelude_command_above_a_local_cmd_of_its_name_is_the_prelude_one() {
     );
 }
 
-/// `c` is defined below `a` in `main`'s block, so `b`, in `a`, can't run it.
+/// `c` is defined below `a` in `main`'s block, and `b`, in `a`, runs it.
 #[test]
-fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
+fn a_nested_cmd_runs_a_cmd_defined_below_its_ancestor() {
     check_file(
         indoc! {"
             cmd main
@@ -476,13 +461,11 @@ fn a_nested_cmd_cannot_run_a_cmd_defined_below_its_ancestor() {
             cmd main@d0
                 cmd a@d1
                     cmd b@d3
-                        <error>
+                        c@d2
                     b@d3
                 cmd c@d2
                     echo@prelude c
                 a@d1
-            main.trsh: lower error 45..46: `c` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env c`
-            main.trsh:   related 65..66
         "]],
     );
 }
@@ -522,8 +505,7 @@ fn a_local_fn_used_as_a_value_above_its_definition_is_an_error() {
                 let g#0 = <error>
                 fn f@d1()
                     { 1 }
-            main.trsh: lower error 21..22: `f` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 30..31
+            main.trsh: lower error 21..22: `f` is a `fn` and must be called: a function is not a value
         "]],
     );
 }
@@ -601,5 +583,190 @@ fn a_local_fn_shadows_a_variable_of_its_name_from_its_definition() {
                     { 2 }
                 echo@prelude (f@d1())
         "]],
+    );
+}
+
+#[test]
+fn a_use_above_a_variable_the_definition_reads_is_an_error() {
+    check_file(
+        indoc! {"
+            greet
+            let name = 'you'
+            cmd greet
+                echo hi $name
+            greet
+        "},
+        &expect![[r#"
+            cmd main@d0
+                greet@d1
+                let name#0 = "you"
+                cmd greet@d1  [captures name#0]
+                    echo@prelude hi ${name#0}
+                greet@d1
+            main.trsh: lower error 0..5: `greet` uses `name`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+            main.trsh:   related 10..14
+        "#]],
+    );
+}
+
+#[test]
+fn a_use_of_a_fn_above_a_variable_it_reads_is_an_error() {
+    check_file(
+        indoc! {"
+            echo (area(2))
+            let pi = 3
+            fn area(r)
+                pi * r * r
+        "},
+        &expect![[r"
+            cmd main@d0
+                echo@prelude (area@d1(2))
+                let pi#0 = 3
+                fn area@d1(r#1)  [captures pi#0]
+                    { ((pi#0 * r#1) * r#1) }
+            main.trsh: lower error 6..10: `area` uses `pi`, which is not declared yet: a `fn` must be used only after the variables it uses are declared
+            main.trsh:   related 19..21
+        "]],
+    );
+}
+
+/// `a` reads `x` only through `b` and `c`, which call each other.
+#[test]
+fn what_a_definition_needs_through_others_counts() {
+    check_file(
+        indoc! {"
+            a
+            let x = 1
+            a
+            cmd a
+                b
+            cmd b
+                c
+            cmd c
+                b
+                echo $x
+        "},
+        &expect![[r"
+            cmd main@d0
+                a@d1
+                let x#0 = 1
+                a@d1
+                cmd a@d1
+                    b@d2
+                cmd b@d2
+                    c@d3
+                cmd c@d3  [captures x#0]
+                    b@d2
+                    echo@prelude ${x#0}
+            main.trsh: lower error 0..1: `a` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+            main.trsh:   related 6..7
+        "]],
+    );
+}
+
+#[test]
+fn a_variable_is_not_declared_in_its_own_value() {
+    check_file(
+        indoc! {"
+            let x = f()
+            fn f()
+                x
+        "},
+        &expect![[r"
+            cmd main@d0
+                let x#0 = f@d1()
+                fn f@d1()  [captures x#0]
+                    { x#0 }
+            main.trsh: lower error 8..9: `f` uses `x`, which is not declared yet: a `fn` must be used only after the variables it uses are declared
+            main.trsh:   related 4..5
+        "]],
+    );
+}
+
+#[test]
+fn a_use_that_only_sets_a_variable_needs_it_too() {
+    check_file(
+        indoc! {"
+            bump
+            let n = 0
+            cmd bump
+                set n = n + 1
+        "},
+        &expect![[r"
+            cmd main@d0
+                bump@d1
+                let n#0 = 0
+                cmd bump@d1  [captures n#0, set n#0]
+                    set n#0 = (n#0 + 1)
+            main.trsh: lower error 0..4: `bump` uses `n`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+            main.trsh:   related 9..10
+        "]],
+    );
+}
+
+/// `outer` could only be used after `x` is declared.
+#[test]
+fn a_use_in_a_definition_never_used_is_no_error() {
+    check_file(
+        indoc! {"
+            cmd outer
+                inner
+            let x = 1
+            cmd inner
+                echo $x
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd outer@d1
+                    inner@d2
+                let x#0 = 1
+                cmd inner@d2  [captures x#0]
+                    echo@prelude ${x#0}
+        "]],
+    );
+}
+
+/// `outer`'s own `x` isn't one its users must declare.
+#[test]
+fn a_variable_the_user_declares_after_a_nested_definition_is_not_the_users_need() {
+    check_file(
+        indoc! {"
+            outer
+            cmd outer
+                let x = 1
+                cmd inner
+                    echo $x
+                inner
+        "},
+        &expect![[r"
+            cmd main@d0
+                outer@d1
+                cmd outer@d1
+                    let x#0 = 1
+                    cmd inner@d2  [captures x#0]
+                        echo@prelude ${x#0}
+                    inner@d2
+        "]],
+    );
+}
+
+#[test]
+fn a_command_nested_in_an_argument_is_a_use() {
+    check_file(
+        indoc! {"
+            echo $(greet)
+            let name = 'you'
+            cmd greet
+                echo $name
+        "},
+        &expect![[r#"
+            cmd main@d0
+                echo@prelude ${$(greet@d1)}
+                let name#0 = "you"
+                cmd greet@d1  [captures name#0]
+                    echo@prelude ${name#0}
+            main.trsh: lower error 7..12: `greet` uses `name`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+            main.trsh:   related 18..22
+        "#]],
     );
 }

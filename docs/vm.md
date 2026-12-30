@@ -81,6 +81,8 @@ The link isn't the caller: a `cmd` can be called from deeper than where it is de
 
 A pipeline invocation's code links to the code the pipeline is in, so its variables are one link up.
 
+A `cmd` can be run above its definition, but not before the variables it reads are declared. Lowering checks that, except for a head known only when it runs, as `$c`: `check_needs` looks whether those variables' registers hold anything yet. So a variable that a definition reads or sets gets its value from a temporary, once the value is complete.
+
 ## Fibers
 
 A fiber is a line of execution: registers, open scopes and an innermost frame. A script starts with one. A pipeline of two or more invocations starts one for each, and parks its own until they all end. Nothing else makes fibers: calls, captures and a lone invocation stay in the fiber they are in.

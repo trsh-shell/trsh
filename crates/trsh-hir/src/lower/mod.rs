@@ -3,13 +3,13 @@
 //! Scopes are lexical, so names are resolved in one walk over a file's tree with a stack of
 //! scopes: the prelude's at the bottom, then the definitions the file's `source` lines bring
 //! in, then the file's own. Entering a block pushes a scope and allocates the block's
-//! definitions, then lowers its commands in order. A file's top-level definitions are
-//! hoisted: in scope throughout. Everything else is in scope from where it is declared: a
-//! `let`, a loop variable, a parameter, and a definition in a `cmd`'s block, which is in
-//! scope in its own body too. So a definition sees what is declared above it, and a name
-//! declared again shadows the earlier one, but for a second definition of a name in one
-//! block, which is reported and never enters scope. A use of a name whose definition is below
-//! reads the block's definitions not yet reached, to say so.
+//! definitions, which are in scope throughout it, then lowers its commands in order. A
+//! variable is in scope from where it is declared: a `let`, a loop variable, a parameter. So a
+//! definition sees every definition of the blocks around it, and the variables declared above
+//! it. A name declared again shadows the earlier one: a `let` its block's definition, from the
+//! `let` on, and the definition that `let`, from the definition on. A second definition of a
+//! name in one block is reported, and never enters scope. A use of a definition above a variable it needs is reported
+//! (see the `uses` module).
 //!
 //! A script's files are lowered in order, each on its own, after the files it sources. A
 //! `source` line brings in the top-level definitions of the file it reads, not those of the
@@ -19,8 +19,8 @@
 //! is lowered the same way, in no scope and with no `cmd main`.
 //!
 //! A script with commands at its top level and no `cmd main` is those commands: it is lowered
-//! as if they were the lines of a `cmd main` with no parameters, so its definitions are in scope
-//! from where they are defined, and can read its variables. Commands beside a `cmd main` or in a
+//! as if they were the lines of a `cmd main` with no parameters, so its definitions can
+//! read its variables. Commands beside a `cmd main` or in a
 //! sourced file are reported, and not lowered.
 //!
 //! Any file may declare `extern "builtin"`; an `extern` with any other ABI is reported, and
@@ -39,6 +39,7 @@ mod invocation;
 mod scope;
 mod source;
 mod stmt;
+mod uses;
 
 use std::collections::{BTreeSet, HashMap};
 use std::num::{IntErrorKind, ParseIntError};
@@ -66,6 +67,7 @@ use crate::{Loaded, Lowered, LoweredFile, prelude};
 use cmd_call::CmdCall;
 use scope::Scope;
 use source::Exports;
+use uses::DefUse;
 
 /// Lowers each of a script's files, in order, each in scope of the prelude's definitions and
 /// those its `source` lines bring in. Never fails: broken code lowers to error values, built
@@ -100,6 +102,7 @@ pub fn lower(loaded: &Loaded) -> Lowered {
         };
         lowerer.check_calls();
         lowerer.check_cmd_calls();
+        lowerer.check_uses();
         let file_lowered = lowerer.finish();
         exports.push(scope.exports());
         if let Role::Prelude = role {
@@ -158,7 +161,7 @@ impl Role {
 /// What a file's top level is.
 #[derive(Debug, Clone, Copy)]
 enum TopKind {
-    /// Definitions, hoisted, any other command reported.
+    /// Definitions, any other command reported.
     Definitions,
     /// The commands of a script with no `cmd main`, which run in order, or an empty script.
     Commands,
@@ -202,6 +205,8 @@ struct Lowerer<'p> {
     depth: usize,
     /// The invocations of `cmd`s so far, checked once the file's definitions are lowered.
     cmd_calls: Vec<CmdCall>,
+    /// The uses of the file's definitions so far, checked once they are lowered.
+    uses: Vec<DefUse>,
     errors: Diagnostics<LowerErrorIdx, LowerError>,
 }
 
@@ -219,6 +224,8 @@ struct DefSlot {
     lowered: Option<(DefKind, BodyId)>,
     /// What it captures, in the order the variables are declared.
     captures: BTreeSet<Capture>,
+    /// The variables it needs, once the file's uses are checked.
+    needs: Box<[BindingId]>,
 }
 
 /// Whether a definition is a `cmd`, a `fn` or a global, before its kind is lowered.
@@ -305,6 +312,7 @@ impl<'t, 'p> Lowerer<'p> {
             def: None,
             depth: 0,
             cmd_calls: Vec::new(),
+            uses: Vec::new(),
             errors: Diagnostics::new(),
         }
     }
@@ -319,6 +327,7 @@ impl<'t, 'p> Lowerer<'p> {
         assert_eq!(self.def, None);
         assert_eq!(self.depth, 0);
         assert!(self.cmd_calls.is_empty(), "every call is checked");
+        assert!(self.uses.is_empty(), "every use is checked");
         let mut children: IndexVec<LocalDefId, Vec<DefId>> =
             IndexVec::from_vec(vec![Vec::new(); self.defs.len()]);
         let id = self.id;
@@ -640,6 +649,7 @@ impl DefSlot {
             children: children.into(),
             body,
             captures: self.captures.into_iter().collect(),
+            needs: self.needs,
             duplicate: self.duplicate,
         }
     }

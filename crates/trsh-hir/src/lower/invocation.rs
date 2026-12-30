@@ -128,9 +128,10 @@ impl<'t> Lowerer<'_> {
             let error = self.report(LowerErrorKind::EmptyProgramName, range, None);
             return HeadTarget::Named(CommandRes::Err(error));
         }
-        let res = self
-            .resolve_command(ustr(name))
-            .unwrap_or_else(|unresolved| CommandRes::Err(self.unresolved(unresolved, range, None)));
+        let res = self.resolve_command(ustr(name));
+        if let CommandRes::Def(def) = res {
+            self.record_use(def, range);
+        }
         HeadTarget::Named(res)
     }
 

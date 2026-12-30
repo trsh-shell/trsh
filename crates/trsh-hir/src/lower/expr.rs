@@ -236,8 +236,12 @@ impl<'t> Lowerer<'_> {
             }
         };
         let token = name.name();
-        self.resolve_callee(ustr(token.text()))
-            .map_err(|unresolved| self.unresolved(unresolved, name.syntax().range(), None))
+        let range = name.syntax().range();
+        let def = self
+            .resolve_callee(ustr(token.text()))
+            .map_err(|unresolved| self.unresolved(unresolved, range.clone(), None))?;
+        self.record_use(def, range);
+        Ok(def)
     }
 
     fn lower_arg_item(&mut self, item: ast::ArgItem<'t>) -> CallArg {

@@ -6,13 +6,10 @@ use std::ops::Range;
 use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
-use super::def::def_ids;
 use super::source::Export;
 use super::{CodeIn, Lowerer, SlotKind};
 use crate::error::{DefWhat, LowerErrorKind, NotAFn, NotFnCode, RunCmd};
-use crate::hir::{
-    Access, Capture, CommandRes, CommandScope, DefKind, Namespace, ScopedCommand, ValueRes,
-};
+use crate::hir::{Access, Capture, CommandRes, CommandScope, DefKind, Namespace, ValueRes};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// Why a name couldn't be resolved: what to report, unless an error is already in place.
@@ -63,7 +60,7 @@ pub(super) struct Scope {
     values: HashMap<Ustr, ValueRes>,
     commands: HashMap<Ustr, DefId>,
     /// A block's definitions not yet reached, in order; `None` for a scope that isn't a
-    /// block's or is the file's, whose definitions are hoisted. They are allocated one after
+    /// block's. They are allocated one after
     /// another when the block is entered, so they are a range.
     unreached: Option<Range<LocalDefId>>,
 }
@@ -175,54 +172,21 @@ impl Lowerer<'_> {
             .find_map(|scope| scope.commands.get(&name).copied())
     }
 
-    /// What the command `name` is: a definition in scope, or a program on `PATH` unless a
-    /// `cmd` of its name is defined below.
-    pub(super) fn resolve_command(&self, name: Ustr) -> Result<CommandRes, Unresolved> {
-        if let Some(def) = self.lookup_command(name) {
-            return Ok(CommandRes::Def(def));
-        }
-        match self.defined_below(Namespace::Command, name) {
-            Some(below) => Err(below),
-            None => Ok(CommandRes::External(name)),
+    /// What the command `name` is: a definition in scope, or a program on `PATH`.
+    pub(super) fn resolve_command(&self, name: Ustr) -> CommandRes {
+        match self.lookup_command(name) {
+            Some(def) => CommandRes::Def(def),
+            None => CommandRes::External(name),
         }
     }
 
-    /// The commands in scope here, each name as [`Lowerer::resolve_command`] resolves it: those
-    /// of every scope, and the `cmd`s defined below in the blocks of the `cmd`s around.
+    /// The commands in scope here.
     pub(super) fn command_scope(&self) -> CommandScope {
-        let in_scope = self
+        let names = self
             .scopes
             .iter()
-            .flat_map(|scope| scope.commands.keys().copied());
-        let below = self
-            .scopes
-            .iter()
-            .filter_map(|scope| scope.unreached.clone())
-            .flat_map(|unreached| &self.defs[unreached])
-            .filter_map(|slot| match slot.scoped_name() {
-                Some((Namespace::Command, name)) => Some(name),
-                Some((Namespace::Value, _)) | None => None,
-            });
-        let names = in_scope
-            .chain(below)
-            .map(|name| {
-                let scoped = match self.resolve_command(name) {
-                    Ok(CommandRes::Def(def)) => ScopedCommand::Def(def),
-                    Err(_) => {
-                        let local = self
-                            .def_below(Namespace::Command, name)
-                            .expect("a command that doesn't resolve is defined below");
-                        ScopedCommand::DefinedBelow(DefId {
-                            file: self.id,
-                            local,
-                        })
-                    }
-                    Ok(CommandRes::External(_) | CommandRes::Err(_)) => {
-                        panic!("a name in scope or defined below names a definition")
-                    }
-                };
-                (name, scoped)
-            })
+            .flat_map(|scope| &scope.commands)
+            .map(|(&name, &def)| (name, def))
             .collect();
         CommandScope { names }
     }
@@ -261,7 +225,7 @@ impl Lowerer<'_> {
     }
 
     /// The error for a name that no value in scope has: a `cmd` in scope, which an expression
-    /// can't hold, or a value defined below, or nothing.
+    /// can't hold, or nothing.
     fn unresolved_value(&self, name: Ustr) -> Unresolved {
         if self.lookup_command(name).is_some() {
             let run = match self.code_in() {
@@ -272,8 +236,7 @@ impl Lowerer<'_> {
             };
             return Unresolved::new(LowerErrorKind::CmdInExpr(name, run));
         }
-        self.defined_below(Namespace::Value, name)
-            .unwrap_or_else(|| undefined(name))
+        undefined(name)
     }
 
     /// What `def`, a definition in the value namespace, is.
@@ -289,7 +252,6 @@ impl Lowerer<'_> {
     /// prelude.
     pub(super) fn resolve_assignable(&mut self, name: Ustr) -> Result<ValueRes, Unresolved> {
         match self.lookup_value(name) {
-            // A `fn` defined below isn't settable either, so it isn't mentioned.
             None => Err(undefined(name)),
             Some(ValueRes::Def(def)) if !self.is_global(def) => {
                 Err(Unresolved::new(LowerErrorKind::NotAVariable(name)))
@@ -312,33 +274,6 @@ impl Lowerer<'_> {
                 Ok(ValueRes::Local(binding))
             }
         }
-    }
-
-    /// The error for a use of `name` in `namespace`, in no scope, above its definition in an
-    /// enclosing `cmd`'s block, the innermost, if there is one: such a definition is in
-    /// scope from where it is defined. The file's definitions are hoisted, so never below.
-    fn defined_below(&self, namespace: Namespace, name: Ustr) -> Option<Unresolved> {
-        let slot = &self.defs[self.def_below(namespace, name)?];
-        Some(Unresolved {
-            kind: LowerErrorKind::DefinedBelow {
-                name,
-                what: slot.kind.what(),
-            },
-            related: Some(slot.name_range.clone()),
-        })
-    }
-
-    /// The definition of `name` in `namespace` below here, in the innermost enclosing `cmd`'s
-    /// block that has one.
-    fn def_below(&self, namespace: Namespace, name: Ustr) -> Option<LocalDefId> {
-        self.scopes
-            .iter()
-            .rev()
-            .filter_map(|scope| scope.unreached.clone())
-            .find_map(|unreached| {
-                def_ids(unreached)
-                    .find(|&local| self.defs[local].scoped_name() == Some((namespace, name)))
-            })
     }
 
     /// The error for a name at `range` that couldn't be resolved: `reported`, if an error is

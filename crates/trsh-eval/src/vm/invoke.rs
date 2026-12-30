@@ -18,7 +18,7 @@ use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
 use crate::cmd::{arg_value, positionals, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
-use crate::invocation::{ArgValue, Resolved, arg_text, looks_like_assignment};
+use crate::invocation::{ArgValue, Resolved, arg_text, look_up_head, looks_like_assignment};
 use crate::program::{Program, wait_for};
 use crate::redirect::{Feed, HereString, here_string_bytes, open_error, open_file, target_path};
 use crate::run::valid;
@@ -147,9 +147,25 @@ impl<'io> Machine<'_, '_, 'io> {
             value: head,
             span: self.origin_span(fiber),
         };
-        let command = self.interp.look_up_head(scope, head)?;
+        let command = look_up_head(scope, head)?;
+        if let Resolved::Def(def) = command {
+            self.check_needs(fiber, def)?;
+        }
         self.pending(fiber).command = Some(command);
         Ok(())
+    }
+
+    /// Checks that each variable `cmd`, which a head known only now names, needs is declared.
+    fn check_needs(&mut self, fiber: FiberId, cmd: DefId) -> Result<(), RuntimeError> {
+        let Some(binding) = self.undeclared_need(fiber, cmd) else {
+            return Ok(());
+        };
+        Err(RuntimeError::command_too_early(
+            self.interp.def_name(cmd),
+            self.interp.binding(cmd.file, binding).name,
+            self.origin_span(fiber),
+            self.interp.binding_span(cmd.file, binding),
+        ))
     }
 
     pub(crate) fn resolve_spread_head(

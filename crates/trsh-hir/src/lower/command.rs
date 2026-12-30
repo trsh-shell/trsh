@@ -148,18 +148,20 @@ impl<'t> Lowerer<'_> {
     }
 
     /// A block's `commands`, their definitions allocated as `defs`, in a scope of their own
-    /// that its definitions enter as each is reached.
+    /// that its definitions are in throughout.
     fn lower_block_of(
         &mut self,
         commands: impl Iterator<Item = ast::Command<'t>>,
         defs: Range<LocalDefId>,
     ) -> Block {
-        self.with_scope(|l| {
+        let scope = self.hoist(defs.clone());
+        let (block, _) = self.with_scope_of(scope, |l| {
             l.top_scope().set_unreached(defs);
             let commands = commands.map(|command| l.lower_command(command)).collect();
             assert!(l.top_scope().all_reached(), "every definition is lowered");
             Block { commands }
-        })
+        });
+        block
     }
 
     fn lower_command(&mut self, command: ast::Command<'t>) -> CommandId {

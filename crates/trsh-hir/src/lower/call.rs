@@ -1,7 +1,7 @@
 //! Checking calls: each call's arguments against the parameters of the `fn` it calls, which
 //! is known before the script runs, as a function is not a value.
 //!
-//! A call may come before its callee is lowered: a top-level `fn` is hoisted, and a `fn` may
+//! A call may come before its callee is lowered: a `fn` is in scope in its whole block, and may
 //! call itself. So a file's calls are checked once all its definitions are lowered, those of
 //! the files before it, the prelude among them, already are.
 

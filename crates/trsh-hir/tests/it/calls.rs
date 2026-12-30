@@ -221,7 +221,7 @@ fn a_call_of_something_other_than_a_name() {
 }
 
 #[test]
-fn a_call_of_an_undefined_fn_or_one_defined_below() {
+fn a_call_of_an_undefined_fn_and_one_defined_below() {
     check(
         indoc! {"
             let a = nope(1)
@@ -232,12 +232,10 @@ fn a_call_of_an_undefined_fn_or_one_defined_below() {
         &expect![[r"
             cmd main@d0
                 let a#0 = <error>(1)
-                let b#1 = <error>(2)
+                let b#1 = later@d1(2)
                 fn later@d1(n#2)
                     { n#2 }
             main.trsh: lower error 21..25: `nope` is not defined here: a name must be declared before it is used
-            main.trsh: lower error 41..46: `later` is defined below: a `fn` among commands must be defined before it is used
-            main.trsh:   related 57..62
         "]],
     );
 }

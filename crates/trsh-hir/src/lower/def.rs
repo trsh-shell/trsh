@@ -82,13 +82,13 @@ impl<'t> Lowerer<'_> {
         start..self.defs.next_idx()
     }
 
-    /// The scope of the file's definitions, `defs`: they are hoisted.
+    /// The scope of a block or a file, `defs` its definitions: they are in scope throughout it.
     pub(super) fn hoist(&self, defs: Range<LocalDefId>) -> Scope {
         let mut scope = Scope::default();
         for local in def_ids(defs) {
             if let Some((namespace, name)) = self.defs[local].scoped_name() {
                 let shadows = scope.define(namespace, name, self.def_id(local));
-                assert!(!shadows, "a file defines `{name}` once at its top level");
+                assert!(!shadows, "a block defines `{name}` once");
             }
         }
         scope
@@ -148,6 +148,7 @@ impl<'t> Lowerer<'_> {
             duplicate: None,
             lowered: None,
             captures: BTreeSet::new(),
+            needs: Box::new([]),
         };
         super::alloc(&mut self.defs, &mut self.source_map.defs, slot, node)
     }
@@ -185,8 +186,8 @@ impl<'t> Lowerer<'_> {
         }
     }
 
-    /// Lowers the next definition of the `cmd`'s block, `item`, which is reached: it is in
-    /// scope from here on, in its own body too.
+    /// Lowers the next definition of the `cmd`'s block, `item`, which is reached. From here
+    /// on its name is its own again, if a variable above it took it.
     pub(super) fn lower_local_def(&mut self, item: ast::Definition<'t>) -> DefId {
         let local = self.top_scope().next_unreached();
         self.define(local);
