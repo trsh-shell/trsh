@@ -78,10 +78,19 @@ pub struct LoadedFile {
 pub enum Origin {
     /// Built in.
     Prelude,
-    /// The file at this canonical path.
+    /// The file at this canonical path, or a script with none, as a pipe, at its path as given.
     Path(PathBuf),
     /// An argument on the command line.
     CommandLine,
+}
+
+impl LoadedFile {
+    /// An error if the lexer, the parser or loading reported one in the file.
+    pub(crate) fn tainted_by_errors(&self) -> Option<ErrorEmitted> {
+        self.tree
+            .tainted_by_errors()
+            .or(self.errors.tainted_by_errors())
+    }
 }
 
 /// A loading error, by its index in its file's [`LoadedFile::errors`].
@@ -114,9 +123,13 @@ pub enum ReadError {
 /// if the root can't be read; a file a `source` line can't read is an error at that line.
 pub fn load(fs: &impl FileSystem, root: &Path) -> Result<Loaded, ReadError> {
     let mut loader = Loader::new(fs);
-    let root = fs.canonicalize(root).map_err(ReadError::Io)?;
-    let tree = loader.read(&root)?;
-    let root = loader.load_file(root, tree);
+    let root = match fs.canonicalize(root) {
+        Ok(path) => {
+            let tree = loader.read(&path)?;
+            loader.load_file(path, tree)
+        }
+        Err(_) => loader.load_pathless(root)?,
+    };
     Ok(loader.finish(root))
 }
 
@@ -166,11 +179,7 @@ impl<'fs, F: FileSystem> Loader<'fs, F> {
     fn finish(self, root: FileId) -> Loaded {
         assert_eq!(root, self.files.last_idx(), "the root is loaded last");
         assert!(self.open.is_empty(), "every file is loaded");
-        let tainted_by_errors = self.files.iter().find_map(|file| {
-            file.tree
-                .tainted_by_errors()
-                .or(file.errors.tainted_by_errors())
-        });
+        let tainted_by_errors = self.files.iter().find_map(LoadedFile::tainted_by_errors);
         Loaded {
             files: self.files,
             prelude: self.prelude,
@@ -196,6 +205,14 @@ impl<'fs, F: FileSystem> Loader<'fs, F> {
         let first = self.loaded.insert(path, id);
         assert_eq!(first, None, "a file is loaded once");
         id
+    }
+
+    /// Loads the script at `path`, which has no canonical path: a pipe, as `/dev/stdin` can be,
+    /// or a file that can't be read either. A pipe is in no directory, so the paths it sources
+    /// are relative to the working directory.
+    fn load_pathless(&mut self, path: &Path) -> Result<FileId, ReadError> {
+        let tree = self.read(path)?;
+        Ok(self.load_tree(Origin::Path(path.to_owned()), Path::new(""), tree))
     }
 
     /// Loads the sources of the file `tree`, from `origin`, their paths relative to `dir`,
