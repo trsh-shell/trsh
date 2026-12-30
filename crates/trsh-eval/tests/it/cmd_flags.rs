@@ -466,6 +466,8 @@ fn a_flag_spread_of_an_empty_list() {
             "$command prod 1 -- --region --exclude=...([]) --nope=...([]) a",
             "$command prod 1 --nope=...([])",
             "$command prod 1 -vq=...([])",
+            "$command prod 1 --=...([])",
+            "$command prod 1 ...(['--=x'])",
             "echo --region --exclude=...([]) eu",
             "printf '<%s>' --region --exclude=...([]) eu",
         ],
@@ -494,6 +496,10 @@ fn a_flag_spread_of_an_empty_list() {
             main.trsh: runtime error 555..569 `--nope=...([])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
             > $command prod 1 -vq=...([])
             main.trsh: runtime error 555..566 `-vq=...([])`: `-vq` is several switches, which must not have a value: write each as a word of its own
+            > $command prod 1 --=...([])
+            main.trsh: runtime error 555..565 `--=...([])`: `--` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
+            > $command prod 1 ...(['--=x'])
+            main.trsh: runtime error 555..568 `...(['--=x'])`: `--` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
             > echo --region --exclude=...([]) eu
             --region eu
             > printf '<%s>' --region --exclude=...([]) eu

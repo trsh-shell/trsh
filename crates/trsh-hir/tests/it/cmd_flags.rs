@@ -91,6 +91,9 @@ fn unknown_flags() {
             "deploy -xv",
             "deploy --=x",
             "deploy -=x",
+            "deploy ---=$xs",
+            "deploy --=...$xs",
+            "deploy ---",
             "deploy ---dry",
         ],
         &expect![[r"
@@ -116,9 +119,15 @@ fn unknown_flags() {
             > deploy -xv
             main.trsh: lower error 193..196: `deploy` has no flag `-xv`: to pass it as an argument, quote it or put `--` before it
             > deploy --=x
-            main.trsh: lower error 193..197: `deploy` has no flag `--`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..197: `--` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
             > deploy -=x
-            main.trsh: lower error 193..196: `deploy` has no flag `-`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..196: `-` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
+            > deploy ---=$xs
+            main.trsh: lower error 193..200: `---` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
+            > deploy --=...$xs
+            main.trsh: lower error 193..202: `--` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it
+            > deploy ---
+            main.trsh: lower error 193..196: `deploy` has no flag `---`: to pass it as an argument, quote it or put `--` before it
             > deploy ---dry
             main.trsh: lower error 193..199: `deploy` has no flag `---dry`: did you mean `--dry`?
         "]],

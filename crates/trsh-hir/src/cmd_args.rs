@@ -739,6 +739,10 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         value: Option<&V>,
         at: V::Place,
     ) -> Result<(), Stop<V::Place>> {
+        if value.is_some() && word.bytes().all(|byte| byte == b'-') {
+            let mistake = CallMistake::FlagWithoutName { flag: word.into() };
+            return Err(misuse(mistake, MisuseAt::Arg(at)));
+        }
         let switches = match (self.joined_switches(word), value) {
             (Ok(switches), None) => switches,
             (Ok(_), Some(_)) => {

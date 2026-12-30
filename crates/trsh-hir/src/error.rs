@@ -169,6 +169,8 @@ pub enum CallMistake {
     },
     /// A word written as a flag whose name isn't written out, as `--$name`.
     FlagNameNotFixed,
+    /// Only dashes before a `=`, as `--=x`.
+    FlagWithoutName { flag: Box<str> },
     /// An option at the end of the call.
     OptionWithoutValue { option: Box<str> },
     /// An option followed by a word written as a flag, as `--region -v`.
@@ -365,6 +367,7 @@ impl fmt::Display for CallMistake {
             CallMistake::TooManyArgs { cmd, max } => too_many_cmd_args(*cmd, *max),
             CallMistake::UnknownFlag { cmd, flag, hint } => unknown_flag(*cmd, flag, *hint),
             CallMistake::FlagNameNotFixed => flag_name_not_fixed(),
+            CallMistake::FlagWithoutName { flag } => flag_without_name(flag),
             CallMistake::OptionWithoutValue { option } => option_without_value(option),
             CallMistake::OptionBeforeFlag { option, flag } => option_before_flag(option, flag),
             CallMistake::ValueAttached { option, value } => value_attached(option, value),
@@ -696,6 +699,12 @@ fn unknown_flag(cmd: Ustr, flag: &str, hint: UnknownFlagHint) -> String {
 
 fn flag_name_not_fixed() -> String {
     "a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it".to_owned()
+}
+
+fn flag_without_name(flag: &str) -> String {
+    format!(
+        "`{flag}` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it"
+    )
 }
 
 fn option_without_value(option: &str) -> String {
