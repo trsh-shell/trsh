@@ -1,7 +1,8 @@
 //! Signature mode: the rest of a `cmd` line. A signature is blank-separated words,
 //! each classified by its first character: `-` starts a flag, `...` a rest positional, and a
 //! letter or `_` a name. Anywhere after the first character a dash is part of the name, so
-//! `deploy-prod`, `--dry-run` and `out-dir` are single names.
+//! `deploy-prod`, `--dry-run` and `out-dir` are single names. A type, `:num` or `:[num]`,
+//! follows a name, or a `?` after the name, with no blank between.
 
 use crate::cursor::is_blank;
 use crate::frames::SigWord;
@@ -13,6 +14,15 @@ fn is_name_start(byte: u8) -> bool {
 
 fn is_name_continue(byte: u8) -> bool {
     byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
+}
+
+/// How a parameter's type is written.
+#[derive(Clone, Copy)]
+enum TypeShape {
+    /// `num`
+    Name,
+    /// `[num]`
+    List,
 }
 
 impl Lexer<'_> {
@@ -29,13 +39,34 @@ impl Lexer<'_> {
                 word = SigWord::Slash;
                 self.bump(TokenKind::Slash, 1);
             }
-            SigWord::Flag if byte == b'=' => {
+            SigWord::Name if byte == b'?' => {
+                word = SigWord::NameQuestion;
+                self.bump(TokenKind::Question, 1);
+            }
+            SigWord::Flag if byte == b'?' => {
+                word = SigWord::FlagQuestion;
+                self.bump(TokenKind::Question, 1);
+            }
+            SigWord::Name | SigWord::NameQuestion if byte == b':' => {
+                self.lex_type(&mut word, SigWord::Done);
+            }
+            SigWord::Flag | SigWord::FlagQuestion if byte == b':' => {
+                self.lex_type(&mut word, SigWord::FlagType);
+            }
+            SigWord::Flag | SigWord::FlagType | SigWord::FlagQuestion if byte == b'=' => {
                 word = SigWord::Default;
                 self.bump(TokenKind::Eq, 1);
             }
             SigWord::Slash if byte == b'-' => self.lex_flag(&mut word),
             SigWord::Default => self.word_part(byte),
-            SigWord::Spread | SigWord::Flag | SigWord::Slash | SigWord::Done => {
+            SigWord::Spread
+            | SigWord::Name
+            | SigWord::NameQuestion
+            | SigWord::Flag
+            | SigWord::FlagType
+            | SigWord::FlagQuestion
+            | SigWord::Slash
+            | SigWord::Done => {
                 self.unexpected_in_signature(&mut word);
             }
         }
@@ -59,8 +90,42 @@ impl Lexer<'_> {
 
     fn lex_sig_name(&mut self, word: &mut SigWord) {
         let len = 1 + self.cursor.len_while(1, is_name_continue);
-        *word = SigWord::Done;
+        *word = SigWord::Name;
         self.bump(TokenKind::SigName, len);
+    }
+
+    /// `:num` or `:[num]`, whole, after which the word's state is `after`. A `:` that no
+    /// type directly follows starts the malformed rest of the word.
+    fn lex_type(&mut self, word: &mut SigWord, after: SigWord) {
+        let shape = match self.cursor.peek_at(1) {
+            Some(b'[') => TypeShape::List,
+            _ => TypeShape::Name,
+        };
+        let name_at = match shape {
+            TypeShape::Name => 1,
+            TypeShape::List => 2,
+        };
+        let name = self.cursor.ident_len_at(name_at);
+        let closed = match shape {
+            TypeShape::Name => true,
+            TypeShape::List => self.cursor.peek_at(name_at + name) == Some(b']'),
+        };
+        if name == 0 || !closed {
+            self.rest_of_sig_word(word, LexErrorKind::MalformedType);
+            return;
+        }
+        *word = after;
+        self.bump(TokenKind::Colon, 1);
+        match shape {
+            TypeShape::Name => {
+                self.bump(TokenKind::Ident, name);
+            }
+            TypeShape::List => {
+                self.bump(TokenKind::LBracket, 1);
+                self.bump(TokenKind::Ident, name);
+                self.bump(TokenKind::RBracket, 1);
+            }
+        }
     }
 
     /// `...name`. A bare `...` is an error.

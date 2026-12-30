@@ -9,6 +9,7 @@ use ustr::Ustr;
 
 use crate::hir::Jump;
 use crate::ids::LowerErrorIdx;
+use crate::num_text::NotNumText;
 
 /// A lowering error, by its index in its file's [`LoweredFile::errors`](crate::LoweredFile::errors).
 pub type LowerErrorId = DiagId<LowerErrorIdx>;
@@ -66,6 +67,21 @@ pub enum LowerErrorKind {
     AssignOutsideFn(Ustr),
     /// A signature that has a short flag twice, as `-v/--verbose -v/--version`.
     ShortFlagTwice(Ustr),
+    /// A short flag that isn't one letter, as `-vb/--verbose`, which a call would read as
+    /// several, or `-1/--one`, which it would read as a number.
+    ShortFlagNotLetter(Ustr),
+    /// A parameter's type that is not `num` or `str`, as the `int` of `times:int`.
+    UnknownType(Ustr),
+    /// A list type of a rest parameter, `name`.
+    ListRest(Ustr),
+    /// A list type of a positional parameter, `name`.
+    ListPositional(Ustr),
+    /// A default of an option with a list type, `flag`.
+    ListWithDefault(Ustr),
+    /// A `?` on a parameter that must not have one.
+    MisplacedQuestion(MisplacedQuestion),
+    /// A default whose text is fixed and isn't a number, of a parameter with the type `num`.
+    NotNum(NotNum),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
     FlagRedefined(Ustr),
     /// `N>` with an `N` other than 0, 1 and 2.
@@ -125,14 +141,82 @@ pub enum LowerErrorKind {
     PassedTwice(Ustr),
     /// A call that passes nothing for `param`, a parameter of `callee` with no default.
     MissingArg { callee: Ustr, param: Ustr },
-    /// An invocation of `cmd` that passes nothing for `param`, a positional parameter of it.
-    MissingCmdArg { cmd: Ustr, param: Ustr },
-    /// Arguments of an invocation past the last of `cmd`'s `max` positional parameters.
-    TooManyCmdArgs { cmd: Ustr, max: usize },
+    /// A call of a `cmd` whose arguments don't match its parameters.
+    CmdCall(CallMistake),
     /// A signature with two rest parameters, as `...a ...b`.
     RestTwice,
     /// A `cmd`'s `return` of a value that is not an exit code, an int from 0 to 255.
     NotExitCode,
+}
+
+/// What has a `?` that it must not have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MisplacedQuestion {
+    /// An option with a default.
+    Default(Ustr),
+    /// An option with a list type.
+    List(Ustr),
+    /// A flag with neither a type nor a default.
+    Switch(Ustr),
+    Positional(Ustr),
+    Rest(Ustr),
+}
+
+/// Why a call's arguments don't match the parameters of the `cmd` it calls. It displays as the
+/// message, before the script runs or when the call does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallMistake {
+    /// Nothing passes `param`, a positional parameter or a required option.
+    MissingArg { cmd: Ustr, param: Ustr },
+    /// Arguments past the last of `max` positional parameters.
+    TooManyArgs { cmd: Ustr, max: usize },
+    /// A flag that the `cmd` doesn't have.
+    UnknownFlag {
+        cmd: Ustr,
+        flag: Box<str>,
+        hint: UnknownFlagHint,
+    },
+    /// A word written as a flag whose name isn't written out, as `--$name`.
+    FlagNameNotFixed,
+    /// Only dashes before a `=`, as `--=x`.
+    FlagWithoutName { flag: Box<str> },
+    /// An option at the end of the call.
+    OptionWithoutValue { option: Box<str> },
+    /// An option followed by a word written as a flag, as `--region -v`.
+    OptionBeforeFlag { option: Box<str>, flag: Box<str> },
+    /// An option's value attached to its short flag, as the `eu` of `-reu`.
+    ValueAttached { option: Box<str>, value: Box<str> },
+    /// An option's short flag after others in one word, as in `-vr`.
+    OptionJoined { option: Box<str>, word: Box<str> },
+    /// Switches in one word with a value, as `-vq=true`.
+    JoinedWithValue { word: Box<str> },
+    /// A switch's value that isn't `true` or `false`.
+    SwitchValue { switch: Ustr, found: Box<str> },
+    /// A switch, or an option without a list type, passed a second time.
+    PassedTwice(Ustr),
+    /// Null for a flag that isn't an option a call may leave out.
+    NullValue(Ustr),
+    /// An argument for a parameter with the type `num` that isn't a number.
+    NotNum(NotNum),
+}
+
+/// What a message about an unknown flag suggests.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum UnknownFlagHint {
+    /// A flag close to it.
+    DidYouMean(Ustr),
+    /// To end the flags before it, if it is an argument.
+    EndFlags,
+    None,
+}
+
+/// Text for a parameter with the type `num` that isn't a number. It displays as the message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotNum {
+    /// The parameter, as its signature spells it.
+    pub param: Ustr,
+    pub found: Box<str>,
+    pub why: NotNumText,
 }
 
 /// The outputs of an invocation that a redirect sends to a second place, and what took each
@@ -228,6 +312,8 @@ impl std::error::Error for LowerError {}
 impl fmt::Display for LowerErrorKind {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let message = match *self {
+            Self::NotNum(ref not_num) => return not_num.fmt(f),
+            Self::CmdCall(ref mistake) => return mistake.fmt(f),
             Self::Undefined(name) => undefined(name),
             Self::BlockWithoutValue => block_without_value(),
             Self::IfWithoutElse => if_without_else(),
@@ -247,6 +333,12 @@ impl fmt::Display for LowerErrorKind {
             Self::NotAPlace(ref target) => not_a_place(target),
             Self::AssignOutsideFn(name) => assign_outside_fn(name),
             Self::ShortFlagTwice(flag) => short_flag_twice(flag),
+            Self::ShortFlagNotLetter(flag) => short_flag_not_letter(flag),
+            Self::UnknownType(name) => unknown_type(name),
+            Self::ListRest(name) => list_rest(name),
+            Self::ListPositional(name) => list_positional(name),
+            Self::ListWithDefault(flag) => list_with_default(flag),
+            Self::MisplacedQuestion(on) => misplaced_question(on),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
@@ -276,12 +368,47 @@ impl fmt::Display for LowerErrorKind {
             Self::UnknownParam { callee, name } => unknown_param(callee, name),
             Self::PassedTwice(name) => passed_twice(name),
             Self::MissingArg { callee, param } => missing_arg(callee, param),
-            Self::MissingCmdArg { cmd, param } => missing_cmd_arg(cmd, param),
-            Self::TooManyCmdArgs { cmd, max } => too_many_cmd_args(cmd, max),
             Self::RestTwice => rest_twice(),
             Self::NotExitCode => not_exit_code(),
         };
         f.write_str(&message)
+    }
+}
+
+impl fmt::Display for CallMistake {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let message = match self {
+            CallMistake::MissingArg { cmd, param } => missing_cmd_arg(*cmd, *param),
+            CallMistake::TooManyArgs { cmd, max } => too_many_cmd_args(*cmd, *max),
+            CallMistake::UnknownFlag { cmd, flag, hint } => unknown_flag(*cmd, flag, *hint),
+            CallMistake::FlagNameNotFixed => flag_name_not_fixed(),
+            CallMistake::FlagWithoutName { flag } => flag_without_name(flag),
+            CallMistake::OptionWithoutValue { option } => option_without_value(option),
+            CallMistake::OptionBeforeFlag { option, flag } => option_before_flag(option, flag),
+            CallMistake::ValueAttached { option, value } => value_attached(option, value),
+            CallMistake::OptionJoined { option, word } => option_joined(option, word),
+            CallMistake::JoinedWithValue { word } => joined_with_value(word),
+            CallMistake::SwitchValue { switch, found } => switch_value(*switch, found),
+            CallMistake::PassedTwice(flag) => passed_twice(*flag),
+            CallMistake::NullValue(flag) => null_value(*flag),
+            CallMistake::NotNum(not_num) => return not_num.fmt(f),
+        };
+        f.write_str(&message)
+    }
+}
+
+impl fmt::Display for NotNum {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let NotNum { param, found, why } = self;
+        f.write_str(&match why {
+            NotNumText::NotNumber => format!(
+                "`{param}` must be a number, as `3` or `-1.5`, not `{}`",
+                quote(found)
+            ),
+            NotNumText::IntTooLarge => {
+                format!("`{param}` must not be `{found}`: {}", int_too_large())
+            }
+        })
     }
 }
 
@@ -371,6 +498,55 @@ fn assign_outside_fn(name: Ustr) -> String {
 
 fn short_flag_twice(flag: Ustr) -> String {
     format!("`{flag}` is already a short flag here: each short flag must name one parameter")
+}
+
+fn short_flag_not_letter(flag: Ustr) -> String {
+    let message = format!("`{flag}` must be a single letter, as in `-v/--verbose`");
+    if flag.len() > "-v".len() {
+        format!("{message}: `-vq` passes `-v` and `-q`")
+    } else {
+        message
+    }
+}
+
+fn unknown_type(name: Ustr) -> String {
+    format!("`{name}` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`")
+}
+
+fn list_rest(name: Ustr) -> String {
+    format!("`...{name}` must not have a list type: its type is that of each item")
+}
+
+fn list_positional(name: Ustr) -> String {
+    format!(
+        "`{name}` must not have a list type: it takes one argument, and a `...` parameter any number"
+    )
+}
+
+fn list_with_default(flag: Ustr) -> String {
+    format!(
+        "`{flag}` must not have a default: an option with a list type is `[]` if it isn't passed"
+    )
+}
+
+fn misplaced_question(on: MisplacedQuestion) -> String {
+    match on {
+        MisplacedQuestion::Default(flag) => format!(
+            "`{flag}` must not have both a `?` and a default: a call that doesn't pass it uses the default"
+        ),
+        MisplacedQuestion::List(flag) => format!(
+            "`{flag}` must not have a `?`: an option with a list type is `[]` if it isn't passed"
+        ),
+        MisplacedQuestion::Switch(flag) => format!(
+            "`{flag}` must have a type after its `?`, as `{flag}?:str`: with none it is a switch, which is false if it isn't passed"
+        ),
+        MisplacedQuestion::Positional(name) => {
+            format!("`{name}` must not have a `?`: only an option can be left out")
+        }
+        MisplacedQuestion::Rest(name) => format!(
+            "`...{name}` must not have a `?`: a `...` parameter is `[]` if no argument is left for it"
+        ),
+    }
 }
 
 fn flag_redefined(flag: Ustr) -> String {
@@ -528,6 +704,62 @@ fn too_many_cmd_args(cmd: Ustr, max: usize) -> String {
         1 => format!("`{cmd}` takes 1 argument: it must be given no more"),
         n => format!("`{cmd}` takes {n} arguments: it must be given no more"),
     }
+}
+
+fn unknown_flag(cmd: Ustr, flag: &str, hint: UnknownFlagHint) -> String {
+    let message = format!("`{cmd}` has no flag `{flag}`");
+    match hint {
+        UnknownFlagHint::DidYouMean(similar) => format!("{message}: did you mean `{similar}`?"),
+        UnknownFlagHint::EndFlags => {
+            format!("{message}: to pass it as an argument, quote it or put `--` before it")
+        }
+        UnknownFlagHint::None => message,
+    }
+}
+
+fn flag_name_not_fixed() -> String {
+    "a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it".to_owned()
+}
+
+fn flag_without_name(flag: &str) -> String {
+    format!(
+        "`{flag}` must have a name before its `=`, as in `--region=x`: to pass the word as an argument, quote it or put `--` before it"
+    )
+}
+
+fn option_without_value(option: &str) -> String {
+    format!("`{option}` must be given a value, as `{option}=…`")
+}
+
+fn option_before_flag(option: &str, flag: &str) -> String {
+    format!("`{option}` must be given a value: if that is `{flag}`, write `{option}={flag}`")
+}
+
+fn value_attached(option: &str, value: &str) -> String {
+    format!(
+        "`{option}` must have a blank or `=` before its value: write `{option}={value}`, not `{option}{value}`"
+    )
+}
+
+fn option_joined(option: &str, word: &str) -> String {
+    format!("`{option}` takes a value, so it must be a word of its own, not part of `{word}`")
+}
+
+fn joined_with_value(word: &str) -> String {
+    format!(
+        "`{word}` is several switches, which must not have a value: write each as a word of its own"
+    )
+}
+
+fn switch_value(switch: Ustr, found: &str) -> String {
+    format!(
+        "`{switch}` is a switch, whose value must be `true` or `false`, not `{}`",
+        quote(found)
+    )
+}
+
+fn null_value(flag: Ustr) -> String {
+    format!("`{flag}` must not be null: only an option with a `?` or a default can be")
 }
 
 fn rest_twice() -> String {

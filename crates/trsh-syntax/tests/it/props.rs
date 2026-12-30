@@ -12,7 +12,8 @@ use trsh_syntax::{
     TokenKind,
 };
 use trsh_test_support::{
-    doc_example_with_inserted_text, doc_examples, in_main, proptest_config, syntax_heavy,
+    cmd_with_flags, doc_example_with_inserted_text, doc_examples, in_main, proptest_config,
+    syntax_heavy,
 };
 
 use crate::{ast_printer, common};
@@ -424,14 +425,15 @@ fn unexposed(kind: NodeKind) -> &'static [TokenKind] {
         NodeKind::ExternLet => &[T::ExternKw, T::LetKw, T::Newline],
         NodeKind::CmdName | NodeKind::PositionalParam => &[T::WordEnd, T::Error],
         NodeKind::RestParam => &[T::DotDotDot, T::WordEnd, T::Error],
-        NodeKind::SwitchParam => &[T::Slash, T::WordEnd, T::Error],
-        NodeKind::OptionParam => &[T::Slash, T::Eq, T::WordEnd, T::Error],
+        NodeKind::SwitchParam | NodeKind::OptionParam => &[T::Slash, T::WordEnd, T::Error],
+        NodeKind::ParamType => &[T::Colon, T::RBracket],
         NodeKind::ParamList | NodeKind::ArgList => &[T::LParen, T::Comma, T::RParen, T::Cut],
         NodeKind::Param | NodeKind::NamedArg => &[T::Eq],
         NodeKind::FallbackChain | NodeKind::FallbackExpr => &[T::PipePipe],
         NodeKind::EnvAssign => &[T::Eq, T::WordEnd],
         NodeKind::Word | NodeKind::ExprArg => &[T::WordEnd],
         NodeKind::Spread => &[T::DotDotDot, T::WordEnd],
+        NodeKind::FlagSpread => &[T::Eq, T::DotDotDot, T::WordEnd],
         NodeKind::CommandSubst => &[T::DollarParen, T::RParen, T::Cut],
         NodeKind::Interp => &[T::DollarBrace, T::RBrace, T::Cut],
         NodeKind::DqString => &[T::DoubleQuote, T::Cut],
@@ -563,6 +565,11 @@ proptest! {
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
+    }
+
+    #[test]
+    fn cmds_with_flags(src in cmd_with_flags()) {
         check_all(&in_main(&src));
     }
 
@@ -782,6 +789,12 @@ extern cmd
 extern fn
 extern let
 "#,
+    r"cmd c a:num ...b:str --c:[str] --d:num=1 --e:str=
+",
+    r"cmd c a?:num ...b? --c?:str --d?
+",
+    r"echo --a=...$b -c=...(d) --e=...(
+",
 ];
 
 #[test]

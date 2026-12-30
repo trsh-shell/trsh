@@ -9,6 +9,7 @@ workspace = true
 
 [dependencies]
 index_vec.workspace = true
+strsim.workspace = true
 trsh-diag.workspace = true
 trsh-syntax.workspace = true
 ustr.workspace = true

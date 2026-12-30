@@ -4,31 +4,39 @@ use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, RedirectOp};
+use trsh_hir::{
+    ArgText, Bound, BoundFlag, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId,
+    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, SpreadList,
+    Stop,
+};
+use trsh_syntax::starts_flag;
+use ustr::Ustr;
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
-    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Step, Stepped, WrittenBy,
-    optional,
+    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Slot, Step, Stepped,
+    WrittenBy, optional,
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
-use crate::cmd::{arg_value, positionals, reject_unsupported};
+use crate::cmd::{PushedArg, ReadArg, Written, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
+use crate::format::TextError;
 use crate::invocation::{ArgValue, Resolved, arg_text, look_up_head, looks_like_assignment};
 use crate::program::{Program, wait_for};
 use crate::redirect::{Feed, HereString, here_string_bytes, open_error, open_file, target_path};
 use crate::run::valid;
-use crate::value::Value;
+use crate::value::{Value, ValueKind};
 
 /// An invocation being built.
 pub(crate) struct Pending<'io> {
     command: Option<Resolved>,
     env: Vec<(OsString, OsString)>,
-    args: Vec<OsString>,
+    args: Vec<PushedArg>,
     /// Its streams, redirected; `None` before its first redirect.
     streams: Option<Streams<'io>>,
     feeds: Vec<Feed>,
@@ -48,17 +56,55 @@ impl Pending<'_> {
         }
     }
 
-    pub(crate) fn push(&mut self, value: &Value) -> Result<(), RuntimeErrorKind> {
-        self.args
-            .push(arg_text(value).map_err(RuntimeErrorKind::ArgKind)?);
+    pub(crate) fn push(
+        &mut self,
+        value: &Value,
+        written: Written,
+        origin: Origin,
+    ) -> Result<(), RuntimeErrorKind> {
+        let text = arg_text(value).map_err(RuntimeErrorKind::ArgKind)?;
+        self.args.push(PushedArg {
+            text,
+            num: value.num(),
+            written,
+            origin,
+        });
         Ok(())
     }
 
-    pub(crate) fn push_spread(&mut self, value: &Value) -> Result<(), RuntimeErrorKind> {
-        spread_items(value)?
-            .iter()
-            .try_for_each(|item| self.push(item))
+    /// Passes the flag `name` with `value`, as text in the same word.
+    pub(crate) fn push_flag_value(
+        &mut self,
+        name: Ustr,
+        value: &Value,
+        origin: Origin,
+    ) -> Result<(), RuntimeErrorKind> {
+        let written = match value.kind() {
+            ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Written::Flag,
+            ValueKind::Null => Written::FlagNull,
+            kind @ (ValueKind::List | ValueKind::Map) => Written::FlagValueKind(kind),
+        };
+        let mut text = OsString::from(format!("{name}="));
+        match arg_text(value) {
+            Ok(value) => text.push(value),
+            Err(_) => text.push(
+                &*value
+                    .to_text()
+                    .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?,
+            ),
+        }
+        self.args.push(PushedArg {
+            text,
+            num: value.num(),
+            written,
+            origin,
+        });
+        Ok(())
     }
+}
+
+fn texts(args: Vec<PushedArg>) -> Vec<OsString> {
+    args.into_iter().map(|arg| arg.text).collect()
 }
 
 fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
@@ -71,6 +117,21 @@ fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
         | Value::Map(_)
         | Value::Bytes(_) => Err(RuntimeErrorKind::SpreadNotList(value.kind())),
     }
+}
+
+/// What the parameter `flag`, which a call binds to `bound`, starts as.
+fn flag_slot(flag: &FlagParam, bound: BoundFlag<Value>) -> Slot {
+    Slot::Value(match bound {
+        BoundFlag::Off => Value::Bool(false),
+        BoundFlag::On => Value::Bool(true),
+        BoundFlag::One(value) => value,
+        BoundFlag::List(items) => Value::List(items.into()),
+        BoundFlag::Omitted if flag.has_default => return Slot::Omitted,
+        BoundFlag::Omitted => {
+            assert_eq!(flag.need, Need::Optional, "a required option is passed");
+            Value::Null
+        }
+    })
 }
 
 /// An invocation's here-strings, being fed.
@@ -120,6 +181,109 @@ impl<'io> Machine<'_, '_, 'io> {
                 panic!("an invocation is being built")
             }
         }
+    }
+
+    /// Passes an argument, or more, to the invocation `fiber` is building.
+    pub(crate) fn push(
+        &mut self,
+        fiber: FiberId,
+        push: impl FnOnce(&mut Pending<'io>, Origin) -> Result<(), RuntimeErrorKind>,
+    ) -> Result<(), RuntimeError> {
+        let origin = self.origin(fiber);
+        push(self.pending(fiber), origin).map_err(|kind| self.error(fiber, kind))
+    }
+
+    /// Passes `value` as an argument that is never a flag.
+    pub(crate) fn push_value(&mut self, fiber: FiberId, value: &Value) -> Result<(), RuntimeError> {
+        if let Value::Null = value
+            && self.next_may_be_option_value(fiber)
+        {
+            return self.push(fiber, |pending, origin| {
+                pending.args.push(PushedArg {
+                    text: OsString::new(),
+                    num: None,
+                    written: Written::Null,
+                    origin,
+                });
+                Ok(())
+            });
+        }
+        self.push(fiber, |pending, origin| {
+            pending.push(value, Written::Value, origin)
+        })
+    }
+
+    /// Whether the next argument may be the value of an option of a `cmd`, as in `--tag $tag`.
+    fn next_may_be_option_value(&mut self, fiber: FiberId) -> bool {
+        let may_take_next = |args: &[PushedArg]| args.last().is_some_and(PushedArg::may_take_next);
+        self.calls_block(fiber) && may_take_next(&self.pending(fiber).args)
+    }
+
+    /// Whether the invocation being built calls a `cmd` with a block, which reads flags.
+    fn calls_block(&mut self, fiber: FiberId) -> bool {
+        let interp = self.interp;
+        let Some(Resolved::Def(def)) = self.pending(fiber).command else {
+            return false;
+        };
+        let DefKind::Cmd { code, .. } = &interp.def(def).kind else {
+            panic!("a command runs a `cmd`");
+        };
+        match code {
+            CmdCode::Block(_) => true,
+            CmdCode::Extern(_) => false,
+        }
+    }
+
+    /// Passes the flag `name` once for each item of a list, with the item as its value. A `cmd`
+    /// reads one with no items too, since it ends what is before it, as in
+    /// `--region --exclude=...$xs`, and decides itself what an item with no text means.
+    pub(crate) fn push_flag_spread(
+        &mut self,
+        fiber: FiberId,
+        name: Ustr,
+        items: &Value,
+    ) -> Result<(), RuntimeError> {
+        let items = spread_items(items).map_err(|kind| self.error(fiber, kind))?;
+        let calls_block = self.calls_block(fiber);
+        if items.is_empty() && calls_block {
+            let origin = self.origin(fiber);
+            self.pending(fiber).args.push(PushedArg {
+                text: name.as_str().into(),
+                num: None,
+                written: Written::FlagSpread,
+                origin,
+            });
+        }
+        items.iter().try_for_each(|item| {
+            self.push(fiber, |pending, origin| {
+                if !calls_block {
+                    arg_text(item).map_err(RuntimeErrorKind::ArgKind)?;
+                }
+                pending.push_flag_value(name, item, origin)
+            })
+        })
+    }
+
+    pub(crate) fn push_spread(
+        &mut self,
+        fiber: FiberId,
+        value: &Value,
+    ) -> Result<(), RuntimeError> {
+        let items = spread_items(value).map_err(|kind| self.error(fiber, kind))?;
+        self.push_items(fiber, items)
+    }
+
+    /// Passes the items of a list, read as a command line.
+    fn push_items(&mut self, fiber: FiberId, items: &[Value]) -> Result<(), RuntimeError> {
+        for item in items {
+            self.push_value(fiber, item)?;
+            let args = &mut self.pending(fiber).args;
+            let arg = args.last_mut().expect("an argument was passed");
+            if arg.num.is_none() && starts_flag(arg.text.as_bytes()) {
+                arg.written = Written::Flag;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn push_env(
@@ -179,9 +343,7 @@ impl<'io> Machine<'_, '_, 'io> {
             return Err(self.error(fiber, RuntimeErrorKind::EmptyHead));
         };
         self.resolve_head(fiber, scope, head.clone())?;
-        args.iter()
-            .try_for_each(|arg| self.pending(fiber).push(arg))
-            .map_err(|kind| self.error(fiber, kind))
+        self.push_items(fiber, args)
     }
 
     /// Applies a redirect to the invocation being built.
@@ -249,7 +411,9 @@ impl<'io> Machine<'_, '_, 'io> {
         Ok(Step::Next)
     }
 
-    /// Runs the invocation built.
+    /// Runs the invocation built. Inlined into the instruction loop, it made the `fib_16`
+    /// benchmark about 5% slower, in 8 alternating runs.
+    #[inline(never)]
     pub(crate) fn run_invocation(&mut self, fiber: FiberId, tail: Tail) -> Stepped {
         let Some(Scope::Invocation(pending)) = self.fibers[fiber].scopes.pop() else {
             panic!("an invocation is being built");
@@ -274,8 +438,8 @@ impl<'io> Machine<'_, '_, 'io> {
             self.start_feeds(fiber, feeds);
         }
         match command.expect("an invocation's head is known when it runs") {
-            Resolved::Def(def) => self.run_def(fiber, def, &args, &env, streams),
-            Resolved::Program(name) => self.run_program(fiber, name, &args, &env, streams),
+            Resolved::Def(def) => self.run_def(fiber, def, args, &env, streams),
+            Resolved::Program(name) => self.run_program(fiber, name, &texts(args), &env, streams),
         }
     }
 
@@ -361,33 +525,27 @@ impl<'io> Machine<'_, '_, 'io> {
         &mut self,
         fiber: FiberId,
         def: DefId,
-        args: &[OsString],
+        args: Vec<PushedArg>,
         env: &[(OsString, OsString)],
         streams: Streams<'io>,
     ) -> Stepped {
-        let DefKind::Cmd { signature, code } = &self.interp.def(def).kind else {
+        let DefKind::Cmd { code, .. } = &self.interp.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
-        let check = |machine: &Self| {
-            machine
-                .interp
-                .check_arg_count(def, signature, args.len(), || machine.origin_span(fiber))
-        };
+        let params = self.compiled.cmd_params(def);
         if let CmdCode::Extern(_) = code {
-            check(self)?;
-            return self.run_builtin(
-                fiber,
-                self.interp.script.builtins().cmd(def),
-                args,
-                &streams,
-            );
+            params
+                .check_count(&args)
+                .map_err(|stop| self.call_error(fiber, stop))?;
+            let cmd = self.interp.script.builtins().cmd(def);
+            return self.run_builtin(fiber, cmd, &args, &streams);
         }
-        reject_unsupported(self.code(fiber).body, self.invocation_id(fiber), signature);
+        reject_unsupported(self.code(fiber).body, self.invocation_id(fiber));
         assert!(
             env.is_empty(),
             "variables set for a `cmd` aren't supported yet"
         );
-        check(self)?;
+        let bound = self.match_args(fiber, params, args)?;
         let (depth, link) = self
             .call_link(fiber, def)
             .map_err(|kind| self.error(fiber, kind))?;
@@ -406,31 +564,100 @@ impl<'io> Machine<'_, '_, 'io> {
             streams: Some(Rc::new(streams)),
         };
         self.enter(fiber, frame, 0);
-        let positionals = positionals(signature);
-        let (first, others) = args.split_at(positionals.before.len());
-        let (between, last) = others.split_at(others.len() - positionals.after.len());
-        let singles = positionals.before.iter().zip(first);
-        for (param, arg) in singles.chain(positionals.after.iter().zip(last)) {
-            let reg = self.compiled.var(def.file, param.binding);
-            self.put(fiber, reg, arg_value(arg));
-        }
-        if let Some(rest) = positionals.rest {
-            let items = between.iter().map(arg_value).collect();
-            let reg = self.compiled.var(def.file, rest.binding);
-            self.put(fiber, reg, Value::List(items));
-        }
+        self.bind(fiber, def.file, params, bound);
         Ok(Step::Next)
+    }
+
+    /// What `args` bind `params` to, those of the `cmd` that `fiber` calls.
+    fn match_args(
+        &self,
+        fiber: FiberId,
+        params: &CmdParams,
+        args: Vec<PushedArg>,
+    ) -> Result<Bound<Value>, RuntimeError> {
+        let call_error = |stop| self.call_error(fiber, stop);
+        let matched = if args.iter().all(|arg| arg.written == Written::Value) {
+            Matched {
+                flags: Vec::new(),
+                spread: Vec::new(),
+                positionals: args,
+            }
+        } else {
+            let mut matcher = Matcher::new(params);
+            for arg in args {
+                let origin = arg.origin;
+                let arg = arg
+                    .read()
+                    .map_err(|kind| RuntimeError::new(kind, self.code(fiber).span(origin)))?;
+                match arg {
+                    ReadArg::One(arg) => matcher.read(arg).map_err(call_error)?,
+                    ReadArg::EmptyFlagSpread { flag, arg } => {
+                        let read = matcher.read_flag_spread(&flag, &arg, SpreadList::Empty);
+                        read.map_err(call_error)?;
+                    }
+                }
+            }
+            matcher.finish().map_err(call_error)?
+        };
+        if let Some(null) = matched.positionals.iter().find(|arg| arg.is_null()) {
+            let span = self.code(fiber).span(null.origin);
+            return Err(RuntimeError::new(
+                RuntimeErrorKind::ArgKind(ValueKind::Null),
+                span,
+            ));
+        }
+        params.bind(matched).map_err(call_error)
+    }
+
+    /// The error in the call `fiber` is making that `stop` stopped at.
+    fn call_error(&self, fiber: FiberId, stop: Stop<Origin>) -> RuntimeError {
+        let Misuse { mistake, at } = match stop {
+            Stop::Misuse(misuse) => misuse,
+            Stop::Subcommand => todo!("a subcommand"),
+        };
+        let code = self.code(fiber);
+        let (span, related) = match at {
+            MisuseAt::Arg(arg) => (code.span(arg), None),
+            MisuseAt::Args { first, last } => {
+                let mut span = code.span(first);
+                span.range.end = code.span(last).range.end;
+                (span, None)
+            }
+            MisuseAt::Repeat { arg, earlier } => (code.span(arg), Some(code.span(earlier))),
+            MisuseAt::Call { missing: _ } => (self.origin_span(fiber), None),
+        };
+        let error = RuntimeError::new(RuntimeErrorKind::CmdCall(mistake), span);
+        RuntimeError { related, ..error }
+    }
+
+    /// Puts `bound` in the registers of `params`, those of the `cmd` whose frame `fiber` has just
+    /// entered.
+    fn bind(&mut self, fiber: FiberId, file: FileId, params: &CmdParams, bound: Bound<Value>) {
+        let singles = params.before.iter().zip(bound.before);
+        for (param, value) in singles.chain(params.after.iter().zip(bound.after)) {
+            let reg = self.compiled.var(file, param.name.binding);
+            self.put(fiber, reg, value);
+        }
+        if let Some(rest) = params.rest {
+            let reg = self.compiled.var(file, rest.name.binding);
+            self.put(fiber, reg, Value::List(bound.rest.into()));
+        }
+        for (flag, bound) in params.flags.iter().zip(bound.flags) {
+            let reg = self.compiled.var(file, flag.name.binding);
+            *self.slot(fiber, reg) = flag_slot(flag, bound);
+        }
     }
 
     fn run_builtin(
         &mut self,
         fiber: FiberId,
         cmd: BuiltinCmd,
-        words: &[OsString],
+        args: &[PushedArg],
         streams: &Streams<'io>,
     ) -> Stepped {
         match cmd {
             BuiltinCmd::Echo => {
+                let words = args.iter().map(|arg| arg.text.as_os_str());
                 let line = builtin::echo_line(words).map_err(|kind| self.error(fiber, kind))?;
                 Ok(self.write(fiber, &streams.stdout, line, WrittenBy::Cmd))
             }

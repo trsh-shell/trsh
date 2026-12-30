@@ -208,6 +208,86 @@ fn a_spread_passes_each_item_as_an_argument() {
 }
 
 #[test]
+fn a_flag_spread_passes_the_flag_with_each_item() {
+    check(
+        indoc! {r"
+            let xs = ['a b', 1, '--x', true]
+            let none = []
+            printf '[%s]' --e=...$xs -e=...(['c']) --e=...$none --e=...([]) end
+            echo
+            echo --e=...$xs -e=...(['c']) --e=...$none end
+            let echo = 'echo'
+            $echo --e=...$xs
+            for p in ['printf', 'echo']
+                $p %s --e=...$none
+            echo
+        "},
+        &expect![[r"
+            [--e=a b][--e=1][--e=--x][--e=true][-e=c][end]
+            --e=a b --e=1 --e=--x --e=true -e=c end
+            --e=a b --e=1 --e=--x --e=true
+            %s
+
+        "]],
+    );
+}
+
+/// An item that `...$xs` can't pass, `--e=...$xs` can't either.
+#[test]
+fn a_flag_spread_of_an_item_with_no_text_is_an_error() {
+    check_each(
+        &[
+            "printf %s --e=...([1, null]) $(echo unreached 1>&2)\n",
+            "printf %s --e=...([[1, 2]])\n",
+            "printf %s --e=...([{a: 1}])\n",
+            "printf %s ...([[1, 2]])\n",
+            "echo -e=...([null])\n",
+            "echo -- --e=...([null])\n",
+            "let name = 'printf'\n$name %s --e=...([null])\n",
+            "let name = 'echo'\n$name --e=...(['a', []])\n",
+            "printf '%s ' --e=${null} --e=${[1, 2]}\n",
+        ],
+        &expect![[r"
+            > printf %s --e=...([1, null]) $(echo unreached 1>&2)
+            main.trsh: runtime error 23..41 `--e=...([1, null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > printf %s --e=...([[1, 2]])
+            main.trsh: runtime error 23..40 `--e=...([[1, 2]])`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > printf %s --e=...([{a: 1}])
+            main.trsh: runtime error 23..40 `--e=...([{a: 1}])`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            > printf %s ...([[1, 2]])
+            main.trsh: runtime error 23..36 `...([[1, 2]])`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > echo -e=...([null])
+            main.trsh: runtime error 18..32 `-e=...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > echo -- --e=...([null])
+            main.trsh: runtime error 21..36 `--e=...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > let name = 'printf'
+            > $name %s --e=...([null])
+            main.trsh: runtime error 46..61 `--e=...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            > let name = 'echo'
+            > $name --e=...(['a', []])
+            main.trsh: runtime error 41..59 `--e=...(['a', []])`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            > printf '%s ' --e=${null} --e=${[1, 2]}
+            --e=null --e=[1, 2] "]],
+    );
+}
+
+/// `...` is text anywhere else inside a word.
+#[test]
+fn an_ellipsis_inside_a_word_is_text() {
+    check(
+        indoc! {r#"
+            let xs = [1]
+            echo a...$xs --x=a...$xs --x=... --x=...a --x="...$xs" --x="..."$xs --x=y=...$xs x=...$xs
+            echo ---x...$xs --"x"=...$xs --x='...'${xs}
+        "#},
+        &expect![[r"
+            a...[1] --x=a...[1] --x=... --x=...a --x=...[1] --x=...[1] --x=y=...[1] x=...[1]
+            ---x...[1] --x=...[1] --x=...[1]
+        "]],
+    );
+}
+
+#[test]
 fn an_expr_or_spread_value_with_no_text_is_an_error() {
     check_each(
         &[

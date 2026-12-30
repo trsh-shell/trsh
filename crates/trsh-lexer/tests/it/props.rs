@@ -2,7 +2,7 @@ use index_vec::{IndexSlice, IndexVec};
 use indoc::indoc;
 use proptest::prelude::*;
 use trsh_lexer::{LexErrorKind, LexErrors, Lexed, Lexer, Source, Token, TokenIdx, TokenKind};
-use trsh_test_support::{doc_examples, proptest_config, wrapped_boundary};
+use trsh_test_support::{cmd_with_flags, doc_examples, proptest_config, wrapped_boundary};
 
 /// The byte range of each token.
 fn ranges(tokens: &IndexSlice<TokenIdx, [Token]>) -> IndexVec<TokenIdx, std::ops::Range<u32>> {
@@ -195,6 +195,7 @@ fn only_in_words(kind: TokenKind) -> bool {
         kind,
         TokenKind::WordText
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag
@@ -212,6 +213,7 @@ fn continues_word(kind: TokenKind) -> bool {
             | TokenKind::DollarParen
             | TokenKind::DollarBrace
             | TokenKind::EnvName
+            | TokenKind::FlagName
             | TokenKind::SigName
             | TokenKind::LongFlag
             | TokenKind::ShortFlag
@@ -413,6 +415,11 @@ proptest! {
 
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
+        check_invariants(&src);
+    }
+
+    #[test]
+    fn cmds_with_flags(src in cmd_with_flags()) {
         check_invariants(&src);
     }
 
