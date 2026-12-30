@@ -14,7 +14,7 @@ main:  ; 4 regs
   12  push        r2
   13  run
   14  jmp         4
-  15  clear       r1
+  15  drop        r1
   16  begin.cmd   echo
   17  const       r1, "done"
   18  push        r1

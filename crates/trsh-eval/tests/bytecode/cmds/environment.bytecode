@@ -8,7 +8,7 @@ main:  ; 4 regs
    6  text        r3
    7  concat      r1, r2:2
    8  env         B, r1
-   9  clear       r1
+   9  omit        r1
   10  env         C, r1
   11  run
   12  begin.prog  "env"

@@ -116,7 +116,8 @@ struct Builder<'hir> {
     stage_depth: u32,
     body: &'hir Body,
     source: &'hir BodySourceMap,
-    ops: IndexVec<Pc, Op>,
+    /// `None` for a jump that hasn't landed.
+    ops: IndexVec<Pc, Option<Op>>,
     origins: IndexVec<Pc, Origin>,
     catches: Vec<Catch>,
     next: u32,
@@ -130,7 +131,7 @@ struct Builder<'hir> {
 /// A loop's jumps, to patch once its end is known.
 struct Loop {
     start: Pc,
-    breaks: Vec<Pc>,
+    breaks: Vec<Unlanded>,
 }
 
 /// What an argument passes.
@@ -146,32 +147,36 @@ struct Location {
     reg: Reg,
 }
 
-/// The target of a jump that is still to be patched.
-const PENDING: Pc = Pc::from_raw_unchecked(u32::MAX);
+/// A jump whose target isn't known yet. [`Builder::land`] makes it an instruction.
+#[must_use]
+struct Unlanded {
+    pc: Pc,
+    to_op: Box<dyn FnOnce(Pc) -> Op>,
+}
 
 impl Builder<'_> {
     fn emit(&mut self, op: Op, origin: Origin) -> Pc {
         self.origins.push(origin);
-        self.ops.push(op)
+        self.ops.push(Some(op))
+    }
+
+    /// Leaves room for the jump that `to_op` gives once its target is known.
+    fn emit_jump(&mut self, origin: Origin, to_op: impl FnOnce(Pc) -> Op + 'static) -> Unlanded {
+        self.origins.push(origin);
+        Unlanded {
+            pc: self.ops.push(None),
+            to_op: Box::new(to_op),
+        }
     }
 
     fn here(&self) -> Pc {
         self.ops.next_idx()
     }
 
-    /// Makes the jump at `pc` go to the next instruction.
-    fn land(&mut self, pc: Pc) {
-        let here = self.here();
-        let (Op::Jump { to }
-        | Op::JumpUnless { to, .. }
-        | Op::JumpIfSet { to, .. }
-        | Op::LogicLhs { end: to, .. }
-        | Op::Next { end: to, .. }) = &mut self.ops[pc]
-        else {
-            panic!("only a jump is patched");
-        };
-        assert_eq!(*to, PENDING, "a jump is patched once");
-        *to = here;
+    /// Makes `jump` go to the next instruction.
+    fn land(&mut self, jump: Unlanded) {
+        let Unlanded { pc, to_op } = jump;
+        self.ops[pc] = Some(to_op(self.here()));
     }
 
     fn todo(&mut self, what: &'static str) {
@@ -190,8 +195,8 @@ impl Builder<'_> {
         }
     }
 
-    fn jump(&mut self) -> Pc {
-        self.emit(Op::Jump { to: PENDING }, Origin::None)
+    fn jump(&mut self) -> Unlanded {
+        self.emit_jump(Origin::None, |to| Op::Jump { to })
     }
 
     fn temps(&mut self, count: usize) -> Reg {
@@ -241,13 +246,14 @@ impl<'hir> Compiler<'_, 'hir> {
     fn finish(b: Builder<'hir>) -> Code<'hir> {
         assert_eq!(b.scopes, 0, "each scope is closed");
         assert!(b.loops.is_empty(), "each loop is closed");
+        let landed = |op: Option<Op>| op.expect("each jump lands");
         Code {
             def: b.def,
             kind: b.kind,
             file: b.def.file,
             body: b.body,
             source: b.source,
-            ops: b.ops,
+            ops: b.ops.into_iter().map(landed).collect(),
             origins: b.origins,
             catches: b.catches,
             regs: b.regs as usize,
@@ -274,7 +280,7 @@ impl<'hir> Compiler<'_, 'hir> {
                         continue;
                     };
                     let reg = self.vars.reg(def.file, *valid(param.binding.as_ref()));
-                    let passed = b.emit(Op::JumpIfSet { reg, to: PENDING }, Origin::None);
+                    let passed = b.emit_jump(Origin::None, move |to| Op::JumpIfSet { reg, to });
                     self.expr(&mut b, default, reg);
                     b.land(passed);
                 }
@@ -491,14 +497,13 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// Evaluates `condition`, and jumps if it doesn't hold: the jump, to patch.
-    fn condition(&self, b: &mut Builder<'hir>, condition: ExprId) -> Pc {
+    fn condition(&self, b: &mut Builder<'hir>, condition: ExprId) -> Unlanded {
         b.with_temps(|b| {
             let reg = self.operand(b, condition);
-            let op = Op::JumpUnless {
+            b.emit_jump(Origin::Expr(condition), move |to| Op::JumpUnless {
                 condition: reg,
-                to: PENDING,
-            };
-            b.emit(op, Origin::Expr(condition))
+                to,
+            })
         })
     }
 
@@ -519,14 +524,9 @@ impl<'hir> Compiler<'_, 'hir> {
         };
         b.emit(Op::Iter { dst: iter, src }, Origin::Expr(iterable));
         let dst = self.own_var(b, binding);
-        let next = Op::Next {
-            dst,
-            iter,
-            end: PENDING,
-        };
-        let start = b.emit(next, Origin::None);
-        self.loop_(b, start, start, run);
-        b.emit(Op::Clear { reg: iter }, Origin::None);
+        let next = b.emit_jump(Origin::None, move |end| Op::Next { dst, iter, end });
+        self.loop_(b, next.pc, next, run);
+        b.emit(Op::DropIter { iter }, Origin::None);
     }
 
     fn while_(
@@ -545,7 +545,7 @@ impl<'hir> Compiler<'_, 'hir> {
         &self,
         b: &mut Builder<'hir>,
         start: Pc,
-        exit: Pc,
+        exit: Unlanded,
         run: impl FnOnce(&Self, &mut Builder<'hir>),
     ) {
         b.loops.push(Loop {
@@ -727,7 +727,7 @@ impl<'hir> Compiler<'_, 'hir> {
         match expr {
             Some(expr) => self.expr(b, expr, dst),
             None => {
-                b.emit(Op::Clear { reg: dst }, Origin::None);
+                b.emit(Op::Omit { reg: dst }, Origin::None);
             }
         }
     }
@@ -745,12 +745,7 @@ impl<'hir> Compiler<'_, 'hir> {
         if let BinaryOp::Logic(op) = op {
             let reg = b.temp();
             self.expr(b, lhs, reg);
-            let left = Op::LogicLhs {
-                op,
-                reg,
-                end: PENDING,
-            };
-            let decided = b.emit(left, origin);
+            let decided = b.emit_jump(origin, move |end| Op::LogicLhs { op, reg, end });
             self.expr(b, rhs, reg);
             b.emit(Op::LogicRhs { op, reg }, origin);
             b.land(decided);
@@ -796,7 +791,7 @@ impl<'hir> Compiler<'_, 'hir> {
             FnCode::Expr(_) => {
                 for (nth, _) in passed.iter().enumerate().filter(|(_, passed)| !**passed) {
                     let reg = first.nth(nth);
-                    b.emit(Op::Clear { reg }, Origin::None);
+                    b.emit(Op::Omit { reg }, Origin::None);
                 }
                 let callee = b.tables.callees.push(callee);
                 Op::CallFn { dst, callee, first }
@@ -926,7 +921,7 @@ impl<'hir> Compiler<'_, 'hir> {
                 let origin = match &assign.value {
                     Some(word) => self.word(b, word, origin, value),
                     None => {
-                        b.emit(Op::Clear { reg: value }, Origin::None);
+                        b.emit(Op::Omit { reg: value }, Origin::None);
                         Origin::None
                     }
                 };

@@ -17,11 +17,11 @@ main:  ; 12 regs
   15  const       r9, 2
   16  slice       r4, r7:3
   17  field       r7, r0.a
-  18  clear       r8
+  18  omit        r8
   19  const       r9, 2
   20  slice       r5, r7:3
   21  field       r7, r0.a
   22  const       r8, 1
-  23  clear       r9
+  23  omit        r9
   24  slice       r6, r7:3
   25  exitok

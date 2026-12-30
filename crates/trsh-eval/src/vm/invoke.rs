@@ -11,7 +11,8 @@ use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, Redire
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
-    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Slot, Step, Stepped, WrittenBy,
+    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Step, Stepped, WrittenBy,
+    optional,
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
@@ -127,10 +128,9 @@ impl<'io> Machine<'_, '_, 'io> {
         name: OsString,
         value: Reg,
     ) -> Result<(), RuntimeErrorKind> {
-        let value = match self.slot(fiber, value) {
-            Slot::Value(value) => arg_text(value).map_err(RuntimeErrorKind::EnvValueKind)?,
-            Slot::Empty => OsString::new(),
-            Slot::Iter(_) => panic!("a loop's register is its own"),
+        let value = match optional(self.slot(fiber, value)) {
+            Some(value) => arg_text(value).map_err(RuntimeErrorKind::EnvValueKind)?,
+            None => OsString::new(),
         };
         self.pending(fiber).env.push((name, value));
         Ok(())

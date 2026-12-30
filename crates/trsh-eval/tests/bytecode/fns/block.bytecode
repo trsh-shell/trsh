@@ -5,7 +5,7 @@ total:  ; 6 regs
    3  add         r5, r1, r2
    4  set         r1, r5
    5  jmp         2
-   6  clear       r4
+   6  drop        r4
    7  mov         r3, r1
    8  ret         r3
 

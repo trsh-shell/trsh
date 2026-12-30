@@ -15,7 +15,7 @@ main:  ; 7 regs
   13  run
   14  jmp         16
   15  jmp         9
-  16  clear       r4
+  16  drop        r4
   17  jmp         4
-  18  clear       r3
+  18  drop        r3
   19  exitok

@@ -79,8 +79,11 @@ pub(crate) enum Op {
     Const { dst: Reg, value: ConstId },
     /// `mov dst, src`: copies the value in `src` to `dst`.
     Move { dst: Reg, src: Reg },
-    /// `clear reg`: empties `reg`, as for a parameter no argument passes.
-    Clear { reg: Reg },
+    /// `omit reg`: marks `reg` as left out: a parameter no argument passes, an end of a slice, or an
+    /// environment variable's value.
+    Omit { reg: Reg },
+    /// `drop iter`: drops a loop's iterator.
+    DropIter { iter: Reg },
     /// `getup dst, var^hops`: copies a variable of a definition around this code to `dst`: the
     /// register `var` of the frame `hops` links up.
     GetUp { dst: Reg, hops: u32, var: Reg },
@@ -134,7 +137,7 @@ pub(crate) enum Op {
     /// `index dst, base[index]`: reads an item of a list, or the value of a map's key.
     Index { dst: Reg, base: Reg, index: Reg },
     /// `slice dst, first:3`: slices the first register's value, from the second's to the third's. An
-    /// end left out is an empty register.
+    /// end may be left out.
     Slice { dst: Reg, first: Reg },
     /// `set place, value`: takes `value`, and assigns it to a variable, or to a field or an index in
     /// it, as in `set r0^1.a[r2], r1`. The indexes are taken from the registers from `first` on.
@@ -143,8 +146,8 @@ pub(crate) enum Op {
     Jump { to: Pc },
     /// `junless condition, to`: jumps if `condition` is false. Anything but a bool is an error.
     JumpUnless { condition: Reg, to: Pc },
-    /// `jset reg, to`: jumps if `reg` isn't empty: past a parameter's default, if an argument
-    /// passed it.
+    /// `jset reg, to`: jumps if `reg` holds a value rather than being left out: past a parameter's
+    /// default, if an argument passed it.
     JumpIfSet { reg: Reg, to: Pc },
     /// `iter dst, src`: puts an iterator over the value in `src`, as it is now, in `dst`.
     Iter { dst: Reg, src: Reg },
@@ -182,7 +185,7 @@ pub(crate) enum Op {
     /// `begin.dyn`: starts building an invocation whose head is looked up as it runs.
     BeginDynamic,
     /// `env NAME, value`: sets a variable of the invocation's environment to the text of `value`,
-    /// or to the empty string if `value` is empty.
+    /// or to the empty string if it is left out.
     Env { name: NameId, value: Reg },
     /// `push src`: takes `src`, and passes its text as an argument.
     Push { src: Reg },

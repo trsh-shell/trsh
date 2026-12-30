@@ -50,7 +50,10 @@ index_vec::define_index_type! {
 
 /// What a register holds.
 pub(crate) enum Slot {
+    /// Nothing yet, or no more.
     Empty,
+    /// A value that the script left out.
+    Omitted,
     Value(Value),
     Iter(Box<ForIter>),
 }
@@ -428,7 +431,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     pub(crate) fn take(&mut self, fiber: FiberId, reg: Reg) -> Value {
         match std::mem::replace(self.slot(fiber, reg), Slot::Empty) {
             Slot::Value(value) => value,
-            Slot::Empty | Slot::Iter(_) => panic!("{reg:?} holds a value"),
+            Slot::Empty | Slot::Omitted | Slot::Iter(_) => panic!("{reg:?} holds a value"),
         }
     }
 
@@ -617,7 +620,8 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
             match op {
                 Op::Const { dst, value } => set!(dst, tables.consts[value].clone()),
                 Op::Move { dst, src } => set!(dst, get!(src).clone()),
-                Op::Clear { reg } => slot!(reg) = Slot::Empty,
+                Op::Omit { reg } => slot!(reg) = Slot::Omitted,
+                Op::DropIter { iter } => slot!(iter) = Slot::Empty,
                 Op::GetUp { dst, hops, var } => {
                     let frame = self.up(fiber, hops);
                     set!(dst, value(self.slot_of(frame, var)).clone());
@@ -716,7 +720,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                     }
                 }
                 Op::JumpIfSet { reg, to } => {
-                    if let Slot::Value(_) = slot!(reg) {
+                    if optional(&slot!(reg)).is_some() {
                         pc = to;
                     }
                 }
@@ -815,7 +819,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
             .iter_mut()
             .map(|slot| match std::mem::replace(slot, Slot::Empty) {
                 Slot::Value(value) => value,
-                Slot::Empty | Slot::Iter(_) => panic!("a register holds a value"),
+                Slot::Empty | Slot::Omitted | Slot::Iter(_) => panic!("a register holds a value"),
             })
     }
 
@@ -1069,14 +1073,18 @@ fn captured(mut bytes: Vec<u8>) -> Value {
 fn value(slot: &Slot) -> &Value {
     match slot {
         Slot::Value(value) => value,
-        Slot::Empty | Slot::Iter(_) => panic!("a register is read only once it holds a value"),
+        Slot::Empty | Slot::Omitted | Slot::Iter(_) => {
+            panic!("a register is read only once it holds a value")
+        }
     }
 }
 
-fn optional(slot: &Slot) -> Option<&Value> {
+/// The value in `slot`, unless it was left out.
+pub(crate) fn optional(slot: &Slot) -> Option<&Value> {
     match slot {
         Slot::Value(value) => Some(value),
-        Slot::Empty | Slot::Iter(_) => None,
+        Slot::Omitted => None,
+        Slot::Empty | Slot::Iter(_) => panic!("a register holds a value or was left out"),
     }
 }
 

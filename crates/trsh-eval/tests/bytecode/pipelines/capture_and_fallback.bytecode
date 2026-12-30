@@ -16,7 +16,7 @@ main:  ; 5 regs
   14  push        r3
   15  run
   16  jmp         9
-  17  clear       r2
+  17  drop        r2
   18  exitok
       .catch      0..4 -> 4, scopes 0
 

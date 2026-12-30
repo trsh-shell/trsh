@@ -114,7 +114,8 @@ impl<F: Fn(DefId) -> Ustr> Lister<F> {
                 line("const", format!("{dst:?}, {value}"))
             }
             Op::Move { dst, src } => line("mov", format!("{dst:?}, {src:?}")),
-            Op::Clear { reg } => line("clear", format!("{reg:?}")),
+            Op::Omit { reg } => line("omit", format!("{reg:?}")),
+            Op::DropIter { iter } => line("drop", format!("{iter:?}")),
             Op::GetUp { dst, hops, var } => line("getup", format!("{dst:?}, {var:?}^{hops}")),
             Op::Prefix { op, dst, src } => line(prefix(op), format!("{dst:?}, {src:?}")),
             Op::Arith { op, dst, lhs, rhs } => line(arith(op), binary(dst, lhs, rhs)),
