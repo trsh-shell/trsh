@@ -245,7 +245,7 @@ impl<'hir> Compiler<'_, 'hir> {
     }
 
     /// The code `b` built, whose frame starts with `given`.
-    fn finish(&self, b: Builder<'hir>, given: Vec<Held>) -> Code<'hir> {
+    fn finish(&self, b: Builder<'hir>, given: impl FnOnce() -> Vec<Held>) -> Code<'hir> {
         assert_eq!(b.scopes, 0, "each scope is closed");
         assert!(b.loops.is_empty(), "each loop is closed");
         let landed = |op: Option<Op>| op.expect("each jump lands");
@@ -262,7 +262,7 @@ impl<'hir> Compiler<'_, 'hir> {
             tables: b.tables,
         };
         if cfg!(debug_assertions) {
-            check(&code, given, |callee| self.params(callee).len());
+            check(&code, given(), |callee| self.params(callee).len());
         }
         code
     }
@@ -297,7 +297,7 @@ impl<'hir> Compiler<'_, 'hir> {
             } => {
                 self.block(&mut b, valid(block.as_ref()));
                 b.emit(Op::ExitOk, Origin::None);
-                self.finish(b, self.passed_to_cmd(def, signature))
+                self.finish(b, || self.passed_to_cmd(def, signature))
             }
             DefKind::Fn {
                 params,
@@ -315,13 +315,11 @@ impl<'hir> Compiler<'_, 'hir> {
                 let src = b.temp();
                 self.expr(&mut b, *body, src);
                 b.emit(Op::Ret { src }, Origin::None);
-                let given = valid(params.as_ref())
-                    .iter()
-                    .map(|param| match param.default {
-                        Some(_) => Held::Optional,
-                        None => Held::Value,
-                    });
-                self.finish(b, given.collect())
+                let given = |param: &Param| match param.default {
+                    Some(_) => Held::Optional,
+                    None => Held::Value,
+                };
+                self.finish(b, || valid(params.as_ref()).iter().map(given).collect())
             }
             DefKind::Cmd {
                 code: CmdCode::Extern(_),
@@ -922,7 +920,7 @@ impl<'hir> Compiler<'_, 'hir> {
             let mut stage = self.builder(b.def, CodeKind::Stage, b.stage_depth + 1);
             self.invocation(&mut stage, id, Tail::Tail);
             stage.emit(Op::End, Origin::None);
-            stages.push(self.finish(stage, Vec::new()));
+            stages.push(self.finish(stage, Vec::new));
         }
         let pipeline = b.tables.pipelines.push(super::code::Pipeline {
             stages: stages.into(),

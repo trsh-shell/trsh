@@ -1,12 +1,12 @@
 //! Checks the compiler's work, in debug builds: whichever way an instruction is reached, each
 //! register it reads holds what it expects.
 
+use std::collections::HashMap;
 use std::ops::Range;
 
-use index_vec::{IndexVec, index_vec};
 use trsh_hir::{DefId, RedirectOp};
 
-use super::code::{Code, Op, Pc, Reg, StepKey};
+use super::code::{Code, Op, Pc, Reg, Step, StepKey};
 
 /// What a register holds, as far as is known before the code runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,13 +37,14 @@ impl Held {
 pub(crate) fn check(code: &Code<'_>, given: Vec<Held>, params: impl Fn(DefId) -> usize) {
     let mut start = given;
     start.resize(code.regs, Held::Nothing);
-    let mut before: IndexVec<Pc, Option<Vec<Held>>> = index_vec![None; code.ops.len()];
+    let mut before: HashMap<Pc, Option<Vec<Held>>> = joins(code);
     let mut ways = vec![Way {
         to: Pc::from_usize(0),
         regs: start,
     }];
     while let Some(Way { to, regs }) = ways.pop() {
-        let met = match &before[to] {
+        let earlier = before.get_mut(&to).expect("a way leads to a join");
+        let met = match earlier {
             None => regs,
             Some(earlier) => {
                 let both = earlier.iter().zip(&regs);
@@ -54,16 +55,46 @@ pub(crate) fn check(code: &Code<'_>, given: Vec<Held>, params: impl Fn(DefId) ->
                 met
             }
         };
-        before[to] = Some(met.clone());
+        *earlier = Some(met.clone());
         let mut at = At {
             code,
             pc: to,
             regs: met,
             ways: &mut ways,
         };
-        at.fail();
-        at.run(&params);
+        while let Flow::Next = at.step(&params) {
+            if before.contains_key(&at.pc) {
+                at.go(at.pc);
+                break;
+            }
+        }
     }
+}
+
+/// The instructions that there may be more than one way to, and the first.
+fn joins(code: &Code<'_>) -> HashMap<Pc, Option<Vec<Held>>> {
+    let jumps = code.ops.iter().filter_map(|op| {
+        if let Op::Jump { to }
+        | Op::JumpUnless { to, .. }
+        | Op::JumpIfSet { to, .. }
+        | Op::LogicLhs { end: to, .. }
+        | Op::Next { end: to, .. } = *op
+        {
+            Some(to)
+        } else {
+            None
+        }
+    });
+    let handlers = code.catches.iter().map(|catch| catch.handler);
+    let first = std::iter::once(Pc::from_usize(0));
+    let joins = first.chain(jumps).chain(handlers);
+    joins.map(|pc| (pc, None)).collect()
+}
+
+/// Whether the next instruction runs after one.
+enum Flow {
+    Next,
+    Stop,
 }
 
 /// A way to an instruction, and what the registers hold on it.
@@ -128,7 +159,19 @@ impl At<'_, '_> {
         }
     }
 
-    fn run(mut self, params: &impl Fn(DefId) -> usize) {
+    /// Steps over an instruction. One that fails may have taken its operands by then, or not.
+    fn step(&mut self, params: &impl Fn(DefId) -> usize) -> Flow {
+        self.fail();
+        let flow = self.run(params);
+        self.fail();
+        if let Flow::Next = flow {
+            self.pc += 1;
+            assert!(self.pc < self.code.ops.len(), "the code runs past its end");
+        }
+        flow
+    }
+
+    fn run(&mut self, params: &impl Fn(DefId) -> usize) -> Flow {
         let tables = &self.code.tables;
         match self.code.ops[self.pc] {
             Op::Const { dst, value: _ } | Op::GetUp { dst, .. } | Op::CaptureEnd { dst } => {
@@ -189,7 +232,7 @@ impl At<'_, '_> {
             Op::Set { set, first, value } => {
                 let set = &tables.sets[set];
                 self.take(value);
-                let is_index = |step: &&super::code::Step| match step.key {
+                let is_index = |step: &&Step| match step.key {
                     StepKey::Index(_) => true,
                     StepKey::Field { .. } => false,
                 };
@@ -198,7 +241,10 @@ impl At<'_, '_> {
                     self.read(set.var);
                 }
             }
-            Op::Jump { to } => return self.go(to),
+            Op::Jump { to } => {
+                self.go(to);
+                return Flow::Stop;
+            }
             Op::JumpUnless { condition, to } => {
                 self.read(condition);
                 self.go(to);
@@ -226,8 +272,11 @@ impl At<'_, '_> {
                 self.regs[first.index as usize..].fill(Held::Nothing);
                 self.put(dst);
             }
-            Op::Ret { src } | Op::Exit { src } => return self.read(src),
-            Op::ExitOk | Op::End | Op::Todo { what: _ } => return,
+            Op::Ret { src } | Op::Exit { src } => {
+                self.read(src);
+                return Flow::Stop;
+            }
+            Op::ExitOk | Op::End | Op::Todo { what: _ } => return Flow::Stop,
             Op::Env { name: _, value } => self.expect(value, Held::Optional),
             Op::Push { src }
             | Op::PushSpread { src }
@@ -249,8 +298,6 @@ impl At<'_, '_> {
             | Op::CaptureBegin
             | Op::Pipeline { pipeline: _ } => {}
         }
-        let next = self.pc + 1;
-        assert!(next < self.code.ops.len(), "the code runs past its end");
-        self.go(next);
+        Flow::Next
     }
 }
