@@ -8,11 +8,12 @@ use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     Abi, Arg, ArgId, BinaryOp, BindingId, Block, Body, BodySourceMap, Branch, CallArg, CmdCode,
     Command, CommandRes, DefId, DefKind, Expr, ExprId, FallbackChain, File, FileId, FnCode,
-    HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Pipeline, Place, PlaceId,
-    PlaceRoot, Redirect, RedirectOp, Spread, Stmt, StmtBlock, StmtId, StringPart, ValueRes, Word,
-    WordPart,
+    HeadTarget, Invocation, InvocationId, Jump, Literal, LocalDefId, Param, Pipeline, Place,
+    PlaceId, PlaceRoot, Redirect, RedirectOp, SigParam, Signature, Spread, Stmt, StmtBlock, StmtId,
+    StringPart, ValueRes, Word, WordPart,
 };
 
+use super::check::{Held, check};
 use super::code::{
     Catch, Code, CodeKind, Op, Origin, Pc, Reg, Set, Step, StepKey, Tables, Tail, Target,
 };
@@ -243,11 +244,12 @@ impl<'hir> Compiler<'_, 'hir> {
         }
     }
 
-    fn finish(b: Builder<'hir>) -> Code<'hir> {
+    /// The code `b` built, whose frame starts with `given`.
+    fn finish(&self, b: Builder<'hir>, given: Vec<Held>) -> Code<'hir> {
         assert_eq!(b.scopes, 0, "each scope is closed");
         assert!(b.loops.is_empty(), "each loop is closed");
         let landed = |op: Option<Op>| op.expect("each jump lands");
-        Code {
+        let code = Code {
             def: b.def,
             kind: b.kind,
             file: b.def.file,
@@ -258,18 +260,44 @@ impl<'hir> Compiler<'_, 'hir> {
             catches: b.catches,
             regs: b.regs as usize,
             tables: b.tables,
+        };
+        if cfg!(debug_assertions) {
+            check(&code, given, |callee| self.params(callee).len());
         }
+        code
+    }
+
+    fn params(&self, callee: DefId) -> &'hir [Param] {
+        let DefKind::Fn { params, .. } = &self.interp.def(callee).kind else {
+            panic!("a callee is a `fn`");
+        };
+        valid(params.as_deref())
+    }
+
+    /// What is in the registers of `signature`'s parameters as its `cmd` starts.
+    fn passed_to_cmd(&self, def: DefId, signature: &Signature) -> Vec<Held> {
+        let mut given = vec![Held::Nothing; self.vars.count(def) as usize];
+        for param in &signature.params {
+            let (SigParam::Positional(name)
+            | SigParam::Rest(name)
+            | SigParam::Switch { long: name, .. }
+            | SigParam::Option { long: name, .. }) = param;
+            let reg = self.vars.reg(def.file, valid(name.as_ref()).binding);
+            given[reg.index as usize] = Held::Value;
+        }
+        given
     }
 
     fn def(&self, def: DefId) -> Code<'hir> {
         let mut b = self.builder(def, CodeKind::Def, 0);
         match &self.interp.def(def).kind {
             DefKind::Cmd {
+                signature,
                 code: CmdCode::Block(block),
-                ..
             } => {
                 self.block(&mut b, valid(block.as_ref()));
                 b.emit(Op::ExitOk, Origin::None);
+                self.finish(b, self.passed_to_cmd(def, signature))
             }
             DefKind::Fn {
                 params,
@@ -287,6 +315,13 @@ impl<'hir> Compiler<'_, 'hir> {
                 let src = b.temp();
                 self.expr(&mut b, *body, src);
                 b.emit(Op::Ret { src }, Origin::None);
+                let given = valid(params.as_ref())
+                    .iter()
+                    .map(|param| match param.default {
+                        Some(_) => Held::Optional,
+                        None => Held::Value,
+                    });
+                self.finish(b, given.collect())
             }
             DefKind::Cmd {
                 code: CmdCode::Extern(_),
@@ -298,7 +333,6 @@ impl<'hir> Compiler<'_, 'hir> {
             }
             | DefKind::Global { .. } => panic!("a definition with code of its own"),
         }
-        Self::finish(b)
     }
 
     /// Where `binding` is from `b`'s code: up its stages, then the definitions around it.
@@ -888,7 +922,7 @@ impl<'hir> Compiler<'_, 'hir> {
             let mut stage = self.builder(b.def, CodeKind::Stage, b.stage_depth + 1);
             self.invocation(&mut stage, id, Tail::Tail);
             stage.emit(Op::End, Origin::None);
-            stages.push(Self::finish(stage));
+            stages.push(self.finish(stage, Vec::new()));
         }
         let pipeline = b.tables.pipelines.push(super::code::Pipeline {
             stages: stages.into(),

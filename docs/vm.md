@@ -71,6 +71,8 @@ A `cmd`'s frame starts after its caller's registers. Its arguments are text, and
 
 A binary operation can read a variable's own register. If evaluating the right side might set that variable, as in `x + $(bump)`, the left side is copied first (`operands` in `compile.rs`).
 
+In debug builds, `check.rs` checks each code as it is compiled: whichever way an instruction is reached, each register it reads was written.
+
 ## Variables of outer definitions
 
 Each frame has a link to the frame of the definition around it. `getup r1, r0^2` reads `r0` two links up, and `set r0^2, r1` assigns it. The compiler knows how many links to follow.

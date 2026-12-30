@@ -6,6 +6,7 @@
 
 mod arena;
 mod blame;
+mod check;
 mod code;
 mod compile;
 mod invoke;
