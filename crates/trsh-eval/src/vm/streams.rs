@@ -15,6 +15,7 @@ use tokio::io::{AsyncWrite, AsyncWriteExt as _};
 use tokio::net::unix::pipe;
 use trsh_hir::Fd;
 
+use super::pipe_end::PipeEnd;
 use crate::io::{Input, Io, Output, write_flushed};
 use crate::program::Stdio;
 use crate::run::no_error;
@@ -31,6 +32,8 @@ type Writer<'io> = &'io mut (dyn AsyncWrite + Unpin);
 pub(crate) enum Stream<'io> {
     Script(BorrowedFd<'io>),
     Owned(Rc<OwnedFd>),
+    /// The write end of a pipe to a pipeline's next invocation.
+    Pipe(Rc<PipeEnd>),
     /// A capture's stdout.
     Buffer(Rc<RefCell<Vec<u8>>>),
     /// A writer the script's caller gave.
@@ -124,6 +127,10 @@ impl<'io> Stream<'io> {
         Stream::Owned(Rc::new(fd))
     }
 
+    pub(crate) fn pipe(fd: OwnedFd) -> io::Result<Stream<'io>> {
+        Ok(Stream::Pipe(Rc::new(PipeEnd::new(fd)?)))
+    }
+
     /// This stream as a file descriptor, that of its pipe in `pipes` if it needs one: streams
     /// that go to the same place share a pipe, so what comes through stays in order.
     fn into_fd(self, pipes: &mut Vec<Pipe<'io>>) -> io::Result<OwnedFd> {
@@ -133,6 +140,7 @@ impl<'io> Stream<'io> {
                 Ok(fd) => fd,
                 Err(shared) => shared.try_clone()?,
             },
+            Stream::Pipe(end) => end.into_program_fd()?,
             Stream::Buffer(_) | Stream::Writer(_) => {
                 if let Some(pipe) = pipes.iter().find(|pipe| pipe.drain.into.is(&self)) {
                     pipe.writer.try_clone()?
@@ -156,9 +164,14 @@ impl<'io> Stream<'io> {
             (Stream::Writer(a), Stream::Writer(b)) => {
                 std::ptr::eq(Rc::as_ptr(a).cast::<()>(), Rc::as_ptr(b).cast::<()>())
             }
-            (Stream::Script(_) | Stream::Owned(_) | Stream::Buffer(_) | Stream::Writer(_), _) => {
-                false
-            }
+            (
+                Stream::Script(_)
+                | Stream::Owned(_)
+                | Stream::Pipe(_)
+                | Stream::Buffer(_)
+                | Stream::Writer(_),
+                _,
+            ) => false,
         }
     }
 
@@ -179,6 +192,10 @@ impl<'io> Stream<'io> {
                 let fd = *fd;
                 Some(Box::pin(async move { write_blocking(fd, &bytes).await }))
             }
+            Stream::Pipe(end) => {
+                let end = Rc::clone(end);
+                Some(Box::pin(async move { end.write(&bytes).await }))
+            }
             Stream::Owned(fd) => {
                 let fd = Rc::clone(fd);
                 Some(Box::pin(
@@ -191,7 +208,7 @@ impl<'io> Stream<'io> {
 
 /// Writes to a file descriptor that others may share, so that must stay blocking, as a tokio
 /// file does: on tokio's blocking pool.
-async fn write_blocking(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
+pub(crate) async fn write_blocking(fd: BorrowedFd<'_>, bytes: &[u8]) -> io::Result<()> {
     let mut file = tokio::fs::File::from_std(File::from(fd.try_clone_to_owned()?));
     write_flushed(&mut file, bytes).await
 }
@@ -225,7 +242,7 @@ impl Drain<'_> {
                     writer.write_all(&bytes).await?;
                     writer.flush().await?;
                 }
-                Stream::Script(_) | Stream::Owned(_) => {
+                Stream::Script(_) | Stream::Owned(_) | Stream::Pipe(_) => {
                     panic!("only a buffer or a writer is drained into")
                 }
             }

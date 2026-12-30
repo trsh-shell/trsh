@@ -1042,7 +1042,7 @@ fn stage_streams<'io>(pipes: &[Pipe], streams: &Streams<'io>) -> io::Result<Vec<
     let mut stages = Vec::with_capacity(pipes.len() + 1);
     for pipe in pipes {
         let (reader, writer) = io::pipe()?;
-        let writer = Stream::owned(writer.into());
+        let writer = Stream::pipe(writer.into())?;
         let stderr = match pipe {
             Pipe::Out => streams.stderr.clone(),
             Pipe::All => writer.clone(),

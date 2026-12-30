@@ -269,6 +269,79 @@ fn a_pipe_ends_when_its_program_closes_it() {
     );
 }
 
+/// More writes wait than there are threads for blocking ones.
+#[test]
+fn many_full_pipes_hold_no_threads() {
+    check(
+        indoc! {"
+            let s = 'x'
+            while len(s) < 70000
+                set s = s + s
+            let left = 600
+            cmd down
+                if left == 0
+                    echo bottom
+                    return
+                set left = left - 1
+                echo $s | down
+            down
+        "},
+        &expect![[r"
+            bottom
+        "]],
+    );
+}
+
+/// A program that writes to a full pipe fails if the pipe doesn't block.
+#[test]
+fn a_program_gets_a_pipe_that_blocks() {
+    check(
+        indoc! {r"
+            cmd both
+                echo first
+                head -c 300000 /dev/zero
+                echo last
+            both | sh -c 'sleep 0.1; wc -c'
+        "},
+        &expect![[r"
+            300011
+        "]],
+    );
+}
+
+/// `big` waits for room in the pipe that `late` then gives to a program. Its write goes on once
+/// the reader has made some room, and then must not keep the script from running `touch`, which
+/// the reader waits for.
+#[test]
+fn a_program_gets_a_pipe_that_a_builtin_is_writing_to() {
+    let (_dir, path) = temp_dir();
+    let touched = path.join("touched");
+    let body = formatdoc! {r#"
+        let s = 'x'
+        while len(s) < 300000
+            set s = s + s
+        cmd big
+            echo $s >&2
+        cmd late
+            sleep 0.05
+            head -c 300000 /dev/zero >&2
+        cmd other
+            sleep 0.4
+            touch '{0}'
+        cmd all
+            big | late | other
+        cmd read
+            sh -c 'sleep 0.2; head -c 100000 > /dev/null; for i in $(seq 300); do test -e "$0" && exec wc -c; sleep 0.01; done; exit 1' '{0}'
+        all &| read
+    "#, touched.display()};
+    check(
+        &body,
+        &expect![[r"
+            724289
+        "]],
+    );
+}
+
 #[test]
 fn a_fallback_leaves_a_half_built_invocation_in_a_capture() {
     check_file(

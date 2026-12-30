@@ -11,6 +11,7 @@ mod compile;
 mod invoke;
 mod listing;
 mod machine;
+mod pipe_end;
 mod streams;
 
 use crate::error::{RuntimeError, RuntimeErrorKind};

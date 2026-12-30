@@ -117,7 +117,8 @@ The scheduler (`Machine::run`) repeats:
 A frame has a stdin, stdout and stderr, each one of:
 
 - `Script`: a descriptor of the script's own.
-- `Owned`: a file or a pipe end trsh opened. It closes when the last holder lets go.
+- `Owned`: a file or a pipe's read end that trsh opened. It closes when the last holder lets go.
+- `Pipe`: the write end of a pipe to a pipeline's next invocation. It closes the same way.
 - `Buffer`: a capture's stdout. Builtins append to it directly.
 - `Writer`: a writer the caller of `run` gave.
 
@@ -125,7 +126,7 @@ A program needs real descriptors, so for a `Buffer` or a `Writer` it gets a pipe
 
 A pipe's reader sees the end only once every write end is closed. So the last invocation of a pipeline's code (`run.tail`) takes the frame's streams instead of sharing them.
 
-A pipe end that a program may hold is never made non-blocking. Builtins write to those on tokio's blocking threads, and a full pipe holds one until it is read. There are 512: with that many writes blocked at once, the next one waits for a thread, and the script can hang.
+Whether a pipe blocks is shared by everything that holds its end, and programs expect it to block. So a `Pipe` is non-blocking until a program first gets it, and blocking from then on (`pipe_end.rs`). Until then a builtin's write to it is async. After that, as to a file or the script's own output, it runs on one of tokio's blocking threads, and holds it until the pipe is read. There are 512 of those.
 
 ## Commands
 
