@@ -506,7 +506,7 @@ fn two_invocations_appending_to_one_file_lose_nothing() {
         format!("sh -c 'i=0; while [ $i -lt 2000 ]; do echo {text}{to}; i=$((i + 1)); done'")
     };
     let body = format!(
-        "{} 2>> f | {} >> f\nsort f | uniq -c | tr -s ' '\n",
+        "{} 2>> f | {} >> f\nsort f | uniq -c | sed 's/^ *//'\n",
         lines("aaaaaaaa", " >&2"),
         lines("bbbbbbbb", "")
     );
