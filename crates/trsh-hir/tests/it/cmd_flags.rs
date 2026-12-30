@@ -26,7 +26,7 @@ fn check(signature: &str, calls: &[&str], expect: &Expect) {
     expect.assert_eq(&out);
 }
 
-const FLAGS: &str = "--dry -v/--verbose -q/--quiet --region=us-east-1 -r/--retries:num=3 --tag:str -e/--exclude:[str] --port:[num]";
+const FLAGS: &str = "--dry -v/--verbose -q/--quiet --region=us-east-1 -r/--retries:num=3 --tag?:str -e/--exclude:[str] --port:[num]";
 
 #[test]
 fn calls_with_no_mistake() {
@@ -89,33 +89,33 @@ fn unknown_flags() {
         ],
         &expect![[r"
             > deploy --nope
-            main.trsh: lower error 192..198: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..199: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
             > deploy --regoin=x
-            main.trsh: lower error 192..202: `deploy` has no flag `--regoin`: did you mean `--region`?
+            main.trsh: lower error 193..203: `deploy` has no flag `--regoin`: did you mean `--region`?
             > deploy --reg x
-            main.trsh: lower error 192..197: `deploy` has no flag `--reg`: did you mean `--region`?
+            main.trsh: lower error 193..198: `deploy` has no flag `--reg`: did you mean `--region`?
             > deploy --verbos
-            main.trsh: lower error 192..200: `deploy` has no flag `--verbos`: did you mean `--verbose`?
+            main.trsh: lower error 193..201: `deploy` has no flag `--verbos`: did you mean `--verbose`?
             > deploy --v
-            main.trsh: lower error 192..195: `deploy` has no flag `--v`: did you mean `-v`?
+            main.trsh: lower error 193..196: `deploy` has no flag `--v`: did you mean `-v`?
             > deploy -dry
-            main.trsh: lower error 192..196: `deploy` has no flag `-dry`: did you mean `--dry`?
+            main.trsh: lower error 193..197: `deploy` has no flag `-dry`: did you mean `--dry`?
             > deploy -region=x
-            main.trsh: lower error 192..201: `deploy` has no flag `-region`: did you mean `--region`?
+            main.trsh: lower error 193..202: `deploy` has no flag `-region`: did you mean `--region`?
             > deploy -x
-            main.trsh: lower error 192..194: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..195: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
             > deploy -1
-            main.trsh: lower error 192..194: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..195: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
             > deploy -vx
-            main.trsh: lower error 192..195: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..196: `deploy` has no flag `-x`: to pass it as an argument, quote it or put `--` before it
             > deploy -xv
-            main.trsh: lower error 192..195: `deploy` has no flag `-xv`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..196: `deploy` has no flag `-xv`: to pass it as an argument, quote it or put `--` before it
             > deploy --=x
-            main.trsh: lower error 192..196: `deploy` has no flag `--`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..197: `deploy` has no flag `--`: to pass it as an argument, quote it or put `--` before it
             > deploy -=x
-            main.trsh: lower error 192..195: `deploy` has no flag `-`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 193..196: `deploy` has no flag `-`: to pass it as an argument, quote it or put `--` before it
             > deploy ---dry
-            main.trsh: lower error 192..198: `deploy` has no flag `---dry`: did you mean `--dry`?
+            main.trsh: lower error 193..199: `deploy` has no flag `---dry`: did you mean `--dry`?
         "]],
     );
 }
@@ -136,6 +136,21 @@ fn a_cmd_with_no_parameters() {
     );
 }
 
+/// A builtin takes its arguments as they are written, so one written with a flag isn't checked.
+#[test]
+fn builtins() {
+    check(
+        "",
+        &["echo -n --x", "exit -1 --x 2", "exit 1 2"],
+        &expect![[r"
+            > echo -n --x
+            > exit -1 --x 2
+            > exit 1 2
+            main.trsh: lower error 74..75: `exit` takes 1 argument: it must be given no more
+        "]],
+    );
+}
+
 #[test]
 fn flags_whose_name_is_not_written_out() {
     check(
@@ -150,17 +165,17 @@ fn flags_whose_name_is_not_written_out() {
         ],
         &expect![[r#"
             > deploy --$x
-            main.trsh: lower error 192..196: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            main.trsh: lower error 193..197: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy -$x
-            main.trsh: lower error 192..195: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            main.trsh: lower error 193..196: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --re$x=1
-            main.trsh: lower error 192..200: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            main.trsh: lower error 193..201: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --"dry"
-            main.trsh: lower error 192..199: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            main.trsh: lower error 193..200: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --dry$x
-            main.trsh: lower error 192..199: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
+            main.trsh: lower error 193..200: a flag's name must be written out, as in `--region=$x`: to pass a word that starts with `-` as an argument, quote it
             > deploy --region --$x
-            main.trsh: lower error 192..205: `--region` must be given a value, as `--region=…`
+            main.trsh: lower error 193..206: `--region` must be given a value, as `--region=…`
         "#]],
     );
 }
@@ -179,18 +194,65 @@ fn options_without_a_value() {
         ],
         &expect![[r"
             > deploy --region
-            main.trsh: lower error 192..200: `--region` must be given a value, as `--region=…`
+            main.trsh: lower error 193..201: `--region` must be given a value, as `--region=…`
             > deploy a -r
-            main.trsh: lower error 194..196: `-r` must be given a value, as `-r=…`
+            main.trsh: lower error 195..197: `-r` must be given a value, as `-r=…`
             > deploy --region -v
-            main.trsh: lower error 192..203: `--region` must be given a value: if that is `-v`, write `--region=-v`
+            main.trsh: lower error 193..204: `--region` must be given a value: if that is `-v`, write `--region=-v`
             > deploy --region --tag=x
-            main.trsh: lower error 192..208: `--region` must be given a value: if that is `--tag=x`, write `--region=--tag=x`
+            main.trsh: lower error 193..209: `--region` must be given a value: if that is `--tag=x`, write `--region=--tag=x`
             > deploy --region --
-            main.trsh: lower error 192..203: `--region` must be given a value: if that is `--`, write `--region=--`
+            main.trsh: lower error 193..204: `--region` must be given a value: if that is `--`, write `--region=--`
             > deploy --retries -1
-            main.trsh: lower error 192..204: `--retries` must be given a value: if that is `-1`, write `--retries=-1`
+            main.trsh: lower error 193..205: `--retries` must be given a value: if that is `-1`, write `--retries=-1`
         "]],
+    );
+}
+
+#[test]
+fn required_options() {
+    check(
+        "stage --token:str -p/--port:num --tag?:str --sep:str=, --ex:[str] --dry",
+        &[
+            "deploy a --token t --port 1",
+            "deploy a -p=1 --token=$x",
+            "deploy a",
+            "deploy a --port 1 --tag t",
+            "deploy a --token t --dry",
+            "deploy --token t",
+            "deploy a --token t --port",
+            "deploy a --token t -- --port 1",
+            "deploy a ...$xs",
+        ],
+        &expect![[r"
+            > deploy a --token t --port 1
+            > deploy a -p=1 --token=$x
+            > deploy a
+            main.trsh: lower error 138..146: `deploy` must be given an argument for `--token`
+            main.trsh:   related 17..24
+            > deploy a --port 1 --tag t
+            main.trsh: lower error 138..163: `deploy` must be given an argument for `--token`
+            main.trsh:   related 17..24
+            > deploy a --token t --dry
+            main.trsh: lower error 138..162: `deploy` must be given an argument for `--port`
+            main.trsh:   related 32..38
+            > deploy --token t
+            main.trsh: lower error 138..154: `deploy` must be given an argument for `stage`
+            main.trsh:   related 11..16
+            > deploy a --token t --port
+            main.trsh: lower error 157..163: `--port` must be given a value, as `--port=…`
+            > deploy a --token t -- --port 1
+            main.trsh: lower error 160..168: `deploy` takes 1 argument: it must be given no more
+            > deploy a ...$xs
+        "]],
+    );
+    check(
+        "--token:string",
+        &["deploy"],
+        &expect![[r"
+        > deploy
+        main.trsh: lower error 19..25: `string` isn't a type: a parameter's type must be `num`, `str`, `[num]` or `[str]`
+    "]],
     );
 }
 
@@ -209,20 +271,20 @@ fn joined_short_flags() {
         ],
         &expect![[r"
             > deploy -r5
-            main.trsh: lower error 192..195: `-r` must have a blank or `=` before its value: write `-r=5`, not `-r5`
+            main.trsh: lower error 193..196: `-r` must have a blank or `=` before its value: write `-r=5`, not `-r5`
             > deploy -r5=1
-            main.trsh: lower error 192..197: `-r` must have a blank or `=` before its value: write `-r=5`, not `-r5`
+            main.trsh: lower error 193..198: `-r` must have a blank or `=` before its value: write `-r=5`, not `-r5`
             > deploy -vr
-            main.trsh: lower error 192..195: `-r` takes a value, so it must be a word of its own, not part of `-vr`
+            main.trsh: lower error 193..196: `-r` takes a value, so it must be a word of its own, not part of `-vr`
             > deploy -vr 5
-            main.trsh: lower error 192..195: `-r` takes a value, so it must be a word of its own, not part of `-vr`
+            main.trsh: lower error 193..196: `-r` takes a value, so it must be a word of its own, not part of `-vr`
             > deploy -vr=5
-            main.trsh: lower error 192..197: `-r` takes a value, so it must be a word of its own, not part of `-vr`
+            main.trsh: lower error 193..198: `-r` takes a value, so it must be a word of its own, not part of `-vr`
             > deploy -vq=true
-            main.trsh: lower error 192..200: `-vq` is several switches, which must not have a value: write each as a word of its own
+            main.trsh: lower error 193..201: `-vq` is several switches, which must not have a value: write each as a word of its own
             > deploy -vv
-            main.trsh: lower error 192..195: `--verbose` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..195
+            main.trsh: lower error 193..196: `--verbose` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..196
         "]],
     );
 }
@@ -239,13 +301,13 @@ fn values_for_a_switch() {
         ],
         &expect![[r#"
             > deploy --dry=yes
-            main.trsh: lower error 192..201: `--dry` is a switch, whose value must be `true` or `false`, not `"yes"`
+            main.trsh: lower error 193..202: `--dry` is a switch, whose value must be `true` or `false`, not `"yes"`
             > deploy --dry=
-            main.trsh: lower error 192..198: `--dry` is a switch, whose value must be `true` or `false`, not `""`
+            main.trsh: lower error 193..199: `--dry` is a switch, whose value must be `true` or `false`, not `""`
             > deploy -v=1
-            main.trsh: lower error 192..196: `--verbose` is a switch, whose value must be `true` or `false`, not `"1"`
+            main.trsh: lower error 193..197: `--verbose` is a switch, whose value must be `true` or `false`, not `"1"`
             > deploy --verbose=True
-            main.trsh: lower error 192..206: `--verbose` is a switch, whose value must be `true` or `false`, not `"True"`
+            main.trsh: lower error 193..207: `--verbose` is a switch, whose value must be `true` or `false`, not `"True"`
         "#]],
     );
 }
@@ -265,26 +327,26 @@ fn repeated_flags() {
         ],
         &expect![[r"
             > deploy --dry --dry
-            main.trsh: lower error 198..203: `--dry` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..197
+            main.trsh: lower error 199..204: `--dry` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..198
             > deploy --dry --dry=false
-            main.trsh: lower error 198..209: `--dry` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..197
+            main.trsh: lower error 199..210: `--dry` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..198
             > deploy -v --verbose
-            main.trsh: lower error 195..204: `--verbose` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..194
+            main.trsh: lower error 196..205: `--verbose` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..195
             > deploy --region a --region b
-            main.trsh: lower error 203..211: `--region` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..200
+            main.trsh: lower error 204..212: `--region` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..201
             > deploy --region=a a --region b
-            main.trsh: lower error 205..213: `--region` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..202
+            main.trsh: lower error 206..214: `--region` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..203
             > deploy --retries 1 -r=2
-            main.trsh: lower error 204..208: `--retries` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..201
+            main.trsh: lower error 205..209: `--retries` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..202
             > deploy -v -qv
-            main.trsh: lower error 195..198: `--verbose` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 192..194
+            main.trsh: lower error 196..199: `--verbose` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 193..195
         "]],
     );
 }
@@ -307,25 +369,25 @@ fn values_that_are_not_numbers() {
         ],
         &expect![[r#"
             > deploy prod many
-            main.trsh: lower error 213..217: `times` must be a number, as `3` or `-1.5`, not `"many"`
+            main.trsh: lower error 214..218: `times` must be a number, as `3` or `-1.5`, not `"many"`
             > deploy prod ''
-            main.trsh: lower error 213..215: `times` must be a number, as `3` or `-1.5`, not `""`
+            main.trsh: lower error 214..216: `times` must be a number, as `3` or `-1.5`, not `""`
             > deploy prod 1x
-            main.trsh: lower error 213..215: `times` must be a number, as `3` or `-1.5`, not `"1x"`
+            main.trsh: lower error 214..216: `times` must be a number, as `3` or `-1.5`, not `"1x"`
             > deploy prod +1
-            main.trsh: lower error 213..215: `times` must be a number, as `3` or `-1.5`, not `"+1"`
+            main.trsh: lower error 214..216: `times` must be a number, as `3` or `-1.5`, not `"+1"`
             > deploy prod 9223372036854775808
-            main.trsh: lower error 213..232: `times` must not be `9223372036854775808`: an int must be between -9223372036854775808 and 9223372036854775807
+            main.trsh: lower error 214..233: `times` must not be `9223372036854775808`: an int must be between -9223372036854775808 and 9223372036854775807
             > deploy prod 1 --retries=a
-            main.trsh: lower error 215..226: `--retries` must be a number, as `3` or `-1.5`, not `"a"`
+            main.trsh: lower error 216..227: `--retries` must be a number, as `3` or `-1.5`, not `"a"`
             > deploy prod 1 --retries a
-            main.trsh: lower error 225..226: `--retries` must be a number, as `3` or `-1.5`, not `"a"`
+            main.trsh: lower error 226..227: `--retries` must be a number, as `3` or `-1.5`, not `"a"`
             > deploy prod 1 -r ''
-            main.trsh: lower error 218..220: `--retries` must be a number, as `3` or `-1.5`, not `""`
+            main.trsh: lower error 219..221: `--retries` must be a number, as `3` or `-1.5`, not `""`
             > deploy prod 1 --port 1 --port b
-            main.trsh: lower error 231..232: `--port` must be a number, as `3` or `-1.5`, not `"b"`
+            main.trsh: lower error 232..233: `--port` must be a number, as `3` or `-1.5`, not `"b"`
             > deploy prod 1 --retries=
-            main.trsh: lower error 215..225: `--retries` must be a number, as `3` or `-1.5`, not `""`
+            main.trsh: lower error 216..226: `--retries` must be a number, as `3` or `-1.5`, not `""`
         "#]],
     );
 }
@@ -363,15 +425,15 @@ fn positionals_around_flags() {
         ],
         &expect![[r"
             > deploy --dry
-            main.trsh: lower error 189..201: `deploy` must be given an argument for `stage`
+            main.trsh: lower error 190..202: `deploy` must be given an argument for `stage`
             main.trsh:   related 11..16
             > deploy prod --region a
-            main.trsh: lower error 189..211: `deploy` must be given an argument for `target`
+            main.trsh: lower error 190..212: `deploy` must be given an argument for `target`
             main.trsh:   related 17..23
             > deploy a --dry b c --tag d e
-            main.trsh: lower error 206..217: `deploy` takes 2 arguments: it must be given no more
+            main.trsh: lower error 207..218: `deploy` takes 2 arguments: it must be given no more
             > deploy a b -- -c
-            main.trsh: lower error 203..205: `deploy` takes 2 arguments: it must be given no more
+            main.trsh: lower error 204..206: `deploy` takes 2 arguments: it must be given no more
         "]],
     );
 }
@@ -398,15 +460,15 @@ fn calls_with_a_spread() {
             > deploy ...$xs a b
             > deploy ...$xs a b c
             > deploy ...$xs a b c d
-            main.trsh: lower error 209..210: `deploy` takes 2 arguments: it must be given no more
+            main.trsh: lower error 210..211: `deploy` takes 2 arguments: it must be given no more
             > deploy a b --region ...$xs
             > deploy --nope ...$xs
-            main.trsh: lower error 196..202: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: lower error 197..203: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
             > deploy --dry --dry ...$xs
-            main.trsh: lower error 202..207: `--dry` is already passed in this call: each parameter must be passed once
-            main.trsh:   related 196..201
+            main.trsh: lower error 203..208: `--dry` is already passed in this call: each parameter must be passed once
+            main.trsh:   related 197..202
             > deploy a b c ...$xs
-            main.trsh: lower error 200..201: `deploy` takes 2 arguments: it must be given no more
+            main.trsh: lower error 201..202: `deploy` takes 2 arguments: it must be given no more
         "]],
     );
     check(

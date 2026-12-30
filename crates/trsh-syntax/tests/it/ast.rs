@@ -1737,7 +1737,7 @@ fn signature_flags() {
 fn signature_types() {
     check(
         indoc! {"
-            cmd c times:num ...rest:str --tag:str -r/--retries:num=3 --exclude:[str] --sep:str=
+            cmd c times:num ...rest:str --tag?:str -r/--retries:num=3 --exclude:[str] --sep:str=
                 echo
         "},
         &expect![[r#"
@@ -1757,6 +1757,7 @@ fn signature_types() {
                           name: "str"
                       OptionParam
                         long: "--tag"
+                        question: "?"
                         ty: ParamType
                           name: "str"
                       OptionParam

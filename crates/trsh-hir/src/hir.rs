@@ -357,17 +357,27 @@ pub enum SigParam {
         short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
     },
-    /// `-r/--region=us-east-1`, `--retries:num=3`, `--tag:str`: written with a type, a default
-    /// or both.
+    /// `-r/--region=us-east-1`, `--retries:num=3`, `--token:str`, `--tag?:str`: written with a
+    /// type, a default or both.
     Option {
         short: Option<Result<Ustr, ErrorEmitted>>,
         long: Result<SigName, ErrorEmitted>,
         /// `None` if it is written with none, for a string.
         ty: Option<Result<ParamType, ErrorEmitted>>,
+        need: Need,
         /// `None` if it is written with none. The default of `--sep=` is a word of no parts,
         /// the empty string.
         default: Option<Word>,
     },
+}
+
+/// Whether a call must pass an option.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Need {
+    Required,
+    /// It has a `?`, a default or a list type. Not passed, it is its default if it has one, else
+    /// `[]` for a list type, else null.
+    Optional,
 }
 
 /// The type of one value.

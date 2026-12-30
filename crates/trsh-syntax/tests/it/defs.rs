@@ -196,6 +196,94 @@ fn cmd_signature_types() {
 }
 
 #[test]
+fn cmd_signature_question_marks() {
+    check(
+        indoc! {"
+            cmd c stage? ...rest? --tag?:str --dry? --a?=1 --b?:str?
+                echo
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  CmdDef
+                    CmdKw "cmd"
+                    Whitespace " "
+                    CmdName
+                      SigName "c"
+                      WordEnd ""
+                    Whitespace " "
+                    Signature
+                      PositionalParam
+                        SigName "stage"
+                        Question "?"
+                        WordEnd ""
+                      Whitespace " "
+                      RestParam
+                        DotDotDot "..."
+                        SigName "rest"
+                        Question "?"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--tag"
+                        Question "?"
+                        ParamType
+                          Colon ":"
+                          Ident "str"
+                        WordEnd ""
+                      Whitespace " "
+                      SwitchParam
+                        LongFlag "--dry"
+                        Question "?"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--a"
+                        Question "?"
+                        Eq "="
+                        WordParts
+                          WordText "1"
+                        WordEnd ""
+                      Whitespace " "
+                      OptionParam
+                        LongFlag "--b"
+                        Question "?"
+                        ParamType
+                          Colon ":"
+                          Ident "str"
+                        Error "?" -> lex error 0
+                        WordEnd ""
+                    Newline "\n"
+                    Block
+                      Indent ""
+                      Whitespace "        "
+                      RunCommand
+                        FallbackChain
+                          Pipeline
+                            Invocation
+                              InvocationHead
+                                Word
+                                  WordText "echo"
+                                  WordEnd ""
+                        Newline "\n"
+                      Dedent ""
+                  Dedent ""
+            lex error 68..69: unexpected `?` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
 fn a_cmd_name_with_a_type() {
     check(
         indoc! {"

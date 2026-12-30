@@ -55,7 +55,7 @@ pub use cmd_args::{
 };
 pub use error::{
     AssignIn, CallMistake, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind,
-    NotAFn, NotFnCode, NotNum, OutputClash, RunCmd, Taken, UnknownFlagHint,
+    MisplacedQuestion, NotAFn, NotFnCode, NotNum, OutputClash, RunCmd, Taken, UnknownFlagHint,
 };
 pub use hir::*;
 pub use ids::{

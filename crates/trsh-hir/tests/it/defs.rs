@@ -287,6 +287,44 @@ fn a_list_option_with_a_default() {
     );
 }
 
+#[test]
+fn a_question_mark_makes_an_option_optional() {
+    check(
+        indoc! {"
+            cmd c --token:str --tag?:str -p/--port?:num
+                echo $token $tag $port
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 --token:token#0:str --tag:tag#1?:str -p/--port:port#2?:num
+                    echo@prelude ${token#0} ${tag#1} ${port#2}
+        "]],
+    );
+}
+
+#[test]
+fn question_marks_where_they_must_not_be() {
+    check(
+        indoc! {"
+            cmd c --a?:str=x --b?=x --c?:[str] --d? -e/--e? f? g?:num ...h?
+                echo $a $b $c $d $e $f $g $h
+        "},
+        &expect![[r"
+            cmd main@d0
+                cmd c@d1 --a:a#0:str=x --b:b#1=x --c:c#2:[str] --d:d#3 -e/--e:e#4 f#5 g#6:num ...h#7
+                    echo@prelude ${a#0} ${b#1} ${c#2} ${d#3} ${e#4} ${f#5} ${g#6} ${h#7}
+            main.trsh: lower error 22..23: `--a` must not have both a `?` and a default: a call that doesn't pass it uses the default
+            main.trsh: lower error 33..34: `--b` must not have both a `?` and a default: a call that doesn't pass it uses the default
+            main.trsh: lower error 40..41: `--c` must not have a `?`: an option with a list type is `[]` if it isn't passed
+            main.trsh: lower error 51..52: `--d` must have a type after its `?`, as `--d?:str`: with none it is a switch, which is false if it isn't passed
+            main.trsh: lower error 59..60: `--e` must have a type after its `?`, as `--e?:str`: with none it is a switch, which is false if it isn't passed
+            main.trsh: lower error 62..63: `f` must not have a `?`: only an option can be left out
+            main.trsh: lower error 65..66: `g` must not have a `?`: only an option can be left out
+            main.trsh: lower error 75..76: `...h` must not have a `?`: a `...` parameter is `[]` if no argument is left for it
+        "]],
+    );
+}
+
 /// Only a default whose text is fixed is known before the script runs.
 #[test]
 fn a_num_option_with_a_default_that_is_not_a_number() {

@@ -766,6 +766,64 @@ fn signature_types() {
 }
 
 #[test]
+fn signature_question_marks() {
+    check(
+        r"cmd deploy --tag?:str -p/--port?:[num] --sep?:str=x --dry? stage? times?:num ...hosts?
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "deploy"
+            WordEnd
+            Whitespace " "
+            LongFlag "--tag"
+            Question "?"
+            Colon ":"
+            Ident "str"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-p"
+            Slash "/"
+            LongFlag "--port"
+            Question "?"
+            Colon ":"
+            LBracket "["
+            Ident "num"
+            RBracket "]"
+            WordEnd
+            Whitespace " "
+            LongFlag "--sep"
+            Question "?"
+            Colon ":"
+            Ident "str"
+            Eq "="
+            WordText "x"
+            WordEnd
+            Whitespace " "
+            LongFlag "--dry"
+            Question "?"
+            WordEnd
+            Whitespace " "
+            SigName "stage"
+            Question "?"
+            WordEnd
+            Whitespace " "
+            SigName "times"
+            Question "?"
+            Colon ":"
+            Ident "num"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            SigName "hosts"
+            Question "?"
+            WordEnd
+            Newline "\n"
+        "#]],
+    );
+}
+
+#[test]
 fn cmd_operators_split_words() {
     check(
         r"ls|grep x>out a>>b c<in d<<<$x e&>f

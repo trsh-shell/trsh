@@ -8,7 +8,7 @@ use indoc::{formatdoc, indoc};
 
 use crate::common::{check_each, check_exit, check_file, print};
 
-const SIGNATURE: &str = "stage times:num ...hosts --dry -v/--verbose -q/--quiet --region=us-east-1 -r/--retries:num=3 --tag:str -e/--exclude:[str] --port:[num]";
+const SIGNATURE: &str = "stage times:num ...hosts --dry -v/--verbose -q/--quiet --region=us-east-1 -r/--retries:num=3 --tag?:str -e/--exclude:[str] --port:[num]";
 
 /// `call` in a script whose `cmd deploy`, with [`SIGNATURE`], prints its parameters.
 fn script(call: &str) -> String {
@@ -163,33 +163,33 @@ fn values_only_known_when_the_call_runs() {
         ],
         &expect![[r#"
             > deploy prod $dash
-            main.trsh: runtime error 530..535 `$dash`: `times` must be a number, as `3` or `-1.5`, not `"-v"`
+            main.trsh: runtime error 531..536 `$dash`: `times` must be a number, as `3` or `-1.5`, not `"-v"`
             > deploy prod (1 == 1)
-            main.trsh: runtime error 530..538 `(1 == 1)`: `times` must be a number, as `3` or `-1.5`, not `"true"`
+            main.trsh: runtime error 531..539 `(1 == 1)`: `times` must be a number, as `3` or `-1.5`, not `"true"`
             > deploy prod $yes
-            main.trsh: runtime error 530..534 `$yes`: `times` must be a number, as `3` or `-1.5`, not `"true"`
+            main.trsh: runtime error 531..535 `$yes`: `times` must be a number, as `3` or `-1.5`, not `"true"`
             > deploy prod 1 --retries $dash
-            main.trsh: runtime error 542..547 `$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            main.trsh: runtime error 543..548 `$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
             > deploy prod 1 --retries=$dash
-            main.trsh: runtime error 532..547 `--retries=$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            main.trsh: runtime error 533..548 `--retries=$dash`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
             > deploy prod 1 --retries="$dash"
-            main.trsh: runtime error 532..549 `--retries="$dash"`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
+            main.trsh: runtime error 533..550 `--retries="$dash"`: `--retries` must be a number, as `3` or `-1.5`, not `"-v"`
             > deploy prod 1 --port 1 --port=$dash
-            main.trsh: runtime error 541..553 `--port=$dash`: `--port` must be a number, as `3` or `-1.5`, not `"-v"`
+            main.trsh: runtime error 542..554 `--port=$dash`: `--port` must be a number, as `3` or `-1.5`, not `"-v"`
             > deploy prod 1 --dry=$dash
-            main.trsh: runtime error 532..543 `--dry=$dash`: `--dry` is a switch, whose value must be `true` or `false`, not `"-v"`
+            main.trsh: runtime error 533..544 `--dry=$dash`: `--dry` is a switch, whose value must be `true` or `false`, not `"-v"`
             > deploy prod 1 --dry=${1}
-            main.trsh: runtime error 532..542 `--dry=${1}`: `--dry` is a switch, whose value must be `true` or `false`, not `"1"`
+            main.trsh: runtime error 533..543 `--dry=${1}`: `--dry` is a switch, whose value must be `true` or `false`, not `"1"`
             > deploy prod 1 --region=$list
-            main.trsh: runtime error 532..546 `--region=$list`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
+            main.trsh: runtime error 533..547 `--region=$list`: a command's argument must be a string, a number, a bool or bytes, not a list: spread a list with `...`, or quote it to format it as text
             > deploy prod 1 --region=${null}
-            main.trsh: runtime error 532..548 `--region=${null}`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            main.trsh: runtime error 533..549 `--region=${null}`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
             > deploy prod 1 --region (null)
-            main.trsh: runtime error 541..547 `(null)`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            main.trsh: runtime error 542..548 `(null)`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
             > deploy prod 1 --region=${{a: 1}}
-            main.trsh: runtime error 532..550 `--region=${{a: 1}}`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
+            main.trsh: runtime error 533..551 `--region=${{a: 1}}`: a command's argument must be a string, a number, a bool or bytes, not a map: quote it to format it as text
             > deploy prod 1 ...([null])
-            main.trsh: runtime error 532..543 `...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
+            main.trsh: runtime error 533..544 `...([null])`: a command's argument must be a string, a number, a bool or bytes, not null: quote it to format it as text
         "#]],
     );
 }
@@ -208,20 +208,20 @@ fn mistakes_in_a_spread() {
         ],
         &expect![[r#"
             > deploy ...(['--nope'])
-            main.trsh: runtime error 525..540 `...(['--nope'])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: runtime error 526..541 `...(['--nope'])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
             > deploy ...([-1])
-            main.trsh: runtime error 525..534 `...([-1])`: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
+            main.trsh: runtime error 526..535 `...([-1])`: `deploy` has no flag `-1`: to pass it as an argument, quote it or put `--` before it
             > deploy prod 1 --region ...(['-v'])
-            main.trsh: runtime error 532..552 `--region ...(['-v'])`: `--region` must be given a value: if that is `-v`, write `--region=-v`
+            main.trsh: runtime error 533..553 `--region ...(['-v'])`: `--region` must be given a value: if that is `-v`, write `--region=-v`
             > deploy prod 1 --region ...([])
-            main.trsh: runtime error 532..540 `--region`: `--region` must be given a value, as `--region=…`
+            main.trsh: runtime error 533..541 `--region`: `--region` must be given a value, as `--region=…`
             > deploy prod 1 --dry ...(['--dry'])
-            main.trsh: runtime error 538..552 `...(['--dry'])`: `--dry` is already passed in this call: each parameter must be passed once
-              related 532..537 `--dry`
+            main.trsh: runtime error 539..553 `...(['--dry'])`: `--dry` is already passed in this call: each parameter must be passed once
+              related 533..538 `--dry`
             > deploy ...(['prod']) --verbos
-            main.trsh: runtime error 539..547 `--verbos`: `deploy` has no flag `--verbos`: did you mean `--verbose`?
+            main.trsh: runtime error 540..548 `--verbos`: `deploy` has no flag `--verbos`: did you mean `--verbose`?
             > deploy ...(['prod', 'x'])
-            main.trsh: runtime error 525..543 `...(['prod', 'x'])`: `times` must be a number, as `3` or `-1.5`, not `"x"`
+            main.trsh: runtime error 526..544 `...(['prod', 'x'])`: `times` must be a number, as `3` or `-1.5`, not `"x"`
         "#]],
     );
 }
@@ -324,6 +324,49 @@ fn more_arguments_than_parameters_when_it_runs() {
             > $c --dry
             main.trsh: runtime error 66..71 `--dry`: `none` has no flag `--dry`
         "]],
+    );
+}
+
+#[test]
+fn a_required_option_that_is_not_passed_when_it_runs() {
+    check_each(
+        &[
+            "cmd f a --token:str\n    echo $a $token\nlet c = 'f'\n$c x --token t\n$c x",
+            "cmd f a --token:str\n    echo $a $token\nf ...(['x', '--token=t'])\nf ...(['x'])",
+            "cmd f --tag?:str --n?:num\n    echo \"$tag $n\"\nf\nf --n 1",
+        ],
+        &expect![[r#"
+            > cmd f a --token:str
+            >     echo $a $token
+            > let c = 'f'
+            > $c x --token t
+            > $c x
+            x t
+            main.trsh: runtime error 95..99 `$c x`: `f` must be given an argument for `--token`
+            > cmd f a --token:str
+            >     echo $a $token
+            > f ...(['x', '--token=t'])
+            > f ...(['x'])
+            x t
+            main.trsh: runtime error 90..102 `f ...(['x'])`: `f` must be given an argument for `--token`
+            > cmd f --tag?:str --n?:num
+            >     echo "$tag $n"
+            > f
+            > f --n 1
+            null null
+            null 1
+        "#]],
+    );
+}
+
+#[test]
+fn a_builtin_s_arguments_written_as_flags_are_counted() {
+    check_each(
+        &["exit -1 --x"],
+        &expect![[r"
+        > exit -1 --x
+        main.trsh: runtime error 21..24 `--x`: `exit` takes 1 argument: it must be given no more
+    "]],
     );
 }
 

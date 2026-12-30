@@ -23,8 +23,9 @@ use crate::Lowered;
 use crate::hir::{
     Abi, Access, Arg, BinaryOp, Block, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes,
     CompClause, Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget,
-    Literal, MapEntry, Param, ParamType, Pipe, Pipeline, Place, PlaceRoot, Redirect, RedirectOp,
-    SigName, SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
+    Literal, MapEntry, Need, Param, ParamType, Pipe, Pipeline, Place, PlaceRoot, Redirect,
+    RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word,
+    WordPart,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, FileId, InvocationId, PlaceId, StmtId,
@@ -446,10 +447,15 @@ impl<'hir> DebugVisitor<'_, '_, 'hir> {
                 short,
                 long,
                 ty,
+                need,
                 default,
             } => {
                 self.short_flag(cx, *short)?;
                 self.sig_name(cx, *long)?;
+                match (need, ty, default) {
+                    (Need::Optional, Some(Ok(ParamType::One(_)) | Err(_)), None) => out!(self, "?"),
+                    (Need::Optional | Need::Required, _, _) => {}
+                }
                 self.param_type(cx, *ty)?;
                 self.option_default(cx, default.as_ref())
             }

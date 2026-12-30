@@ -12,10 +12,10 @@ use ustr::{Ustr, ustr};
 use super::block::name_text;
 use super::scope::Scope;
 use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
-use crate::error::{DefPlace, DefWhat, LowerErrorKind, NotFnCode, NotNum};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind, MisplacedQuestion, NotFnCode, NotNum};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Param, ParamType,
-    SigName, SigParam, Signature, Word,
+    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Need, Param,
+    ParamType, SigName, SigParam, Signature, Word,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
 use crate::text::{StringText, dq_text, sq_text};
@@ -335,22 +335,40 @@ impl<'t> Lowerer<'_> {
 
     fn lower_sig_param(&mut self, param: ast::SigParam<'t>, sig: &mut SigLowering) -> SigParam {
         match param {
-            ast::SigParam::Positional(param) => SigParam::Positional {
-                name: self.bind_sig_name(param.name(), &mut sig.bound),
-                ty: param.ty().map(|ty| {
-                    let list = LowerErrorKind::ListPositional(ustr(param.name().text()));
-                    self.lower_item_type(ty, list)
-                }),
-            },
+            ast::SigParam::Positional(param) => {
+                let name = ustr(param.name().text());
+                self.reject_question(param.question(), MisplacedQuestion::Positional(name));
+                SigParam::Positional {
+                    name: self.bind_sig_name(param.name(), &mut sig.bound),
+                    ty: param
+                        .ty()
+                        .map(|ty| self.lower_item_type(ty, LowerErrorKind::ListPositional(name))),
+                }
+            }
             ast::SigParam::Rest(param) => SigParam::Rest {
                 name: self.lower_rest_name(param, sig),
                 ty: param.ty().map(|ty| self.lower_rest_type(ty, param)),
             },
             ast::SigParam::Switch(param) => {
+                if let Ok(flag) = param.long().into_result() {
+                    let on = MisplacedQuestion::Switch(ustr(flag.text()));
+                    self.reject_question(param.question(), on);
+                }
                 let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
                 SigParam::Switch { short, long }
             }
             ast::SigParam::Valued(param) => self.lower_option_param(param, sig),
+        }
+    }
+
+    /// Reports `question`, a `?` `on` what must not have one, if it is there.
+    fn reject_question(&mut self, question: Option<SyntaxToken<'t>>, on: MisplacedQuestion) {
+        if let Some(question) = question {
+            self.report_rule(
+                LowerErrorKind::MisplacedQuestion(on),
+                question.range(),
+                None,
+            );
         }
     }
 
@@ -366,6 +384,7 @@ impl<'t> Lowerer<'_> {
             .into_result()
             .map_err(MissingPiece::emitted)
             .and_then(|name| self.bind_sig_name(name, &mut sig.bound))?;
+        self.reject_question(param.question(), MisplacedQuestion::Rest(name.spelling));
         match &sig.rest {
             Some(first) => {
                 let first = Some(first.clone());
@@ -425,11 +444,26 @@ impl<'t> Lowerer<'_> {
         {
             self.report_rule(mistake, option_default_range(param), None);
         }
+        let is_list = matches!(ty, Some(Ok(ParamType::List(_))));
+        if let Ok(flag) = param.long().into_result() {
+            let flag = ustr(flag.text());
+            if default.is_some() {
+                self.reject_question(param.question(), MisplacedQuestion::Default(flag));
+            } else if is_list {
+                self.reject_question(param.question(), MisplacedQuestion::List(flag));
+            }
+        }
+        let need = if param.question().is_some() || default.is_some() || is_list {
+            Need::Optional
+        } else {
+            Need::Required
+        };
         let Flags { short, long } = self.lower_flags(param.short(), param.long(), sig);
         SigParam::Option {
             short,
             long,
             ty,
+            need,
             default,
         }
     }

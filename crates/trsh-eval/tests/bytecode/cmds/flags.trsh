@@ -1,4 +1,4 @@
-cmd deploy stage ...hosts --dry --region=eu --tag:str
+cmd deploy stage ...hosts --dry --region=eu --tag?:str
     echo $stage $dry $region
 
 cmd main

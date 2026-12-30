@@ -1142,6 +1142,74 @@ fn malformed_types() {
 }
 
 #[test]
+fn misplaced_question_marks() {
+    check(
+        r"cmd f --a?:str? --b?:str -c?/--d --e:? --f:[num?] g?x ? --h? =1 ...?
+",
+        &expect![[r#"
+            CmdKw "cmd"
+            Whitespace " "
+            SigName "f"
+            WordEnd
+            Whitespace " "
+            LongFlag "--a"
+            Question "?"
+            Colon ":"
+            Ident "str"
+            Error "?"
+            WordEnd
+            Whitespace " "
+            LongFlag "--b"
+            Question "?"
+            Colon ":"
+            Ident "str"
+            WordEnd
+            Whitespace " "
+            ShortFlag "-c"
+            Question "?"
+            Error "/--d"
+            WordEnd
+            Whitespace " "
+            LongFlag "--e"
+            Error ":?"
+            WordEnd
+            Whitespace " "
+            LongFlag "--f"
+            Error ":[num?]"
+            WordEnd
+            Whitespace " "
+            SigName "g"
+            Question "?"
+            Error "x"
+            WordEnd
+            Whitespace " "
+            Error "?"
+            WordEnd
+            Whitespace " "
+            LongFlag "--h"
+            Question "?"
+            WordEnd
+            Whitespace " "
+            Error "=1"
+            WordEnd
+            Whitespace " "
+            DotDotDot "..."
+            Error "?"
+            WordEnd
+            Newline "\n"
+            error 14..15: unexpected `?` in a signature: each word must be a name, `...name` or a flag
+            error 28..32: unexpected `/` in a signature: each word must be a name, `...name` or a flag
+            error 36..38: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 42..49: `:` must be directly followed by a type, as in `:num` or `:[num]`
+            error 52..53: unexpected `x` in a signature: each word must be a name, `...name` or a flag
+            error 54..55: unexpected `?` in a signature: each word must be a name, `...name` or a flag
+            error 61..63: unexpected `=` in a signature: each word must be a name, `...name` or a flag
+            error 67..68: unexpected `?` in a signature: each word must be a name, `...name` or a flag
+        "#]],
+    );
+}
+
+#[test]
 fn a_type_with_a_blank_before_it() {
     check(
         r"cmd f a :num

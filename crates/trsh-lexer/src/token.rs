@@ -126,6 +126,7 @@
 //!
 //! A type may follow each kind of name too. It is `Colon Ident`, as in `:num`, or
 //! `Colon LBracket Ident RBracket`, as in `:[num]`, always whole and with no blanks in it.
+//! A `Question` may be right after the name, before the type.
 //!
 //! A malformed word, or the malformed rest of one, is a single `Error` token with one error,
 //! so the parser sees each signature word as exactly one item.
@@ -320,6 +321,8 @@ pub enum TokenKind {
     LongFlag,
     /// `-n`
     ShortFlag,
+    /// `?`: marks an option that a call may leave out.
+    Question,
 
     /// Text the lexer couldn't make a token of. It stands for the `LexError` that covers it.
     Error,
@@ -404,6 +407,7 @@ impl TokenKind {
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
+            | TokenKind::Question
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -498,6 +502,7 @@ impl TokenKind {
             | TokenKind::DotDotDot
             | TokenKind::Comma
             | TokenKind::Colon
+            | TokenKind::Question
             | TokenKind::LParen
             | TokenKind::RParen
             | TokenKind::LBracket
@@ -590,6 +595,7 @@ impl TokenKind {
             TokenKind::DotDotDot => "`...`",
             TokenKind::Comma => "`,`",
             TokenKind::Colon => "`:`",
+            TokenKind::Question => "`?`",
             TokenKind::LParen => "`(`",
             TokenKind::RParen => "`)`",
             TokenKind::LBracket => "`[`",

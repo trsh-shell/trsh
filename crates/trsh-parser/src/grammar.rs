@@ -38,10 +38,10 @@
 //! extern         = 'extern' abi? (extern_cmd | extern_fn | extern_let) Newline   (no block)
 //! abi            = DqString | SqString
 //! signature      = (positional | rest | switch | option)*
-//! positional     = SigName param_type? WordEnd
-//! rest           = '...' SigName param_type? WordEnd
+//! positional     = SigName '?'? param_type? WordEnd                 (lowering reports the `?`)
+//! rest           = '...' SigName '?'? param_type? WordEnd           (lowering reports the `?`)
 //! switch         = flag_names WordEnd
-//! option         = flag_names (param_type | param_type? '=' word_parts?) WordEnd
+//! option         = flag_names '?'? (param_type | param_type? '=' word_parts?) WordEnd
 //! flag_names     = LongFlag | ShortFlag '/' LongFlag
 //! param_type     = ':' Ident | ':' '[' Ident ']'
 //! extern_cmd     = 'cmd' cmd_name signature

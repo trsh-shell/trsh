@@ -198,15 +198,15 @@ fn sig_word(p: &mut Parser, node: Node, parse: impl FnOnce(&mut Parser)) {
     m.complete_node(p, node);
 }
 
-/// `name`, or `name:type`.
+/// `name`, or `name:type`. A `?` after the name is reported by lowering.
 fn positional_param(p: &mut Parser) {
     p.bump();
-    param_type(p);
+    question_and_type(p);
 }
 
-/// `...name`, or `...name:type`. The lexer makes anything but a name after `...` an invalid
-/// token, which it reports: the name is `Missing` for that error, and the token is the word's
-/// malformed rest.
+/// `...name`, or `...name:type`. A `?` after the name is reported by lowering. The lexer makes
+/// anything but a name after `...` an invalid token, which it reports: the name is `Missing` for
+/// that error, and the token is the word's malformed rest.
 fn rest_param(p: &mut Parser) {
     p.bump();
     assert!(
@@ -214,7 +214,13 @@ fn rest_param(p: &mut Parser) {
         "the lexer follows `...` in a signature with a name or an invalid token"
     );
     p.expect_piece(TokenKind::SigName, Expected::Name);
-    param_type(p);
+    question_and_type(p);
+}
+
+/// What may follow a parameter's name: `?`, then a type.
+fn question_and_type(p: &mut Parser) -> Option<CompletedMarker> {
+    p.eat(TokenKind::Question);
+    param_type(p)
 }
 
 /// `:type` or `:[type]`, if a parameter has one. The lexer gives only whole types.
@@ -232,11 +238,11 @@ fn param_type(p: &mut Parser) -> Option<CompletedMarker> {
     Some(m.complete(p, NodeKind::ParamType))
 }
 
-/// `--name`, `-n/--name`, either with `:type`, `=default` or both.
+/// `--name`, `-n/--name`, either with `:type`, `=default` or both, and a `?` after the name.
 fn flag_param(p: &mut Parser) {
     let m = p.start();
     flag_names(p);
-    let typed = param_type(p);
+    let typed = question_and_type(p);
     let kind = if p.eat(TokenKind::Eq) {
         default_value(p);
         NodeKind::OptionParam

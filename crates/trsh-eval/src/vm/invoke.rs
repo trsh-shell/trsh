@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use trsh_hir::{
     CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind, FlagParam,
-    InvocationId, Matched, Matcher, Misuse, MisuseAt, ParamType, PassedFlag, RedirectOp, Stop,
-    switch_state,
+    InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, ParamType, PassedFlag, RedirectOp,
+    Stop, switch_state,
 };
 use ustr::Ustr;
 
@@ -143,7 +143,10 @@ fn flag_slot(index: FlagIdx, flag: &FlagParam, passed: &[PassedFlag<PushedArg>])
         FlagKind::Option(ty) => match (*valid(ty.as_ref()), passed.next()) {
             (ParamType::One(ty), Some(passed)) => value_of(passed, ty),
             (ParamType::One(_), None) if flag.has_default => return Slot::Omitted,
-            (ParamType::One(_), None) => Value::Null,
+            (ParamType::One(_), None) => {
+                assert_eq!(flag.need, Need::Optional, "a required option is passed");
+                Value::Null
+            }
             (ParamType::List(ty), first) => {
                 let items = first.into_iter().chain(passed);
                 Value::List(items.map(|passed| value_of(passed, ty)).collect())

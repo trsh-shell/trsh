@@ -148,11 +148,15 @@ pub(crate) enum SigWord {
     Outside,
     /// After `...`: a name must follow.
     Spread,
-    /// After a parameter's name: `:` and a type may follow.
+    /// After a parameter's name: `?`, or `:` and a type, may follow.
     Name,
-    /// After a flag's name: `/` and another flag, `:` and a type, or `=` and a default, may
+    /// After the `?` of a parameter's name: `:` and a type may follow.
+    NameQuestion,
+    /// After a flag's name: `/` and another flag, `?`, `:` and a type, or `=` and a default, may
     /// follow.
     Flag,
+    /// After the `?` of a flag's name: `:` and a type, or `=` and a default, may follow.
+    FlagQuestion,
     /// After a flag's type: `=` and a default may follow.
     FlagType,
     /// After `/`: a flag must follow.

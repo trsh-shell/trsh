@@ -74,6 +74,8 @@ pub enum LowerErrorKind {
     ListPositional(Ustr),
     /// A default of an option with a list type, `flag`.
     ListWithDefault(Ustr),
+    /// A `?` on a parameter that must not have one.
+    MisplacedQuestion(MisplacedQuestion),
     /// A default whose text is fixed and isn't a number, of a parameter with the type `num`.
     NotNum(NotNum),
     /// A subcommand's flag, as `--verbose` or `-v`, that an enclosing `cmd` already has.
@@ -138,11 +140,24 @@ pub enum LowerErrorKind {
     NotExitCode,
 }
 
+/// What has a `?` that it must not have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MisplacedQuestion {
+    /// An option with a default.
+    Default(Ustr),
+    /// An option with a list type.
+    List(Ustr),
+    /// A flag with neither a type nor a default.
+    Switch(Ustr),
+    Positional(Ustr),
+    Rest(Ustr),
+}
+
 /// Why a call's arguments don't match the parameters of the `cmd` it calls. It displays as the
 /// message, before the script runs or when the call does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallMistake {
-    /// Nothing passes `param`, a positional parameter.
+    /// Nothing passes `param`, a positional parameter or a required option.
     MissingArg { cmd: Ustr, param: Ustr },
     /// Arguments past the last of `max` positional parameters.
     TooManyArgs { cmd: Ustr, max: usize },
@@ -306,6 +321,7 @@ impl fmt::Display for LowerErrorKind {
             Self::ListRest(name) => list_rest(name),
             Self::ListPositional(name) => list_positional(name),
             Self::ListWithDefault(flag) => list_with_default(flag),
+            Self::MisplacedQuestion(on) => misplaced_question(on),
             Self::FlagRedefined(flag) => flag_redefined(flag),
             Self::FdNotStandard => fd_not_standard(),
             Self::EmptyProgramName => empty_program_name(),
@@ -501,6 +517,26 @@ fn list_with_default(flag: Ustr) -> String {
     format!(
         "`{flag}` must not have a default: an option with a list type is `[]` if it isn't passed"
     )
+}
+
+fn misplaced_question(on: MisplacedQuestion) -> String {
+    match on {
+        MisplacedQuestion::Default(flag) => format!(
+            "`{flag}` must not have both a `?` and a default: a call that doesn't pass it uses the default"
+        ),
+        MisplacedQuestion::List(flag) => format!(
+            "`{flag}` must not have a `?`: an option with a list type is `[]` if it isn't passed"
+        ),
+        MisplacedQuestion::Switch(flag) => format!(
+            "`{flag}` must have a type after its `?`, as `{flag}?:str`: with none it is a switch, which is false if it isn't passed"
+        ),
+        MisplacedQuestion::Positional(name) => {
+            format!("`{name}` must not have a `?`: only an option can be left out")
+        }
+        MisplacedQuestion::Rest(name) => format!(
+            "`...{name}` must not have a `?`: a `...` parameter is `[]` if no argument is left for it"
+        ),
+    }
 }
 
 fn flag_redefined(flag: Ustr) -> String {

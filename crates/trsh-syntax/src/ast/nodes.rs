@@ -233,6 +233,8 @@ ast! {
     /// `stage` or `times:num`: a required positional.
     struct PositionalParam {
         name: token(SigName),
+        /// A `?`, which a positional parameter must not have: lowering reports it.
+        question: Option<token(Question)>,
         ty: Option<ParamType>,
     }
 
@@ -241,6 +243,8 @@ ast! {
         /// The name. If something else follows the `...`, it is an invalid token, reported by
         /// the lexer, and the name is `Missing` for that error.
         name: Required<token(SigName)>,
+        /// A `?`, which a rest parameter must not have: lowering reports it.
+        question: Option<token(Question)>,
         /// The type of each item.
         ty: Option<ParamType>,
     }
@@ -260,9 +264,11 @@ ast! {
         /// The long flag, `--verbose`, after which the switch is named. `Missing` after a `/`
         /// with none, and for a short flag alone, which is reported.
         long: Required<token(LongFlag)>,
+        /// A `?`, which a switch must not have: lowering reports it.
+        question: Option<token(Question)>,
     }
 
-    /// `--region=us-east-1`, `--retries:num=3` or `--tag:str`: an option, with a type, a default
+    /// `--region=us-east-1`, `--retries:num=3` or `--tag?:str`: an option, with a type, a default
     /// or both.
     struct OptionParam {
         /// The short alias, `-r`.
@@ -271,6 +277,8 @@ ast! {
         /// flag alone, which is reported. Never missing after a `/`: the lexer makes `-r/=1` one
         /// invalid token.
         long: Required<token(LongFlag)>,
+        /// The `?` after the name of an option that a call may leave out.
+        question: Option<token(Question)>,
         ty: Option<ParamType>,
         /// The `=` before a default; `None` for an option with no default.
         eq: Option<token(Eq)>,

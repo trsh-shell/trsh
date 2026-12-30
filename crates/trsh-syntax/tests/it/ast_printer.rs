@@ -497,21 +497,29 @@ impl<'t> Printer<'t> {
         match param {
             ast::SigParam::Positional(param) => {
                 self.inline(param, "PositionalParam", |p| p.token(param.name()));
-                self.indented(|p| p.optional("ty", param.ty(), Self::param_type));
+                self.indented(|p| {
+                    p.optional("question", param.question(), Self::token);
+                    p.optional("ty", param.ty(), Self::param_type);
+                });
             }
             ast::SigParam::Rest(param) => {
                 self.inline(param, "RestParam", |p| {
                     p.required("name", param.name(), Self::token);
                 });
-                self.indented(|p| p.optional("ty", param.ty(), Self::param_type));
+                self.indented(|p| {
+                    p.optional("question", param.question(), Self::token);
+                    p.optional("ty", param.ty(), Self::param_type);
+                });
             }
             ast::SigParam::Switch(param) => self.node(param, "SwitchParam", |p| {
                 p.optional("short", param.short(), Self::token);
                 p.required("long", param.long(), Self::token);
+                p.optional("question", param.question(), Self::token);
             }),
             ast::SigParam::Valued(param) => self.node(param, "OptionParam", |p| {
                 p.optional("short", param.short(), Self::token);
                 p.required("long", param.long(), Self::token);
+                p.optional("question", param.question(), Self::token);
                 p.optional("ty", param.ty(), Self::param_type);
                 p.optional("eq", param.eq(), Self::token);
                 p.optional("default", param.default(), Self::word_parts);

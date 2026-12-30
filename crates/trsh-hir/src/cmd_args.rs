@@ -12,7 +12,7 @@ use trsh_diag::ErrorEmitted;
 use ustr::Ustr;
 
 use crate::error::{CallMistake, NotNum, UnknownFlagHint};
-use crate::hir::{ItemType, ParamType, SigName, SigParam, Signature, Subcommands};
+use crate::hir::{ItemType, Need, ParamType, SigName, SigParam, Signature, Subcommands};
 use crate::ids::BindingId;
 
 index_vec::define_index_type! {
@@ -49,6 +49,8 @@ pub struct PositionalParam {
 pub struct FlagParam {
     pub name: SigName,
     pub kind: FlagKind,
+    /// Whether a call must pass it.
+    pub need: Need,
     /// Whether it is an option with a default, evaluated in a call that doesn't pass it.
     pub has_default: bool,
 }
@@ -203,6 +205,7 @@ impl CmdParams {
                     let flag = FlagParam {
                         name: (*long)?,
                         kind: FlagKind::Switch,
+                        need: Need::Optional,
                         has_default: false,
                     };
                     add_flag(*short, flag)?;
@@ -211,12 +214,14 @@ impl CmdParams {
                     short,
                     long,
                     ty,
+                    need,
                     default,
                 } => {
                     let ty = ty.unwrap_or(Ok(ParamType::One(ItemType::Str)));
                     let flag = FlagParam {
                         name: (*long)?,
                         kind: FlagKind::Option(ty),
+                        need: *need,
                         has_default: default.is_some(),
                     };
                     add_flag(*short, flag)?;
@@ -251,14 +256,35 @@ impl CmdParams {
     pub fn check_count<V: ArgText>(&self, args: &[V]) -> Result<(), Stop<V::Place>> {
         let mut required = self.before.iter().chain(&self.after);
         if let Some(missing) = required.nth(args.len()) {
-            let SigName { spelling, binding } = missing.name;
-            let mistake = CallMistake::MissingArg {
-                cmd: self.cmd,
-                param: spelling,
-            };
-            return Err(misuse(mistake, MisuseAt::Call { missing: binding }));
+            return Err(self.missing(missing.name));
         }
         self.check_no_more(args)
+    }
+
+    /// What a call that doesn't pass `param` has wrong.
+    fn missing<P>(&self, param: SigName) -> Stop<P> {
+        let mistake = CallMistake::MissingArg {
+            cmd: self.cmd,
+            param: param.spelling,
+        };
+        let missing = param.binding;
+        misuse(mistake, MisuseAt::Call { missing })
+    }
+
+    /// Whether `passed` has each option that a call must pass. One whose type is an error may
+    /// have been meant not to be.
+    fn check_required<V: ArgText>(&self, passed: &[PassedFlag<V>]) -> Result<(), Stop<V::Place>> {
+        for (index, flag) in self.flags.iter_enumerated() {
+            let required = match (flag.need, flag.kind) {
+                (Need::Required, FlagKind::Option(Ok(_))) => true,
+                (Need::Required, FlagKind::Option(Err(_)) | FlagKind::Switch)
+                | (Need::Optional, _) => false,
+            };
+            if required && !passed.iter().any(|passed| passed.flag == index) {
+                return Err(self.missing(flag.name));
+            }
+        }
+        Ok(())
     }
 
     /// Whether `args`, positional arguments, are no more than its positional parameters.
@@ -278,10 +304,11 @@ impl CmdParams {
         }
     }
 
-    /// Whether `matched` passes each positional parameter, and each value is of its parameter's
-    /// type, where its text is known.
+    /// Whether `matched` passes each parameter that a call must, and each value is of its
+    /// parameter's type, where its text is known.
     pub fn check<V: ArgText>(&self, matched: &Matched<V>) -> Result<(), Stop<V::Place>> {
         self.check_count(&matched.positionals)?;
+        self.check_required(&matched.flags)?;
         let args = self.split(&matched.positionals);
         let before = self.before.iter().zip(args.before);
         let rest = self.rest.iter().flat_map(|rest| {

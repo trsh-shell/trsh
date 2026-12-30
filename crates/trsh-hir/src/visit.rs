@@ -361,6 +361,7 @@ impl<'hir> Visit<'hir> for SigParam {
                 short,
                 long,
                 ty,
+                need: _,
                 default,
             } => {
                 short.visit_with(cx, v)?;

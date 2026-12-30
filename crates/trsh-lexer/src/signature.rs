@@ -2,7 +2,7 @@
 //! each classified by its first character: `-` starts a flag, `...` a rest positional, and a
 //! letter or `_` a name. Anywhere after the first character a dash is part of the name, so
 //! `deploy-prod`, `--dry-run` and `out-dir` are single names. A type, `:num` or `:[num]`,
-//! follows a name with no blank between.
+//! follows a name, or a `?` after the name, with no blank between.
 
 use crate::cursor::is_blank;
 use crate::frames::SigWord;
@@ -39,9 +39,21 @@ impl Lexer<'_> {
                 word = SigWord::Slash;
                 self.bump(TokenKind::Slash, 1);
             }
-            SigWord::Name if byte == b':' => self.lex_type(&mut word, SigWord::Done),
-            SigWord::Flag if byte == b':' => self.lex_type(&mut word, SigWord::FlagType),
-            SigWord::Flag | SigWord::FlagType if byte == b'=' => {
+            SigWord::Name if byte == b'?' => {
+                word = SigWord::NameQuestion;
+                self.bump(TokenKind::Question, 1);
+            }
+            SigWord::Flag if byte == b'?' => {
+                word = SigWord::FlagQuestion;
+                self.bump(TokenKind::Question, 1);
+            }
+            SigWord::Name | SigWord::NameQuestion if byte == b':' => {
+                self.lex_type(&mut word, SigWord::Done);
+            }
+            SigWord::Flag | SigWord::FlagQuestion if byte == b':' => {
+                self.lex_type(&mut word, SigWord::FlagType);
+            }
+            SigWord::Flag | SigWord::FlagType | SigWord::FlagQuestion if byte == b'=' => {
                 word = SigWord::Default;
                 self.bump(TokenKind::Eq, 1);
             }
@@ -49,8 +61,10 @@ impl Lexer<'_> {
             SigWord::Default => self.word_part(byte),
             SigWord::Spread
             | SigWord::Name
+            | SigWord::NameQuestion
             | SigWord::Flag
             | SigWord::FlagType
+            | SigWord::FlagQuestion
             | SigWord::Slash
             | SigWord::Done => {
                 self.unexpected_in_signature(&mut word);

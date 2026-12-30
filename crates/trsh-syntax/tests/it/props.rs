@@ -790,6 +790,8 @@ extern let
 "#,
     r"cmd c a:num ...b:str --c:[str] --d:num=1 --e:str=
 ",
+    r"cmd c a?:num ...b? --c?:str --d?
+",
 ];
 
 #[test]
