@@ -78,16 +78,22 @@ impl Pending<'_> {
         value: &Value,
         origin: Origin,
     ) -> Result<(), RuntimeErrorKind> {
-        let text = value
-            .to_text()
-            .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?;
         let written = match value.kind() {
             ValueKind::Str | ValueKind::Num | ValueKind::Bool | ValueKind::Bytes => Written::Flag,
             ValueKind::Null => Written::FlagNull,
             kind @ (ValueKind::List | ValueKind::Map) => Written::FlagValueKind(kind),
         };
+        let mut text = OsString::from(format!("{name}="));
+        match arg_text(value) {
+            Ok(value) => text.push(value),
+            Err(_) => text.push(
+                &*value
+                    .to_text()
+                    .map_err(|TextError::NotUtf8| RuntimeErrorKind::NonUtf8Text)?,
+            ),
+        }
         self.args.push(PushedArg {
-            text: format!("{name}={text}").into(),
+            text,
             num: value.num(),
             written,
             origin,

@@ -893,7 +893,8 @@ fn bytes_that_are_not_utf8() {
     check_each(
         &[
             "cmd f --x:str\n    printf %s $x | od -An -tx1 | tr -d ' '\nlet b = $(printf '\\377')\nf --x $b",
-            "cmd f --x:str\n    echo $x\nlet b = $(printf '\\377')\nf --x=$b",
+            "cmd f --x:str\n    printf %s $x | od -An -tx1 | tr -d ' '\nlet b = $(printf '\\377')\nf --x=$b",
+            "let b = $(printf '\\377')\nprintf %s --x=$b --y=...([b]) | od -An -tx1 | tr -d ' '\necho --x=$b",
             "cmd f --x:num\n    echo $x\nlet b = $(printf '\\377')\nf --x $b",
         ],
         &expect![[r#"
@@ -903,10 +904,15 @@ fn bytes_that_are_not_utf8() {
             > f --x $b
             ff
             > cmd f --x:str
-            >     echo $x
+            >     printf %s $x | od -An -tx1 | tr -d ' '
             > let b = $(printf '\377')
             > f --x=$b
-            main.trsh: runtime error 78..84 `--x=$b`: bytes formatted as text must be valid UTF-8
+            ff
+            > let b = $(printf '\377')
+            > printf %s --x=$b --y=...([b]) | od -An -tx1 | tr -d ' '
+            > echo --x=$b
+            2d2d783dff2d2d793dff
+            main.trsh: runtime error 102..113 `echo --x=$b`: `echo`'s words must be valid UTF-8
             > cmd f --x:num
             >     echo $x
             > let b = $(printf '\377')
