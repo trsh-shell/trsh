@@ -71,6 +71,11 @@ impl<'s> Cursor<'s> {
         self.src[self.pos..].starts_with(text)
     }
 
+    /// The source from here on.
+    pub(crate) fn rest(&self) -> &'s str {
+        &self.src[self.pos..]
+    }
+
     pub(crate) fn text(&self, len: u32) -> &'s str {
         self.slice(0, len)
     }

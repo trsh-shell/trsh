@@ -10,4 +10,11 @@ main:  ; 3 regs
    8  const       r1, "last"
    9  push        r1
   10  run
-  11  exitok
+  11  begin.cmd   echo
+  12  mov         r1, r0
+  13  push.flag   --x=...r1
+  14  const       r2, "c"
+  15  list        r1, r2:1
+  16  push.flag   -y=...r1
+  17  run
+  18  exitok

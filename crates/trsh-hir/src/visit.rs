@@ -21,8 +21,9 @@ use ustr::Ustr;
 use crate::hir::{
     Abi, Arg, Block, Body, BodyKind, Branch, CallArg, CmdCode, Command, CommandRes, CompClause,
     Def, DefKind, EnvAssign, Expr, FallbackChain, Fd, File, FnCode, Head, HeadTarget, Invocation,
-    Literal, MapEntry, Param, Pipeline, Place, PlaceRoot, Redirect, RedirectOp, SigName, SigParam,
-    Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word, WordPart,
+    ItemType, Literal, MapEntry, Param, ParamType, Pipeline, Place, PlaceRoot, Redirect,
+    RedirectOp, SigName, SigParam, Signature, Spread, Stmt, StmtBlock, StringPart, ValueRes, Word,
+    WordPart,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, DefId, ExprId, InvocationId, PlaceId, StmtId,
@@ -301,6 +302,8 @@ leaf! {
     Ustr,
     Abi,
     Literal,
+    ItemType,
+    ParamType,
 }
 
 impl<'hir> Visit<'hir> for DefKind {
@@ -346,7 +349,10 @@ impl<'hir> Visit<'hir> for Signature {
 impl<'hir> Visit<'hir> for SigParam {
     fn visit_with<V: Visitor<'hir>>(&'hir self, cx: Cx<'hir>, v: &mut V) -> ControlFlow<V::Break> {
         match self {
-            SigParam::Positional(name) | SigParam::Rest(name) => name.visit_with(cx, v),
+            SigParam::Positional { name, ty } | SigParam::Rest { name, ty } => {
+                name.visit_with(cx, v)?;
+                ty.visit_with(cx, v)
+            }
             SigParam::Switch { short, long } => {
                 short.visit_with(cx, v)?;
                 long.visit_with(cx, v)
@@ -354,10 +360,13 @@ impl<'hir> Visit<'hir> for SigParam {
             SigParam::Option {
                 short,
                 long,
+                ty,
+                need: _,
                 default,
             } => {
                 short.visit_with(cx, v)?;
                 long.visit_with(cx, v)?;
+                ty.visit_with(cx, v)?;
                 default.visit_with(cx, v)
             }
         }
@@ -604,7 +613,11 @@ impl<'hir> Visit<'hir> for Arg {
         match self {
             Arg::Word(word) => word.visit_with(cx, v),
             Arg::Expr(expr) => expr.visit_with(cx, v),
-            Arg::Spread(spread) => spread.visit_with(cx, v),
+            Arg::Spread(spread)
+            | Arg::FlagSpread {
+                flag: _,
+                items: spread,
+            } => spread.visit_with(cx, v),
         }
     }
 }

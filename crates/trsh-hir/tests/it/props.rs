@@ -10,8 +10,8 @@ use trsh_hir::{
 use trsh_syntax::ast::{BinaryOpKind, Classify as _, PrefixOpKind};
 use trsh_syntax::{NodeKind, SyntaxElement, SyntaxKind, SyntaxPtr, SyntaxTree, TokenKind};
 use trsh_test_support::{
-    CHAINS, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main, proptest_config,
-    syntax_heavy,
+    CHAINS, cmd_with_flags, deep_nesting, doc_example_with_inserted_text, doc_examples, in_main,
+    proptest_config, syntax_heavy,
 };
 
 use crate::common::{load, lower, parse};
@@ -143,6 +143,7 @@ fn arg_kind(arg: &Arg) -> NodeKind {
         Arg::Word(_) => NodeKind::Word,
         Arg::Expr(_) => NodeKind::ExprArg,
         Arg::Spread(_) => NodeKind::Spread,
+        Arg::FlagSpread { .. } => NodeKind::FlagSpread,
     }
 }
 
@@ -417,6 +418,11 @@ proptest! {
     #[test]
     fn syntax_heavy_strings(src in syntax_heavy()) {
         check_all(&src);
+        check_all(&in_main(&src));
+    }
+
+    #[test]
+    fn cmds_with_flags(src in cmd_with_flags()) {
         check_all(&in_main(&src));
     }
 

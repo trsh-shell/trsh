@@ -116,7 +116,7 @@ pub(crate) enum Position {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Word {
     Outside,
-    /// After a leading `...`, where an `(expr)` may follow.
+    /// After a leading `...` or `--name=...`, where an `(expr)` may follow.
     Spread,
     /// Among the word's parts.
     Parts,
@@ -148,8 +148,17 @@ pub(crate) enum SigWord {
     Outside,
     /// After `...`: a name must follow.
     Spread,
-    /// After a flag's name: `/` and another flag, or `=` and a default, may follow.
+    /// After a parameter's name: `?`, or `:` and a type, may follow.
+    Name,
+    /// After the `?` of a parameter's name: `:` and a type may follow.
+    NameQuestion,
+    /// After a flag's name: `/` and another flag, `?`, `:` and a type, or `=` and a default, may
+    /// follow.
     Flag,
+    /// After the `?` of a flag's name: `:` and a type, or `=` and a default, may follow.
+    FlagQuestion,
+    /// After a flag's type: `=` and a default may follow.
+    FlagType,
     /// After `/`: a flag must follow.
     Slash,
     /// In a flag's default value, a command word's parts.
