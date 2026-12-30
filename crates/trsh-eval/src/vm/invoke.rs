@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use trsh_hir::{
-    ArgText, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId, FlagIdx, FlagKind,
-    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, ParamType, PassedFlag,
-    RedirectOp, Stop, is_num_text, switch_state,
+    ArgText, Bound, BoundFlag, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId,
+    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, Stop,
+    is_num_text,
 };
 use ustr::Ustr;
 
@@ -122,39 +122,18 @@ fn spread_items(value: &Value) -> Result<&[Value], RuntimeErrorKind> {
     }
 }
 
-/// What the parameter `flag`, at `index`, is bound to in a call that passes `passed`.
-fn flag_slot(index: FlagIdx, flag: &FlagParam, passed: &[PassedFlag<PushedArg>]) -> Slot {
-    let is_null =
-        |passed: &PassedFlag<PushedArg>| passed.value.as_ref().is_some_and(ArgText::is_null);
-    let mut passed = passed
-        .iter()
-        .filter(|passed| passed.flag == index && !is_null(passed));
-    let value_of = |passed: &PassedFlag<PushedArg>, ty| {
-        let value = passed.value.as_ref();
-        value.expect("an option takes a value").value(ty)
-    };
-    Slot::Value(match flag.kind {
-        FlagKind::Switch => Value::Bool(passed.next().is_some_and(is_on)),
-        FlagKind::Option(ty) => match (*valid(ty.as_ref()), passed.next()) {
-            (ParamType::One(ty), Some(passed)) => value_of(passed, ty),
-            (ParamType::One(_), None) if flag.has_default => return Slot::Omitted,
-            (ParamType::One(_), None) => {
-                assert_eq!(flag.need, Need::Optional, "a required option is passed");
-                Value::Null
-            }
-            (ParamType::List(ty), first) => {
-                let items = first.into_iter().chain(passed);
-                Value::List(items.map(|passed| value_of(passed, ty)).collect())
-            }
-        },
-    })
-}
-
-/// Whether a switch, passed as `switch`, is on.
-fn is_on(switch: &PassedFlag<PushedArg>) -> bool {
-    switch.value.as_ref().is_none_or(|value| {
-        let state = value.text.to_str().and_then(switch_state);
-        state.expect("the argument was checked")
+/// What the parameter `flag`, which a call binds to `bound`, starts as.
+fn flag_slot(flag: &FlagParam, bound: BoundFlag<Value>) -> Slot {
+    Slot::Value(match bound {
+        BoundFlag::Off => Value::Bool(false),
+        BoundFlag::On => Value::Bool(true),
+        BoundFlag::One(value) => value,
+        BoundFlag::List(items) => Value::List(items.into()),
+        BoundFlag::Omitted if flag.has_default => return Slot::Omitted,
+        BoundFlag::Omitted => {
+            assert_eq!(flag.need, Need::Optional, "a required option is passed");
+            Value::Null
+        }
     })
 }
 
@@ -518,7 +497,7 @@ impl<'io> Machine<'_, '_, 'io> {
             env.is_empty(),
             "variables set for a `cmd` aren't supported yet"
         );
-        let matched = self.match_args(fiber, params, args)?;
+        let bound = self.match_args(fiber, params, args)?;
         let (depth, link) = self
             .call_link(fiber, def)
             .map_err(|kind| self.error(fiber, kind))?;
@@ -537,17 +516,17 @@ impl<'io> Machine<'_, '_, 'io> {
             streams: Some(Rc::new(streams)),
         };
         self.enter(fiber, frame, 0);
-        self.bind(fiber, def.file, params, &matched);
+        self.bind(fiber, def.file, params, bound);
         Ok(Step::Next)
     }
 
-    /// Matches `args` to `params`, those of the `cmd` that `fiber` calls.
+    /// What `args` bind `params` to, those of the `cmd` that `fiber` calls.
     fn match_args(
         &self,
         fiber: FiberId,
         params: &CmdParams,
         args: Vec<PushedArg>,
-    ) -> Result<Matched<PushedArg>, RuntimeError> {
+    ) -> Result<Bound<Value>, RuntimeError> {
         let call_error = |stop| self.call_error(fiber, stop);
         let matched = if args.iter().all(|arg| arg.written == Written::Value) {
             Matched {
@@ -573,8 +552,7 @@ impl<'io> Machine<'_, '_, 'io> {
                 span,
             ));
         }
-        params.check(&matched).map_err(call_error)?;
-        Ok(matched)
+        params.bind(matched).map_err(call_error)
     }
 
     /// The error in the call `fiber` is making that `stop` stopped at.
@@ -602,30 +580,21 @@ impl<'io> Machine<'_, '_, 'io> {
         RuntimeError { related, ..error }
     }
 
-    /// Puts what `matched` passes in the registers of `params`, those of the `cmd` whose frame
-    /// `fiber` has just entered.
-    fn bind(
-        &mut self,
-        fiber: FiberId,
-        file: FileId,
-        params: &CmdParams,
-        matched: &Matched<PushedArg>,
-    ) {
-        let args = params.split(&matched.positionals);
-        let singles = params.before.iter().zip(args.before);
-        for (param, arg) in singles.chain(params.after.iter().zip(args.after)) {
+    /// Puts `bound` in the registers of `params`, those of the `cmd` whose frame `fiber` has just
+    /// entered.
+    fn bind(&mut self, fiber: FiberId, file: FileId, params: &CmdParams, bound: Bound<Value>) {
+        let singles = params.before.iter().zip(bound.before);
+        for (param, value) in singles.chain(params.after.iter().zip(bound.after)) {
             let reg = self.compiled.var(file, param.name.binding);
-            self.put(fiber, reg, arg.value(*valid(param.ty.as_ref())));
+            self.put(fiber, reg, value);
         }
         if let Some(rest) = params.rest {
-            let ty = *valid(rest.ty.as_ref());
-            let items = args.rest.iter().map(|arg| arg.value(ty));
             let reg = self.compiled.var(file, rest.name.binding);
-            self.put(fiber, reg, Value::List(items.collect()));
+            self.put(fiber, reg, Value::List(bound.rest.into()));
         }
-        for (index, flag) in params.flags.iter_enumerated() {
+        for (flag, bound) in params.flags.iter().zip(bound.flags) {
             let reg = self.compiled.var(file, flag.name.binding);
-            *self.slot(fiber, reg) = flag_slot(index, flag, &matched.flags);
+            *self.slot(fiber, reg) = flag_slot(flag, bound);
         }
     }
 

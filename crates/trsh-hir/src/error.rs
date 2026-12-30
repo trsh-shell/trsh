@@ -9,7 +9,7 @@ use ustr::Ustr;
 
 use crate::hir::Jump;
 use crate::ids::LowerErrorIdx;
-use crate::num_text::{NotNumText, num_from_text};
+use crate::num_text::NotNumText;
 
 /// A lowering error, by its index in its file's [`LoweredFile::errors`](crate::LoweredFile::errors).
 pub type LowerErrorId = DiagId<LowerErrorIdx>;
@@ -376,18 +376,6 @@ impl fmt::Display for CallMistake {
             CallMistake::NotNum(not_num) => return not_num.fmt(f),
         };
         f.write_str(&message)
-    }
-}
-
-impl NotNum {
-    /// What is wrong with `text` for `param`, a parameter with the type `num`, if anything.
-    pub fn check(param: Ustr, text: &str) -> Option<NotNum> {
-        let why = num_from_text(text).err()?;
-        Some(NotNum {
-            param,
-            found: text.into(),
-            why,
-        })
     }
 }
 

@@ -12,7 +12,7 @@ use ustr::{Ustr, ustr};
 use super::block::name_text;
 use super::scope::Scope;
 use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
-use crate::error::{DefPlace, DefWhat, LowerErrorKind, MisplacedQuestion, NotFnCode, NotNum};
+use crate::error::{DefPlace, DefWhat, LowerErrorKind, MisplacedQuestion, NotFnCode};
 use crate::hir::{
     Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Need, Param,
     ParamType, SigName, SigParam, Signature, Word,
@@ -674,9 +674,11 @@ fn default_mistake(
 ) -> Option<LowerErrorKind> {
     match ty?.ok()? {
         ParamType::List(_) => Some(LowerErrorKind::ListWithDefault(flag)),
-        ParamType::One(ItemType::Str) => None,
-        ParamType::One(ItemType::Num) => {
-            NotNum::check(flag, &default.fixed_text()?).map(LowerErrorKind::NotNum)
+        ParamType::One(ty) => {
+            let text = default.fixed_text()?;
+            ty.parse(flag, text.as_ref())
+                .err()
+                .map(LowerErrorKind::NotNum)
         }
     }
 }

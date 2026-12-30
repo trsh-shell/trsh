@@ -20,7 +20,7 @@ use super::code::{
     Catch, Code, CodeKind, DefaultOf, FlagName, Op, Origin, Pc, Reg, Set, Step, StepKey, Tables,
     Tail, Target,
 };
-use crate::cmd::param_value;
+use crate::cmd::typed_value;
 use crate::run::{Interp, no_error, valid};
 use crate::value::{Num, Value};
 
@@ -380,7 +380,9 @@ impl<'hir> Compiler<'_, 'hir> {
         let reg = self.own_var(b, binding);
         let passed = b.emit_jump(Origin::None, move |to| Op::JumpIfSet { reg, to });
         if let Some(text) = default.fixed_text() {
-            b.constant(param_value(text.as_ref(), ty), reg);
+            let value = ty.parse(spelling, text.as_ref());
+            let value = value.expect("a valid script's defaults are of their types");
+            b.constant(typed_value(value), reg);
         } else {
             let whole = Origin::Expr(first_expr(default));
             let origin = self.word(b, default, whole, reg);

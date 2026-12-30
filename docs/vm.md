@@ -169,7 +169,7 @@ Programs and builtins get the text of every argument as it is. For a `cmd` with 
 
 1. `CmdParams` (in `trsh-hir`) is a `cmd`'s parameters as a table: positionals, flags by name, and types. It is made from the signature once, at the first call.
 2. `Matcher` reads the arguments from left to right, and gives the positionals and the flags passed. Lowering uses the same code for the calls it can check, so the rules and messages are the same. A call with no argument written as a flag skips this step.
-3. `bind` puts each parameter's value in its register: text, a number, a bool or a list.
+3. `CmdParams::bind` reads each argument's text as its parameter's type, and the VM puts what that gives in the parameter's register: text, a number, a bool or a list.
 
 An option that isn't passed and has a default is left out (`Omitted`), and the `cmd`'s code starts by filling it in, as a `fn`'s does:
 

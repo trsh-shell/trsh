@@ -5,6 +5,7 @@
 //! recorded as they are lowered and checked once all its definitions are.
 
 use std::borrow::Cow;
+use std::ffi::OsStr;
 use std::ops::Range;
 
 use trsh_diag::ErrorEmitted;
@@ -15,10 +16,12 @@ use super::call::Mistake;
 use super::{Lowerer, SlotKind};
 use crate::cmd_args::{
     ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread, Stop,
+    parse_switch_state,
 };
-use crate::error::LowerErrorKind;
+use crate::error::{CallMistake, LowerErrorKind, NotNum};
 use crate::hir::{
-    Arg, CmdCode, CommandRes, DefKind, HeadTarget, Invocation, Subcommands, Word, WrittenFlag,
+    Arg, CmdCode, CommandRes, DefKind, HeadTarget, Invocation, ItemType, Subcommands, Word,
+    WrittenFlag,
 };
 use crate::ids::{BindingId, DefId};
 
@@ -53,6 +56,7 @@ struct Written {
 
 impl ArgText for Written {
     type Place = Range<u32>;
+    type Value = ();
 
     fn text(&self) -> Option<Cow<'_, str>> {
         self.text.as_deref().map(Cow::Borrowed)
@@ -64,6 +68,20 @@ impl ArgText for Written {
 
     fn place(&self) -> Range<u32> {
         self.range.clone()
+    }
+
+    fn value(&self, param: Ustr, ty: Result<ItemType, ErrorEmitted>) -> Result<(), NotNum> {
+        if let (Some(text), Ok(ty)) = (&self.text, ty) {
+            ty.parse(param, OsStr::new(&**text))?;
+        }
+        Ok(())
+    }
+
+    fn switch_state(&self, switch: Ustr) -> Result<(), CallMistake> {
+        if let Some(text) = &self.text {
+            parse_switch_state(switch, text)?;
+        }
+        Ok(())
     }
 }
 
@@ -249,7 +267,7 @@ fn check_args(params: &CmdParams, args: &[Passes]) -> Result<(), Stop<Range<u32>
             return params.check_no_more(&positionals);
         }
     }
-    params.check(&matcher.finish()?)
+    params.bind(matcher.finish()?).map(|_| ())
 }
 
 /// The arguments among `args`, the first a spread, that are positional whatever the spreads

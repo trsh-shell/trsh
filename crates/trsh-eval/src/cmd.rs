@@ -5,9 +5,10 @@ use std::borrow::Cow;
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 
+use trsh_diag::ErrorEmitted;
 use trsh_hir::{
     ArgText, Body, CallMistake, CmdArg, CmdParams, DefId, DefKind, FlagArg, InvocationId, ItemType,
-    NotNum, NumText, num_from_text,
+    NotNum, NumText, TypedText, parse_switch_state,
 };
 use ustr::Ustr;
 
@@ -61,11 +62,6 @@ pub(crate) enum Written {
 }
 
 impl PushedArg {
-    /// What a parameter with the type `ty` is bound to, once it is checked to be of it.
-    pub(crate) fn value(&self, ty: ItemType) -> Value {
-        param_value(&self.text, ty)
-    }
-
     /// Whether the next argument is its value, if it is an option.
     pub(crate) fn may_take_next(&self) -> bool {
         self.written == Written::Flag
@@ -105,6 +101,7 @@ impl PushedArg {
 
 impl ArgText for PushedArg {
     type Place = Origin;
+    type Value = Value;
 
     fn text(&self) -> Option<Cow<'_, str>> {
         (!self.is_null()).then(|| self.text.to_string_lossy())
@@ -117,6 +114,14 @@ impl ArgText for PushedArg {
     fn place(&self) -> Origin {
         self.origin
     }
+
+    fn value(&self, param: Ustr, ty: Result<ItemType, ErrorEmitted>) -> Result<Value, NotNum> {
+        valid(ty.as_ref()).parse(param, &self.text).map(typed_value)
+    }
+
+    fn switch_state(&self, switch: Ustr) -> Result<Value, CallMistake> {
+        parse_switch_state(switch, &self.text.to_string_lossy()).map(Value::Bool)
+    }
 }
 
 /// What the default `value` of `param`, a parameter with the type `ty`, binds: what an argument
@@ -127,22 +132,15 @@ pub(crate) fn default_value(
     value: &Value,
 ) -> Result<Value, RuntimeErrorKind> {
     let text = arg_text(value).map_err(RuntimeErrorKind::ArgKind)?;
-    if let ItemType::Num = ty
-        && let Some(not_num) = NotNum::check(param, &text.to_string_lossy())
-    {
-        return Err(RuntimeErrorKind::CmdCall(CallMistake::NotNum(not_num)));
-    }
-    Ok(param_value(&text, ty))
+    ty.parse(param, &text)
+        .map(typed_value)
+        .map_err(|not_num| RuntimeErrorKind::CmdCall(CallMistake::NotNum(not_num)))
 }
 
-/// What an argument with the text `text`, which is of the type `ty`, passes a parameter of it.
-pub(crate) fn param_value(text: &OsStr, ty: ItemType) -> Value {
-    match ty {
-        ItemType::Str => Value::text_or_bytes(text.as_bytes().to_owned()),
-        ItemType::Num => {
-            let num = num_from_text(text.to_str().expect("a number is text"));
-            Value::Num(num_value(num.expect("the text was checked")))
-        }
+pub(crate) fn typed_value(text: TypedText<'_>) -> Value {
+    match text {
+        TypedText::Str(text) => Value::text_or_bytes(text.as_bytes().to_owned()),
+        TypedText::Num(num) => Value::Num(num_value(num)),
     }
 }
 

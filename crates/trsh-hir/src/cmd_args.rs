@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::ffi::OsStr;
 
 use index_vec::IndexVec;
 use trsh_diag::ErrorEmitted;
@@ -14,6 +15,7 @@ use ustr::Ustr;
 use crate::error::{CallMistake, NotNum, UnknownFlagHint};
 use crate::hir::{ItemType, Need, ParamType, SigName, SigParam, Signature, Subcommands};
 use crate::ids::BindingId;
+use crate::num_text::{NotNumText, NumText, num_from_text};
 
 index_vec::define_index_type! {
     /// A switch's or an option's place in [`CmdParams::flags`].
@@ -56,6 +58,15 @@ pub struct FlagParam {
 }
 
 impl FlagParam {
+    /// What it is bound to in a call that doesn't pass it.
+    fn unbound<T>(&self) -> BoundFlag<T> {
+        match self.kind {
+            FlagKind::Switch => BoundFlag::Off,
+            FlagKind::Option(Ok(ParamType::List(_))) => BoundFlag::List(Vec::new()),
+            FlagKind::Option(Ok(ParamType::One(_)) | Err(_)) => BoundFlag::Omitted,
+        }
+    }
+
     /// Whether null can be its value, which leaves it out.
     fn can_be_null(&self) -> bool {
         match (self.kind, self.need) {
@@ -77,6 +88,8 @@ pub enum FlagKind {
 pub trait ArgText {
     /// Where an argument is.
     type Place: Clone;
+    /// What a parameter that it passes is bound to.
+    type Value;
 
     /// Its text; `None` if that is only known when the call runs.
     fn text(&self) -> Option<Cow<'_, str>>;
@@ -86,6 +99,13 @@ pub trait ArgText {
 
     /// Where the argument is.
     fn place(&self) -> Self::Place;
+
+    /// It as a value of the type `ty`, that of `param`.
+    fn value(&self, param: Ustr, ty: Result<ItemType, ErrorEmitted>)
+    -> Result<Self::Value, NotNum>;
+
+    /// It as the state of `switch`.
+    fn switch_state(&self, switch: Ustr) -> Result<Self::Value, CallMistake>;
 }
 
 /// An argument of a call.
@@ -124,19 +144,51 @@ pub struct Matched<V: ArgText> {
 /// A flag a call passes.
 pub struct PassedFlag<V: ArgText> {
     pub flag: FlagIdx,
-    /// `None` for a switch without one, as `--dry`. Null leaves out an option that a call
-    /// may leave out.
-    pub value: Option<V>,
+    pub value: FlagValue<V>,
     /// The argument that names it.
     pub at: V::Place,
 }
 
+/// What a call gives a flag.
+pub enum FlagValue<V: ArgText> {
+    /// Nothing, as `--dry`: it is a switch.
+    On,
+    /// A switch's state.
+    Switch(V::Value),
+    Option(V),
+    /// Null, which leaves out an option that a call may leave out.
+    Null(V::Place),
+}
+
+/// What a call binds a `cmd`'s parameters to.
+pub struct Bound<T> {
+    pub before: Vec<T>,
+    pub rest: Vec<T>,
+    pub after: Vec<T>,
+    pub flags: BoundFlags<T>,
+}
+
+pub type BoundFlags<T> = IndexVec<FlagIdx, BoundFlag<T>>;
+
+/// What a call binds a flag to.
+pub enum BoundFlag<T> {
+    /// A switch that isn't passed.
+    Off,
+    /// A switch without a value.
+    On,
+    /// A switch or an option.
+    One(T),
+    /// An option with a list type.
+    List(Vec<T>),
+    /// An option that isn't passed.
+    Omitted,
+}
+
 /// The positional arguments, by the parameters they pass.
-#[derive(Debug, Clone, Copy)]
-pub struct Split<'a, V> {
-    pub before: &'a [V],
-    pub rest: &'a [V],
-    pub after: &'a [V],
+struct Split<'a, V> {
+    before: &'a [V],
+    rest: &'a [V],
+    after: &'a [V],
 }
 
 /// What the items of a flag spread, as `--exclude=...$xs`, are.
@@ -332,34 +384,60 @@ impl CmdParams {
         }
     }
 
-    /// Whether `matched` passes each parameter that a call must, and each value is of its
-    /// parameter's type, where its text is known.
-    pub fn check<V: ArgText>(&self, matched: &Matched<V>) -> Result<(), Stop<V::Place>> {
+    /// What a call that passes `matched` binds the parameters to, if it passes each that it must
+    /// and each value is of its parameter's type.
+    pub fn bind<V: ArgText>(&self, matched: Matched<V>) -> Result<Bound<V::Value>, Stop<V::Place>> {
         self.check_count(&matched.positionals)?;
-        self.check_required(matched)?;
+        self.check_required(&matched)?;
         let args = self.split(&matched.positionals);
-        let before = self.before.iter().zip(args.before);
         let rest = self.rest.iter().flat_map(|rest| {
             let items = args.rest.iter();
-            items.map(move |item| (rest, item))
+            items.map(move |item| rest.read(item))
         });
-        let after = self.after.iter().zip(args.after);
-        for (param, arg) in before.chain(rest).chain(after) {
-            check_type(param.name, param.ty, arg)?;
-        }
-        for passed in &matched.flags {
-            let FlagParam { name, kind, .. } = self.flags[passed.flag];
-            if let FlagKind::Option(ty) = kind {
-                let item = ty.map(|(ParamType::One(item) | ParamType::List(item))| item);
-                let value = passed.value.as_ref().expect("an option takes a value");
-                check_type(name, item, value)?;
-            }
-        }
-        Ok(())
+        Ok(Bound {
+            before: read_each(&self.before, args.before)?,
+            rest: rest.collect::<Result<_, _>>()?,
+            after: read_each(&self.after, args.after)?,
+            flags: self.bind_flags(matched.flags)?,
+        })
     }
 
-    /// `args`, whose number [`check`](CmdParams::check) passed, by the parameters they pass.
-    pub fn split<'a, V>(&self, args: &'a [V]) -> Split<'a, V> {
+    fn bind_flags<V: ArgText>(
+        &self,
+        passed: Vec<PassedFlag<V>>,
+    ) -> Result<BoundFlags<V::Value>, Stop<V::Place>> {
+        let unbound = self.flags.iter().map(FlagParam::unbound);
+        let mut bound: BoundFlags<_> = unbound.collect();
+        for PassedFlag { flag, value, at: _ } in passed {
+            let FlagParam { name, kind, .. } = self.flags[flag];
+            let value = match value {
+                FlagValue::On => {
+                    bound[flag] = BoundFlag::On;
+                    continue;
+                }
+                FlagValue::Null(_) => continue,
+                FlagValue::Switch(state) => state,
+                FlagValue::Option(arg) => {
+                    let FlagKind::Option(ty) = kind else {
+                        panic!("only an option has a type");
+                    };
+                    let item = ty.map(|(ParamType::One(item) | ParamType::List(item))| item);
+                    typed_value(name, item, &arg)?
+                }
+            };
+            match &mut bound[flag] {
+                BoundFlag::List(items) => items.push(value),
+                once
+                @ (BoundFlag::Off | BoundFlag::On | BoundFlag::One(_) | BoundFlag::Omitted) => {
+                    *once = BoundFlag::One(value);
+                }
+            }
+        }
+        Ok(bound)
+    }
+
+    /// `args`, whose number was checked, by the parameters they pass.
+    fn split<'a, V>(&self, args: &'a [V]) -> Split<'a, V> {
         let (before, others) = args.split_at(self.before.len());
         let (rest, after) = others.split_at(others.len() - self.after.len());
         Split {
@@ -414,31 +492,67 @@ impl CmdParams {
     }
 }
 
-/// Whether `value` is of the type `ty`, that of `param`, where its text is known.
-fn check_type<V: ArgText>(
-    param: SigName,
-    ty: Result<ItemType, ErrorEmitted>,
-    value: &V,
-) -> Result<(), Stop<V::Place>> {
-    let Ok(ItemType::Num) = ty else { return Ok(()) };
-    let mistake = value
-        .text()
-        .and_then(|text| NotNum::check(param.spelling, &text));
-    match mistake {
-        Some(not_num) => {
-            let at = MisuseAt::Arg(value.place());
-            Err(misuse(CallMistake::NotNum(not_num), at))
+/// What text is, as a value of a type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TypedText<'a> {
+    /// Any text, or bytes that aren't UTF-8.
+    Str(&'a OsStr),
+    Num(NumText<'a>),
+}
+
+impl ItemType {
+    /// `text`, which is given to `param`, as a value of this type.
+    pub fn parse(self, param: Ustr, text: &OsStr) -> Result<TypedText<'_>, NotNum> {
+        match self {
+            ItemType::Str => Ok(TypedText::Str(text)),
+            ItemType::Num => {
+                let num = text.to_str().ok_or(NotNumText::NotNumber);
+                num.and_then(num_from_text)
+                    .map(TypedText::Num)
+                    .map_err(|why| NotNum {
+                        param,
+                        found: text.to_string_lossy().into(),
+                        why,
+                    })
+            }
         }
-        None => Ok(()),
     }
 }
 
-/// The switch's state that `text`, the value it is given, sets.
-pub fn switch_state(text: &str) -> Option<bool> {
+impl PositionalParam {
+    fn read<V: ArgText>(&self, arg: &V) -> Result<V::Value, Stop<V::Place>> {
+        typed_value(self.name, self.ty, arg)
+    }
+}
+
+/// `args`, each as a value of its parameter's type.
+fn read_each<V: ArgText>(
+    params: &[PositionalParam],
+    args: &[V],
+) -> Result<Vec<V::Value>, Stop<V::Place>> {
+    let args = params.iter().zip(args);
+    args.map(|(param, arg)| param.read(arg)).collect()
+}
+
+/// `arg` as a value of the type `ty`, that of `param`.
+fn typed_value<V: ArgText>(
+    param: SigName,
+    ty: Result<ItemType, ErrorEmitted>,
+    arg: &V,
+) -> Result<V::Value, Stop<V::Place>> {
+    arg.value(param.spelling, ty)
+        .map_err(|not_num| misuse(CallMistake::NotNum(not_num), MisuseAt::Arg(arg.place())))
+}
+
+/// `text`, the value given to `switch`, as its state.
+pub fn parse_switch_state(switch: Ustr, text: &str) -> Result<bool, CallMistake> {
     match text {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
+        "true" => Ok(true),
+        "false" => Ok(false),
+        _ => Err(CallMistake::SwitchValue {
+            switch,
+            found: text.into(),
+        }),
     }
 }
 
@@ -494,7 +608,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         if let Some(option) = self.taking.take() {
             return match flag {
                 Some(flag) => Err(option_before_flag(option, flag, &arg)),
-                None => self.pass(option.flag, Some(arg), option.at),
+                None => self.pass(option.flag, option_value(arg), option.at),
             };
         }
         match flag {
@@ -561,7 +675,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         };
         match (self.params.flags[flag].kind, value) {
             (FlagKind::Switch, value) => self.read_switch(flag, value, at),
-            (FlagKind::Option(_), Some(value)) => self.pass(flag, Some(value), at),
+            (FlagKind::Option(_), Some(value)) => self.pass(flag, option_value(value), at),
             (FlagKind::Option(_), None) => {
                 self.taking = Some(Taking {
                     flag,
@@ -579,15 +693,16 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         value: Option<V>,
         at: V::Place,
     ) -> Result<(), Stop<V::Place>> {
-        if let Some(text) = value.as_ref().and_then(ArgText::text)
-            && switch_state(&text).is_none()
-        {
-            let mistake = CallMistake::SwitchValue {
-                switch: self.params.flags[flag].name.spelling,
-                found: text.into(),
-            };
-            return Err(misuse(mistake, MisuseAt::Arg(at)));
-        }
+        let value = match value {
+            None => FlagValue::On,
+            Some(null) if null.is_null() => FlagValue::Null(null.place()),
+            Some(value) => {
+                let state = value.switch_state(self.params.flags[flag].name.spelling);
+                FlagValue::Switch(
+                    state.map_err(|mistake| misuse(mistake, MisuseAt::Arg(at.clone())))?,
+                )
+            }
+        };
         self.pass(flag, value, at)
     }
 
@@ -608,7 +723,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         };
         switches
             .into_iter()
-            .try_for_each(|switch| self.pass(switch, None, at.clone()))
+            .try_for_each(|switch| self.pass(switch, FlagValue::On, at.clone()))
     }
 
     fn joined_switches(&self, word: &str) -> Result<Vec<FlagIdx>, CallMistake> {
@@ -649,7 +764,7 @@ impl<'p, V: ArgText> Matcher<'p, V> {
     fn pass(
         &mut self,
         flag: FlagIdx,
-        value: Option<V>,
+        value: FlagValue<V>,
         at: V::Place,
     ) -> Result<(), Stop<V::Place>> {
         let FlagParam { name, kind, .. } = self.params.flags[flag];
@@ -663,15 +778,23 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             let mistake = CallMistake::PassedTwice(name.spelling);
             return Err(misuse(mistake, MisuseAt::Repeat { arg: at, earlier }));
         }
-        if let Some(value) = &value
-            && value.is_null()
+        if let FlagValue::Null(null) = &value
             && !self.params.flags[flag].can_be_null()
         {
             let mistake = CallMistake::NullValue(name.spelling);
-            return Err(misuse(mistake, MisuseAt::Arg(value.place())));
+            return Err(misuse(mistake, MisuseAt::Arg(null.clone())));
         }
         self.matched.flags.push(PassedFlag { flag, value, at });
         Ok(())
+    }
+}
+
+/// `value`, given to an option.
+fn option_value<V: ArgText>(value: V) -> FlagValue<V> {
+    if value.is_null() {
+        FlagValue::Null(value.place())
+    } else {
+        FlagValue::Option(value)
     }
 }
 
