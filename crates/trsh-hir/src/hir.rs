@@ -63,7 +63,7 @@ pub struct Def {
     /// The variables declared outside the definition that must be declared before it is used, in
     /// the order they are: those it captures, and those the definitions it uses need. A head
     /// known only when it runs may name a `cmd` that needs others.
-    pub needs: Box<[Need]>,
+    pub needs: Box<[NeededVar]>,
     /// The error reported if its block already defines its name in its namespace. Such a
     /// duplicate is lowered, but never in scope.
     pub duplicate: Option<ErrorEmitted>,
@@ -153,7 +153,7 @@ pub enum Abi {
 
 /// A variable a definition needs declared before it is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct Need {
+pub struct NeededVar {
     pub binding: BindingId,
     /// The definition that captures it: this one if it does, else one that it uses.
     pub captured_by: DefId,

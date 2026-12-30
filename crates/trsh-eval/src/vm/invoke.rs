@@ -7,7 +7,7 @@ use std::os::fd::OwnedFd;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, Need, RedirectOp};
+use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, NeededVar, RedirectOp};
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
@@ -160,7 +160,7 @@ impl<'io> Machine<'_, '_, 'io> {
         let Some(need) = self.undeclared_need(fiber, cmd) else {
             return Ok(());
         };
-        let Need {
+        let NeededVar {
             binding,
             captured_by,
         } = need;

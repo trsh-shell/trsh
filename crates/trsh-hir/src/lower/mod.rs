@@ -55,7 +55,7 @@ use ustr::Ustr;
 use crate::error::{DefWhat, LowerError, LowerErrorKind, NotFnCode};
 use crate::hir::{
     Arg, Binding, BindingKind, Body, BodyKind, Capture, Command, CommandScope, Def, DefKind, Expr,
-    File, Invocation, Namespace, Need, Place, Stmt,
+    File, Invocation, Namespace, NeededVar, Place, Stmt,
 };
 use crate::ids::{
     ArgId, BindingId, BodyId, CommandId, CommandScopeId, DefId, ExprId, FileId, InvocationId,
@@ -218,7 +218,7 @@ struct DefSlot {
     /// What it captures, in the order the variables are declared.
     captures: BTreeSet<Capture>,
     /// The variables it needs, once the file's uses are checked.
-    needs: Box<[Need]>,
+    needs: Box<[NeededVar]>,
 }
 
 /// Whether a definition is a `cmd`, a `fn` or a global, before its kind is lowered.

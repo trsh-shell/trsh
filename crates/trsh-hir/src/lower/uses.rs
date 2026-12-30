@@ -15,11 +15,11 @@ use ustr::Ustr;
 use super::Lowerer;
 use super::call::Mistake;
 use crate::error::LowerErrorKind;
-use crate::hir::{Capture, Need};
+use crate::hir::{Capture, NeededVar};
 use crate::ids::{BindingId, DefId, LocalDefId};
 
 /// What a definition needs, by variable.
-type Needs = BTreeMap<BindingId, Need>;
+type Needs = BTreeMap<BindingId, NeededVar>;
 
 /// A use of a definition of the file: a call of a `fn`, or an invocation of a `cmd`.
 pub(super) struct DefUse {
@@ -70,7 +70,7 @@ impl Lowerer<'_> {
             used_by[site.used].push(site.user);
         }
         let mut needs = self.captured();
-        let mut to_pass_on: Vec<(LocalDefId, Need)> = needs
+        let mut to_pass_on: Vec<(LocalDefId, NeededVar)> = needs
             .iter_enumerated()
             .flat_map(|(def, needs)| needs.values().map(move |&need| (def, need)))
             .collect();
@@ -91,7 +91,7 @@ impl Lowerer<'_> {
         let captured = self.defs.iter_enumerated().map(|(def, slot)| {
             let captured_by = self.def_id(def);
             let captures = slot.captures.iter().map(|&Capture { binding, .. }| {
-                let need = Need {
+                let need = NeededVar {
                     binding,
                     captured_by,
                 };
@@ -104,7 +104,7 @@ impl Lowerer<'_> {
 
     fn use_mistake(&self, site: &DefUse, needs: &Needs) -> Option<Mistake> {
         let user = self.def_id(site.user);
-        let &Need {
+        let &NeededVar {
             binding,
             captured_by,
         } = needs

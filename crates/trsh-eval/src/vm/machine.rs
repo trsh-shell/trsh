@@ -12,7 +12,7 @@ use futures_util::future::LocalBoxFuture;
 use futures_util::stream::FuturesUnordered;
 use futures_util::{FutureExt as _, StreamExt as _};
 use indexmap::IndexMap;
-use trsh_hir::{DefId, DefKind, Need, Pipe, RedirectOp};
+use trsh_hir::{DefId, DefKind, NeededVar, Pipe, RedirectOp};
 
 use super::arena::Arena;
 use super::blame::blame;
@@ -483,9 +483,9 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     }
 
     /// The first variable `def` needs that is not declared yet, if `fiber` used it now.
-    pub(crate) fn undeclared_need(&mut self, fiber: FiberId, def: DefId) -> Option<Need> {
+    pub(crate) fn undeclared_need(&mut self, fiber: FiberId, def: DefId) -> Option<NeededVar> {
         let needs = &self.interp.def(def).needs;
-        needs.iter().copied().find(|&Need { binding, .. }| {
+        needs.iter().copied().find(|&NeededVar { binding, .. }| {
             let owner = self.interp.binding(def.file, binding).def;
             let frame = self.frame_of(fiber, owner);
             let reg = self.compiled.var(def.file, binding);
