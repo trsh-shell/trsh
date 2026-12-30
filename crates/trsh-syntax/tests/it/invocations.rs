@@ -282,6 +282,222 @@ fn spread() {
 }
 
 #[test]
+fn flag_spread() {
+    check(
+        "echo --exclude=...$files -x=...(xs + ys) $(ls --x=...$xs)\n",
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--exclude"
+                            Eq "="
+                            DotDotDot "..."
+                            WordParts
+                              Var "$files"
+                            WordEnd ""
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "-x"
+                            Eq "="
+                            DotDotDot "..."
+                            ParenExpr
+                              LParen "("
+                              BinaryExpr
+                                NameRef
+                                  Ident "xs"
+                                Whitespace " "
+                                Plus "+"
+                                Whitespace " "
+                                NameRef
+                                  Ident "ys"
+                              RParen ")"
+                            WordEnd ""
+                          Whitespace " "
+                          Word
+                            CommandSubst
+                              DollarParen "$("
+                              FallbackChain
+                                Pipeline
+                                  Invocation
+                                    InvocationHead
+                                      Word
+                                        WordText "ls"
+                                        WordEnd ""
+                                    Whitespace " "
+                                    FlagSpread
+                                      FlagName "--x"
+                                      Eq "="
+                                      DotDotDot "..."
+                                      WordParts
+                                        Var "$xs"
+                                      WordEnd ""
+                              RParen ")"
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+        "#]],
+    );
+}
+
+#[test]
+fn flag_spread_mistakes() {
+    check(
+        indoc! {"
+            echo --a=...(xs)y
+            echo > --a=...$xs
+            > f --a=...$xs
+            echo --a=...()
+            echo --a=...(xs
+        "},
+        &expect![[r#"
+            SourceFile
+              CmdDef
+                CmdKw "cmd"
+                Whitespace " "
+                CmdName
+                  SigName "main"
+                  WordEnd ""
+                Signature
+                Newline "\n"
+                Block
+                  Indent ""
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--a"
+                            Eq "="
+                            DotDotDot "..."
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "xs"
+                              RParen ")"
+                            Error -> parse error 0
+                              WordText "y"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          Redirect
+                            RedirectOut ">"
+                            Missing -> parse error 1
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--a"
+                            Eq "="
+                            DotDotDot "..."
+                            WordParts
+                              Var "$xs"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          Redirect
+                            RedirectOut ">"
+                            Whitespace " "
+                            Word
+                              WordText "f"
+                              WordEnd ""
+                          Missing -> parse error 2
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--a"
+                            Eq "="
+                            DotDotDot "..."
+                            WordParts
+                              Var "$xs"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--a"
+                            Eq "="
+                            DotDotDot "..."
+                            ParenExpr
+                              LParen "("
+                              Missing -> parse error 3
+                              RParen ")"
+                            WordEnd ""
+                    Newline "\n"
+                  Whitespace "    "
+                  RunCommand
+                    FallbackChain
+                      Pipeline
+                        Invocation
+                          InvocationHead
+                            Word
+                              WordText "echo"
+                              WordEnd ""
+                          Whitespace " "
+                          FlagSpread
+                            FlagName "--a"
+                            Eq "="
+                            DotDotDot "..."
+                            ParenExpr
+                              LParen "("
+                              NameRef
+                                Ident "xs"
+                              Cut "" -> lex error 0
+                            WordEnd ""
+                    Newline "\n"
+                  Dedent ""
+            error 29..30: an `(expr)` argument must be a whole word: use `${expr}` to put a value inside a word
+            error 41..41: expected a redirect target, found a flag
+            error 57..60: there is no command to run: redirects must follow one, as in `echo hi > out`
+            error 89..89: expected an expression, found `)`
+            lex error 107..108: this `(` must be closed with `)`
+        "#]],
+    );
+}
+
+#[test]
 fn redirects() {
     check(
         indoc! {"

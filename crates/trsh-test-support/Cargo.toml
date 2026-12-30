@@ -12,8 +12,6 @@ test = false
 doctest = false
 
 [dependencies]
+indoc.workspace = true
 proptest.workspace = true
 trsh-hir.workspace = true
-
-[dev-dependencies]
-indoc.workspace = true

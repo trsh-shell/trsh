@@ -10,7 +10,7 @@ use std::ops::Range;
 use index_vec::IndexVec;
 use trsh_hir::{
     ArgId, ArithOp, Body, BodySourceMap, CommandScopeId, DefId, EqOp, ExprId, FileId, InvocationId,
-    LogicOp, OrderOp, Pipe, PlaceId, RedirectOp,
+    ItemType, LogicOp, OrderOp, Pipe, PlaceId, RedirectOp,
 };
 use trsh_syntax::ast::PrefixOpKind;
 use ustr::Ustr;
@@ -39,6 +39,7 @@ ids! {
     CalleeId,
     PipelineId,
     RedirectId,
+    OptionId,
     TodoId,
 }
 
@@ -179,6 +180,9 @@ pub(crate) enum Op {
     /// `end`: ends the fiber of a pipeline's invocation. If it is the last to end, the fiber that
     /// waits for the pipeline goes on.
     End,
+    /// `default reg, --name:type`: replaces the value of an option's default, in `reg`, with what
+    /// an argument with its text would be.
+    Default { reg: Reg, option: OptionId },
     /// `begin.cmd cmd` or `begin.prog "program"`: starts building an invocation, of a command
     /// known when it was compiled. The instructions up to its `run` add to it.
     Begin { target: TargetId },
@@ -187,9 +191,18 @@ pub(crate) enum Op {
     /// `env NAME, value`: sets a variable of the invocation's environment to the text of `value`,
     /// or to the empty string if it is left out.
     Env { name: NameId, value: Reg },
-    /// `push src`: takes `src`, and passes its text as an argument.
+    /// `push src`: takes `src`, and passes its text as an argument that is never a flag.
     Push { src: Reg },
-    /// `push.all src`: takes the list in `src`, and passes each item's text as an argument.
+    /// `push.flag src` or `push.unfixed src`: takes `src`, the text of a word written as a flag,
+    /// and passes it. A `cmd` rejects one whose name isn't written out.
+    PushFlag { src: Reg, name: FlagName },
+    /// `push.flag name=src`: takes `src`, and passes its text as the value of the flag `name`.
+    PushFlagValue { name: NameId, src: Reg },
+    /// `push.flag name=...src`: takes the list in `src`, and passes the flag `name` once for each
+    /// item, with the item's text as its value.
+    PushFlagSpread { name: NameId, src: Reg },
+    /// `push.all src`: takes the list in `src`, and passes each item's text as an argument, a flag
+    /// if it is written as one.
     PushSpread { src: Reg },
     /// `head src, scope n`: takes `src`, and looks it up as the invocation's head, among the
     /// commands in scope there.
@@ -220,7 +233,7 @@ pub(crate) enum Op {
 }
 
 /// What an instruction was compiled from, which an error in it points at.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Origin {
     None,
     Expr(ExprId),
@@ -246,6 +259,20 @@ pub(crate) struct Catch {
 pub(crate) enum Target {
     Def(DefId),
     Program(Ustr),
+}
+
+/// Whether a flag's name is written out, rather than partly a `$` part or quoted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FlagName {
+    Fixed,
+    NotFixed,
+}
+
+/// An option whose default is evaluated.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct DefaultOf {
+    pub(crate) name: Ustr,
+    pub(crate) ty: ItemType,
 }
 
 /// How an assignment gets to its place.
@@ -346,5 +373,6 @@ pub(crate) struct Tables<'hir> {
     pub(crate) callees: IndexVec<CalleeId, DefId>,
     pub(crate) pipelines: IndexVec<PipelineId, Pipeline<'hir>>,
     pub(crate) redirects: IndexVec<RedirectId, RedirectOp>,
+    pub(crate) options: IndexVec<OptionId, DefaultOf>,
     pub(crate) todos: IndexVec<TodoId, &'static str>,
 }

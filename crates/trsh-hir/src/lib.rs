@@ -33,12 +33,14 @@
 //! - a map's key is a string's parts, a bare key one run of text;
 //! - `>`, `>>` and `>&M` name file descriptor 1.
 
+mod cmd_args;
 mod debug;
 mod error;
 mod hir;
 mod ids;
 mod load;
 mod lower;
+mod num_text;
 mod prelude;
 mod source_map;
 mod text;
@@ -47,9 +49,14 @@ mod visit;
 use index_vec::IndexVec;
 use trsh_diag::{Emitted, ErrorEmitted};
 
+pub use cmd_args::{
+    ArgText, Bound, BoundFlag, BoundFlags, CmdArg, CmdParams, FlagArg, FlagIdx, FlagKind,
+    FlagParam, Matched, Matcher, Misuse, MisuseAt, PositionalParam, ReadSpread, SpreadList, Stop,
+    TypedText, parse_switch_state,
+};
 pub use error::{
-    AssignIn, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind, NotAFn,
-    NotFnCode, OutputClash, RunCmd, Taken,
+    AssignIn, CallMistake, ClashWith, DefPlace, DefWhat, LowerError, LowerErrorId, LowerErrorKind,
+    MisplacedQuestion, NotAFn, NotFnCode, NotNum, OutputClash, RunCmd, Taken, UnknownFlagHint,
 };
 pub use hir::*;
 pub use ids::{
@@ -61,6 +68,7 @@ pub use load::{
     load, load_command_line,
 };
 pub use lower::lower;
+pub use num_text::{NotNumText, NumText};
 pub use source_map::{BodySourceMap, SourceMap};
 pub use visit::{
     Cx, Visit, Visitor, walk_arg, walk_body, walk_command, walk_def, walk_expr, walk_file,

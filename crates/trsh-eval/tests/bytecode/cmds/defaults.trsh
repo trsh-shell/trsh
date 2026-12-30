@@ -1,0 +1,5 @@
+cmd build name --tag=latest --jobs:num=4 --file="$name.tar" --limit:num=$jobs
+    echo $name $tag $jobs $file $limit
+
+cmd main
+    build a
