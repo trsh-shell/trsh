@@ -110,7 +110,7 @@ The scheduler (`Machine::run`) repeats:
 3. If no fiber is ready, wait for a future. If some are, only let the runtime check on the outside.
 4. Handle every future that is done, which makes fibers ready.
 
-Jumps, `call` and `run` use fuel. A fiber gets 10,000 for a turn, so a loop in one invocation can't stop the others.
+`jmp`, `call` and `run` use fuel. A fiber gets 10,000 for a turn, so a loop in one invocation can't stop the others.
 
 ## Streams
 
@@ -125,7 +125,7 @@ A program needs real descriptors, so for a `Buffer` or a `Writer` it gets a pipe
 
 A pipe's reader sees the end only once every write end is closed. So the last invocation of a pipeline's code (`run.tail`) takes the frame's streams instead of sharing them.
 
-Pipes may be shared with programs, so they are never made non-blocking. trsh writes to them on tokio's blocking threads, and a full pipe holds one of those until it is read.
+A pipe end that a program may hold is never made non-blocking. Builtins write to those on tokio's blocking threads, and a full pipe holds one until it is read. There are 512: with that many writes blocked at once, the next one waits for a thread, and the script can hang.
 
 ## Commands
 
@@ -149,7 +149,7 @@ The half-built invocation is a scope on the fiber, since evaluating an argument 
 
 An error in an instruction unwinds its fiber (`unwind`):
 
-1. If the invocation's here-strings are still being fed, park until they are, then go on.
+1. If here-strings of the invocation this frame is running are still being fed, park until they are, then go on. Those of the caller's wait until this frame is left, since it holds the end they are read from.
 2. If a program or `cmd` failed and a `||` covers the instruction, close the scopes opened since, and go on at the `||`'s right side.
 3. Otherwise leave the frame, add the call to the error's call chain, and repeat in the caller.
 

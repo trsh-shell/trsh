@@ -11,7 +11,7 @@ use trsh_hir::{CmdCode, CommandScopeId, DefId, DefKind, Fd, InvocationId, Redire
 
 use super::code::{Origin, Pc, Reg, Tail, Target};
 use super::machine::{
-    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Slot, Step, Stepped, Writer,
+    Completion, Event, FiberId, Frame, Machine, Park, Return, Scope, Slot, Step, Stepped, WrittenBy,
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
@@ -100,7 +100,7 @@ impl FeedGroup {
     }
 
     /// Makes the last to end wake `fiber`.
-    pub(crate) fn wake(&self, fiber: FiberId) {
+    pub(crate) fn wake_when_done(&self, fiber: FiberId) {
         let earlier = self.waiter.replace(Some(fiber));
         assert!(earlier.is_none(), "one fiber waits for its here-strings");
     }
@@ -281,7 +281,7 @@ impl<'io> Machine<'_, '_, 'io> {
             group.result()?;
             return Ok(Step::Next);
         }
-        group.wake(fiber);
+        group.wake_when_done(fiber);
         self.park(fiber, Park::Feeds { ran: Ok(()) });
         Ok(Step::Stop)
     }
@@ -416,7 +416,7 @@ impl<'io> Machine<'_, '_, 'io> {
         match cmd {
             BuiltinCmd::Echo => {
                 let line = builtin::echo_line(words).map_err(|kind| self.error(fiber, kind))?;
-                Ok(self.write(fiber, &streams.stdout, line, Writer::Cmd))
+                Ok(self.write(fiber, &streams.stdout, line, WrittenBy::Cmd))
             }
             BuiltinCmd::Cd => todo!("the builtin `cd`"),
             BuiltinCmd::Exit => todo!("the builtin `exit`"),

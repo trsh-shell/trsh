@@ -133,7 +133,7 @@ pub(crate) enum Completion {
     },
     Written {
         written: io::Result<()>,
-        writer: Writer,
+        writer: WrittenBy,
     },
     Opened {
         file: io::Result<OwnedFd>,
@@ -142,9 +142,9 @@ pub(crate) enum Completion {
     },
 }
 
-/// What writes to a stream.
+/// What wrote to a stream.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Writer {
+pub(crate) enum WrittenBy {
     Cmd,
     /// A `fn`, whose value, `null`, goes into `dst`.
     Fn {
@@ -297,7 +297,9 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
     fn handle(&mut self, event: Event) {
         match event {
             Event::Fiber(fiber, completion) => {
-                self.fibers[fiber].park = None;
+                let Some(Park::Outside) = self.fibers[fiber].park.take() else {
+                    panic!("the fiber waits for something outside");
+                };
                 let resumed = self.resume(fiber, completion);
                 self.go_on(fiber, resumed);
             }
@@ -517,7 +519,7 @@ impl<'p, 'hir, 'io> Machine<'p, 'hir, 'io> {
         loop {
             if let Some(group) = self.unfed(fiber) {
                 let ran = Err(Box::new(error));
-                group.wake(fiber);
+                group.wake_when_done(fiber);
                 self.park(fiber, Park::Feeds { ran });
                 return Unwound::Parked;
             }
@@ -932,7 +934,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 let line =
                     builtin::print_line(value).map_err(|kind| self.first_arg_error(fiber, kind))?;
                 let stdout = self.streams(fiber).stdout.clone();
-                Ok(self.write(fiber, &stdout, line, Writer::Fn { dst }))
+                Ok(self.write(fiber, &stdout, line, WrittenBy::Fn { dst }))
             }
             (BuiltinFn::Len | BuiltinFn::Print, _) => panic!("it has one parameter"),
             (BuiltinFn::Lines, _) => todo!("the builtin `lines`"),
@@ -950,7 +952,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
         fiber: FiberId,
         stream: &Stream<'io>,
         bytes: Vec<u8>,
-        writer: Writer,
+        writer: WrittenBy,
     ) -> Step {
         if let Some(write) = stream.write(bytes) {
             let done = write.map(move |written| Completion::Written { written, writer });
@@ -963,24 +965,24 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
     fn written(
         &mut self,
         fiber: FiberId,
-        writer: Writer,
+        writer: WrittenBy,
         written: io::Result<()>,
     ) -> Result<(), RuntimeError> {
         written.map_err(|error| {
             let kind = RuntimeErrorKind::Write(error);
             match writer {
-                Writer::Cmd => self.error(fiber, kind),
-                Writer::Fn { .. } => self.first_arg_error(fiber, kind),
+                WrittenBy::Cmd => self.error(fiber, kind),
+                WrittenBy::Fn { .. } => self.first_arg_error(fiber, kind),
             }
         })?;
         self.wrote(fiber, writer);
         Ok(())
     }
 
-    fn wrote(&mut self, fiber: FiberId, writer: Writer) {
+    fn wrote(&mut self, fiber: FiberId, writer: WrittenBy) {
         match writer {
-            Writer::Cmd => {}
-            Writer::Fn { dst } => self.put(fiber, dst, Value::Null),
+            WrittenBy::Cmd => {}
+            WrittenBy::Fn { dst } => self.put(fiber, dst, Value::Null),
         }
     }
 

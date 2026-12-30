@@ -194,8 +194,9 @@ pub(crate) enum Op {
     /// Parks the fiber while a file opens. `redir <<< r1` only opens a pipe, which `run` starts to
     /// feed.
     Redirect { redirect: RedirectId, target: Reg },
-    /// `run` or `run.tail`: runs the invocation built. A `cmd` gets a frame in the same fiber, and
-    /// a program parks the fiber until it ends. Uses one fuel.
+    /// `run` or `run.tail`: runs the invocation built. A `cmd` gets a frame in the same fiber, a
+    /// program parks the fiber until it ends, and `echo` until its write is done, unless that is to
+    /// a capture. `run.tail` gives it the frame's streams. Uses one fuel.
     Run { tail: Tail },
     /// `join`: parks the fiber until the invocation's here-strings are fed.
     JoinFeeds,
