@@ -387,7 +387,8 @@ impl<'io> Machine<'_, '_, 'io> {
         Ok(Step::Next)
     }
 
-    /// Runs the invocation built. Inlined, it makes every other instruction slower.
+    /// Runs the invocation built. Inlined into the instruction loop, it made the `fib_16`
+    /// benchmark about 5% slower, in 8 alternating runs.
     #[inline(never)]
     pub(crate) fn run_invocation(&mut self, fiber: FiberId, tail: Tail) -> Stepped {
         let Some(Scope::Invocation(pending)) = self.fibers[fiber].scopes.pop() else {
