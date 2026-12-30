@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use trsh_hir::{
     ArgText, Bound, BoundFlag, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId,
-    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, Stop,
-    is_num_text,
+    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, SpreadList,
+    Stop, is_num_text,
 };
 use ustr::Ustr;
 
@@ -22,7 +22,7 @@ use super::machine::{
 };
 use super::streams::{Stream, Streams};
 use crate::builtin::{self, BuiltinCmd};
-use crate::cmd::{PushedArg, Written, reject_unsupported};
+use crate::cmd::{PushedArg, ReadArg, Written, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
 use crate::invocation::{ArgValue, Resolved, arg_text, looks_like_assignment};
@@ -93,18 +93,6 @@ impl Pending<'_> {
             origin,
         });
         Ok(())
-    }
-
-    /// Passes the flag `name` once for each item of a list, with the item as its value.
-    pub(crate) fn push_flag_spread(
-        &mut self,
-        name: Ustr,
-        items: &Value,
-        origin: Origin,
-    ) -> Result<(), RuntimeErrorKind> {
-        spread_items(items)?
-            .iter()
-            .try_for_each(|item| self.push_flag_value(name, item, origin))
     }
 }
 
@@ -220,18 +208,49 @@ impl<'io> Machine<'_, '_, 'io> {
 
     /// Whether the next argument may be the value of an option of a `cmd`, as in `--tag $tag`.
     fn next_may_be_option_value(&mut self, fiber: FiberId) -> bool {
+        let may_take_next = |args: &[PushedArg]| args.last().is_some_and(PushedArg::may_take_next);
+        self.calls_block(fiber) && may_take_next(&self.pending(fiber).args)
+    }
+
+    /// Whether the invocation being built calls a `cmd` with a block, which reads flags.
+    fn calls_block(&mut self, fiber: FiberId) -> bool {
         let interp = self.interp;
-        let pending = self.pending(fiber);
-        let Some(Resolved::Def(def)) = pending.command else {
+        let Some(Resolved::Def(def)) = self.pending(fiber).command else {
             return false;
         };
         let DefKind::Cmd { code, .. } = &interp.def(def).kind else {
             panic!("a command runs a `cmd`");
         };
         match code {
-            CmdCode::Block(_) => pending.args.last().is_some_and(PushedArg::may_take_next),
+            CmdCode::Block(_) => true,
             CmdCode::Extern(_) => false,
         }
+    }
+
+    /// Passes the flag `name` once for each item of a list, with the item as its value. A `cmd`
+    /// reads one with no items too, since it ends what is before it, as in
+    /// `--region --exclude=...$xs`.
+    pub(crate) fn push_flag_spread(
+        &mut self,
+        fiber: FiberId,
+        name: Ustr,
+        items: &Value,
+    ) -> Result<(), RuntimeError> {
+        let items = spread_items(items).map_err(|kind| self.error(fiber, kind))?;
+        if items.is_empty() && self.calls_block(fiber) {
+            let origin = self.origin(fiber);
+            self.pending(fiber).args.push(PushedArg {
+                text: name.as_str().into(),
+                num: None,
+                written: Written::FlagSpread,
+                origin,
+            });
+        }
+        items.iter().try_for_each(|item| {
+            self.push(fiber, |pending, origin| {
+                pending.push_flag_value(name, item, origin)
+            })
+        })
     }
 
     pub(crate) fn push_spread(
@@ -545,7 +564,13 @@ impl<'io> Machine<'_, '_, 'io> {
                 let arg = arg
                     .read()
                     .map_err(|kind| RuntimeError::new(kind, self.code(fiber).span(origin)))?;
-                matcher.read(arg).map_err(call_error)?;
+                match arg {
+                    ReadArg::One(arg) => matcher.read(arg).map_err(call_error)?,
+                    ReadArg::EmptyFlagSpread { flag, arg } => {
+                        let read = matcher.read_flag_spread(&flag, &arg, SpreadList::Empty);
+                        read.map_err(call_error)?;
+                    }
+                }
             }
             matcher.finish().map_err(call_error)?
         };

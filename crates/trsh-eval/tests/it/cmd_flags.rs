@@ -447,6 +447,65 @@ fn mistakes_in_a_flag_spread() {
     );
 }
 
+/// One with an empty list passes nothing, but is still an argument written as a flag.
+#[test]
+fn a_flag_spread_of_an_empty_list() {
+    check_calls(
+        &[
+            "deploy prod 1 --region --exclude=...([]) eu",
+            "$command prod 1 --region --exclude=...([]) eu",
+            "$command prod 1 --region --exclude=...([])",
+            "$command prod 1 ...(['--region']) --exclude=...([]) eu",
+            "$command prod 1 --region x --exclude=...([]) --tag=...([]) --dry=...([]) a",
+            "$command prod 1 --region= --exclude=...([]) --exclude=...([]) --exclude b",
+            "$command prod 1 -- --region --exclude=...([]) --nope=...([]) a",
+            "$command prod 1 --nope=...([])",
+            "$command prod 1 -vq=...([])",
+            "echo --region --exclude=...([]) eu",
+            "printf '<%s>' --region --exclude=...([]) eu",
+        ],
+        &expect![[r#"
+            > deploy prod 1 --region --exclude=...([]) eu
+            main.trsh: lower error 553..579: `--region` must be given a value: if that is `--exclude`, write `--region=--exclude`
+            > $command prod 1 --region --exclude=...([]) eu
+            main.trsh: runtime error 555..581 `--region --exclude=...([])`: `--region` must be given a value: if that is `--exclude`, write `--region=--exclude`
+            > $command prod 1 --region --exclude=...([])
+            main.trsh: runtime error 555..581 `--region --exclude=...([])`: `--region` must be given a value: if that is `--exclude`, write `--region=--exclude`
+            > $command prod 1 ...(['--region']) --exclude=...([]) eu
+            main.trsh: runtime error 555..590 `...(['--region']) --exclude=...([])`: `--region` must be given a value: if that is `--exclude`, write `--region=--exclude`
+            > $command prod 1 --region x --exclude=...([]) --tag=...([]) --dry=...([]) a
+            {stage: "prod", times: 1, hosts: ["a"]}
+            {dry: false, verbose: false, quiet: false, region: "x"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > $command prod 1 --region= --exclude=...([]) --exclude=...([]) --exclude b
+            {stage: "prod", times: 1, hosts: []}
+            {dry: false, verbose: false, quiet: false, region: ""}
+            {retries: 3, tag: null, exclude: ["b"], port: []}
+            > $command prod 1 -- --region --exclude=...([]) --nope=...([]) a
+            {stage: "prod", times: 1, hosts: ["--region", "a"]}
+            {dry: false, verbose: false, quiet: false, region: "us-east-1"}
+            {retries: 3, tag: null, exclude: [], port: []}
+            > $command prod 1 --nope=...([])
+            main.trsh: runtime error 555..569 `--nope=...([])`: `deploy` has no flag `--nope`: to pass it as an argument, quote it or put `--` before it
+            > $command prod 1 -vq=...([])
+            main.trsh: runtime error 555..566 `-vq=...([])`: `-vq` is several switches, which must not have a value: write each as a word of its own
+            > echo --region --exclude=...([]) eu
+            --region eu
+            > printf '<%s>' --region --exclude=...([]) eu
+            <--region><eu>"#]],
+    );
+    check_each(
+        &["cmd f --token:str\n    echo $token\nlet name = 'f'\n$name --token=...([])"],
+        &expect![[r"
+            > cmd f --token:str
+            >     echo $token
+            > let name = 'f'
+            > $name --token=...([])
+            main.trsh: runtime error 74..95 `$name --token=...([])`: `f` must be given an argument for `--token`
+        "]],
+    );
+}
+
 #[test]
 fn mistakes_in_a_spread() {
     check_calls(

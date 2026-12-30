@@ -59,8 +59,16 @@ pub(crate) enum Written {
     FlagNull,
     /// As a flag whose value is a list or a map, which has no text as an argument.
     FlagValueKind(ValueKind),
+    /// As `--exclude=...$xs` with an empty list. Its text is the flag, which it doesn't pass.
+    FlagSpread,
     /// As a value that is null, after a flag whose value it may be. It has no text.
     Null,
+}
+
+/// An argument as a `cmd` reads it.
+pub(crate) enum ReadArg {
+    One(CmdArg<PushedArg>),
+    EmptyFlagSpread { flag: Box<str>, arg: PushedArg },
 }
 
 impl PushedArg {
@@ -71,15 +79,19 @@ impl PushedArg {
     }
 
     /// The argument as a `cmd` reads it.
-    pub(crate) fn read(self) -> Result<CmdArg<PushedArg>, RuntimeErrorKind> {
+    pub(crate) fn read(self) -> Result<ReadArg, RuntimeErrorKind> {
         let flag = match self.written {
             Written::Value | Written::Null => None,
             Written::Flag => Some(self.flag(Written::Value)),
             Written::FlagNull => Some(self.flag(Written::Null)),
             Written::FlagNameNotFixed => Some(FlagArg::NameNotFixed),
             Written::FlagValueKind(kind) => return Err(RuntimeErrorKind::ArgKind(kind)),
+            Written::FlagSpread => {
+                let flag = self.text.to_string_lossy().into();
+                return Ok(ReadArg::EmptyFlagSpread { flag, arg: self });
+            }
         };
-        Ok(CmdArg { arg: self, flag })
+        Ok(ReadArg::One(CmdArg { arg: self, flag }))
     }
 
     /// It as a flag, whose value, if it has one, is written as `value`.

@@ -801,9 +801,7 @@ impl<'hir, 'io> Machine<'_, 'hir, 'io> {
                 }
                 Op::PushFlagSpread { name, src } => {
                     let items = self.take(fiber, src);
-                    self.push(fiber, |pending, origin| {
-                        pending.push_flag_spread(tables.names[name], &items, origin)
-                    })?;
+                    self.push_flag_spread(fiber, tables.names[name], &items)?;
                 }
                 Op::PushSpread { src } => {
                     let value = self.take(fiber, src);

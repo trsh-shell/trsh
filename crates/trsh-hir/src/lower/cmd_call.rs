@@ -15,8 +15,8 @@ use ustr::Ustr;
 use super::call::Mistake;
 use super::{Lowerer, SlotKind};
 use crate::cmd_args::{
-    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread, Stop,
-    parse_switch_state,
+    ArgText, CmdArg, CmdParams, FlagArg, FlagKind, Matcher, Misuse, MisuseAt, ReadSpread,
+    SpreadList, Stop, parse_switch_state,
 };
 use crate::error::{CallMistake, LowerErrorKind, NotNum};
 use crate::hir::{
@@ -258,7 +258,9 @@ fn check_args(params: &CmdParams, args: &[Passes]) -> Result<(), Stop<Range<u32>
                 matcher.read(arg.clone())?;
                 ReadSpread::Flag
             }
-            Passes::FlagSpread { flag, arg } => matcher.read_flag_spread(flag, arg)?,
+            Passes::FlagSpread { flag, arg } => {
+                matcher.read_flag_spread(flag, arg, SpreadList::Unknown)?
+            }
             Passes::Spread => ReadSpread::Args,
         };
         if let ReadSpread::Args = read {

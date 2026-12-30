@@ -200,6 +200,14 @@ pub enum ReadSpread {
     Args,
 }
 
+/// The list of a flag spread, where its items aren't arguments of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpreadList {
+    /// Only known when the call runs.
+    Unknown,
+    Empty,
+}
+
 /// Why a call's arguments stop being matched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Stop<P> {
@@ -617,9 +625,13 @@ impl<'p, V: ArgText> Matcher<'p, V> {
         }
     }
 
-    /// Reads the next argument, `arg`, that gives the flag `name` each item of a list that isn't
-    /// known.
-    pub fn read_flag_spread(&mut self, name: &str, arg: &V) -> Result<ReadSpread, Stop<V::Place>> {
+    /// Reads the next argument, `arg`, that gives the flag `name` each item of `list`.
+    pub fn read_flag_spread(
+        &mut self,
+        name: &str,
+        arg: &V,
+        list: SpreadList,
+    ) -> Result<ReadSpread, Stop<V::Place>> {
         if let Some(option) = self.taking.take() {
             let (name, value) = (name.into(), None);
             return Err(option_before_flag(
@@ -632,7 +644,10 @@ impl<'p, V: ArgText> Matcher<'p, V> {
             return Ok(ReadSpread::Args);
         }
         match self.params.flag(name) {
-            Some(flag) => self.matched.spread.push(flag),
+            Some(flag) => match list {
+                SpreadList::Unknown => self.matched.spread.push(flag),
+                SpreadList::Empty => {}
+            },
             None => self.read_joined(name, Some(arg), arg.place())?,
         }
         Ok(ReadSpread::Flag)
