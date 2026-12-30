@@ -128,7 +128,7 @@ A program needs real descriptors, so for a `Buffer` or a `Writer` it gets a pipe
 
 A pipe's reader sees the end only once every write end is closed. So the last invocation of a pipeline's code (`run.tail`) takes the frame's streams instead of sharing them.
 
-Whether a pipe blocks is shared by everything that holds its end, and programs expect it to block. So a `Pipe` is non-blocking until a program first gets it, and blocking from then on (`pipe_end.rs`). Until then a builtin's write to it is async. After that, as to a file or the script's own output, it runs on one of tokio's blocking threads, and holds it until the pipe is read. There are 512 of those.
+Whether a pipe blocks is shared by everything that holds its end, and programs expect it to block. So a `Pipe` is non-blocking until a program first gets it, and blocking from then on (`pipe_end.rs`). Until then a builtin's write to it is async. After that, as to a file or the script's own output, it runs on one of tokio's blocking threads, and holds it until the pipe is read. There are 512 of those: with that many such writes blocked at once, the next one waits for a thread, and the script can hang.
 
 ## Commands
 

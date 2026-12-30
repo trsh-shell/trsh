@@ -33,20 +33,23 @@ impl PipeEnd {
             file: fd.into(),
             held_by: Cell::new(HeldBy::Us),
         };
-        end.set_nonblocking(true)?;
+        end.set_flags(end.flags()? | OFlag::O_NONBLOCK)?;
         Ok(end)
     }
 
-    fn set_nonblocking(&self, on: bool) -> io::Result<()> {
-        let mut flags = OFlag::from_bits_retain(fcntl(&self.file, FcntlArg::F_GETFL)?);
-        flags.set(OFlag::O_NONBLOCK, on);
+    fn flags(&self) -> io::Result<OFlag> {
+        let flags = fcntl(&self.file, FcntlArg::F_GETFL)?;
+        Ok(OFlag::from_bits_retain(flags))
+    }
+
+    fn set_flags(&self, flags: OFlag) -> io::Result<()> {
         fcntl(&self.file, FcntlArg::F_SETFL(flags))?;
         Ok(())
     }
 
     /// This end as a file descriptor for a program.
     pub(crate) fn into_program_fd(self: Rc<PipeEnd>) -> io::Result<OwnedFd> {
-        self.set_nonblocking(false)?;
+        self.set_flags(self.flags()? - OFlag::O_NONBLOCK)?;
         self.held_by.set(HeldBy::Programs);
         match Rc::try_unwrap(self) {
             Ok(end) => Ok(end.file.into()),

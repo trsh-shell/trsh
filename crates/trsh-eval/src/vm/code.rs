@@ -82,7 +82,7 @@ pub(crate) enum Op {
     /// `omit reg`: marks `reg` as left out: a parameter no argument passes, an end of a slice, or an
     /// environment variable's value.
     Omit { reg: Reg },
-    /// `drop iter`: drops a loop's iterator.
+    /// `drop iter`: drops a loop's iterator once it is over, rather than when the frame ends.
     DropIter { iter: Reg },
     /// `getup dst, var^hops`: copies a variable of a definition around this code to `dst`: the
     /// register `var` of the frame `hops` links up.
