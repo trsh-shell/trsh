@@ -4161,22 +4161,20 @@ fn indented_first_line() {
                             WordEnd ""
                     Newline "\n"
                   Dedent ""
-              Error -> parse error 1
-                RunCommand
-                  FallbackChain
-                    Pipeline
-                      Invocation
-                        InvocationHead
-                          Word
-                            WordText "echo"
-                            WordEnd ""
-                        Whitespace " "
+              RunCommand
+                FallbackChain
+                  Pipeline
+                    Invocation
+                      InvocationHead
                         Word
-                          WordText "b"
+                          WordText "echo"
                           WordEnd ""
-                  Newline "\n"
+                      Whitespace " "
+                      Word
+                        WordText "b"
+                        WordEnd ""
+                Newline "\n"
             error 0..2: unexpected indent: only a block header like `if` or `for` opens a block
-            error 9..13: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
         "#]],
     );
 }
@@ -8758,14 +8756,12 @@ fn break_and_continue_at_the_top_level() {
         "},
         &expect![[r#"
             SourceFile
-              Error -> parse error 0
-                BreakCommand
-                  BreakKw "break"
-                  Newline "\n"
-                ContinueCommand
-                  ContinueKw "continue"
-                  Newline "\n"
-            error 0..5: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
+              BreakCommand
+                BreakKw "break"
+                Newline "\n"
+              ContinueCommand
+                ContinueKw "continue"
+                Newline "\n"
         "#]],
     );
 }

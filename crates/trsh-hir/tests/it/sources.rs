@@ -515,3 +515,30 @@ fn files_are_in_initialization_order() {
     .assert_debug_eq(&order);
     assert_eq!(lowered.tainted_by_errors, None);
 }
+
+#[test]
+fn a_sourced_file_must_not_hold_commands() {
+    check_files(
+        indoc! {"
+            #- main.trsh
+            source ./lib.trsh
+            greet
+            #- lib.trsh
+            echo loading
+            let x = 1
+            cmd greet
+                echo hi
+            echo loaded
+        "},
+        &expect![[r"
+            == f1 lib.trsh
+            cmd greet@d0
+                echo@prelude hi
+            lib.trsh: lower error 0..4: a sourced file must hold only definitions and `source` lines: sourcing it runs nothing
+            lib.trsh: lower error 45..49: a sourced file must hold only definitions and `source` lines: sourcing it runs nothing
+            == f2 main.trsh
+            cmd main@d0
+                greet@f1.d0
+        "]],
+    );
+}

@@ -523,7 +523,7 @@ fn main_and_its_subcommands() {
 }
 
 #[test]
-fn a_script_without_main() {
+fn a_script_of_definitions_without_main() {
     check_file(
         indoc! {"
             cmd build
@@ -534,29 +534,28 @@ fn a_script_without_main() {
             cmd build@d0
                 cmd main@d1
                     echo@prelude
-            main.trsh: lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+            main.trsh: lower error 0..0: this script has nothing to run: beside its definitions it must have commands or a `cmd main`
         "]],
     );
 }
 
 #[test]
-fn an_empty_script_has_no_main() {
+fn an_empty_script_does_nothing() {
     check_file(
         "",
         &expect![[r"
-            main.trsh: lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+            cmd main@d0
         "]],
     );
 }
 
-/// A script of only commands is reported for them, and for having no `main`.
 #[test]
-fn a_script_of_commands_has_no_main() {
+fn a_script_of_commands() {
     check_file(
         "echo hi\n",
         &expect![[r"
-            main.trsh: error 0..4: only definitions (`cmd`, `fn` and `extern`) and `source` may be at the top level: put statements in a `cmd`, such as `cmd main`
-            main.trsh: lower error 0..0: a script must define `cmd main`, which runs it: its signature parses the script's arguments
+            cmd main@d0
+                echo@prelude hi
         "]],
     );
 }

@@ -21,6 +21,8 @@ pub enum StartError {
     Invalid(Invalid),
     /// Its `cmd main`, whose first line is `main`, has parameters, which can't be passed yet.
     MainHasParams { main: Span },
+    /// Arguments for a script that defines no `cmd main`.
+    ArgsWithoutMain,
     /// Arguments for a `cmd main` without parameters, whose first line is `main`.
     TooManyArgs { main: Span },
 }

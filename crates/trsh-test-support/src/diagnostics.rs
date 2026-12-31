@@ -2,15 +2,17 @@
 
 use std::fmt::Write as _;
 
-use trsh_hir::{FileId, Loaded, LoadedFile, Lowered};
+use trsh_hir::{FileId, Loaded, LoadedFile, Lowered, Origin};
 
 use crate::fixture::display_path;
 
-/// `file`'s path as a fixture writes it, or `<prelude>`.
+/// `file`'s path as a fixture writes it, or `<prelude>` or `<command line>`.
 pub fn file_name(file: &LoadedFile) -> String {
-    file.path
-        .as_deref()
-        .map_or("<prelude>".to_owned(), display_path)
+    match &file.origin {
+        Origin::Path(path) => display_path(path),
+        Origin::Prelude => "<prelude>".to_owned(),
+        Origin::CommandLine => "<command line>".to_owned(),
+    }
 }
 
 /// Writes every diagnostic of the file `id` to `out`: the lexer's and the parser's, then

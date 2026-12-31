@@ -21,6 +21,7 @@ pub fn check_with_stdin(files: &[(&str, &str)], args: &[&str], stdin: &str, expe
     let dir = dir_with(files);
     let mut child = Command::new(env!("CARGO_BIN_EXE_trsh"))
         .args(args)
+        .env("COLUMNS", "100")
         .current_dir(dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

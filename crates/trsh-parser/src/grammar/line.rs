@@ -19,7 +19,7 @@ pub(super) const RESERVED: TokenSet = TokenSet::new(&[
 /// Lines that continue a reserved construct: the parts of `try … with … finally`.
 const RESERVED_CONTINUATION: TokenSet = TokenSet::new(&[TokenKind::WithKw, TokenKind::FinallyKw]);
 
-/// Definitions: any other command is parsed, and reported in an `Error` node. A `CutBlock`
+/// Definitions, `source` lines and commands. A `CutBlock`
 /// first stands for the block of a first line indented with a tab, which the lexer reported.
 pub(crate) fn source_file(p: &mut Parser) {
     let m = p.start();
@@ -52,7 +52,7 @@ pub(super) fn lines(
 
 /// Lines `body` doesn't allow, and any reported anyway among them, up to one it allows or
 /// `end`: parsed anyway, in one `Error` node that stands for one error, so a mistake that
-/// moves many lines out of their block, as a dedent that ends `cmd main` early, is one error.
+/// moves many lines out of their block is one error.
 /// The error is the one reported at the first line's first token, or the invalid token it
 /// starts with; or, right after a header reported without a block, directly or at the end of
 /// the block before, that error, as the lines are the block it lost. An indented block under a line of the run is more of the moved
@@ -169,8 +169,8 @@ enum Line {
     Plain,
     /// Any other line this keyword leads.
     Keyword(LineKeyword),
-    /// A line led by an invalid token, which stands for this lexer error.
-    Invalid(ErrorCause),
+    /// A line led by an invalid token, which stands for its lexer error.
+    Invalid,
     /// A line parsed into an `Error` node whatever block it is in: an orphan clause, a
     /// reserved keyword, an unexpected indent, or a token that starts no line.
     Reported,
@@ -191,7 +191,7 @@ fn line_kind(p: &Parser) -> Line {
     };
     match first.line_keyword() {
         Some(keyword) => keyword_line_kind(keyword, p.world()),
-        None if first.stands_for_error() => Line::Invalid(p.current_lex_error()),
+        None if first.stands_for_error() => Line::Invalid,
         None => match unkeyworded(p) {
             Unkeyworded::Run | Unkeyworded::Value => Line::Plain,
             Unkeyworded::Call | Unkeyworded::Indent | Unkeyworded::Other => Line::Reported,
@@ -234,10 +234,9 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
                 misplaced(Body::Fn, line, world).map(|_| Misplaced::Reported(cause))
             }
         },
-        (Body::File, Line::Let | Line::Plain | Line::Keyword(_)) => {
-            Some(Misplaced::New(ParseErrorKind::CommandAtTopLevel))
+        (Body::File, Line::Keyword(LineKeyword::Default)) => {
+            Some(Misplaced::New(ParseErrorKind::DefaultAtTopLevel))
         }
-        (Body::File, Line::Invalid(cause)) => Some(Misplaced::Reported(cause)),
         (Body::Other | Body::Fn, Line::Definition) => {
             Some(Misplaced::New(ParseErrorKind::DefinitionInBlock))
         }
@@ -245,17 +244,17 @@ fn misplaced(body: Body, line: Line, world: World) -> Option<Misplaced> {
             Some(Misplaced::New(ParseErrorKind::SourceNotAtTopLevel))
         }
         (Body::Fn, Line::Keyword(keyword)) => not_in_fn(keyword).map(Misplaced::New),
-        (Body::File, Line::Definition | Line::Source | Line::Reported)
+        (Body::File, Line::Source)
         | (
-            Body::Cmd | Body::Other,
+            Body::File | Body::Cmd | Body::Other,
             Line::Definition
             | Line::Let
             | Line::Plain
             | Line::Keyword(_)
-            | Line::Invalid(_)
+            | Line::Invalid
             | Line::Reported,
         )
-        | (Body::Fn, Line::Let | Line::Plain | Line::Invalid(_) | Line::Reported) => None,
+        | (Body::Fn, Line::Let | Line::Plain | Line::Invalid | Line::Reported) => None,
     }
 }
 
@@ -294,7 +293,7 @@ fn ends_run(body: Body, line: Line, world: World) -> bool {
         | Line::Let
         | Line::Plain
         | Line::Keyword(_)
-        | Line::Invalid(_) => misplaced(body, line, world).is_none(),
+        | Line::Invalid => misplaced(body, line, world).is_none(),
     }
 }
 

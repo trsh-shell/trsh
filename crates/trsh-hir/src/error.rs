@@ -19,7 +19,7 @@ pub struct LowerError {
     pub range: Range<u32>,
     pub kind: LowerErrorKind,
     /// Another span the error is about: the first definition of a name defined twice, the
-    /// definition of a name used above it, the declaration of a variable a `fn` sets, the
+    /// definition of a name used above it, the `cmd main` a command is beside, the declaration of a variable a `fn` sets, the
     /// parent's flag a subcommand redefines, the argument that already passes a parameter
     /// passed twice, the declaration of a parameter a call must pass, or the pipe or redirect that
     /// already takes an output redirected again.
@@ -96,9 +96,14 @@ pub enum LowerErrorKind {
     InputRedirectedTwice,
     /// An int literal outside `i64`.
     IntTooLarge,
-    /// A script with no `cmd main` and no `fn main`, reported at its start.
+    /// A script of definitions alone, with no `cmd main` and no `fn main`, reported at its
+    /// start.
     MissingMain,
-    /// A `fn main` in a script with no `cmd main`.
+    /// A command at the top level of a script that defines `cmd main`.
+    CommandBesideMain,
+    /// A command at the top level of a sourced file.
+    CommandInSourcedFile,
+    /// A `fn main` in a script of definitions with no `cmd main`.
     FnMain,
     /// An `extern` whose ABI is a string trsh doesn't know.
     UnknownAbi(Ustr),
@@ -335,6 +340,8 @@ impl fmt::Display for LowerErrorKind {
             Self::InputRedirectedTwice => input_redirected_twice(),
             Self::IntTooLarge => int_too_large(),
             Self::MissingMain => missing_main(),
+            Self::CommandBesideMain => command_beside_main(),
+            Self::CommandInSourcedFile => command_in_sourced_file(),
             Self::FnMain => fn_main(),
             Self::UnknownAbi(abi) => unknown_abi(abi),
             Self::AbiNotText => abi_not_text(),
@@ -437,7 +444,7 @@ fn callee_not_a_name() -> String {
 
 fn defined_below(name: Ustr, what: DefWhat) -> String {
     let message = format!(
-        "`{name}` is defined below: {} in a `cmd` must be defined before it is used",
+        "`{name}` is defined below: {} among commands must be defined before it is used",
         def_what(what)
     );
     match what {
@@ -593,7 +600,16 @@ fn int_too_large() -> String {
 }
 
 fn missing_main() -> String {
-    "a script must define `cmd main`, which runs it: its signature parses the script's arguments"
+    "this script has nothing to run: beside its definitions it must have commands or a `cmd main`"
+        .to_owned()
+}
+
+fn command_beside_main() -> String {
+    "a script with a `cmd main` must have only definitions and `source` lines beside it: put commands in `cmd main`".to_owned()
+}
+
+fn command_in_sourced_file() -> String {
+    "a sourced file must hold only definitions and `source` lines: sourcing it runs nothing"
         .to_owned()
 }
 

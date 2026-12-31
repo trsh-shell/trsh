@@ -2,7 +2,7 @@
 //! named after it.
 //!
 //! ```text
-//! source_file    = CutBlock? (source | cmd | fn | extern)*  (a first line indented with a tab)
+//! source_file    = CutBlock? (source | command)*  (a first line indented with a tab)
 //! source         = 'source' word Newline           (a word written out, with no expansion)
 //! block          = Indent command* Dedent | CutBlock (a block the lexer didn't open, and reported)
 //!                                                   (in command world)
@@ -168,15 +168,15 @@
 //! lowering checks it.
 //!
 //! **Where definitions go.** Definitions are `cmd`, `fn` and `extern`. The file holds
-//! definitions and `source` lines, a `cmd`'s block holds definitions and commands, a block
+//! `source` lines, definitions and any other command but `default`; whether it may hold
+//! commands beside its definitions depends on what they are, so lowering checks it. A `cmd`'s block holds definitions and commands, a block
 //! expression the statements a `fn` allows (not `set` or `default`) and expressions, and
 //! any other block commands. A line a place doesn't allow, told by its first token, is parsed anyway, so its
 //! code is still there for the tools. A run of such lines is one `Error` node, standing for the
 //! error reported at the first line's first token, or for the invalid token it starts with;
 //! lines that are errors anyway join the run, and so do blocks under its lines. Right after a
 //! header reported without its block, in the same block or as the last line of the block just
-//! closed, the run is that block, and stands for that error. So a mistake that ends `cmd main`
-//! early is one error, not one for each line after it. A block that is part of an error allows
+//! closed, the run is that block, and stands for that error. A block that is part of an error allows
 //! anything.
 //!
 //! **Reserved.** `match`, `try`, `with` and `finally` aren't supported yet. A line they lead
@@ -217,7 +217,7 @@ enum Outcome {
 /// What a block is the body of, which decides whether it may hold definitions.
 #[derive(Debug, Clone, Copy)]
 enum Body {
-    /// The file: definitions only.
+    /// The file: definitions, `source` lines and commands other than `default`.
     File,
     /// A `cmd`'s block: definitions and commands.
     Cmd,

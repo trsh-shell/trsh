@@ -1,5 +1,5 @@
-use std::ffi::OsString;
-use std::io::Write as _;
+use std::ffi::{OsStr, OsString};
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -7,12 +7,16 @@ use clap::Parser;
 use mimalloc::MiMalloc;
 use trsh::{RunError, Script, read_error_exit_code, render_read_error, render_run_error};
 use trsh_eval::{Input, Io, Output, ProcessEnv};
-use trsh_hir::Disk;
+use trsh_hir::{Disk, ReadError};
 
 /// Runs trsh scripts.
 #[derive(Debug, Parser)]
 #[command(name = "trsh", version)]
 struct Cli {
+    /// SCRIPT is the text of the script, not the file it is in
+    #[arg(short = 'c')]
+    command: bool,
+
     /// Check the script for errors without running it
     #[arg(short = 'n', long)]
     check: bool,
@@ -32,8 +36,6 @@ static ALLOCATOR: MiMalloc = MiMalloc;
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let (path, args) = cli.script.split_first().expect("clap requires a script");
-    let path = Path::new(path);
     let env = match ProcessEnv::inherit() {
         Ok(env) => env,
         Err(error) => {
@@ -43,10 +45,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let script = match Script::load(&Disk, path) {
+    let (given, args) = cli.script.split_first().expect("clap requires a script");
+    let (name, loaded) = if cli.command {
+        (Path::new("<command line>"), load_text(given, &env.cwd))
+    } else {
+        let path = Path::new(given);
+        (path, Script::load(&Disk, path))
+    };
+    let script = match loaded {
         Ok(script) => script,
         Err(error) => {
-            report(&render_read_error(path, &error));
+            report(&render_read_error(name, &error));
             return read_error_exit_code(&error).into();
         }
     };
@@ -65,6 +74,15 @@ fn main() -> ExitCode {
             error.exit_code().into()
         }
     }
+}
+
+/// The script `text`, whose `source` paths are relative to `cwd`.
+fn load_text(text: &OsStr, cwd: &Path) -> Result<Script, ReadError> {
+    let text = text.to_str().ok_or_else(|| {
+        let error = io::Error::new(io::ErrorKind::InvalidData, "a script must be valid UTF-8");
+        ReadError::Io(error)
+    })?;
+    Script::from_command_line(&Disk, cwd, text.to_owned()).map_err(ReadError::TooLarge)
 }
 
 /// The process's own stdin, stdout and stderr.

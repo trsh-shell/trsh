@@ -12,11 +12,12 @@ use trsh_syntax::{
 use ustr::{Ustr, ustr};
 
 use super::block::name_text;
+use super::command::MAIN;
 use super::scope::Scope;
-use super::{CodeIn, DefSlot, Lowerer, SlotKind, TopLevel};
+use super::{CodeIn, DefSlot, Lowerer, SlotKind};
 use crate::error::{DefPlace, DefWhat, LowerErrorKind, MisplacedQuestion, NotFnCode};
 use crate::hir::{
-    Abi, BindingKind, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Need, Param,
+    Abi, BindingKind, Block, BodyKind, CmdCode, DefKind, FnCode, ItemType, Namespace, Need, Param,
     ParamType, SigName, SigParam, Signature, Word,
 };
 use crate::ids::{BindingId, DefId, LocalDefId};
@@ -51,11 +52,12 @@ fn sig_binding_name(spelling: &str) -> Ustr {
 }
 
 impl<'t> Lowerer<'_> {
-    /// Allocates a block's or the file's definitions, `defs`, in order, reporting each whose
-    /// name an earlier one already has. Returns them, to be lowered in order.
+    /// Allocates the definitions of a `place`, `defs`, in order, reporting each whose name an
+    /// earlier one already has. Returns them, to be lowered in order.
     pub(super) fn alloc_defs(
         &mut self,
         defs: impl Iterator<Item = ast::Definition<'t>>,
+        place: DefPlace,
     ) -> Range<LocalDefId> {
         let start = self.defs.next_idx();
         let mut first = FirstDefs::new();
@@ -77,7 +79,7 @@ impl<'t> Lowerer<'_> {
                     self.alloc_def(decl.syntax(), SlotKind::Global, name(decl.name()))
                 }
             };
-            self.check_first(local, &mut first);
+            self.check_first(local, &mut first, place);
         }
         start..self.defs.next_idx()
     }
@@ -94,33 +96,31 @@ impl<'t> Lowerer<'_> {
         scope
     }
 
-    /// The script's `cmd main`, which runs it, once its definitions, `top`, are lowered.
-    /// With none, a top-level `cmd` whose name is an error may be it, and nothing more is
-    /// reported; otherwise a `fn main` is reported at its name, or, with neither, the script
-    /// at its start, the first place a reader looks.
-    pub(super) fn main(&mut self, top: &TopLevel) -> Result<DefId, ErrorEmitted> {
-        let main = ustr("main");
-        if let Some(def) = top.scope.top_level(Namespace::Command, main) {
+    /// The `cmd main` of a script of definitions, which runs it, once they, `top`, are lowered.
+    /// With none, a syntax or loading error in the file, `reported`, may hide what it runs, and
+    /// nothing more is reported; otherwise a `fn main` is reported at its name, or, with
+    /// neither, the script at its start, the first place a reader looks.
+    pub(super) fn main(
+        &mut self,
+        top: &Scope,
+        reported: Option<ErrorEmitted>,
+    ) -> Result<DefId, ErrorEmitted> {
+        let main = ustr(MAIN);
+        if let Some(def) = top.top_level(Namespace::Command, main) {
             return Ok(def);
         }
-        let unnamed_cmd = def_ids(top.defs.clone()).find_map(|local| {
-            let slot = &self.defs[local];
-            match (&slot.kind, slot.name) {
-                (SlotKind::Cmd { .. }, Err(error)) => Some(error),
-                (SlotKind::Cmd { .. }, Ok(_)) | (SlotKind::Fn | SlotKind::Global, _) => None,
-            }
-        });
+        if let Some(reported) = reported {
+            return Err(reported);
+        }
         let fn_main = top
-            .scope
             .top_level(Namespace::Value, main)
             .filter(|&def| self.def_what(def) == DefWhat::Fn);
-        Err(match (unnamed_cmd, fn_main) {
-            (Some(error), _) => error,
-            (None, Some(def)) => {
+        Err(match fn_main {
+            Some(def) => {
                 let range = self.defs[def.local].name_range.clone();
                 self.report(LowerErrorKind::FnMain, range, None)
             }
-            (None, None) => self.report(LowerErrorKind::MissingMain, 0..0, None),
+            None => self.report(LowerErrorKind::MissingMain, 0..0, None),
         })
     }
 
@@ -154,7 +154,7 @@ impl<'t> Lowerer<'_> {
 
     /// Reports `local`, and marks it a duplicate, if a definition before it in its block,
     /// in `first`, has its name; otherwise records it there.
-    fn check_first(&mut self, local: LocalDefId, first: &mut FirstDefs) {
+    fn check_first(&mut self, local: LocalDefId, first: &mut FirstDefs, place: DefPlace) {
         let slot = &self.defs[local];
         let Ok(name) = slot.name else {
             return;
@@ -166,10 +166,6 @@ impl<'t> Lowerer<'_> {
                 let related = earlier.name_range.clone();
                 let first = earlier.kind.what();
                 let range = slot.name_range.clone();
-                let place = match self.def {
-                    None => DefPlace::File,
-                    Some(_) => DefPlace::Cmd,
-                };
                 let kind = LowerErrorKind::DefinedTwice { name, first, place };
                 let error = self.report(kind, range, Some(related));
                 self.defs[local].duplicate = Some(error);
@@ -206,6 +202,24 @@ impl<'t> Lowerer<'_> {
             ast::Definition::ExternFn(decl) => self.lower_extern_fn(decl, local),
             ast::Definition::ExternLet(decl) => self.lower_extern_let(decl, local),
         }
+    }
+
+    /// A `cmd main` with no parameters that `file`, a whole script, leaves out: its block is
+    /// what `f` lowers. No line writes its name, so it is in no scope.
+    pub(super) fn lower_implicit_main(
+        &mut self,
+        file: SyntaxNode<'t>,
+        f: impl FnOnce(&mut Self) -> Block,
+    ) -> DefId {
+        let name = Required::Present((ustr(MAIN), file));
+        let local = self.alloc_def(file, SlotKind::cmd(), name);
+        self.lower_def(file, local, |l| DefKind::Cmd {
+            signature: Signature {
+                params: Box::new([]),
+                syntax_error: None,
+            },
+            code: CmdCode::Block(Ok(f(l))),
+        })
     }
 
     fn lower_cmd_def(&mut self, def: ast::CmdDef<'t>, local: LocalDefId) -> DefId {

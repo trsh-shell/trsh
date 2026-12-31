@@ -334,17 +334,7 @@ impl<'t> Printer<'t> {
     fn item(&mut self, item: ast::Item<'t>) {
         match item {
             ast::Item::Source(command) => self.source_command(command),
-            ast::Item::Definition(definition) => self.definition(definition),
-        }
-    }
-
-    fn definition(&mut self, definition: ast::Definition<'t>) {
-        match definition {
-            ast::Definition::Cmd(def) => self.cmd_def(def),
-            ast::Definition::Fn(def) => self.fn_def(def),
-            ast::Definition::ExternCmd(decl) => self.extern_cmd(decl),
-            ast::Definition::ExternFn(decl) => self.extern_fn(decl),
-            ast::Definition::ExternLet(decl) => self.extern_let(decl),
+            ast::Item::Command(command) => self.command(command),
         }
     }
 

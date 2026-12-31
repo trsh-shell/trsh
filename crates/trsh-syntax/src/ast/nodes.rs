@@ -12,15 +12,15 @@ use crate::{SyntaxElement, SyntaxNode, SyntaxToken, TokenKind};
 ast! {
     // Files, blocks and commands.
 
-    /// A script: its definitions and `source` lines.
+    /// A file: its `source` lines and commands, definitions among them.
     struct SourceFile {
         items: Many<Item>,
     }
 
-    /// A line at the top level: a `source`, or a definition.
+    /// A line at the top level: a `source`, or a command.
     enum Item {
         Source(SourceCommand),
-        Definition(Definition),
+        Command(Command),
     }
 
     /// A definition: a `cmd`, a `fn` or an `extern` declaration.
