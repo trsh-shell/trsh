@@ -1,6 +1,7 @@
 //! Compiling a script's HIR to bytecode, a definition at a time, as each is first called.
 
 use std::cell::OnceCell;
+use std::collections::HashSet;
 use std::rc::Rc;
 
 use index_vec::{IndexVec, index_vec};
@@ -75,6 +76,8 @@ fn cell_per_def<T>(file: &File) -> IndexVec<LocalDefId, OnceCell<T>> {
 struct Vars {
     regs: IndexVec<FileId, IndexVec<BindingId, Reg>>,
     counts: IndexVec<FileId, IndexVec<LocalDefId, u32>>,
+    /// The variables a definition inside theirs reads or sets.
+    captured: IndexVec<FileId, HashSet<BindingId>>,
 }
 
 impl Vars {
@@ -82,6 +85,7 @@ impl Vars {
         let mut vars = Vars {
             regs: index_vec![],
             counts: index_vec![],
+            captured: index_vec![],
         };
         for file in files {
             let mut counts: IndexVec<LocalDefId, u32> = index_vec![0; file.defs.len()];
@@ -103,12 +107,19 @@ impl Vars {
             vars.regs
                 .push(file.bindings.indices().map(&mut add).collect());
             vars.counts.push(counts);
+            let captures = file.defs.iter().flat_map(|def| &def.captures);
+            vars.captured
+                .push(captures.map(|capture| capture.binding).collect());
         }
         vars
     }
 
     fn reg(&self, file: FileId, binding: BindingId) -> Reg {
         self.regs[file][binding]
+    }
+
+    fn is_captured(&self, file: FileId, binding: BindingId) -> bool {
+        self.captured[file].contains(&binding)
     }
 
     fn count(&self, def: DefId) -> u32 {
@@ -503,9 +514,17 @@ impl<'hir> Compiler<'_, 'hir> {
         }
     }
 
+    /// Declares `binding`. A captured one's register is written only once its value is known: a
+    /// command run for the value may look whether the variable is declared.
     fn let_(&self, b: &mut Builder<'hir>, binding: BindingId, value: ExprId) {
         let dst = self.own_var(b, binding);
-        self.expr(b, value, dst);
+        if self.vars.is_captured(b.def.file, binding) {
+            let src = b.temp();
+            self.expr(b, value, src);
+            b.emit(Op::Move { dst, src }, Origin::None);
+        } else {
+            self.expr(b, value, dst);
+        }
     }
 
     /// Evaluates `value`, then `place`'s indexes from its variable outward, then assigns.

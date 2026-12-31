@@ -61,6 +61,10 @@ pub struct Def {
     /// The variables declared outside the definition that its own body, nested definitions
     /// aside, reads or sets, each once per access, in the order they are declared.
     pub captures: Box<[Capture]>,
+    /// The variables declared outside the definition that must be declared before it is used, in
+    /// the order they are: those it captures, and those the definitions it uses need. A head
+    /// known only when it runs may name a `cmd` that needs others.
+    pub needs: Box<[NeededVar]>,
     /// The error reported if its block already defines its name in its namespace. Such a
     /// duplicate is lowered, but never in scope.
     pub duplicate: Option<ErrorEmitted>,
@@ -157,6 +161,14 @@ pub enum FnCode {
 pub enum Abi {
     /// The interpreter, as a prelude definition declared `extern "builtin"`.
     Builtin,
+}
+
+/// A variable a definition needs declared before it is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NeededVar {
+    pub binding: BindingId,
+    /// The definition that captures it: this one if it does, else one that it uses.
+    pub captured_by: DefId,
 }
 
 /// A variable declared outside a definition that its body reads or sets.
@@ -522,24 +534,14 @@ pub enum HeadTarget {
 /// program on `PATH`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CommandScope {
-    pub names: HashMap<Ustr, ScopedCommand>,
+    pub names: HashMap<Ustr, DefId>,
 }
 
 impl CommandScope {
-    /// What the command `name` is here, if it is not a program on `PATH`.
-    pub fn get(&self, name: &str) -> Option<ScopedCommand> {
+    /// The definition the command `name` is here, if it is not a program on `PATH`.
+    pub fn get(&self, name: &str) -> Option<DefId> {
         Ustr::from_existing(name).and_then(|name| self.names.get(&name).copied())
     }
-}
-
-/// A command's name in a [`CommandScope`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ScopedCommand {
-    /// A definition in scope.
-    Def(DefId),
-    /// A `cmd` defined below, in the block of a `cmd` around, which can't be run before it is
-    /// defined.
-    DefinedBelow(DefId),
 }
 
 /// What a command's name is.

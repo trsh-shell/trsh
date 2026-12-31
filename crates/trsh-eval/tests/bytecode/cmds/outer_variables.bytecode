@@ -1,14 +1,16 @@
-main:  ; 1 reg
-   0  const       r0, 1
-   1  begin.cmd   outer
-   2  run
-   3  exitok
+main:  ; 2 regs
+   0  const       r1, 1
+   1  mov         r0, r1
+   2  begin.cmd   outer
+   3  run
+   4  exitok
 
-outer:  ; 1 reg
-   0  const       r0, 2
-   1  begin.cmd   inner
-   2  run
-   3  exitok
+outer:  ; 2 regs
+   0  const       r1, 2
+   1  mov         r0, r1
+   2  begin.cmd   inner
+   3  run
+   4  exitok
 
 inner:  ; 3 regs
    0  getup       r1, r0^2

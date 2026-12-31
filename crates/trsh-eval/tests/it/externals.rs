@@ -652,8 +652,8 @@ fn a_quoted_head_of_fixed_text_is_named_before_the_script_runs() {
                 echo later
         "},
         &expect![[r"
-            main.trsh: lower error 33..40: `later` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env later`
-            main.trsh:   related 49..54
+            never runs
+            later
         "]],
     );
 }
@@ -737,7 +737,7 @@ fn a_head_known_only_when_it_runs_fails_as_any_head() {
 }
 
 #[test]
-fn a_head_known_only_when_it_runs_must_not_name_a_cmd_defined_below() {
+fn a_head_known_only_when_it_runs_may_name_a_cmd_defined_below() {
     check(
         indoc! {"
             let c = 'later'
@@ -746,9 +746,7 @@ fn a_head_known_only_when_it_runs_must_not_name_a_cmd_defined_below() {
                 echo later
         "},
         &expect![[r"
-            main.trsh: runtime error 33..35 `$c`: `later` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env later`
-              related 40..69 `cmd later\n        echo later\n`
-            exit code 1
+            later
         "]],
     );
 }

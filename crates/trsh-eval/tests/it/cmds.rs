@@ -585,3 +585,145 @@ fn a_bad_argument_stops_the_ones_after_it() {
         "]],
     );
 }
+
+#[test]
+fn a_cmd_runs_above_its_definition() {
+    check(
+        indoc! {"
+            greet you
+            show
+            cmd greet name
+                echo hi $name (twice(2))
+            fn twice(n)
+                n * 2
+            let x = 1
+            cmd show
+                echo shown
+        "},
+        &expect![[r"
+            hi you 4
+            shown
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_above_a_variable_its_cmd_needs_is_an_error() {
+    check(
+        indoc! {"
+            let c = 'show'
+            $c
+            let x = 1
+            cmd show
+                echo $x
+        "},
+        &expect![[r"
+            main.trsh: runtime error 32..34 `$c`: `show` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+              related 43..44 `x`
+            exit code 1
+        "]],
+    );
+}
+
+/// `run` needs nothing itself: what it runs is known only then.
+#[test]
+fn a_cmd_given_a_command_to_run_checks_what_that_needs() {
+    check(
+        indoc! {"
+            run echo fine
+            run show
+            let x = 1
+            cmd run c ...args
+                $c ...$args
+            cmd show
+                echo $x
+        "},
+        &expect![[r"
+            fine
+            main.trsh: runtime error 84..86 `$c`: `show` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+              related 48..49 `x`
+              in `run`, called at main.trsh 31..39 `run show`
+            exit code 1
+        "]],
+    );
+}
+
+/// The list's first items are evaluated by the time `show` runs.
+#[test]
+fn a_variable_is_not_declared_while_its_value_is_evaluated() {
+    check(
+        indoc! {"
+            let x = [1, 2 + 3, $(run show)]
+            cmd show
+                echo (x[0])
+            cmd run c
+                $c
+        "},
+        &expect![[r"
+            main.trsh: runtime error 100..102 `$c`: `show` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+              related 17..18 `x`
+              in `run`, called at main.trsh 34..42 `run show`
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_head_known_only_when_it_runs_says_what_its_cmd_needs_a_variable_through() {
+    check(
+        indoc! {"
+            let argv = ['outer', 'a']
+            ...$argv
+            let x = 1
+            cmd outer a
+                show
+            cmd show
+                echo $x
+        "},
+        &expect![[r"
+            main.trsh: runtime error 43..51 `...$argv`: `outer` uses `x` through `show`, but `x` is not declared yet: a `cmd` must be used only after the variables it uses are declared
+              related 60..61 `x`
+            exit code 1
+        "]],
+    );
+}
+
+#[test]
+fn a_cmd_run_twice_has_not_declared_its_variables_the_second_time() {
+    check_file(
+        indoc! {"
+            cmd main
+                twice 'echo'
+                twice 'show'
+            cmd twice c
+                $c
+                let x = 1
+                cmd show
+                    echo $x
+                show
+        "},
+        &expect![[r"
+
+            1
+            main.trsh: runtime error 59..61 `$c`: `show` uses `x`, which is not declared yet: a `cmd` must be used only after the variables it uses are declared
+              related 70..71 `x`
+              in `twice`, called at main.trsh 30..42 `twice \'show\'`
+        "]],
+    );
+}
+
+#[test]
+fn a_head_in_a_pipeline_reads_the_variables_around_it() {
+    check(
+        indoc! {"
+            let x = 'found'
+            let c = 'show'
+            echo a | $c | cat
+            cmd show
+                echo $x
+        "},
+        &expect![[r"
+            found
+        "]],
+    );
+}

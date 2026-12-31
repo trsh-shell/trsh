@@ -64,6 +64,13 @@ impl<'hir> Interp<'hir> {
         }
     }
 
+    pub(crate) fn binding_span(&self, file: FileId, binding: BindingId) -> Span {
+        Span {
+            file,
+            range: self.source_map(file).bindings[binding].range(),
+        }
+    }
+
     pub(crate) fn def(&self, def: DefId) -> &'hir Def {
         &self.hir(def.file).defs[def.local]
     }

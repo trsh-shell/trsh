@@ -10,8 +10,8 @@ use std::rc::Rc;
 
 use trsh_hir::{
     ArgText, Bound, BoundFlag, CmdCode, CmdParams, CommandScopeId, DefId, DefKind, Fd, FileId,
-    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, RedirectOp, SpreadList,
-    Stop,
+    FlagParam, InvocationId, Matched, Matcher, Misuse, MisuseAt, Need, NeededVar, RedirectOp,
+    SpreadList, Stop,
 };
 use trsh_syntax::starts_flag;
 use ustr::Ustr;
@@ -26,7 +26,7 @@ use crate::builtin::{self, BuiltinCmd};
 use crate::cmd::{PushedArg, ReadArg, Written, reject_unsupported};
 use crate::error::{OpenFor, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
-use crate::invocation::{ArgValue, Resolved, arg_text, looks_like_assignment};
+use crate::invocation::{ArgValue, Resolved, arg_text, look_up_head, looks_like_assignment};
 use crate::program::{Program, wait_for};
 use crate::redirect::{Feed, HereString, here_string_bytes, open_error, open_file, target_path};
 use crate::run::valid;
@@ -311,9 +311,30 @@ impl<'io> Machine<'_, '_, 'io> {
             value: head,
             span: self.origin_span(fiber),
         };
-        let command = self.interp.look_up_head(scope, head)?;
+        let command = look_up_head(scope, head)?;
+        if let Resolved::Def(def) = command {
+            self.check_needs(fiber, def)?;
+        }
         self.pending(fiber).command = Some(command);
         Ok(())
+    }
+
+    /// Checks that each variable `cmd`, which a head known only now names, needs is declared.
+    fn check_needs(&mut self, fiber: FiberId, cmd: DefId) -> Result<(), RuntimeError> {
+        let Some(need) = self.undeclared_need(fiber, cmd) else {
+            return Ok(());
+        };
+        let NeededVar {
+            binding,
+            captured_by,
+        } = need;
+        Err(RuntimeError::command_too_early(
+            self.interp.def_name(cmd),
+            self.interp.binding(cmd.file, binding).name,
+            (captured_by != cmd).then(|| self.interp.def_name(captured_by)),
+            self.origin_span(fiber),
+            self.interp.binding_span(cmd.file, binding),
+        ))
     }
 
     pub(crate) fn resolve_spread_head(

@@ -145,6 +145,7 @@ pub fn walk_def<'hir, V: Visitor<'hir>>(
         children: _,
         body: _,
         captures: _,
+        needs: _,
         duplicate,
     } = def;
     name.visit_with(cx, v)?;

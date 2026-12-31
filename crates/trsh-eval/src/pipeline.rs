@@ -47,7 +47,7 @@ pub(crate) fn is_broken_pipe(kind: &RuntimeErrorKind) -> bool {
         | RuntimeErrorKind::EnvValueKind(_)
         | RuntimeErrorKind::EmptyHead
         | RuntimeErrorKind::HeadKind(_)
-        | RuntimeErrorKind::CommandDefinedBelow(_)
+        | RuntimeErrorKind::CommandTooEarly { .. }
         | RuntimeErrorKind::SpreadNotList(_)
         | RuntimeErrorKind::RedirectTargetKind(_)
         | RuntimeErrorKind::EmptyRedirectTarget

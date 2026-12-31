@@ -25,7 +25,7 @@ fn definitions_are_in_scope_below_and_read_the_variables_above() {
 }
 
 #[test]
-fn a_cmd_run_above_its_definition_is_an_error() {
+fn a_cmd_is_run_above_its_definition() {
     check_file(
         indoc! {"
             greet
@@ -34,11 +34,9 @@ fn a_cmd_run_above_its_definition_is_an_error() {
         "},
         &expect![[r"
             cmd main@d0
-                <error>
+                greet@d1
                 cmd greet@d1
                     echo@prelude hi
-            main.trsh: lower error 0..5: `greet` is defined below: a `cmd` among commands must be defined before it is used; to run the program, write `env greet`
-            main.trsh:   related 10..15
         "]],
     );
 }

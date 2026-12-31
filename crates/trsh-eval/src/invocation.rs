@@ -3,14 +3,10 @@
 use std::ffi::{OsStr, OsString};
 use std::os::unix::ffi::OsStrExt as _;
 
-use trsh_hir::{
-    Arg, Body, CommandScope, DefId, Head, HeadTarget, Invocation, ScopedCommand, Word, WordPart,
-};
-use ustr::ustr;
+use trsh_hir::{Arg, Body, CommandScope, DefId, Head, HeadTarget, Invocation, Word, WordPart};
 
 use crate::error::{LooksLike, NameOf, RuntimeError, RuntimeErrorKind, Span};
 use crate::format::TextError;
-use crate::run::Interp;
 use crate::value::{Value, ValueKind};
 
 /// An argument's value, before it is converted to text, and where it is.
@@ -26,39 +22,21 @@ pub(crate) enum Resolved {
     Program(OsString),
 }
 
-impl Interp<'_> {
-    /// What `head`, the value of a head known only when it runs, names among `scope`.
-    pub(crate) fn look_up_head(
-        &self,
-        scope: &CommandScope,
-        head: ArgValue,
-    ) -> Result<Resolved, RuntimeError> {
-        let ArgValue { value, span } = head;
-        match value {
-            Value::Str(name) => match scope.get(&name) {
-                Some(ScopedCommand::Def(def)) => Ok(Resolved::Def(def)),
-                Some(ScopedCommand::DefinedBelow(def)) => {
-                    let defined = self.def_span(def);
-                    Err(RuntimeError::command_defined_below(
-                        ustr(&name),
-                        span,
-                        defined,
-                    ))
-                }
-                None => Ok(Resolved::Program(OsString::from(&*name))),
-            },
-            Value::Bytes(_) => {
-                let kind = RuntimeErrorKind::NonUtf8Name(NameOf::Program);
-                Err(RuntimeError::new(kind, span))
-            }
-            value @ (Value::Num(_)
-            | Value::Bool(_)
-            | Value::Null
-            | Value::List(_)
-            | Value::Map(_)) => {
-                let kind = RuntimeErrorKind::HeadKind(value.kind());
-                Err(RuntimeError::new(kind, span))
-            }
+/// What `head`, the value of a head known only when it runs, names among `scope`.
+pub(crate) fn look_up_head(scope: &CommandScope, head: ArgValue) -> Result<Resolved, RuntimeError> {
+    let ArgValue { value, span } = head;
+    match value {
+        Value::Str(name) => match scope.get(&name) {
+            Some(def) => Ok(Resolved::Def(def)),
+            None => Ok(Resolved::Program(OsString::from(&*name))),
+        },
+        Value::Bytes(_) => {
+            let kind = RuntimeErrorKind::NonUtf8Name(NameOf::Program);
+            Err(RuntimeError::new(kind, span))
+        }
+        value @ (Value::Num(_) | Value::Bool(_) | Value::Null | Value::List(_) | Value::Map(_)) => {
+            let kind = RuntimeErrorKind::HeadKind(value.kind());
+            Err(RuntimeError::new(kind, span))
         }
     }
 }

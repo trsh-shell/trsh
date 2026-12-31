@@ -4,7 +4,7 @@ use std::fmt::Write as _;
 
 use expect_test::expect;
 use indoc::indoc;
-use trsh_hir::{Abi, BodyKind, DefKind, HeadTarget, ScopedCommand};
+use trsh_hir::{Abi, BodyKind, DefKind, HeadTarget};
 use trsh_test_support::{DocExample, in_main};
 
 use crate::common::{load, lower};
@@ -171,15 +171,11 @@ fn a_dynamic_head_records_the_commands_in_scope_at_it() {
             };
             let mut names: Vec<_> = body.command_scopes[scope].names.iter().collect();
             names.sort_by_key(|(name, _)| name.as_str());
-            for (name, scoped) in names {
-                let what = match scoped {
-                    ScopedCommand::Def(def) if def.file == root.id => {
-                        format!("d{}", def.local.index())
-                    }
-                    ScopedCommand::Def(_) => "the prelude's".to_owned(),
-                    ScopedCommand::DefinedBelow(def) => {
-                        format!("defined below, d{}", def.local.index())
-                    }
+            for (name, def) in names {
+                let what = if def.file == root.id {
+                    format!("d{}", def.local.index())
+                } else {
+                    "the prelude's".to_owned()
                 };
                 writeln!(out, "{name}: {what}").unwrap();
             }
@@ -191,7 +187,7 @@ fn a_dynamic_head_records_the_commands_in_scope_at_it() {
         echo: the prelude's
         exit: the prelude's
         fail: the prelude's
-        later: defined below, d3
+        later: d3
         main: d1
         top: d0
     "]]
